@@ -38658,3 +38658,19 @@ Theo: "There should be an invoiced section with stats but also a thumbnail pic t
   - check_build GREEN against 1487.
 - **Not verified:** the look on the phone, a real thumbnail load, linking on the phone.
 - `patch_1492.py`, `gate_1492.js`.
+
+## Build 1494 — Crews › Jobs is built from what the crew billed, so Jobs, Invoices and Payments agree (28 Nov 2026)
+Theo: "The jobs for crews and payments don't add up". Built on the PC.
+- **Why it didn't add up:** the Jobs tab listed only `crew_work_orders`, a handful in the whole company and most with no amount. It read "Billed $0" beside a six-figure "Paid to crew", while the real bills sat on the Invoices tab. No payment was tied to a work order, so the per-job Paid column was always blank.
+- **What changed (admin):** `jobsFor()` groups the crew's bills by project, else by normalised address, and merges work orders on the same project. The row status uses `invState()`, the Invoices tab's own logic. The footer reconciles all three tabs: Paid + Not tied to a job yet = Paid to crew, plus any bill marked paid with no check on file.
+- **Phone layout:** three columns (Job, Status, Billed / Paid) with `min-width:0`. The old seven-column table (540px) put every dollar figure past the right edge of a phone. Work-order states use the small `.crw-ist` chip; `woChip`'s uppercase pill was too wide.
+- **Production (non-admin):** unchanged, `jobsHtmlWO`.
+- **Also:** the Callbacks heading under the table was white on white in light mode since 1296. It now gets a light ink.
+- **Real data, read 28 Nov:** every crew's tab reconciles. The money "not tied to a job yet" is mostly checks not yet linked to bills, and bills before 2026 have no bank record to link to.
+- **Gates on the PC (jsdom 24.1.3), on 1494:**
+  - gate_1494 19/19, and it fails 16 on 1492. The 3 that pass on 1492 are the Invoices, Payments and production views, which 1494 must leave unchanged.
+  - gate_1492, gate_1491, gate_1490 all pass.
+  - check_build GREEN against 1492.
+  - Chromium render at 390px in both themes.
+- **Not verified:** the look on Theo's phone with a 173-job crew.
+- `patch_1494.py`, `gate_1494.js`.

@@ -11065,3 +11065,11 @@ Theo: give a named sales rep the assistant "but make sure he can only see his cl
 | **Checks linked to bills** | Crews › Payments: photo slot (`crew-docs` checks/…), "Pays #…", **Link invoices** picker | `crew_payment_invoices` (check → bill, amount). Refuses more than the check. `crew_payments.file_*` holds the check photo. |
 | **Reader: File under crew** | Read crew invoice (admin) | Files the bill in `crew_invoices`, not `job_costs`. Other logins, or "Not a crew bill", go to `job_costs` as in 1489. |
 | **Job Costs with crew bills** | Costs tab | A crew bill counts as labor ("CREW BILL"). A check linked to a bill is not counted a second time. Unpaid bills don't show in "All" as money out. |
+
+## Build 1494 (28 Nov 2026): a crew's Jobs, Invoices and Payments add up
+| Feature | Where | Notes |
+|---|---|---|
+| **Crews › Jobs built from the bills** | Crews card, Jobs tab, admin (`jobsHtml` / `jobsFor`) | One row per job: the crew's `crew_invoices` grouped by `project_id`, else by the bill's address (case, commas and spaces ignored), merged with any `crew_work_orders` row on the same project. Three columns so the money fits a phone: Job (date · WO #, "· N bills"), Status (Paid / Part paid / Open / Not linked, or the work order's state when there is no bill), Billed / Paid. A work order with no bill shows its amount grey with "WO" and is not counted as billed. |
+| **Jobs footer that reconciles** | under the Jobs table | Line 1: N jobs · Billed · Paid · Open · Not linked (· Work orders with no bill). Billed, Open and Not linked are the Invoices tab's figures to the cent; Paid is the Invoices tab's Paid plus any check recorded straight on a work order. Line 2: Paid to crew (every check, = the Payments tab's Paid to date) · Not tied to a job yet (every check minus what is linked to a bill or recorded on a work order). |
+| **Production's Jobs tab unchanged** | non-admin | `jobsHtmlWO`: the old work-order list, no money, because production cannot read the money tables. |
+| **Callbacks heading readable in light mode** | Crews › Jobs | `.crw-cbh` had only a dark fallback ink (`--crw-ink` is declared nowhere), so it was white on white in `rb-light` since 1296. |
