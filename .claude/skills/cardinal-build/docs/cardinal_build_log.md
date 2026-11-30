@@ -38674,3 +38674,21 @@ Theo: "The jobs for crews and payments don't add up". Built on the PC.
   - Chromium render at 390px in both themes.
 - **Not verified:** the look on Theo's phone with a 173-job crew.
 - `patch_1494.py`, `gate_1494.js`.
+
+## Build 1495 — the Cardinal Rolodex (30 Nov 2026)
+Theo, after a talk with Jerry Wamsley ("a general contact list, like a Rolodex ... just people we use, business to business"; "they shouldn't be in our prospect"), then "Start step 1". Built on the PC.
+- **What it is:** Menu › Daily › Rolodex, beside Suppliers. One list of the businesses and people Cardinal uses: Suppliers, Trades & subs, Realtors & property managers, Referral sources, Nonprofits & programs, Insurance, City/permits/inspectors, Other. Search, category chips with counts, Call and Email on every row, a detail card (Call, Text, Email, Map, Website), Add / Edit / Archive.
+- **Its own table, `rolodex_contacts`** (`rolodex_contacts.sql`, runs BEFORE this index.html). Never `projects`, so nothing here shows in the client or lead lists. RLS: every staff member reads and adds; the person who added a card or full access (`is_full_access()`: Theo, Joan, Curtis) edits or archives; hard delete is admin only and the app has no delete button; `staff_only_1407` restrictive gate. `category` is free text on purpose (a new category is one line in `CATS`, not a migration).
+- **One home per person:** Cardinal staff show read-only from `team_profiles` (TEAM tag), crews from `crews` (CREW tag; a sales rep cannot read crews, which is correct). Doors, not rebuilds: Suppliers screen, Crews, Community Partners (`openDirectory`), Adjuster Directory, Team page.
+- **Shell = Storm Data's (927):** class-shown `#cr-rdx`, `navSetView('rolodex')`, popstate close, `close(goHome)`. Registered in `hideAllViews()` (class list, closes through `close(false)`) and `navRestore()` (`case 'rolodex'`), main dispatcher `nav === 'rolodex'`. No scroll lock, no body observer. Palette `--rx-*`, every reference with a literal fallback; dark base, `rb-light` twin; Sun inherits the light twin.
+- **Glyphs:** `phone` and `rolodex` added to `CardinalIcons`; `rolodex` added to the rail's I2 and I5 maps.
+- **If the SQL has not run:** the screen says "The Rolodex isn't switched on yet", hides Add, and still lists the team and crews.
+- **Gates on the PC:**
+  - check_build GREEN against 1494 (marker `<script id="cr-rdx-script">`, absent from 1494).
+  - gate_1495.js (jsdom, real file) 38/38; on 1494 it is RED, 0 pass.
+  - render_1495.mjs (Chromium, 390px, Dark, Light and Sun, through `CardinalRBTheme.setMode`) 48/48: contrast floors, 11px floor, 44px targets, no sideways scroll, no page errors. On 1494 it is RED, "nothing to measure".
+  - audit_scrolllock GREEN (roster unchanged at 16).
+  - gate_types: 1495 is identical to 1494 (1,542 errors, TS2339 1405). Main was already over its baseline (+20); this build adds none. Its first draft added 3 (a `never`-typed `currentUser`, `isNaN(Date)`), fixed.
+  - gate_dupes: main was already 29 over its baseline; 1495 is 38. The 9 are this module's own scoped helpers (`esc`, `open`, `close`, `load`, `paint`, `me`, `host`, ...), the module idiom. Not rebaselined: that would also lock in the 29 from other builds. The global `ICO()` is reused rather than redefined.
+- **Not verified:** the look on Theo's phone; RLS against the live database (the SQL has not run yet).
+- `patch_1495.py` (scratchpad), `gate_1495.js`, `render_1495.mjs`, `rolodex_contacts.sql`.

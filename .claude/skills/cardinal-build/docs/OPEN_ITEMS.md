@@ -6559,3 +6559,8 @@ Theo, verbatim: "I don't know on calander put it on hold."
 - **Still detached, not changed (BUG_CLASSES 106):**
   - the payments receipt camera, `rcptAttach` in the main block. It sits on the payments side, which another session owns;
   - the NACHI admin upload, `cr-nachi-cm-script`.
+
+## 30 Nov 2026 (build 1495) — Wamsley's three CRM ideas, in Theo's order
+- ✅ **Step 1, the Rolodex: built (1495).** Run `rolodex_contacts.sql` BEFORE the index.html goes live.
+- 🟠 **Step 2, quote requests in one motion:** tick several supplier reps in the Rolodex, type the material list once, and each rep gets their own email with the job's PO in the subject, so replies thread for Theo's Grok bot to file. Rows already carry `data-key` for a select mode.
+- 🟠 **Step 3, one "Get a quote" form for the website and each rep's link / QR code** on the back of the business card: requests land in Leads under the rep who brought them, time-stamped ("nobody skates"). Theo to decide first: do general website leads go to him to hand out, or rotate among the reps? Which reps get QR cards?

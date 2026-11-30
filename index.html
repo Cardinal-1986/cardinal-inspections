@@ -4415,6 +4415,10 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
                retail-desk job, so it belongs in the section that never hides.
                Admins still get it relocated under Admin by reorg(). -->
           <button class="navopt" data-nav="suppliers" data-cri="warehouse lg">Suppliers</button>
+          <!-- 1495: the Rolodex - business contacts (supplier reps, trades, realtors,
+               referral sources). Daily, beside Suppliers: every desk uses it, so it
+               lives in the section that never hides. Its own table, never projects. -->
+          <button class="navopt" data-nav="rolodex" data-cri="rolodex lg">Rolodex</button>
 
           <div class="navsec">Sell</div>
           <button class="navopt" data-nav="quickinsp" data-cri="camera lg">Quick Inspection</button>
@@ -4509,7 +4513,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-11-28 build 1494<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-11-30 build 1495<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -21438,6 +21442,8 @@ function hideAllViews(){
       class, closed through its own close(false) so it does not send the
       user home while hideAllViews is on its way somewhere else. */
    { id:'cr-storm', api:window.CardinalStorm },
+   /* 1495: the Rolodex - class-shown like Storm, closed through its own close(false). */
+   { id:'cr-rdx', api:window.CardinalRolodex },
    /* 1022: the Line Item Library (admin) and the contract viewer — both are
       class-shown (.open) full-screen views that write the global scroll lock, and
       both were registered in neither hideAllViews nor navRestore, so navigating
@@ -22918,6 +22924,7 @@ navMenu.addEventListener('click', function(e){
   else if(nav === 'companydocs'){ openCompanyDocs(); }
   else if(nav === 'quickinsp'){ qiFreshStart(); }
   else if(nav === 'estimates' || nav === 'aiestimates'){ if(window.crOpenEstimates) window.crOpenEstimates(); } else if(nav === 'suppliers'){ if(window.CardinalABC) window.CardinalABC.open(); }
+  else if(nav === 'rolodex'){ if(window.CardinalRolodex) window.CardinalRolodex.open(); }   /* 1495 */
   else if(nav === 'claims'){ if(window.crOpenClaims) window.crOpenClaims(); }
   else if(nav === 'pricing'){ if(window.crOpenPricing) window.crOpenPricing('roofing'); }
   else if(nav === 'coach'){ if(window.CardinalCoach) window.CardinalCoach.open(); }
@@ -25660,7 +25667,10 @@ var CardinalIcons = (function(){
     box:        "<path d='M20.6 7.9v8.2a1.9 1.9 0 0 1-.95 1.65l-6.7 3.9a1.9 1.9 0 0 1-1.9 0l-6.7-3.9A1.9 1.9 0 0 1 3.4 16.1V7.9a1.9 1.9 0 0 1 .95-1.65l6.7-3.9a1.9 1.9 0 0 1 1.9 0l6.7 3.9A1.9 1.9 0 0 1 20.6 7.9z'/><path d='M3.7 6.9 12 11.7l8.3-4.8M12 21.3V11.7'/>",
     lock:       "<rect x='4.2' y='10.4' width='15.6' height='10.4' rx='2.2'/><path d='M7.9 10.4V7.3a4.1 4.1 0 0 1 8.2 0v3.1'/>",
     chat:       "<path d='M20.9 12.1a7.8 7.8 0 0 1-8.4 7.8 8.9 8.9 0 0 1-2.5-.4L4.3 21.2l1.6-5.2a7.5 7.5 0 0 1-1.4-4.3 7.8 7.8 0 0 1 8.4-7.5 7.8 7.8 0 0 1 8 7.5z'/>",
-    mail:       "<rect x='3.2' y='5' width='17.6' height='14' rx='2'/><path d='M3.8 7.2 12 12.4 20.2 7.2'/>"
+    mail:       "<rect x='3.2' y='5' width='17.6' height='14' rx='2'/><path d='M3.8 7.2 12 12.4 20.2 7.2'/>",
+    /* 1495: the Rolodex row and its Call buttons */
+    phone:      "<path d='M6.6 3.5h2.6l1.4 4.2-1.9 1.4a11.6 11.6 0 0 0 6.2 6.2l1.4-1.9 4.2 1.4v2.6a2.1 2.1 0 0 1-2.3 2.1A16.8 16.8 0 0 1 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z'/>",
+    rolodex:    "<rect x='3.4' y='7.4' width='17.2' height='10.8' rx='2'/><path d='M8.3 7.4V5.6a1.1 1.1 0 0 1 1.1-1.1h5.2a1.1 1.1 0 0 1 1.1 1.1v1.8M7.2 11.6h5.6M7.2 14.6h9.6M6.4 18.2 5.2 20.6M17.6 18.2l1.2 2.4'/>"
   };
   function get(name, cls){ return P[name] ? svg(P[name], cls) : ''; }
   /* 686: static markup cannot call get(), and a second pipeline of raw
@@ -32008,6 +32018,7 @@ function __histPush(st){
                                   window.CardinalRoute.open(window.__crRouteLast.who, window.__crRouteLast.day); break;   /* 1254 */
         case 'showcase':        if(window.CardinalShowcase) window.CardinalShowcase.open(); break;
         case 'storm':           if(window.CardinalStorm) window.CardinalStorm.open(); break;
+        case 'rolodex':         if(window.CardinalRolodex) window.CardinalRolodex.open(); break;   /* 1495 */
         case 'suppliers':       if(window.CardinalABC) window.CardinalABC.open(); break;
         /* Build 367: views added after this switch was written. */
         case 'communityHub':    if(window.CardinalCommunityHub) window.CardinalCommunityHub.show(); break;
@@ -47518,6 +47529,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1495, d:'2026-11-30', t:'The Rolodex', s:'A new Rolodex in the menu, under Daily, holds the businesses and people we use: supplier reps, trades and subs, realtors and property managers, referral sources, nonprofits, insurance, and the city. Search it, call or email from the list, and add a card with Add. It stays out of the client and lead lists. The team and the crews show in it too, from the Team page and Crews.' },
   { b: 1494, d:'2026-11-28', t:'A crew\u2019s Jobs, Invoices and Payments add up', s:'Crews \u203a Jobs now lists every job the crew billed, with what was billed and paid on each, using the same numbers as the Invoices tab. Underneath, Paid to crew is every check, and Not tied to a job yet is the money in checks still to link to a bill on the Payments tab.' },
   { b: 1487, d:'2026-11-25', t:'Jerry Wamsley on his work email', s:'Jerry Wamsley is now jwamsley@cardinalrenovations.net everywhere in the app. Picking him in Reassign or on a new lead gives him the job under the email he signs in with, his name shows on his jobs, and he can use the Ask button.' },
   { b: 1486, d:'2026-11-23', t:'Every note shows its date and time', s:'Notes on a client now show the day and time they were written, for example Nov 23, 2026 · 4:12 PM, instead of “3h ago”. The same stamp shows in the job list preview and on punch card notes.' },
@@ -79001,6 +79013,7 @@ adjusterdirectory:'<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx
 claimstracker:'<path d="M9.4 1.8h5.2a1.6 1.6 0 0 1 1.6 1.6v.9H7.8v-.9a1.6 1.6 0 0 1 1.6-1.6z"/><path fill-rule="evenodd" d="M6.2 3.6h1.6v2.8h8.4V3.6h1.6a2 2 0 0 1 2 2v13.8a2 2 0 0 1-2 2H6.2a2 2 0 0 1-2-2V5.6a2 2 0 0 1 2-2z"/><path d="m8 13.4 1.5-1.5 1.8 1.8 3.7-3.7 1.5 1.5-5.2 5.2z" fill="#0d0d10"/>',
 teamfeedback:'<path d="M4 3.5h16a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-8.6L6.5 21v-4H4a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2z"/>',
 supplementdesk:'<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="7.4" y="5" width="9.2" height="3.2" fill="#0d0d10"/><circle cx="9.2" cy="12" r="1.2" fill="#0d0d10"/><circle cx="12" cy="12" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="12" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="12" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="12" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="18.8" r="1.2" fill="#0d0d10"/>',
+rolodex:'<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V5.2A1.2 1.2 0 0 1 9.2 4h5.6A1.2 1.2 0 0 1 16 5.2V7z"/><rect x="6.5" y="10.8" width="7" height="1.7" fill="#0d0d10"/><rect x="6.5" y="14.2" width="11" height="1.7" fill="#0d0d10"/><path d="M6 19h2.4l-1.4 2.6H4.6zM15.6 19H18l1.4 2.6H17z"/>',   /* 1495 */
 generic:'<circle cx="12" cy="12" r="4.6"/>'
 };
 var I5 = {
@@ -79040,6 +79053,7 @@ adjusterdirectory:'<rect x="3.5" y="5" width="17" height="14" rx="2" class="m"/>
 claimstracker:'<path d="M8.6 4.2H6.4a2 2 0 0 0-2 2v13.4a2 2 0 0 0 2 2h11.2a2 2 0 0 0 2-2V6.2a2 2 0 0 0-2-2h-2.2" class="m"/><rect x="8.4" y="2.4" width="7.2" height="3.6" rx="1.4" class="m"/><path d="m8.6 13.2 2.3 2.3 4.5-4.5"/>',
 teamfeedback:'<path d="M4 4.5h16v11H11l-4.5 4v-4H4z" class="m"/><path d="M8 9h8M8 12h5"/>',
 supplementdesk:'<rect x="5.5" y="3" width="13" height="18" rx="2" class="m"/><path d="M8.5 6.8h7"/><circle cx="9" cy="12.4" r="1" class="m"/><circle cx="12" cy="12.4" r="1" class="m"/><circle cx="15" cy="12.4" r="1" class="m"/><circle cx="9" cy="16.4" r="1" class="m"/><circle cx="12" cy="16.4" r="1" class="m"/><circle cx="15" cy="16.4" r="1" class="m"/>',
+rolodex:'<rect x="3.5" y="7.5" width="17" height="11" rx="2" class="m"/><path d="M8.5 7.5V5.5h7v2"/><path d="M7 12h6M7 15h9" class="m"/>',   /* 1495 */
 generic:'<circle cx="12" cy="12" r="4.2"/>'   /* 1430: the dark dot's shape, not a dash */
 };
 /* the label carries its emoji ("📅 Schedule Board") because the rows
@@ -104577,6 +104591,588 @@ window.addEventListener('hashchange', fromHash);
 fromHash();
 
 window.CardinalCrewInvoice = Object.assign(window.CardinalCrewInvoice || {}, { open: open, matchJob: matchJob });
+})();
+</script>
+
+<style id="cr-rdx-styles">
+/* ── Cardinal Rolodex (1495) ────────────────────────────────────────────────
+   One reference list of the business-to-business people Cardinal uses —
+   supplier reps, trades, realtors and property managers, referral sources,
+   nonprofits, insurance, city and inspectors. Theo, 30 Nov 2026, from a talk
+   with Jerry Wamsley: "a general contact list, like a Rolodex ... it's just
+   people we use, business to business", and "they shouldn't be in our
+   prospect". So it is its own table (rolodex_contacts), never projects.
+
+   Shell copied from Storm Data (927): class-shown overlay, popstate close,
+   registered in hideAllViews() and navRestore(). Own palette, every reference
+   carrying a literal fallback (the Crews/Storm habit, immune to the 448-449
+   token-stripping class). Dark is the base; the rb-light twin below follows
+   the app setting.
+
+   NO SCROLL LOCK and NO document.body OBSERVER. The panel is position:fixed
+   inset:0 with its own scroller and overscroll-behavior:contain, so there is
+   nothing behind it to grab; and #navMenu is static markup, so there is
+   nothing to watch for. */
+#cr-rdx{
+  --rx-bg:#0e1013; --rx-card:#16191e; --rx-card2:#1d2128; --rx-ink:#eef1f5;
+  --rx-mute:#9aa3ad; --rx-mute2:#bcc3cc; --rx-line:rgba(255,255,255,.12);
+  --rx-line2:rgba(255,255,255,.07); --rx-acc:#ef5a62; --rx-btn:#c8202e; --rx-btnink:#ffffff;
+  --rx-chip:#20242b;
+  display:none; position:fixed; inset:0; z-index:9480; overflow-y:auto;
+  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  background:var(--rx-bg,#0e1013); color:var(--rx-ink,#eef1f5);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+}
+#cr-rdx.open{display:block}
+#cr-rdx .rxw{max-width:860px;margin:0 auto;
+  padding:max(18px,env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom,0px))}
+#cr-rdx .rxtop{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+#cr-rdx .rxback{flex:0 0 auto;width:44px;height:44px;border-radius:11px;cursor:pointer;
+  background:transparent;border:1px solid var(--rx-line,rgba(255,255,255,.12));
+  color:var(--rx-mute2,#bcc3cc);font-size:20px;line-height:1;margin-top:2px;font-family:inherit}
+#cr-rdx .rxhd{flex:1;min-width:0}
+#cr-rdx h1{margin:0;font:700 clamp(26px,6vw,34px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.02em;
+  overflow-wrap:anywhere}
+#cr-rdx .rxsub{margin:7px 0 0;font:600 11px ui-monospace,'SF Mono',Menlo,monospace;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxbtn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
+  padding:0 16px;border-radius:10px;cursor:pointer;font:700 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+  background:transparent;color:var(--rx-ink,#eef1f5);border:1px solid var(--rx-line,rgba(255,255,255,.12));
+  text-decoration:none;white-space:nowrap}
+#cr-rdx .rxbtn.pri{background:var(--rx-btn,#c8202e);border-color:var(--rx-btn,#c8202e);color:var(--rx-btnink,#ffffff)}
+#cr-rdx .rxbtn.warn{color:var(--rx-acc,#ef5a62);border-color:var(--rx-acc,#ef5a62)}
+#cr-rdx .rxbtn[disabled]{opacity:.55;cursor:default}
+#cr-rdx .rxbtn .cri{width:18px;height:18px}
+#cr-rdx .rxsearch{display:block;width:100%;box-sizing:border-box;min-height:46px;padding:0 14px;
+  border-radius:11px;border:1px solid var(--rx-line,rgba(255,255,255,.12));
+  background:var(--rx-card,#16191e);color:var(--rx-ink,#eef1f5);font-family:inherit;font-size:16px;line-height:1.2}
+#cr-rdx .rxsearch::placeholder{color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxchips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;margin:0 -16px;padding-left:16px;padding-right:16px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#cr-rdx .rxchips::-webkit-scrollbar{display:none}
+#cr-rdx .rxchip{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;
+  background:var(--rx-chip,#20242b);border:1px solid var(--rx-line,rgba(255,255,255,.12));
+  color:var(--rx-mute2,#bcc3cc);font:600 13px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:nowrap}
+#cr-rdx .rxchip b{font-weight:800;margin-left:6px}
+#cr-rdx .rxchip.on{background:var(--rx-ink,#eef1f5);border-color:var(--rx-ink,#eef1f5);color:var(--rx-bg,#0e1013)}
+#cr-rdx .rxrule{display:flex;align-items:baseline;gap:12px;margin:22px 0 10px;
+  font:800 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxrule::after{content:'';flex:1;height:1px;background:var(--rx-line,rgba(255,255,255,.12))}
+#cr-rdx .rxrow{display:flex;align-items:center;gap:8px;background:var(--rx-card,#16191e);
+  border:1px solid var(--rx-line,rgba(255,255,255,.12));border-radius:11px;margin-bottom:8px;padding:4px 6px 4px 4px}
+#cr-rdx .rxmain{flex:1;min-width:0;display:block;text-align:left;background:none;border:0;cursor:pointer;
+  color:inherit;font:inherit;padding:9px 10px;min-height:52px;border-radius:9px}
+#cr-rdx .rxmain:hover{background:var(--rx-card2,#1d2128)}
+#cr-rdx .rxname{display:block;font-weight:700;font-size:15px;line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr-rdx .rxmeta{display:block;font-size:13px;line-height:1.4;color:var(--rx-mute,#9aa3ad);margin-top:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr-rdx .rxtag{display:inline-block;vertical-align:1px;margin-left:7px;padding:2px 6px;border-radius:5px;
+  font:700 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.06em;
+  color:var(--rx-mute2,#bcc3cc);border:1px solid var(--rx-line,rgba(255,255,255,.12))}
+#cr-rdx .rxic{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;
+  border-radius:10px;border:1px solid var(--rx-line,rgba(255,255,255,.12));color:var(--rx-ink,#eef1f5);text-decoration:none}
+#cr-rdx .rxic .cri{width:20px;height:20px}
+#cr-rdx .rxdoor{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;text-align:left;cursor:pointer;
+  background:transparent;border:1px dashed var(--rx-line,rgba(255,255,255,.12));border-radius:11px;
+  color:var(--rx-mute2,#bcc3cc);padding:12px 14px;min-height:52px;margin-bottom:8px;font:inherit}
+#cr-rdx .rxdoor b{display:block;font-size:14px;color:var(--rx-ink,#eef1f5)}
+#cr-rdx .rxdoor small{display:block;font-size:13px;color:var(--rx-mute,#9aa3ad);margin-top:2px;line-height:1.4}
+#cr-rdx .rxdoor .go{margin-left:auto;flex:0 0 auto;font-size:18px;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxnote{padding:26px 14px;text-align:center;color:var(--rx-mute,#9aa3ad);font-size:15px;line-height:1.6}
+#cr-rdx .rxnote b{color:var(--rx-ink,#eef1f5)}
+#cr-rdx .rxcount{margin:10px 0 0;font-size:13px;color:var(--rx-mute,#9aa3ad)}
+/* detail */
+#cr-rdx .rxcat{display:inline-block;margin-top:9px;padding:4px 9px;border-radius:999px;font-weight:700;font-size:12px;line-height:1.2;
+  color:var(--rx-mute2,#bcc3cc);border:1px solid var(--rx-line,rgba(255,255,255,.12))}
+#cr-rdx .rxacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:16px 0 4px}
+#cr-rdx .rxacts .rxbtn{width:100%;min-height:50px}
+#cr-rdx .rxinfo{background:var(--rx-card,#16191e);border:1px solid var(--rx-line,rgba(255,255,255,.12));
+  border-radius:12px;margin-top:14px;overflow:hidden}
+#cr-rdx .rxi{padding:11px 14px;border-bottom:1px solid var(--rx-line2,rgba(255,255,255,.07))}
+#cr-rdx .rxi:last-child{border-bottom:0}
+#cr-rdx .rxi .l{font:700 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxi .v{margin-top:4px;font-size:15px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+#cr-rdx .rxi .v a{color:var(--rx-ink,#eef1f5)}
+#cr-rdx .rxfoot{margin-top:12px;font-size:13px;color:var(--rx-mute,#9aa3ad);line-height:1.5}
+#cr-rdx .rxbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+/* form */
+#cr-rdx .rxform{display:grid;grid-template-columns:1fr;gap:12px}
+#cr-rdx .rxf label{display:block;margin-bottom:5px;font:700 11px ui-monospace,'SF Mono',Menlo,monospace;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxf input,#cr-rdx .rxf select,#cr-rdx .rxf textarea{display:block;width:100%;box-sizing:border-box;min-height:46px;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--rx-line,rgba(255,255,255,.12));
+  background:var(--rx-card,#16191e);color:var(--rx-ink,#eef1f5);font-family:inherit;font-size:16px;line-height:1.3}
+#cr-rdx .rxf textarea{min-height:96px;resize:vertical}
+#cr-rdx .rxf .hint{margin-top:5px;font-size:13px;color:var(--rx-mute,#9aa3ad);line-height:1.4}
+#cr-rdx .rxerr{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:14px;line-height:1.45;
+  color:var(--rx-acc,#ef5a62);border:1px solid var(--rx-acc,#ef5a62)}
+@media (min-width:640px){
+  #cr-rdx .rxform{grid-template-columns:1fr 1fr}
+  #cr-rdx .rxf.full{grid-column:1 / -1}
+}
+@media (min-width:1100px){ body.cr-lnav-on #cr-rdx{left:var(--lnav-w,0px)} }
+/* Light mode follows the app setting, the 1231 rule ("Follow the settings"). */
+:root[data-theme="rb-light"] #cr-rdx{
+  --rx-bg:#f5f6f8; --rx-card:#ffffff; --rx-card2:#eef1f5; --rx-ink:#161a20;
+  --rx-mute:#5a6472; --rx-mute2:#3d4652; --rx-line:rgba(0,0,0,.14);
+  --rx-line2:rgba(0,0,0,.07); --rx-acc:#b3261e; --rx-btn:#b3261e; --rx-chip:#eef1f5;
+}
+</style>
+<script id="cr-rdx-script">
+/* 1495: the Cardinal Rolodex — business contacts, kept out of the lead and
+   client lists. Theo, 30 Nov 2026: "Start step 1". Step 2 (tick several
+   supplier reps and send each one a quote request) builds on this list; the
+   rows carry data-key so a select mode can be added without reshaping them.
+
+   ONE HOME PER PERSON. Cardinal staff come from team_profiles and crews from
+   crews, read-only, so nobody is copied into a second table. The Suppliers
+   screen, Crews, Community Partners, the Adjuster Directory and the Team page
+   are reached through doors in their categories, not rebuilt here.
+
+   Shell = Storm Data's: class-shown overlay, navSetView('rolodex'), popstate
+   close, close(goHome) that hideAllViews() calls with false. */
+(function(){
+'use strict';
+var MOUNT = 'cr-rdx';
+var el = null, busy = false, loadErr = null, missing = false;
+var own = [], team = [], crews = [];
+var st = { view:'list', cat:'all', q:'', key:null, editKey:null, draft:null, formErr:'',
+           saving:false, dupOk:false, armArchive:false };
+/* category is free text in rolodex_contacts on purpose (no CHECK): a new
+   category is one line here, not a migration. 'staff' is never written —
+   those rows come from the Team page. */
+var CATS = [
+  { k:'supplier',  label:'Suppliers',                    hint:'Supply houses and their reps: ABC, SRS, Marsh and the rest' },
+  { k:'trade',     label:'Trades & subs',                hint:'Carpenters, electricians, plumbers, HVAC, masons, dumpsters' },
+  { k:'realtor',   label:'Realtors & property managers', hint:'Agents and managers who send work or need it' },
+  { k:'referral',  label:'Referral sources',             hint:'People and businesses who send us customers' },
+  { k:'nonprofit', label:'Nonprofits & programs',        hint:'Home-repair programs, community groups, funders' },
+  { k:'insurance', label:'Insurance',                    hint:'Agents, adjusters and carriers' },
+  { k:'city',      label:'City, permits & inspectors',   hint:'Building departments, inspectors, utilities' },
+  { k:'staff',     label:'Cardinal team',                hint:'From the Team page', builtIn:true },
+  { k:'other',     label:'Other',                        hint:'Anyone else we use' }
+];
+/* mirrors is_full_access() in SQL — theo@, joan@, curtis@. One grows, both grow.
+   The UI only hides buttons; rolodex_contacts_update is the real fence. */
+var FULL = ['theo@cardinalrenovations.net','joan@cardinalrenovations.net','curtis@cardinalrenovations.net'];
+
+/* ICO() is the main block's ONE global declaration ("deliberately global"), not
+   redefined here — gate_dupes would count a third copy. */
+function esc(s){
+  return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
+    return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function trim(v){ v = String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); return v || null; }
+function me(){
+  var e = '';
+  try{ e = (window.my_email && window.my_email()) || ''; }catch(_){}
+  var cu = /** @type {any} */ (window.currentUser);
+  if(!e && cu && cu.email) e = cu.email;
+  return String(e || '').toLowerCase();
+}
+function catOf(k){ for(var i = 0; i < CATS.length; i++) if(CATS[i].k === k) return CATS[i]; return CATS[CATS.length - 1]; }
+function host(){
+  if(el && el.isConnected) return el;
+  el = document.getElementById(MOUNT);
+  if(!el){
+    el = document.createElement('div');
+    el.id = MOUNT;
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'Rolodex');
+    document.body.appendChild(el);
+  }
+  if(!el.dataset.wired){ el.addEventListener('click', onClick); el.addEventListener('input', onInput); el.dataset.wired = '1'; }
+  return el;
+}
+function fromOwn(r){
+  var c = CATS.some(function(x){ return x.k === r.category; }) ? r.category : 'other';
+  return { key:'o:' + r.id, id:r.id, src:'own', cat:c, company:r.company, name:r.name, role:r.role,
+           specialty:r.specialty, phone:r.phone, email:r.email, website:r.website, address:r.address,
+           notes:r.notes, created_by:r.created_by, created_at:r.created_at, updated_at:r.updated_at };
+}
+function fromTeam(t){
+  return { key:'t:' + String(t.email || '').toLowerCase(), src:'team', cat:'staff', name:t.name || t.email,
+           role:t.title || '', phone:t.phone, email:t.email };
+}
+function fromCrew(c){
+  return { key:'c:' + c.id, id:c.id, src:'crew', cat:'trade', company:c.name, name:c.contact_name,
+           specialty:c.trade ? c.trade + ' crew' : 'Crew', phone:c.contact_phone, email:c.contact_email, address:c.address };
+}
+function title(r){ return r.company || r.name || '(no name)'; }
+function subline(r){
+  var a = [];
+  if(r.company && r.name) a.push(r.name);
+  if(r.role) a.push(r.role);
+  if(r.specialty) a.push(r.specialty);
+  return a.join(' · ');
+}
+function hay(r){
+  return [r.company, r.name, r.role, r.specialty, r.phone, r.email, r.website, r.address, r.notes, catOf(r.cat).label]
+    .join(' ').toLowerCase();
+}
+function byTitle(a, b){ return title(a).toLowerCase() < title(b).toLowerCase() ? -1 : title(a).toLowerCase() > title(b).toLowerCase() ? 1 : 0; }
+function all(){ return own.concat(team, crews); }
+function find(key){ var a = all(); for(var i = 0; i < a.length; i++) if(a[i].key === key) return a[i]; return null; }
+function canEdit(r){
+  if(!r || r.src !== 'own') return false;
+  var m = me();
+  return !!m && (String(r.created_by || '').toLowerCase() === m || FULL.indexOf(m) !== -1);
+}
+function digits(p){ return String(p || '').replace(/[^\d+]/g, ''); }
+function telHref(p){ var d = digits(p); return d.replace(/\D/g, '').length >= 7 ? d : ''; }
+function mailOk(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '')); }
+function webHref(w){
+  w = trim(w); if(!w) return '';
+  if(!/^https?:\/\//i.test(w)) w = 'https://' + w;
+  return /^https?:\/\/[^\s<>"']+$/i.test(w) ? w : '';
+}
+function who(email){
+  var e = String(email || '').toLowerCase();
+  for(var i = 0; i < team.length; i++) if(String(team[i].email || '').toLowerCase() === e) return team[i].name;
+  return email || 'someone';
+}
+function shortDate(iso){
+  var d = iso ? new Date(iso) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '';
+}
+
+/* Doors: the existing screens, reached from their category. Each closes the
+   Rolodex WITHOUT sending home first, then opens its target — the Sales Floor
+   pattern ("close(false); window.X.open()"). */
+var DOORS = {
+  supplier:  { id:'abc',      t:'Suppliers screen',     s:'ABC Supply account, catalog and orders',
+               ok:function(){ return !!window.CardinalABC; },     go:function(){ window.CardinalABC.open(); } },
+  trade:     { id:'crews',    t:'Crews',                s:'Crew records, insurance papers, rates and work orders',
+               ok:function(){ return !!window.CardinalCrews && crews.length > 0; }, go:function(){ window.CardinalCrews.open(); } },
+  nonprofit: { id:'partners', t:'Community Partners',   s:'Habitat and the other funding partners, with their jobs',
+               ok:function(){ return !!(window.CardinalCommunityPartners && window.CardinalCommunityPartners.openDirectory); },
+               go:function(){ window.CardinalCommunityPartners.openDirectory(); } },
+  insurance: { id:'adjusters',t:'Adjuster Directory',   s:'Every adjuster on a Cardinal claim, and how they write',
+               ok:function(){ return !!window.CardinalAdjusters; }, go:function(){ window.CardinalAdjusters.open(); } },
+  staff:     { id:'team',     t:'Team page',            s:'Add or change a teammate there',
+               ok:function(){ return typeof window.openTeamView === 'function'; }, go:function(){ window.openTeamView(); } }
+};
+
+async function load(){
+  busy = true; loadErr = null; missing = false; paint();
+  var cx = window.supa;
+  if(!cx || !cx.from){ busy = false; loadErr = 'You are not signed in.'; paint(); return; }
+  try{
+    var r = await cx.from('rolodex_contacts').select('*').eq('archived', false).limit(3000);
+    if(r.error) throw r.error;
+    own = (r.data || []).map(fromOwn);
+  }catch(e){
+    own = [];
+    var m = String((e && (e.message || e.code)) || e);
+    /* Name the failure. "No contacts" when the table is missing is a lie. */
+    missing = /rolodex_contacts/.test(m) && /(does not exist|could not find|schema cache|PGRST205|42P01)/i.test(m + ' ' + (e && e.code));
+    loadErr = m;
+  }
+  /* The read-only rows never block the list: a sales rep cannot read crews, and that is correct. */
+  try{
+    var t = await cx.from('team_profiles').select('email,name,title,phone').limit(300);
+    team = ((t && t.data) || []).filter(function(x){ return x && (x.name || x.email); }).map(fromTeam);
+  }catch(_){ team = []; }
+  try{
+    var c = await cx.from('crews').select('id,name,trade,contact_name,contact_phone,contact_email,address,archived').limit(500);
+    crews = ((c && c.data) || []).filter(function(x){ return x && !x.archived && x.name; }).map(fromCrew);
+  }catch(_){ crews = []; }
+  busy = false; paint();
+}
+
+function top(h1, sub, right){
+  return '<div class="rxtop"><button type="button" class="rxback" data-act="back" aria-label="Back">‹</button>' +
+    '<div class="rxhd"><h1>' + h1 + '</h1>' + (sub ? '<p class="rxsub">' + sub + '</p>' : '') + '</div>' +
+    (right || '') + '</div>';
+}
+function rowHTML(r){
+  var tag = r.src === 'team' ? '<span class="rxtag">TEAM</span>' : r.src === 'crew' ? '<span class="rxtag">CREW</span>' : '';
+  var tel = telHref(r.phone), mail = mailOk(r.email) ? r.email : '';
+  return '<div class="rxrow" data-key="' + esc(r.key) + '">' +
+    '<button type="button" class="rxmain" data-open="' + esc(r.key) + '">' +
+      '<span class="rxname">' + esc(title(r)) + tag + '</span>' +
+      (subline(r) ? '<span class="rxmeta">' + esc(subline(r)) + '</span>' : '') +
+    '</button>' +
+    (tel ? '<a class="rxic" href="tel:' + esc(tel) + '" aria-label="Call ' + esc(title(r)) + '">' + ICO('phone') + '</a>' : '') +
+    (mail ? '<a class="rxic" href="mailto:' + esc(mail) + '" aria-label="Email ' + esc(title(r)) + '">' + ICO('mail') + '</a>' : '') +
+  '</div>';
+}
+function doorHTML(k){
+  var d = DOORS[k];
+  if(!d || !d.ok()) return '';
+  return '<button type="button" class="rxdoor" data-door="' + esc(k) + '"><span><b>' + esc(d.t) + '</b><small>' +
+    esc(d.s) + '</small></span><span class="go" aria-hidden="true">›</span></button>';
+}
+function resultsHTML(){
+  var q = st.q.replace(/^\s+|\s+$/g, '').toLowerCase();
+  var rows = all().filter(function(r){ return (st.cat === 'all' || r.cat === st.cat) && (!q || hay(r).indexOf(q) !== -1); });
+  var out = '', n = 0;
+  CATS.forEach(function(c){
+    if(st.cat !== 'all' && st.cat !== c.k) return;
+    var items = rows.filter(function(r){ return r.cat === c.k; }).sort(byTitle);
+    var door = q ? '' : doorHTML(c.k);
+    if(!items.length && !door && !(st.cat === c.k && !q)) return;
+    n += items.length;
+    out += '<div class="rxrule">' + esc(c.label) + (items.length ? ' · ' + items.length : '') + '</div>' +
+      items.map(rowHTML).join('') + door +
+      (!items.length && !q && st.cat === c.k && !c.builtIn
+        ? '<div class="rxnote">Nobody here yet. ' + esc(c.hint) + '.</div>' : '');
+  });
+  if(!out){
+    out = q ? '<div class="rxnote">Nothing matches “' + esc(st.q) + '”.</div>'
+            : '<div class="rxnote"><b>The Rolodex is empty.</b><br>Add the supplier reps, carpenters, realtors and referral sources you call.</div>';
+  }
+  var cnt = '<p class="rxcount">' + n + ' contact' + (n === 1 ? '' : 's') + (q ? ' match' : '') + '</p>';
+  return cnt + out;
+}
+function chipsHTML(){
+  var a = all(), counts = {};
+  a.forEach(function(r){ counts[r.cat] = (counts[r.cat] || 0) + 1; });
+  return '<div class="rxchips" role="group" aria-label="Categories">' +
+    '<button type="button" class="rxchip' + (st.cat === 'all' ? ' on' : '') + '" data-chip="all" aria-pressed="' + (st.cat === 'all') + '">All<b>' + a.length + '</b></button>' +
+    CATS.map(function(c){
+      return '<button type="button" class="rxchip' + (st.cat === c.k ? ' on' : '') + '" data-chip="' + c.k + '" aria-pressed="' + (st.cat === c.k) + '">' +
+        esc(c.label) + '<b>' + (counts[c.k] || 0) + '</b></button>';
+    }).join('') + '</div>';
+}
+function listHTML(){
+  var add = missing ? '' : '<button type="button" class="rxbtn pri" data-act="add" aria-label="Add a contact">+ Add</button>';
+  var body;
+  if(busy){
+    body = '<div class="rxnote">Opening the Rolodex…</div>';
+  }else{
+    body = (missing
+      ? '<div class="rxerr" data-rx-missing><b>The Rolodex isn’t switched on yet.</b> Its table has not been created, so nothing can be added. ' +
+        'The team list and crews below still work. (rolodex_contacts.sql runs first.)</div>'
+      : loadErr ? '<div class="rxerr"><b>Couldn’t load the Rolodex.</b> ' + esc(loadErr) +
+        ' <button type="button" class="rxbtn" data-act="retry" style="margin-top:10px">Try again</button></div>' : '') +
+      '<input type="search" class="rxsearch" data-q placeholder="Search name, company, trade" value="' + esc(st.q) + '" aria-label="Search the Rolodex">' +
+      chipsHTML() + '<div data-results>' + resultsHTML() + '</div>';
+  }
+  return top('Rolodex', 'Business contacts', add) + body;
+}
+function detailHTML(r){
+  if(!r) return listHTML();
+  var c = catOf(r.cat), tel = telHref(r.phone), mail = mailOk(r.email) ? r.email : '', web = webHref(r.website);
+  var acts = '';
+  if(tel) acts += '<a class="rxbtn pri" href="tel:' + esc(tel) + '">' + ICO('phone') + 'Call</a>' +
+                  '<a class="rxbtn" href="sms:' + esc(tel) + '">' + ICO('chat') + 'Text</a>';
+  if(mail) acts += '<a class="rxbtn" href="mailto:' + esc(mail) + '">' + ICO('mail') + 'Email</a>';
+  if(r.address) acts += '<a class="rxbtn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&amp;query=' +
+                  esc(encodeURIComponent(r.address)) + '">' + ICO('pin') + 'Map</a>';
+  if(web) acts += '<a class="rxbtn" target="_blank" rel="noopener" href="' + esc(web) + '">' + ICO('compass') + 'Website</a>';
+  var info = [['Company', r.company], ['Contact', r.company ? r.name : ''], ['Role', r.role], ['What they do', r.specialty],
+              ['Phone', r.phone], ['Email', r.email], ['Website', r.website], ['Address', r.address], ['Notes', r.notes]]
+    .filter(function(x){ return trim(x[1]); })
+    .map(function(x){ return '<div class="rxi"><div class="l">' + esc(x[0]) + '</div><div class="v">' + esc(x[1]) + '</div></div>'; }).join('');
+  var foot = '', bar = '';
+  if(r.src === 'own'){
+    foot = '<div class="rxfoot">Added by ' + esc(who(r.created_by)) + (shortDate(r.created_at) ? ' on ' + esc(shortDate(r.created_at)) : '') + '.</div>';
+    if(canEdit(r)) bar = '<div class="rxbar"><button type="button" class="rxbtn" data-act="edit">' + ICO('pencil') + 'Edit</button>' +
+      '<button type="button" class="rxbtn warn" data-act="archive">' + (st.armArchive ? 'Tap again to archive' : 'Archive') + '</button></div>';
+  }else{
+    var dk = r.src === 'team' ? 'staff' : 'trade';
+    foot = '<div class="rxfoot">' + (r.src === 'team' ? 'From the Team page.' : 'From Crews.') + ' Change it there.</div>';
+    bar = doorHTML(dk) ? '<div class="rxbar">' + doorHTML(dk) + '</div>' : '';
+  }
+  return top(esc(title(r)), esc(subline(r) || ''), '') +
+    '<span class="rxcat">' + esc(c.label) + '</span>' +
+    (acts ? '<div class="rxacts">' + acts + '</div>' : '') +
+    (info ? '<div class="rxinfo">' + info + '</div>' : '') + foot + bar;
+}
+var FIELDS = [
+  ['company','Company','text','e.g. ABC Supply – Dayton', ''],
+  ['name','Person','text','Who you call', ''],
+  ['role','Role','text','e.g. Outside sales rep', ''],
+  ['specialty','What they do','text','e.g. Carpenter, permits, gutters', ''],
+  ['phone','Phone','tel','', ''],
+  ['email','Email','email','', ''],
+  ['website','Website','url','', ''],
+  ['address','Address','text','', 'full'],
+  ['notes','Notes','area','Account number, how we know them, best time to call', 'full']
+];
+function formHTML(){
+  var d = st.draft || {};
+  var opts = CATS.filter(function(c){ return !c.builtIn; }).map(function(c){
+    return '<option value="' + c.k + '"' + (d.category === c.k ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+  }).join('');
+  var f = '<div class="rxf full"><label for="rx-f-category">Category</label><select id="rx-f-category" data-f="category">' + opts + '</select></div>' +
+    FIELDS.map(function(x){
+      var id = 'rx-f-' + x[0], v = esc(d[x[0]] || '');
+      var input = x[2] === 'area'
+        ? '<textarea id="' + id + '" data-f="' + x[0] + '" placeholder="' + esc(x[3]) + '">' + v + '</textarea>'
+        : '<input id="' + id + '" data-f="' + x[0] + '" type="' + x[2] + '" value="' + v + '" placeholder="' + esc(x[3]) + '"' +
+          (x[2] === 'tel' ? ' inputmode="tel" autocomplete="tel"' : x[2] === 'email' ? ' inputmode="email" autocomplete="email"' : '') + '>';
+      return '<div class="rxf' + (x[4] ? ' full' : '') + '"><label for="' + id + '">' + esc(x[1]) + '</label>' + input + '</div>';
+    }).join('');
+  return top(st.editKey ? 'Edit contact' : 'New contact', 'Cardinal · Rolodex', '') +
+    '<div class="rxform">' + f + '</div>' +
+    (st.formErr ? '<div class="rxerr" role="alert">' + st.formErr + '</div>' : '') +
+    '<div class="rxbar"><button type="button" class="rxbtn pri" data-act="save"' + (st.saving ? ' disabled' : '') + '>' +
+      (st.saving ? 'Saving…' : (st.dupOk ? 'Save anyway' : 'Save')) + '</button>' +
+    '<button type="button" class="rxbtn" data-act="cancel">Cancel</button></div>';
+}
+function paint(){
+  var h = host();
+  var inner = st.view === 'detail' ? detailHTML(find(st.key)) : st.view === 'form' ? formHTML() : listHTML();
+  h.innerHTML = '<div class="rxw">' + inner + '</div>';
+}
+function paintResults(){
+  var r = host().querySelector('[data-results]');
+  if(r) r.innerHTML = resultsHTML(); else paint();
+}
+function readForm(){
+  var d = {}, h = host();
+  Array.prototype.forEach.call(h.querySelectorAll('[data-f]'), function(i){ d[i.getAttribute('data-f')] = i.value; });
+  return d;
+}
+function duplicateOf(d){
+  var em = String(d.email || '').toLowerCase(), ph = String(d.phone || '').replace(/\D/g, '');
+  var nm = (String(d.company || '') + '|' + String(d.name || '')).toLowerCase().replace(/\s+/g, ' ');
+  for(var i = 0; i < own.length; i++){
+    var r = own[i];
+    if(st.editKey && r.key === st.editKey) continue;
+    if(em && String(r.email || '').toLowerCase() === em) return r;
+    if(ph.length >= 7 && String(r.phone || '').replace(/\D/g, '') === ph) return r;
+    if(nm !== '|' && (String(r.company || '') + '|' + String(r.name || '')).toLowerCase().replace(/\s+/g, ' ') === nm) return r;
+  }
+  return null;
+}
+async function save(){
+  if(st.saving) return;
+  var d = readForm(); st.draft = d; st.formErr = '';
+  if(!trim(d.company) && !trim(d.name)){ st.formErr = 'Add a company or a person’s name.'; paint(); return; }
+  if(trim(d.email) && !mailOk(trim(d.email))){ st.formErr = 'That email address doesn’t look right.'; paint(); return; }
+  /* New cards only: an edit was already let through once, and asking again on
+     every later edit of a deliberate second card is nagging, not a guard. */
+  var dup = st.editKey ? null : duplicateOf(d);
+  if(dup && !st.dupOk){
+    st.dupOk = true;
+    st.formErr = 'Already in the Rolodex: <b>' + esc(title(dup)) + '</b>' + (subline(dup) ? ' (' + esc(subline(dup)) + ')' : '') + '. Tap Save anyway to add a second card.';
+    paint(); return;
+  }
+  var cx = window.supa;
+  if(!cx || !cx.from){ st.formErr = 'You are not signed in.'; paint(); return; }
+  var row = { category: catOf(d.category).builtIn ? 'other' : (trim(d.category) || 'other') };
+  FIELDS.forEach(function(x){ row[x[0]] = trim(d[x[0]]); });
+  if(row.email) row.email = row.email.toLowerCase();
+  row.updated_at = new Date().toISOString();
+  row.updated_by = me() || null;
+  st.saving = true; paint();
+  var res;
+  try{
+    if(st.editKey){
+      var cur = find(st.editKey);
+      res = await cx.from('rolodex_contacts').update(row).eq('id', cur && cur.id).select().single();
+    }else{
+      res = await cx.from('rolodex_contacts').insert(row).select().single();
+    }
+  }catch(e){ res = { error: e }; }
+  st.saving = false;
+  if(!res || res.error || !res.data){
+    var er = (res && res.error) || {};
+    /* A refused update comes back as zero rows (PGRST116), not as a permission error. */
+    st.formErr = st.editKey && (er.code === 'PGRST116' || !res.data)
+      ? 'Only the person who added this card, Theo, Joan or Curtis can change it.'
+      : 'Couldn’t save: ' + esc(er.message || er.code || 'unknown error');
+    paint(); return;
+  }
+  var saved = fromOwn(res.data);
+  own = own.filter(function(r){ return r.key !== saved.key; }).concat([saved]);
+  st.view = 'detail'; st.key = saved.key; st.editKey = null; st.draft = null; st.dupOk = false; st.armArchive = false;
+  paint(); host().scrollTop = 0;
+  try{ if(window.crToastOk) window.crToastOk('Saved to the Rolodex'); }catch(_){}
+}
+async function archive(){
+  var r = find(st.key);
+  if(!r || !canEdit(r)) return;
+  if(!st.armArchive){ st.armArchive = true; paint(); return; }
+  st.armArchive = false;
+  var res;
+  try{
+    res = await window.supa.from('rolodex_contacts').update({ archived:true, updated_at:new Date().toISOString(), updated_by: me() || null })
+      .eq('id', r.id).select().single();
+  }catch(e){ res = { error: e }; }
+  if(!res || res.error || !res.data){
+    try{ if(window.crToastErr) window.crToastErr('Couldn’t archive: ' + (((res && res.error) || {}).message || 'only the person who added it, Theo, Joan or Curtis can')); }catch(_){}
+    paint(); return;
+  }
+  own = own.filter(function(x){ return x.key !== r.key; });
+  st.view = 'list'; st.key = null; paint();
+  try{ if(window.crToastOk) window.crToastOk('Archived'); }catch(_){}
+}
+function onInput(e){
+  var t = e.target;
+  if(t && t.hasAttribute && t.hasAttribute('data-q')){ st.q = t.value; paintResults(); }
+  else if(t && t.hasAttribute && t.hasAttribute('data-f') && st.dupOk){ st.dupOk = false; }
+}
+function onClick(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-act],[data-chip],[data-open],[data-door]') : null;
+  if(!t || !host().contains(t)) return;
+  if(t.hasAttribute('data-chip')){ st.cat = t.getAttribute('data-chip'); paint(); return; }
+  if(t.hasAttribute('data-open')){ st.key = t.getAttribute('data-open'); st.view = 'detail'; st.armArchive = false; paint(); host().scrollTop = 0; return; }
+  if(t.hasAttribute('data-door')){
+    var d = DOORS[t.getAttribute('data-door')];
+    if(d && d.ok()){ close(false); try{ d.go(); }catch(_){} }
+    return;
+  }
+  var a = t.getAttribute('data-act');
+  if(a === 'back'){
+    if(st.view === 'form'){ st.view = st.editKey ? 'detail' : 'list'; st.editKey = null; st.draft = null; st.formErr = ''; st.dupOk = false; paint(); }
+    else if(st.view === 'detail'){ st.view = 'list'; st.armArchive = false; paint(); }
+    else close();
+    return;
+  }
+  if(a === 'cancel'){ st.view = st.editKey ? 'detail' : 'list'; st.editKey = null; st.draft = null; st.formErr = ''; st.dupOk = false; paint(); return; }
+  if(a === 'add'){
+    st.view = 'form'; st.editKey = null; st.formErr = ''; st.dupOk = false;
+    st.draft = { category: (st.cat !== 'all' && !catOf(st.cat).builtIn) ? st.cat : 'supplier' };
+    paint(); host().scrollTop = 0; return;
+  }
+  if(a === 'edit'){
+    var r = find(st.key); if(!r) return;
+    st.view = 'form'; st.editKey = r.key; st.formErr = ''; st.dupOk = false;
+    st.draft = { category:r.cat, company:r.company, name:r.name, role:r.role, specialty:r.specialty, phone:r.phone,
+                 email:r.email, website:r.website, address:r.address, notes:r.notes };
+    paint(); host().scrollTop = 0; return;
+  }
+  if(a === 'save'){ save(); return; }
+  if(a === 'archive'){ archive(); return; }
+  if(a === 'retry'){ load(); return; }
+}
+function open(){
+  var h = host();
+  if(typeof window.hideAllViews === 'function'){ try{ window.hideAllViews(); }catch(_){} }
+  st.view = 'list'; st.key = null; st.editKey = null; st.draft = null; st.formErr = ''; st.dupOk = false; st.armArchive = false;
+  h.classList.add('open');
+  h.scrollTop = 0;
+  if(typeof window.navSetView === 'function'){ try{ window.navSetView('rolodex'); }catch(_){} }
+  load();
+}
+/* close(goHome): hideAllViews() calls this with false while it is navigating
+   somewhere else, so it MUST be able to close without also sending the user
+   home. Same signature as CardinalStorm.close and CardinalSalesFloor.close. */
+function close(goHome){
+  var h = host();
+  h.classList.remove('open');
+  if(goHome !== false && typeof window.showHome === 'function') window.showHome();
+}
+window.addEventListener('popstate', function(ev){
+  var v = ev.state && ev.state.view;
+  var h = document.getElementById(MOUNT);
+  if(v !== 'rolodex' && h && h.classList.contains('open')) h.classList.remove('open');
+});
+window.CardinalRolodex = Object.assign(window.CardinalRolodex || {}, {
+  open : open,
+  close: close,
+  reload: load,
+  categories: function(){ return CATS.map(function(c){ return { k:c.k, label:c.label }; }); },
+  rows: function(){ return all().slice(); }
+});
 })();
 </script>
 

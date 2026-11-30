@@ -11073,3 +11073,12 @@ Theo: give a named sales rep the assistant "but make sure he can only see his cl
 | **Jobs footer that reconciles** | under the Jobs table | Line 1: N jobs · Billed · Paid · Open · Not linked (· Work orders with no bill). Billed, Open and Not linked are the Invoices tab's figures to the cent; Paid is the Invoices tab's Paid plus any check recorded straight on a work order. Line 2: Paid to crew (every check, = the Payments tab's Paid to date) · Not tied to a job yet (every check minus what is linked to a bill or recorded on a work order). |
 | **Production's Jobs tab unchanged** | non-admin | `jobsHtmlWO`: the old work-order list, no money, because production cannot read the money tables. |
 | **Callbacks heading readable in light mode** | Crews › Jobs | `.crw-cbh` had only a dark fallback ink (`--crw-ink` is declared nowhere), so it was white on white in `rb-light` since 1296. |
+
+## Build 1495 (30 Nov 2026): the Cardinal Rolodex
+| Feature | Where | Notes |
+|---|---|---|
+| **Rolodex** | Menu › Daily › Rolodex (`data-nav="rolodex"`), `#cr-rdx`, `cr-rdx-styles` + `cr-rdx-script`, `window.CardinalRolodex { open, close, reload, categories, rows }` | Business contacts kept out of the client and lead lists: supplier reps, trades and subs, realtors and property managers, referral sources, nonprofits, insurance, city and inspectors. Search, category chips with counts, Call / Email on each row, detail card with Call, Text, Email, Map, Website. Add, Edit, Archive (two taps). A duplicate email, phone or name warns once on a NEW card. |
+| **`rolodex_contacts`** | `rolodex_contacts.sql` | Own table. Staff read and add; the adder or `is_full_access()` edits and archives; admin-only delete (no button). `category` free text, the app's `CATS` list is the vocabulary. |
+| **Team and crews inside the Rolodex** | read-only rows | From `team_profiles` (TEAM) and `crews` (CREW). Changed on the Team page and in Crews, never here. |
+| **Doors** | inside each category | Suppliers screen (`CardinalABC.open`), Crews, Community Partners (`openDirectory`), Adjuster Directory, Team page. Each closes the Rolodex with `close(false)` first. |
+| **Not switched on yet** | `[data-rx-missing]` | If the table is missing, the screen says so, hides Add, and still lists team and crews. |
