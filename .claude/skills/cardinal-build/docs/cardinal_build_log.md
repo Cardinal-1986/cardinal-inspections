@@ -38719,3 +38719,31 @@ Theo, via the Mac chat after the Mac's live check of 1495 at 390px: "Can you pol
   - render_1497.mjs 53/53 in Dark, Light and Sun at 390px (RED on 1495, 5 fail). It covers contrast, the 11px floor, 44px taps, no sideways scroll, the 2-line wrap fitting whole, and the subtitles.
   - gate_dupes is unchanged at 38 over baseline (pre-existing on main). It adds 2 new unique names.
 - **Not verified:** Theo's phone.
+
+## Build 1498 — Street View of the house on leads (1 Dec 2026)
+
+Theo, 1 Dec: "Can you make every leads cover photo be a street view of their house. Moving forward, or within the last 2 months." He chose "Both": a banner on the lead's page and a small photo on each lead card.
+
+- **Measured before building:**
+  - The lead page cover has been hidden since 788.
+  - `cover_image` is set on 3 of 357 projects, and those URLs are 403.
+  - 78 of the 79 leads from the last two months have an address.
+  - The app's Maps key answers Street View metadata OK (a free call).
+- **The module:**
+  - `cr-sv-styles` + `cr-sv-script` add `window.CardinalStreetView` (eligible, thumb, hydrate, hero).
+  - It adds no observer, no scroll lock and no timer. The three list renderers and `openProject()` call it after they paint.
+  - Eligible means created on or after 2026-10-01 and has an address.
+  - Street View is requested with `source=outdoor`, `fov=80`, `return_error_code=true`. On a 404 it falls back to `staticMapUrl` satellite once, then the letter stays.
+- **Nothing is stored** (Google's terms); `cover_image` is untouched.
+- **The banner lands under the name and address on a phone.** The DOM puts it first in `.projhead`, but the 1283-era grid shows `.projinfo` above it. It reads well there and was left.
+- **Gates:**
+  - check_build GREEN vs 1497.
+  - gate_1498.js 24/24 (RED on 1497).
+  - render_1498.mjs 21/21 in Dark and Light at 390px with Google faked: Street View for one address, 404 then satellite for the other (RED on 1497).
+  - Also GREEN 19/19 with `SV_KEY` live against Google, using two public addresses (the office and a museum), never a client's.
+  - gate_1497 20/20 and gate_1495 38/38 still GREEN on 1498.
+- **Rig lessons:**
+  - The app's service worker hides image requests from `page.route()`. Without `serviceWorkers:'block'`, the fake-key requests went to the real Google and 403'd.
+  - With the worker blocked, a font stayed pending and `page.screenshot()` timed out; the screenshots use CDP `Page.captureScreenshot`.
+- **Cost:** Google bills Street View Static per picture loaded, after a monthly free allowance; the browser cache absorbs repeats. Not measured against the account.
+- **Not verified:** Theo's phone, and an installed PWA loading Google images.

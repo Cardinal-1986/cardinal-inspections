@@ -4513,7 +4513,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-01 build 1497<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-01 build 1498<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -12396,8 +12396,11 @@ function projCardHtml(pr){
           : (pr.created_by ? pr.created_by.split('@')[0] : '');
   var touch = (typeof timeAgo === 'function') ? timeAgo(pr.updated_at || pr.created_at) : '';
   var dot = '<span class="pcdot"></span>';
+  var _sv = (window.CardinalStreetView ? window.CardinalStreetView.thumb(pr) : '');   /* 1498 */
   return '<div class="pcard pcbadge ' + stageClass(stg) + '" data-proj="' + pr.id + '">' +
-    '<div class="pcini">' + esc((pr.name || '?').trim().charAt(0).toUpperCase()) + '</div>' +
+    /* 1498: a lead from 1 Oct on shows Street View of the house in the monogram tile; the letter stays
+       underneath until the photo arrives, and stays for good when there is none. */
+    '<div class="pcini' + (_sv ? ' cr-sv-host' : '') + '">' + esc((pr.name || '?').trim().charAt(0).toUpperCase()) + _sv + '</div>' +
     '<div class="pcbd">' +
       '<div class="pcr1">' +
         '<span class="pcnm">' + esc(pr.name || 'Unnamed client') + '</span>' +
@@ -12475,6 +12478,7 @@ function upgradeNearbyRow(cands){
       if(!el) return;
       var h = top.map(projCardHtml).join('');
       el.innerHTML = top.length > 1 ? h + h + h : h;
+      if(window.CardinalStreetView) window.CardinalStreetView.hydrate(el);   /* 1498 */
       el.classList.toggle('loop', top.length > 1);
       if(top.length > 1) initLoopRow(el);
     }
@@ -12565,6 +12569,7 @@ function renderHome(){
       docTable(loose);
   }
   mount.innerHTML = out;
+  if(window.CardinalStreetView) window.CardinalStreetView.hydrate(mount);   /* 1498 */
   document.querySelectorAll('.projgrid.loop').forEach(initLoopRow);
   if(window.__nearCandidates){
     var nc = window.__nearCandidates;
@@ -15424,6 +15429,8 @@ function openProject(id){
   var _cvBtn = document.getElementById('projCoverBtn');
   _cvBtn.textContent = pr.cover_image ? '\u21BB' : '\uD83D\uDCF7';
   _cvBtn.title = pr.cover_image ? 'Replace cover photo' : 'Add cover photo';
+  /* 1498: Street View banner at the top of the lead's page (leads from 1 Oct on, with an address). */
+  if(window.CardinalStreetView){ try{ window.CardinalStreetView.hero(pr); }catch(_sv){} }
   document.getElementById('stageSel').value = normStage(pr.stage);
   renderFavBtn();
   document.getElementById('contactedBtn').style.display = (normStage(pr.stage) === 'Lead') ? 'inline-block' : 'none';
@@ -31189,9 +31196,10 @@ function renderInsuranceClientsList(){
   }
 
   mount.innerHTML = list.map(function(pr){
+    var _isv = pr.cover_image ? '' : (window.CardinalStreetView ? window.CardinalStreetView.thumb(pr) : '');   /* 1498 */
     var mini = pr.cover_image
       ? '<img src="' + esc(pr.cover_image) + '" alt="">'
-      : esc((pr.name || '?').trim().charAt(0).toUpperCase());
+      : esc((pr.name || '?').trim().charAt(0).toUpperCase()) + _isv;
     var stg = normStage(pr.stage) || 'Lead';
     var I = projInsurance(pr) || {};
     var adj = I.adjuster || {};
@@ -31208,7 +31216,7 @@ function renderInsuranceClientsList(){
     var insLine = insParts.join(' &nbsp;&middot;&nbsp; ');
     var isFavPr = (typeof isFav === 'function') ? isFav(pr) : false;
     return '<div class="ins-clirow" data-icpid="' + esc(pr.id) + '">' +
-      '<span class="mini">' + mini + '</span>' +
+      '<span class="mini' + (_isv ? ' cr-sv-host' : '') + '">' + mini + '</span>' +
       '<span class="bd"><b>' + esc(pr.name || 'Unnamed client') + '</b>' +
         '<span class="stagechip ' + (typeof stageClass === 'function' ? stageClass(stg) : 'stg-' + stg) + '">' + esc(stg) + '</span>' +
         (line1 ? '<small>' + line1 + '</small>' : '') +
@@ -31219,6 +31227,7 @@ function renderInsuranceClientsList(){
       '<span class="chev">&#8250;</span>' +
     '</div>';
   }).join('');
+  if(window.CardinalStreetView) window.CardinalStreetView.hydrate(mount);   /* 1498 */
 
   /* wire once — delegated click on mount handles rows, stars, and stage chips + search */
   if(!mount._insWired){
@@ -47529,6 +47538,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1498, d:'2026-12-01', t:'Street View of the house', s:'Leads from 1 October on now show Street View of the house: a wide picture at the top of the lead\u2019s page and a small one on the lead cards, in Recent leads and in the insurance list. Where Google has no Street View, the satellite view shows instead, and older leads keep their letter. Tap the picture to open the address in Google Maps.' },
   { b: 1497, d:'2026-12-01', t:'Rolodex polish', s:'In the Rolodex, long names wrap instead of cutting off, a crew named for its contact no longer shows the name twice, empty categories no longer show a 0, the Cardinal team comes first, test accounts no longer show under the team, and a row no longer stays grey after you touch it.' },
   { b: 1495, d:'2026-11-30', t:'The Rolodex', s:'A new Rolodex in the menu, under Daily, holds the businesses and people we use: supplier reps, trades and subs, realtors and property managers, referral sources, nonprofits, insurance, and the city. Search it, call or email from the list, and add a card with Add. It stays out of the client and lead lists. The team and the crews show in it too, from the Team page and Crews.' },
   { b: 1494, d:'2026-11-28', t:'A crew\u2019s Jobs, Invoices and Payments add up', s:'Crews \u203a Jobs now lists every job the crew billed, with what was billed and paid on each, using the same numbers as the Invoices tab. Underneath, Paid to crew is every check, and Not tied to a job yet is the money in checks still to link to a bill on the Payments tab.' },
@@ -73613,7 +73623,9 @@ window.renderKpHomeRow = function(){
     var st = normStage(p.stage);
     var sc = (typeof LJ_SPINE !== 'undefined' && LJ_SPINE[st]) ? LJ_SPINE[st] : '#dbe7f7';
     var po = poOf(p);
+    var _kpsv = window.CardinalStreetView ? window.CardinalStreetView.thumb(p) : '';   /* 1498 */
     return '<div class="kplrow" role="button" tabindex="0" data-proj="' + p.id + '" style="--sc:' + sc + ';--scl:' + stageInk(st) + '">' +
+      (_kpsv ? '<span class="kpsv cr-sv-host" aria-hidden="true">' + _kpsv + '</span>' : '') +
       '<span class="nm">' + esc(p.name || 'Unnamed client') + '</span>' +
       (po ? '<span class="po">' + esc(String(po)) + '</span>' : '') +
       '<span class="stc">' + esc(st === 'Closed' ? 'Archived' : st) + '</span>' +
@@ -73633,6 +73645,7 @@ window.renderKpHomeRow = function(){
         esc(typeof ljRepLabel === 'function' ? ljRepLabel(p) : rptRepName(p.created_by || '')) +
       '</span></div>';
   }).join('') : '<div class="kpempty">No retail clients yet.</div>';
+  if(window.CardinalStreetView) window.CardinalStreetView.hydrate(lm);   /* 1498 */
   /* 1488: "To call" — the rep's own Leads, oldest untouched first (Theo, 27 Nov: Option A).
      Touched = the later of the stage move (stage_since) and the newest comment; falls back to
      created_at. RLS already limits cacheProjects to what this login may see, so a rep sees only
@@ -105193,6 +105206,155 @@ window.CardinalRolodex = Object.assign(window.CardinalRolodex || {}, {
   reload: load,
   categories: function(){ return CATS.map(function(c){ return { k:c.k, label:c.label }; }); },
   rows: function(){ return all().slice(); }
+});
+})();
+</script>
+
+<style id="cr-sv-styles">
+/* ── Street View covers (1498) ──────────────────────────────────────────────
+   Theo, 1 Dec 2026: "Can you make every leads cover photo be a street view of
+   their house. Moving forward, or within the last 2 months". He picked BOTH: a
+   banner at the top of the lead's page and a small photo on each lead card.
+
+   The photo only shows once Google has sent it. Until then (and when there is
+   no Street View, or no key) the card keeps its letter and the page has no
+   empty box. */
+.cr-sv-img{display:none}
+.cr-sv-img.on{display:block}
+/* the client card's monogram tile (projCardHtml) and the insurance list's mini */
+.pcbadge .pcini.cr-sv-host,
+.mini.cr-sv-host{position:relative;overflow:hidden}
+.pcbadge .pcini .cr-sv-img.on,
+.mini .cr-sv-img.on{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+/* Home > Recent leads (Newest): a small square ahead of the name, only once it has a photo */
+.kplrow .kpsv{display:none;flex:0 0 auto;width:36px;height:36px;border-radius:8px;overflow:hidden;position:relative;
+  background:#1b1e23;border:1px solid rgba(255,255,255,.12)}
+.kplrow .kpsv.cr-sv-has{display:block}
+.kplrow .kpsv .cr-sv-img.on{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* the lead's page: a wide banner above the name, only once it has a photo */
+#crSvHero{display:none}
+#crSvHero.cr-sv-has{display:block;position:relative;width:100%;aspect-ratio:2 / 1;max-height:260px;margin:0 0 10px;
+  border-radius:12px;overflow:hidden;background:#111316;border:1px solid rgba(255,255,255,.12);text-decoration:none;
+  -webkit-tap-highlight-color:transparent}
+#crSvHero .cr-sv-img.on{width:100%;height:100%;object-fit:cover}
+#crSvHero .cr-sv-tag{position:absolute;right:8px;bottom:8px;padding:4px 8px;border-radius:6px;
+  font:700 11px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;letter-spacing:.02em;
+  color:#ffffff;background:rgba(0,0,0,.62)}
+:root[data-theme="rb-light"] #crSvHero.cr-sv-has{background:#e9ecf0;border-color:rgba(0,0,0,.14)}
+:root[data-theme="rb-light"] .kplrow .kpsv{background:#e9ecf0;border-color:rgba(0,0,0,.14)}
+</style>
+<script id="cr-sv-script">
+/* 1498: Street View covers for leads.
+
+   WHICH LEADS. Every lead created on or after 1 Oct 2026 (Theo: "Moving forward,
+   or within the last 2 months") that has an address. Older leads keep their
+   letter. One rule, eligible(), so the page and the cards can never disagree.
+
+   NOTHING IS STORED. Google's terms do not allow keeping Street View images, so
+   the <img> asks Google each time and the browser's own cache does the rest.
+   projects.cover_image is never read or written here.
+
+   NO STREET VIEW THERE. return_error_code=true makes Google answer 404 instead of
+   its grey "no imagery" picture, so the <img> fails; it then tries the satellite
+   view of the same address once (staticMapUrl, the Location card's own source),
+   and after that the letter simply stays.
+
+   THE KEY. Street View needs the Maps key from /api/config, which arrives after
+   the first paint. hydrate() waits for CardinalMaps.loadConfig() rather than
+   painting nothing, and an <img> is only wired once (data-sv-state).
+
+   No observer, no scroll lock, no timer: the three list renderers and
+   openProject() call hydrate()/hero() right after they paint. */
+(function(){
+'use strict';
+var SINCE = Date.parse('2026-10-01T00:00:00-04:00');
+function esc(s){
+  return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
+    return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function addrOf(pr){ return String((pr && pr.address) || '').replace(/^\s+|\s+$/g, ''); }
+function eligible(pr){
+  if(addrOf(pr).length < 6) return false;
+  var t = Date.parse(String((pr && pr.created_at) || ''));
+  return !isNaN(t) && t >= SINCE;
+}
+function thumb(pr){
+  return eligible(pr)
+    ? '<img class="cr-sv-img" data-cr-sv="' + esc(addrOf(pr)) + '" data-cr-sv-size="200x200" alt="">'
+    : '';
+}
+function svUrl(a, size){
+  var M = window.CardinalMaps, k = (M && M.getKey) ? M.getKey() : '';
+  if(!k || !a) return '';
+  return 'https://maps.googleapis.com/maps/api/streetview?size=' + size +
+    '&location=' + encodeURIComponent(a) + '&source=outdoor&fov=80&pitch=4&return_error_code=true' +
+    '&key=' + encodeURIComponent(k);
+}
+function satUrl(a, size){
+  var M = window.CardinalMaps;
+  return (M && M.staticMapUrl) ? M.staticMapUrl(a, { maptype:'satellite', zoom:19, size:size }) : '';
+}
+function wire(img){
+  if(img.getAttribute('data-sv-state')) return;
+  var a = img.getAttribute('data-cr-sv') || '', size = img.getAttribute('data-cr-sv-size') || '640x320';
+  var u = svUrl(a, size);
+  if(!u) return;                      /* no key yet: hydrate() comes back after loadConfig() */
+  img.setAttribute('data-sv-state', 'sv');
+  img.onload = function(){
+    img.classList.add('on');
+    var h = img.closest ? img.closest('.cr-sv-host') : null;
+    if(h) h.classList.add('cr-sv-has');
+    var tg = h ? h.querySelector('.cr-sv-tag') : null;   /* say which picture it is */
+    if(tg && img.getAttribute('data-sv-state') === 'sat') tg.textContent = 'Satellite';
+  };
+  img.onerror = function(){
+    if(img.getAttribute('data-sv-state') === 'sv'){
+      var s = satUrl(a, size);
+      if(s){ img.setAttribute('data-sv-state', 'sat'); img.src = s; return; }
+    }
+    img.setAttribute('data-sv-state', 'none');   /* the letter stays; nothing else to try */
+  };
+  img.src = u;
+}
+function pending(root){
+  return (root && root.querySelectorAll) ? root.querySelectorAll('img[data-cr-sv]:not([data-sv-state])') : [];
+}
+function hydrate(root){
+  root = root || document;
+  if(!pending(root).length) return;
+  var M = window.CardinalMaps;
+  if(M && M.getKey && M.getKey()){ Array.prototype.forEach.call(pending(root), wire); return; }
+  if(M && M.loadConfig){
+    M.loadConfig().then(function(){ Array.prototype.forEach.call(pending(root), wire); }, function(){});
+  }
+}
+/* The lead's page: a wide Street View banner as the first thing in the header,
+   linking to the address in Google Maps (an anchor, the 679 rule for iOS PWAs). */
+function hero(pr){
+  var old = document.getElementById('crSvHero');
+  if(old && old.parentNode) old.parentNode.removeChild(old);
+  var head = document.querySelector('#projectView .projhead');
+  if(!head || !eligible(pr)) return;
+  var a = addrOf(pr), M = window.CardinalMaps;
+  var el = document.createElement('a');
+  el.id = 'crSvHero';
+  el.className = 'cr-sv-host';
+  el.href = (M && M.viewMapUrl) ? M.viewMapUrl(a) : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
+  el.target = '_blank';
+  el.rel = 'noopener';
+  el.setAttribute('aria-label', 'Open ' + a + ' in Google Maps');
+  el.innerHTML = '<img class="cr-sv-img" data-cr-sv="' + esc(a) + '" data-cr-sv-size="640x320" alt="Street View of the house">' +
+    '<span class="cr-sv-tag">Street View</span>';
+  head.insertBefore(el, head.firstChild);
+  hydrate(el);
+}
+window.CardinalStreetView = Object.assign(window.CardinalStreetView || {}, {
+  eligible: eligible,
+  thumb   : thumb,
+  hydrate : hydrate,
+  hero    : hero,
+  since   : '2026-10-01'
 });
 })();
 </script>

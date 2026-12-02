@@ -11095,3 +11095,15 @@ Theo, in the Mac chat after the live check: "Can you polish it up a bit." (1496 
 | **No stuck grey row** | `@media (hover:hover)` | The hover fill only on devices that hover; `:active` while pressed; no tap flash. |
 | **Team first** | `CATS` order | Theo, 1 Dec: "Start with company team members first." Cardinal team is the first section and the first chip after All. |
 | **No partnership contacts** | `DOORS` | Theo, 1 Dec: "Do not put my own partnership contacts in the Rolodex." The Community Partners door is gone; partners stay in their own directory. Nothing is pre-loaded: only the team and crews appear automatically. |
+
+## Build 1498 (1 Dec 2026): Street View of the house on leads
+Theo, 1 Dec: "Can you make every leads cover photo be a street view of their house. Moving forward, or within the last 2 months." He picked "Both": a banner on the lead's page and a small photo on each lead card.
+
+| What | Where | Rule |
+|---|---|---|
+| **Which leads** | `CardinalStreetView.eligible()` in `cr-sv-script` | Created on or after 1 Oct 2026 and has an address. Older leads keep their letter. One rule for every surface. |
+| **Lead page banner** | `#crSvHero`, inserted first in `#projectView .projhead` by `hero(pr)` from `openProject()` | A 2:1 picture (max 260px tall), an anchor to the address in Google Maps (target=_blank, the 679 PWA rule). Shows only once the picture has arrived, so there is never an empty box. Labelled "Street View" or "Satellite". |
+| **Lead cards** | `projCardHtml()` (the monogram tile), Home > Recent leads (Newest), the insurance client list's mini | The letter stays underneath until the photo arrives. Each list calls `hydrate()` right after it paints. |
+| **No Street View there** | `return_error_code=true` | Google answers 404, so the `<img>` fails, tries `staticMapUrl` satellite once, then leaves the letter. |
+| **Nothing stored** | — | Google's terms don't allow keeping Street View images; the `<img>` asks Google each time. `projects.cover_image` is never read or written by the module. |
+| **The key** | `CardinalMaps.loadConfig()` | `hydrate()` waits for it; an `<img>` is wired once (`data-sv-state`). |
