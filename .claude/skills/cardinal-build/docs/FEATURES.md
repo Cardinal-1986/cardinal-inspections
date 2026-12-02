@@ -11129,3 +11129,10 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | **Off every list** | TEAM_ROSTER, the Activity audit roster, the new-estimate rep options, the photo initials map, the rep filter, the import form's Assign to | jerry@ (Jerry Vera). Jerry Wamsley stays, with @wamsley; "@jerry" still reaches nobody. |
 | **Team page** | `teamEmails()` skips `FORMER_TEAM` | Hides a team_profiles row that is still there; `remove_former_teammate_1500.sql` removes the row, backed up to `team_profiles_bak_1500`. |
 | **Kept** | Bank Register "Jerry" tab; Rolodex NOT_TEAM | The tab is the record of payments to him. Old records keep the email they carry. |
+
+## Builds 1501–1502 (2 Dec 2026)
+
+| What | Where | Notes |
+|---|---|---|
+| **Team Chat tabs fit** | `#cr-tchat .tctabs` grid, `.tcn` corner badge | Three equal columns; a long name wraps; "99+" takes no width. Checked at 390 and 375px. |
+| **Team page = the team** | `teamEmails()` | Roster plus team profiles, minus `FORMER_TEAM`. It no longer adds project creators (partners, mistyped values and removed sign-ins showed as teammates). |

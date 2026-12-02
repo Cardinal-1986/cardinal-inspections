@@ -25,12 +25,15 @@ const ROUTES = ['analyze', 'caption', 'summarize', 'organize', 'sortphotos', 'de
   'design', 'measure', 'sol', 'roofr', 'hover', 'coach', 'senddoc'];
 // The live roster measured 23 Aug 2026 (auth.users ∩ legit): 9 on the domain
 // plus these two non-domain accounts. None may be locked out.
+// 2 Dec 2026 (build 1502): two former sign-ins left this list on Theo's word ("Take Jerry out
+// completely", "Take out Clark"). The off-domain rep's address is not repeated here.
 const LIVE = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net',
   'curtis@cardinalrenovations.net', 'scottie@cardinalrenovations.net',
-  'nick@cardinalrenovations.net', 'jacob@cardinalrenovations.net', 'jerry@cardinalrenovations.net',
-  'audit@cardinalrenovations.net', 'clarkie022@gmail.com', 'theodorion1986@gmail.com',
+  'nick@cardinalrenovations.net', 'jacob@cardinalrenovations.net', 'jwamsley@cardinalrenovations.net',
+  'audit@cardinalrenovations.net', 'theodorion1986@gmail.com',
   'jerry@jerrywamsley.com'];   // 18 Nov 2026: Jerry Wamsley, sales (off-domain)
 const OUTSIDERS = ['attacker@evil.com', 'x@gmail.com', '', null, undefined, 'nope@example.org'];
+const FORMER = ['jerry@cardinalrenovations.net', 'JERRY@CardinalRenovations.net '];   // on the domain, refused anyway
 
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
@@ -45,7 +48,8 @@ if (typeof isStaff === 'function') {
   for (const e of LIVE) ok(isStaff(e) === true, `[A] live staff must pass: ${e}`);
   for (const e of OUTSIDERS) ok(isStaff(e) === false, `[A] outsider must fail: ${JSON.stringify(e)}`);
   ok(isStaff('THEO@CardinalRenovations.NET') === true, '[A] check must be case-insensitive');
-  ok(isStaff('clarkie022@GMAIL.com') === true, '[A] non-domain allowlist must be case-insensitive');
+  ok(isStaff('Jerry@JerryWamsley.COM') === true, '[A] non-domain allowlist must be case-insensitive');
+  for (const e of FORMER) ok(isStaff(e) === false, `[A] former sign-in must fail (1502): ${JSON.stringify(e)}`);
 }
 
 // [B] every route imports the helper and guards after the session resolves

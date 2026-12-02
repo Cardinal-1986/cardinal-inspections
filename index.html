@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1501<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1502<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -32633,7 +32633,8 @@ function teamEmails(){
   Object.keys(cacheTeam).forEach(function(e){
     if(FORMER_TEAM.indexOf(String(e).toLowerCase()) === -1) set[e] = 1;   /* 1500 */
   });
-  cacheProjects.forEach(function(p){ if(p.created_by) set[p.created_by] = 1; });
+  /* 1502: no longer adds every project's created_by. That listed a partner, a mistyped value and former
+     sign-ins as people on the team. The team is the roster plus team profiles. */
   return Object.keys(set).sort();
 }
 function openSettingsView(){
@@ -47551,6 +47552,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1502, d:'2026-12-02', t:'The Team page lists the team', s:'The Team page shows the people on the team: the roster and their team profiles. It no longer adds everyone who ever created a lead, which had listed a partner, a former sign-in and a mistyped entry as teammates.' },
   { b: 1501, d:'2026-12-02', t:'Team Chat tabs fit on a phone', s:'Team Chat\u2019s three tabs now share the width of the screen, so Make the app better is no longer cut off at the right edge. A longer name wraps onto two lines, and the number of new messages sits on the corner of the tab.' },
   { b: 1500, d:'2026-12-02', t:'A former teammate is off the team lists', s:'A former teammate\u2019s sign-in is no longer on the Team page, in Reassign, in the rep and Assign to pickers, in the photo initials or in @tags (the Team Chat included). Old records keep the email they carry, and the Bank Register keeps its tab.' },
   { b: 1499, d:'2026-12-01', t:'Team Chat', s:'A new Team Chat in the menu, under Daily, for the whole team. It has three tabs: Team, Questions & help, and Make the app better. Everyone on staff can read and post. Your phone buzzes only when someone tags you with @ and your name; a red number on the menu shows what you have not read. Tap your own message to delete it. For something private, Team Feedback is still there.' },

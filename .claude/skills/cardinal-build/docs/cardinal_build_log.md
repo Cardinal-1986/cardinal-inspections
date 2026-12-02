@@ -38804,3 +38804,12 @@ The Mac's live check of 1499 found the third tab cut off at 390px ("Make the app
 - render_1499 gained 4 checks: at 390 and 375px, every tab fits, and with "99+" on both badges every tab and badge stays on screen and each tab is at least 44px tall. 48/48 on 1501; RED on 1500 (4 failed).
 - check_build GREEN vs 1500. gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38.
 - Not pushed: waiting on Theo's yes.
+
+## Build 1502 — the Team page lists the team (2 Dec 2026)
+
+Theo: "Take out Clark." teamEmails() added every project's created_by. That would keep a removed sign-in on the Team page (he created 8 projects), and it already listed a partner and a mistyped value as teammates. The Team page is now TEAM_ROSTER plus team_profiles, minus FORMER_TEAM.
+- The DB half (back up and delete his team_profiles row, ban the login, end his sessions) is a scratchpad SQL kept OUT of the repo, because it names a personal email. The Mac runs it on Theo's yes. No personal address is in index.html; gate_1502 T6 checks this.
+- gate_1502.js 7/7, RED on 1501 (3 failed). check_build GREEN vs 1501. gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38, render_1499 48/48.
+- gate_1500 J14/J15 now fail by design: they pin "build 1500 is newest". J1–J13 and J16 pass.
+- Not pushed: waiting on Theo's yes (with 1501).
+- Also in 1502, api/_staff.js: the off-domain rep's address is removed from EXTRA_STAFF, and a FORMER set refuses jerry@cardinalrenovations.net even though it is on the domain. gate_1016 is updated: Wamsley's jwamsley@ is in LIVE; the former sign-ins are left out; there is a FORMER check. GREEN on 1502; RED on 1500's api (2 failed).
