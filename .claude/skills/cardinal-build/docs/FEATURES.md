@@ -11136,3 +11136,9 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 |---|---|---|
 | **Team Chat tabs fit** | `#cr-tchat .tctabs` grid, `.tcn` corner badge | Three equal columns; a long name wraps; "99+" takes no width. Checked at 390 and 375px. |
 | **Team page = the team** | `teamEmails()` | Roster plus team profiles, minus `FORMER_TEAM`. It no longer adds project creators (partners, mistyped values and removed sign-ins showed as teammates). |
+
+## Build 1503 (2 Dec 2026)
+
+| What | Where | Notes |
+|---|---|---|
+| **A scope read on the Scope of Loss card is filed too** | `readScopeOfLoss()` -> `uploadInsuranceDoc('scope_of_loss', file, currentProject)` | Saved in the client's insurance Documents (job-files bucket) before it is read. Both Scope of Loss controls now keep the file; only the card reads it. The New Insurance Claim modal's upload (no client yet) still only pre-fills. |

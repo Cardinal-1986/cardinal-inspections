@@ -38813,3 +38813,13 @@ Theo: "Take out Clark." teamEmails() added every project's created_by. That woul
 - gate_1500 J14/J15 now fail by design: they pin "build 1500 is newest". J1–J13 and J16 pass.
 - Not pushed: waiting on Theo's yes (with 1501).
 - Also in 1502, api/_staff.js: the off-domain rep's address is removed from EXTRA_STAFF, and a FORMER set refuses jerry@cardinalrenovations.net even though it is on the domain. gate_1016 is updated: Wamsley's jwamsley@ is in LIVE; the former sign-ins are left out; there is a FORMER check. GREEN on 1502; RED on 1500's api (2 failed).
+
+## Build 1503 — scopes are saved to the client's Documents (2 Dec 2026)
+
+Theo asked where a client's updated scope was ("uploaded like a week ago"), then: "Store files in the future in the files." The Scope of Loss card READ a scope and kept nothing: on 19 Nov a rep read an updated scope there (a scope_reads row exists and the claim RCV changed), and the PDF is in no bucket and on no screen. The insurance Documents slot FILES a copy and reads nothing (657); the card was the mirror image.
+- readScopeOfLoss() now files the upload first, through the slot's own writer: uploadInsuranceDoc('scope_of_loss', file, currentProject) -> job-files bucket + an "Insurance Doc [scope_of_loss]: <name>" row. Then it reads, as before. The button says "Saving to Documents…" meanwhile.
+- uploadInsuranceDoc() takes an optional client (prIn). The card passes currentProject, so a stale insDocsCtx.pid from a claim screen cannot file the copy on another client. The slot buttons pass nothing and are unchanged.
+- A failed copy is told and the read still runs; even a failing message is caught. Nothing is skipped as a duplicate (a revised scope often keeps its name). The slot's "Read it now" calls routeScopeToReader directly, so slot-filed scopes are not filed twice.
+- Not covered: the New Insurance Claim modal's "Upload Scope of Loss" (handleSolUpload) has no client yet, so it still only pre-fills the form.
+- That PDF cannot be recovered by the app; it must be uploaded again.
+- gate_1503.js 13/13, RED on 1502 (8 failed). check_build GREEN vs 1502. harness_657 32/32 (it failed 4 on the first cut, whose error path could throw without the app around it; fixed). harness_665 29/35 on both 1502 and 1503 (same 6, pre-existing: scope_reads.sql is not at the root). gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38. gate_1502 T7 / gate_1500 J14-J15 pin their own build as newest and now fail by design.

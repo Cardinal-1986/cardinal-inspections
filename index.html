@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1502<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1503<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -19731,8 +19731,11 @@ function pickAndUploadInsDoc(typeKey){
   };
   input.click();
 }
-async function uploadInsuranceDoc(typeKey, file){
-  var pr = insDocsProject();   /* 647: was currentProject — null on the claim screen */
+async function uploadInsuranceDoc(typeKey, file, prIn){
+  /* 1503: prIn is the client the caller is already looking at. The Scope of Loss card passes
+     currentProject, so a stale insDocsCtx.pid from an earlier claim screen can never file the
+     copy on someone else's client. The slot buttons pass nothing and behave exactly as before. */
+  var pr = prIn || insDocsProject();   /* 647: was currentProject — null on the claim screen */
   if(!pr) throw new Error('No client selected');
   if(file.size > JOB_FILE_MAX) throw new Error('File is over the 50 MB limit');   /* 1359 */
   var payload = JSON.stringify(await crJobFileUp(pr.id, file));
@@ -20063,6 +20066,30 @@ async function routeScopeToReader(file, btn){
 async function readScopeOfLoss(file){
   if(!currentProject) return;
   /* the 12 MB refusal lives in prepare() now — one policy, one place */
+  /* 1503: FILE IT, THEN READ IT. This card used to read a scope and keep nothing: the numbers
+     went onto the claim and the PDF went nowhere. A client's updated scope was read here on
+     19 Nov, and the file itself was on no screen and in no bucket. Theo:
+     "Store files in the future in the files." So the upload is filed first, in the Scope of Loss
+     slot of the insurance Documents, through the slot's own writer (uploadInsuranceDoc, one
+     writer). Then it is read, as before. A copy that fails to file says so and the read still
+     runs; nothing is skipped as a duplicate, because a revised scope often keeps the same name.
+     The slot's own "Read it now" goes straight to routeScopeToReader, not through here, so a
+     scope filed from the slot is never filed twice. */
+  var pr = currentProject;
+  var solBtn = document.getElementById('solBtn');
+  var solLbl = solBtn ? solBtn.textContent : '';
+  if(solBtn){ solBtn.disabled = true; solBtn.textContent = 'Saving to Documents\u2026'; }
+  try{
+    await uploadInsuranceDoc('scope_of_loss', file, pr);
+  }catch(fe){
+    /* the copy must never cost the read: even a failing message is caught */
+    var fm = 'The scope was not saved to Documents (' + ((fe && fe.message) || fe) + '). It will still be read.';
+    try{ crTell(fm); }catch(_t){ try{ alert(fm); }catch(_a){} }
+  }finally{
+    solBtn = document.getElementById('solBtn') || solBtn;
+    if(solBtn){ solBtn.disabled = false; solBtn.textContent = solLbl; }
+    try{ if(typeof renderInsuranceDocsCard === 'function') renderInsuranceDocsCard(); }catch(_r){}
+  }
   await routeScopeToReader(file, document.getElementById('solBtn'));
 }
 
@@ -47552,6 +47579,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1503, d:'2026-12-02', t:'Scopes are saved to the client\u2019s Documents', s:'A Scope of Loss uploaded on the Scope of Loss card is now saved in the client\u2019s insurance Documents before it is read. Before, the card read the numbers onto the claim and did not keep the file.' },
   { b: 1502, d:'2026-12-02', t:'The Team page lists the team', s:'The Team page shows the people on the team: the roster and their team profiles. It no longer adds everyone who ever created a lead, which had listed a partner, a former sign-in and a mistyped entry as teammates.' },
   { b: 1501, d:'2026-12-02', t:'Team Chat tabs fit on a phone', s:'Team Chat\u2019s three tabs now share the width of the screen, so Make the app better is no longer cut off at the right edge. A longer name wraps onto two lines, and the number of new messages sits on the corner of the tab.' },
   { b: 1500, d:'2026-12-02', t:'A former teammate is off the team lists', s:'A former teammate\u2019s sign-in is no longer on the Team page, in Reassign, in the rep and Assign to pickers, in the photo initials or in @tags (the Team Chat included). Old records keep the email they carry, and the Bank Register keeps its tab.' },
