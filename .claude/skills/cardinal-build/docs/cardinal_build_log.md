@@ -38771,3 +38771,25 @@ Theo asked for a group chat with three tabs (Team, Questions & help, What could 
   - a real push arriving;
   - the installed app's bottom bar clearance on a real phone;
   - Theo's eyes.
+
+## Build 1500 — a former teammate off the team lists (2 Dec 2026)
+
+Theo: "Take Jerry out completely." This means jerry@ (Jerry Vera), not Jerry Wamsley (jwamsley@), who stays and keeps @wamsley. Stacked on 1499 (`f54fc36`).
+
+- **App:**
+  - His row is gone from TEAM_ROSTER, so he is out of Reassign, the rep pickers, names, @tags and the chat's tag buttons.
+  - He is gone from the Activity audit roster, the new-estimate rep options, the photo initials map, the rep filter and the import form's Assign to.
+  - `FORMER_TEAM` keeps his team_profiles row off the Team page (`teamEmails()`) until the SQL runs.
+  - What's New: the 1485 note no longer says @Vera, the 599 note is gone, and the 601 note and the sign-in note no longer name him.
+- **Kept on purpose:**
+  - the Bank Register's "Jerry" tab, which is the record of payments to him;
+  - the Rolodex NOT_TEAM entry (1497).
+- **SQL:** `remove_former_teammate_1500.sql`.
+  - It copies his one team_profiles row to `team_profiles_bak_1500` (RLS on, no policies), then deletes it. `is_staff()` is then false for that address.
+  - Checked first: no FK to team_profiles, the only trigger is BEFORE UPDATE, and no project, commission or push row is his.
+  - It can run before or after the app, and is idempotent.
+- **Gates:**
+  - check_build GREEN vs 1499.
+  - gate_1500.js 16/16, RED on 1499 (12 failed).
+  - gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38.
+  - render_1499.mjs 44/44 on 1500.

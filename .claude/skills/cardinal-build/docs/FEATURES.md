@@ -11121,3 +11121,11 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | **Delete** | tap your own message → "Delete this message" | A soft delete (`deleted = true`). |
 | **Private reports** | the Make the app better tab | Points to Team Feedback (1411), which only Theo and Joan read. |
 | **Scottie** | the 1317 field rule + its `navRestore()` allow-list | Both include `teamchat`, so a field user sees the row and Back can land on it. |
+
+## Build 1500 (2 Dec 2026): a former teammate off the team lists
+
+| What | Where | Notes |
+|---|---|---|
+| **Off every list** | TEAM_ROSTER, the Activity audit roster, the new-estimate rep options, the photo initials map, the rep filter, the import form's Assign to | jerry@ (Jerry Vera). Jerry Wamsley stays, with @wamsley; "@jerry" still reaches nobody. |
+| **Team page** | `teamEmails()` skips `FORMER_TEAM` | Hides a team_profiles row that is still there; `remove_former_teammate_1500.sql` removes the row, backed up to `team_profiles_bak_1500`. |
+| **Kept** | Bank Register "Jerry" tab; Rolodex NOT_TEAM | The tab is the record of payments to him. Old records keep the email they carry. |

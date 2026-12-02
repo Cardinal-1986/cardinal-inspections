@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-01 build 1499<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1500<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -30819,19 +30819,21 @@ var storageNote = document.getElementById('storageNote');
 
 /* ---- team roster & roles (edit emails here if any differ) ---- */
 /* 1485: `tag` is an optional @handle. A member with a tag is reached by that tag (or the last name)
-   only, never by first name or email prefix: Jerry Vera and Jerry Wamsley share both ("jerry"),
-   so "@jerry" must reach nobody rather than both. Tag anyone whose first name another member has. */
+   only, never by first name or email prefix. Tag anyone whose first name another member has or had:
+   Jerry Wamsley keeps @wamsley, and "@jerry" still reaches nobody (1500). */
 var TEAM_ROSTER = [
   { name:'Nick Hey',            email:'nick@cardinalrenovations.net' },
   { name:'Joan Hunt',           email:'joan@cardinalrenovations.net' },
   { name:'Joseph Lehman',       email:'joey@cardinalrenovations.net' },
   { name:'Theo Dorion',         email:'theo@cardinalrenovations.net' },
   { name:'Jacob Henderson',     email:'jacob@cardinalrenovations.net' },
-  { name:'Jerry Vera',          email:'jerry@cardinalrenovations.net', tag:'vera' },
   { name:'Jerry Wamsley',       email:'jwamsley@cardinalrenovations.net', tag:'wamsley' },   /* 1487: his work email */
   { name:'Scottie Steinbrugge', email:'scottie@cardinalrenovations.net' },
   { name:'Curtis',              email:'curtis@cardinalrenovations.net' }
 ];
+/* 1500: a former teammate's sign-in (Theo, 2 Dec 2026: "Take Jerry out completely"). It is on no
+   list, picker or @tag; old records keep the email they carry. The Bank Register keeps its tab. */
+var FORMER_TEAM = ['jerry@cardinalrenovations.net'];
 var ADMIN_EMAILS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
 var PRODUCTION_EMAILS = ['curtis@cardinalrenovations.net', 'scottie@cardinalrenovations.net'];
 function isAdminUser(){ return TEAM && currentUser && ADMIN_EMAILS.indexOf(currentUser.email) !== -1; }
@@ -32628,7 +32630,9 @@ var AUDIT_TYPES = {
 function teamEmails(){
   var set = {};
   TEAM_ROSTER.forEach(function(m){ set[m.email] = 1; });
-  Object.keys(cacheTeam).forEach(function(e){ set[e] = 1; });
+  Object.keys(cacheTeam).forEach(function(e){
+    if(FORMER_TEAM.indexOf(String(e).toLowerCase()) === -1) set[e] = 1;   /* 1500 */
+  });
   cacheProjects.forEach(function(p){ if(p.created_by) set[p.created_by] = 1; });
   return Object.keys(set).sort();
 }
@@ -41590,7 +41594,6 @@ esc(p.name) +
 '<option value="nick@cardinalrenovations.net">Nick (sales)</option>' +
 '<option value="joey@cardinalrenovations.net">Joey (sales)</option>' +
 '<option value="jacob@cardinalrenovations.net">Jacob (sales)</option>' +
-'<option value="jerry@cardinalrenovations.net">Jerry (sales)</option>' +
 '</select>' +
 '</div>' +
 '</div>' +
@@ -45593,7 +45596,6 @@ var ROSTER = [
 { name:'Nick Hey',            email:'nick@cardinalrenovations.net',    role:'sales'      },
 { name:'Joseph Lehman',       email:'joey@cardinalrenovations.net',    role:'sales'      },
 { name:'Jacob Henderson',     email:'jacob@cardinalrenovations.net',   role:'sales'      },
-{ name:'Jerry Vera',          email:'jerry@cardinalrenovations.net',   role:'sales'      },
 ];
 var ROSTER_EMAILS = ROSTER.map(function(m){ return m.email.toLowerCase(); });
 var SILENT_THRESHOLD_DAYS = 30;
@@ -47549,6 +47551,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1500, d:'2026-12-02', t:'A former teammate is off the team lists', s:'A former teammate\u2019s sign-in is no longer on the Team page, in Reassign, in the rep and Assign to pickers, in the photo initials or in @tags (the Team Chat included). Old records keep the email they carry, and the Bank Register keeps its tab.' },
   { b: 1499, d:'2026-12-01', t:'Team Chat', s:'A new Team Chat in the menu, under Daily, for the whole team. It has three tabs: Team, Questions & help, and Make the app better. Everyone on staff can read and post. Your phone buzzes only when someone tags you with @ and your name; a red number on the menu shows what you have not read. Tap your own message to delete it. For something private, Team Feedback is still there.' },
   { b: 1498, d:'2026-12-01', t:'Street View of the house', s:'Leads from 1 October on now show Street View of the house: a wide picture at the top of the lead\u2019s page and a small one on the lead cards, in Recent leads and in the insurance list. Where Google has no Street View, the satellite view shows instead, and older leads keep their letter. Tap the picture to open the address in Google Maps.' },
   { b: 1497, d:'2026-12-01', t:'Rolodex polish', s:'In the Rolodex, long names wrap instead of cutting off, a crew named for its contact no longer shows the name twice, empty categories no longer show a 0, the Cardinal team comes first, test accounts no longer show under the team, and a row no longer stays grey after you touch it.' },
@@ -47556,7 +47559,7 @@ var CHANGELOG = [
   { b: 1494, d:'2026-11-28', t:'A crew\u2019s Jobs, Invoices and Payments add up', s:'Crews \u203a Jobs now lists every job the crew billed, with what was billed and paid on each, using the same numbers as the Invoices tab. Underneath, Paid to crew is every check, and Not tied to a job yet is the money in checks still to link to a bill on the Payments tab.' },
   { b: 1487, d:'2026-11-25', t:'Jerry Wamsley on his work email', s:'Jerry Wamsley is now jwamsley@cardinalrenovations.net everywhere in the app. Picking him in Reassign or on a new lead gives him the job under the email he signs in with, his name shows on his jobs, and he can use the Ask button.' },
   { b: 1486, d:'2026-11-23', t:'Every note shows its date and time', s:'Notes on a client now show the day and time they were written, for example Nov 23, 2026 · 4:12 PM, instead of “3h ago”. The same stamp shows in the job list preview and on punch card notes.' },
-  { b: 1485, d:'2026-11-23', t:'Jerry Wamsley can be picked as a rep', s:'Jerry Wamsley now appears in Reassign, in the rep list on a new lead and everywhere else a teammate is chosen. Because he and Jerry Vera share a first name, @jerry in a message no longer notifies either of them: tag @Wamsley or @Vera instead. The tag buttons show those names, and the line under the box tells you if a tag fits two people.' },
+  { b: 1485, d:'2026-11-23', t:'Jerry Wamsley can be picked as a rep', s:'Jerry Wamsley now appears in Reassign, in the rep list on a new lead and everywhere else a teammate is chosen. Because a former teammate shared his first name, @jerry in a message does not notify him: tag @Wamsley instead. The tag buttons show those names, and the line under the box tells you if a tag fits two people.' },
   { b: 1484, d:'2026-11-21', t:'The Assistant for a sales rep, on their own jobs only', s:'The Ask button now appears for one sales rep as well as the office. For a rep it works only on the jobs that rep created or is assigned to, plus their own commissions and draws: it cannot see other reps\u2019 jobs, crews or crew pay, community partners, or company-wide totals, and it says so when asked. A rep can ask it to change their own jobs, appointments, punch-outs and claim notes, still only on Approve; it cannot change money or delete anything. Every other rep is unchanged.' },
   { b: 1483, d:'2026-11-21', t:'The Assistant reads measurement reports', s:'The Assistant can now open a PDF filed on a job and read it: a Roofr, Hover or EagleView measurement report, an insurance scope, signed paperwork. Ask it for a job\u2019s measurements and it reads the report itself instead of asking you to type the numbers in. It quotes the numbers as the report gives them and says when something is not in the report. It reads PDFs only, never photos, and only files you could open yourself.' },
   { b: 1481, d:'2026-11-16', t:'Sun mode is easier to read on Production and the punch card', s:'In Sun, the words over the daytime sky at the top of Production (the date, the title and the line under it) are now near-black, so they read clearly in bright light. On the punch card the green Close button is a deeper green, and the On site band (Not checked in, On site, and the stale warning) uses darker colours. Only Sun changes; Dark and Light look exactly as before.' },
@@ -48590,7 +48593,7 @@ s:'Typing an address on the lead form was still using the version of Google\u201
 { b:719, d:'2026-08-11', t:'The two estimate buttons say which is which',
 s:'A client\u2019s Estimates tab has two buttons that read almost identically \u2014 \u201C+ New estimate\u201D and \u201CNew Estimate\u201D \u2014 and they do different things. One opens the six trade templates (roofing, siding, windows, Andersen, gutters, repair); the other opens an empty estimate you fill in yourself. They now say so: \uFF0B From a template, and Blank estimate. Nothing about how either one works has changed.' },
 { b:718, d:'2026-08-11', t:'The sign-in log records everyone, not just the admins',
-s:'Who signed in and when is recorded on every load \u2014 except it never was, for anybody but Theo and Joan. On 11 Aug the table held 239 sessions: 228 of Theo\u2019s, 11 of Joan\u2019s, and not one from Nick, Joey, Jacob, Curtis, Scottie or Jerry. The app asked the database to hand the new row back after writing it, and only admins are allowed to READ that table \u2014 so for everyone else the write was refused outright and the session vanished. It failed quietly by design (the log is meant never to interrupt anyone), and an admin looking at the screen saw their own history and no reason to doubt it. The app now labels the session itself instead of asking for it back, so nothing needs reading. Nobody gained access to the log \u2014 it is still admins only; the difference is that the other six people\u2019s sessions now appear in it.' },
+s:'Who signed in and when is recorded on every load \u2014 except it never was, for anybody but Theo and Joan. On 11 Aug the table held 239 sessions: 228 of Theo\u2019s, 11 of Joan\u2019s, and not one from Nick, Joey, Jacob, Curtis or Scottie. The app asked the database to hand the new row back after writing it, and only admins are allowed to READ that table \u2014 so for everyone else the write was refused outright and the session vanished. It failed quietly by design (the log is meant never to interrupt anyone), and an admin looking at the screen saw their own history and no reason to doubt it. The app now labels the session itself instead of asking for it back, so nothing needs reading. Nobody gained access to the log \u2014 it is still admins only; the difference is that the other six people\u2019s sessions now appear in it.' },
 { b:717, d:'2026-08-11', t:'The Templates button opens the templates',
 s:'On the Estimates screen the three buttons are AI Estimate, + New and Templates \u2014 but Templates was wired to the AI builder, so it was a second AI button wearing another name, and the six trade templates (Roofing, Siding, Windows, Andersen, Gutters, Repair) could not be reached from that screen at all. Tap it now and it asks which client, then opens their page on Estimates with the template list already showing \u2014 the same list that has always worked from a client\u2019s page, rather than a second one built beside it. Also: the empty Client Projects panel told you to click \u201C+ Add project\u201D, which is not a button anywhere in the app; it now points at the \uFF0B at the top and says to pick Lead.' },
 { b:716, d:'2026-08-11', t:'AI Estimate, from the client\u2019s own page \u2014 and it stays with the job',
@@ -48787,9 +48790,8 @@ s:'A job with a sent estimate but no signed contract used to show its value on e
 { b:604, d:'2026-08-06', t:'The punch list is back on the client profile', s:'Adding a punch item meant leaving the client, going out to the landing page, opening Production and hoping it landed on the right job. It should never have needed any of that \u2014 the client profile has had its own Punch List card, with a + Add button, the whole time. It was being hidden by a styling rule left over from the overview rebuild, so it rendered correctly and invisibly on every job. It is back on the Overview tab, under the overview card: what is outstanding, what has been completed, and + Add to file a new one against that job without leaving the page. Community jobs were never affected \u2014 the card sits somewhere else on those and has been showing all along.' },
 { b:603, d:'2026-08-06', t:'The production board is a job dossier', s:'Production used to be one long column \u2014 every job, then every punch item for every job, all in one scroll. Pick a job now and it opens its own page: who it is, the address, the stage, what is holding it up, and a button straight through to the client. Its punch items sit under three tabs \u2014 New, Remaining and Closed \u2014 so you can see what came in this week without reading past what has been sitting for a month. New means opened in the last seven days, Remaining means still open and older, Closed means done. On a computer the job list stays on the left and the job you picked fills the right; on a phone you tap a job and tap back. MINE filters the list to jobs with punch assigned to you. A job with punch items on it now appears here even if its stage is not Approved, Scheduled or Completed \u2014 those items were previously reachable from this screen only by scrolling past everything else.' },
 { b:602, d:'2026-08-05', t:'The inspector stops calling one rotted eave four different things', s:'A soffit and the fascia above it are one repair, but the photo inspector had them as two separate findings, with paint failure as a third on top. So one rotted eave came back boxed three or four times, each with a different name and none of them wrong enough to drop. Soffit and fascia are one finding again, and peeling paint now belongs to whatever it is peeling off \u2014 the soffit, the fascia or the siding. Nothing about the roof changed.' },
-{ b:601, d:'2026-08-05', t:'Initials on a photograph name the right person', s:'Joan and Jerry both showed JV on every photograph in Photo Activity, so there was no telling whose work you were looking at. Four of the eight were wrong: Joan is JH, Nick is NH, Joey is JL, Jacob is JSH. Jerry keeps JV \u2014 his was right all along. The last two builds were also filed into the middle of this list instead of the top, so opening What\u2019s New by hand skipped straight past them; they are back in order.' },
+{ b:601, d:'2026-08-05', t:'Initials on a photograph name the right person', s:'Joan showed another teammate\u2019s initials on every photograph in Photo Activity, so there was no telling whose work you were looking at. Four of the eight were wrong: Joan is JH, Nick is NH, Joey is JL, Jacob is JSH. The last two builds were also filed into the middle of this list instead of the top, so opening What\u2019s New by hand skipped straight past them; they are back in order.' },
 { build:600, note:'\uD83D\uDD12 What\u2019s New no longer opens for the team. It popped up for everyone three seconds after load on every new build; now it is yours alone, at both the automatic and the manual entry.' },
-{ build:599, note:'\uD83D\uDC64 Jerry Vera is on the team. He could sign in but was on none of the six team lists, so nobody could assign him a job and his name showed as a bare email address. He now appears in the roster, both rep pickers, the Assign to list and the initials map.' },
 { b:598, d:'2026-08-05', t:'Escape the Showcase picker, and find the upload', s:'Two things about building a before/after pair. First, picking a job put Cancel and \u201cUse these\u201d underneath the bar at the bottom of the phone \u2014 you could see the top of them and could not tap them, and tapping outside did nothing, so the only way out was closing the app. That box now sits above the bar, and tapping outside or pressing Escape closes it. Second, uploading straight from your phone was already there the whole time, on the button next to it \u2014 it just said \u201cAdd a pair\u201d, which does not sound like an upload. It now says \u201cUpload photos\u201d, and the job picker has an \u201cUpload instead\u201d button so you are not stuck on the wrong screen. That gives you the phone\u2019s own sheet: photo library, camera, or any file from iCloud or your computer.' },
 { b:597, d:'2026-08-05', t:'The Showcase job picker is no longer a dead end', s:'Picking a job to build a before/after pair, the Cancel and \u201cUse these\u201d buttons sat underneath the bar at the bottom of the phone \u2014 you could see the top of them and could not tap them, and there was nothing below to scroll to. Tapping the dark area outside the box does nothing either, so the only way out was to close the app. The box now sits above the bottom bar, tapping outside closes it, and so does Escape on a keyboard. Leaving the screen no longer leaves it hanging open behind the next one.' },
 { b:596, d:'2026-08-05', t:'Inspections read the whole exterior, not just the roof', s:'The photo inspector could only name roof problems. On a siding, window or gutter walk it still found the damage \u2014 it just had nowhere to file it, so everything came back labelled \u201cOther.\u201d Nearly a third of everything it found was landing there. It now knows gutters, downspouts, soffit, fascia, siding, masonry, windows and sixteen other exterior problems by name, and it is told which trade the walk is for before it looks, so a gutter walk gets read as a gutter walk. The new names came from what it had already been calling those problems in its own words, not from a list somebody made up.' },
@@ -52332,7 +52334,6 @@ var ROSTER = {
 'nick@cardinalrenovations.net':    { name:'Nick',         initials:'NH' },
 'joey@cardinalrenovations.net':    { name:'Joey',         initials:'JL' },
 'jacob@cardinalrenovations.net':   { name:'Jacob',        initials:'JSH' },
-'jerry@cardinalrenovations.net':   { name:'Jerry',        initials:'JV' },
 };
 var activeTab = 'all';
 /* 1229: Select is an explicit mode now. Off, a tap opens the photo; on, a tap
@@ -57750,7 +57751,6 @@ var ROSTER = [
 { email:'nick@cardinalrenovations.net',    name:'Nick'    },
 { email:'joey@cardinalrenovations.net',    name:'Joey'    },
 { email:'jacob@cardinalrenovations.net',   name:'Jacob'   },
-{ email:'jerry@cardinalrenovations.net',   name:'Jerry'   },
 ];
 var filter = '';
 function esc(s){
@@ -65412,7 +65412,6 @@ shell(ICO('camera') + ' Check the details',
 '<option value="nick@cardinalrenovations.net">Nick</option>' +
 '<option value="joey@cardinalrenovations.net">Joey</option>' +
 '<option value="jacob@cardinalrenovations.net">Jacob</option>' +
-'<option value="jerry@cardinalrenovations.net">Jerry</option>' +
 '<option value="theo@cardinalrenovations.net">Theo</option>' +
 '<option value="joan@cardinalrenovations.net">Joan</option>' +
 '</select></div>' +
