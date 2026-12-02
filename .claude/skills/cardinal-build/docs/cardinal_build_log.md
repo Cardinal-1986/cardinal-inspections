@@ -38709,9 +38709,13 @@ Theo, via the Mac chat after the Mac's live check of 1495 at 390px: "Can you pol
   - `TEAM_ROSTER` still lists jerry@ app-wide (assign pickers etc.). Not touched here; that is Theo's call.
 - **Empty chips show no "0".**
 - **Hover only where it hovers.** On a touch screen, :hover stuck to the last row touched.
+- **Theo, 1 Dec, after the preview:**
+  - "Start with company team members first." The Cardinal team is now the first section and chip.
+  - "Do not put my own partnership contacts in the Rolodex." The Community Partners door is removed; nothing is pre-loaded.
+  - gate_1495 R3 now expects the team first, then Suppliers (the requirement changed, not the test's fault).
 - **Gates:**
   - check_build GREEN vs 1495.
-  - gate_1497.js 17/17 (RED on 1495, 12 fail), and gate_1495.js still 38/38 on 1497.
+  - gate_1497.js 20/20 (RED on 1495, 12 fail), and gate_1495.js still 38/38 on 1497.
   - render_1497.mjs 53/53 in Dark, Light and Sun at 390px (RED on 1495, 5 fail). It covers contrast, the 11px floor, 44px taps, no sideways scroll, the 2-line wrap fitting whole, and the subtitles.
   - gate_dupes is unchanged at 38 over baseline (pre-existing on main). It adds 2 new unique names.
 - **Not verified:** Theo's phone.

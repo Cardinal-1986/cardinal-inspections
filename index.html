@@ -47529,7 +47529,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
-  { b: 1497, d:'2026-12-01', t:'Rolodex polish', s:'In the Rolodex, long names wrap instead of cutting off, a crew named for its contact no longer shows the name twice, empty categories no longer show a 0, test accounts no longer show under the team, and a row no longer stays grey after you touch it.' },
+  { b: 1497, d:'2026-12-01', t:'Rolodex polish', s:'In the Rolodex, long names wrap instead of cutting off, a crew named for its contact no longer shows the name twice, empty categories no longer show a 0, the Cardinal team comes first, test accounts no longer show under the team, and a row no longer stays grey after you touch it.' },
   { b: 1495, d:'2026-11-30', t:'The Rolodex', s:'A new Rolodex in the menu, under Daily, holds the businesses and people we use: supplier reps, trades and subs, realtors and property managers, referral sources, nonprofits, insurance, and the city. Search it, call or email from the list, and add a card with Add. It stays out of the client and lead lists. The team and the crews show in it too, from the Team page and Crews.' },
   { b: 1494, d:'2026-11-28', t:'A crew\u2019s Jobs, Invoices and Payments add up', s:'Crews \u203a Jobs now lists every job the crew billed, with what was billed and paid on each, using the same numbers as the Invoices tab. Underneath, Paid to crew is every check, and Not tied to a job yet is the money in checks still to link to a bill on the Payments tab.' },
   { b: 1487, d:'2026-11-25', t:'Jerry Wamsley on his work email', s:'Jerry Wamsley is now jwamsley@cardinalrenovations.net everywhere in the app. Picking him in Reassign or on a new lead gives him the job under the email he signs in with, his name shows on his jobs, and he can use the Ask button.' },
@@ -104751,6 +104751,8 @@ var st = { view:'list', cat:'all', q:'', key:null, editKey:null, draft:null, for
    category is one line here, not a migration. 'staff' is never written —
    those rows come from the Team page. */
 var CATS = [
+  /* 1497: the team first (Theo, 1 Dec: "Start with company team members first"). */
+  { k:'staff',     label:'Cardinal team',                hint:'From the Team page', builtIn:true },
   { k:'supplier',  label:'Suppliers',                    hint:'Supply houses and their reps: ABC, SRS, Marsh and the rest' },
   { k:'trade',     label:'Trades & subs',                hint:'Carpenters, electricians, plumbers, HVAC, masons, dumpsters' },
   { k:'realtor',   label:'Realtors & property managers', hint:'Agents and managers who send work or need it' },
@@ -104758,7 +104760,6 @@ var CATS = [
   { k:'nonprofit', label:'Nonprofits & programs',        hint:'Home-repair programs, community groups, funders' },
   { k:'insurance', label:'Insurance',                    hint:'Agents, adjusters and carriers' },
   { k:'city',      label:'City, permits & inspectors',   hint:'Building departments, inspectors, utilities' },
-  { k:'staff',     label:'Cardinal team',                hint:'From the Team page', builtIn:true },
   { k:'other',     label:'Other',                        hint:'Anyone else we use' }
 ];
 /* mirrors is_full_access() in SQL — theo@, joan@, curtis@. One grows, both grow.
@@ -104869,9 +104870,8 @@ var DOORS = {
                ok:function(){ return !!window.CardinalABC; },     go:function(){ window.CardinalABC.open(); } },
   trade:     { id:'crews',    t:'Crews',                s:'Crew records, insurance papers, rates and work orders',
                ok:function(){ return !!window.CardinalCrews && crews.length > 0; }, go:function(){ window.CardinalCrews.open(); } },
-  nonprofit: { id:'partners', t:'Community Partners',   s:'Habitat and the other funding partners, with their jobs',
-               ok:function(){ return !!(window.CardinalCommunityPartners && window.CardinalCommunityPartners.openDirectory); },
-               go:function(){ window.CardinalCommunityPartners.openDirectory(); } },
+  /* 1497: no Community Partners door. Theo, 1 Dec: "Do not put my own partnership contacts in the
+     Rolodex." The partners keep their own directory (Menu > Community Partners). */
   insurance: { id:'adjusters',t:'Adjuster Directory',   s:'Every adjuster on a Cardinal claim, and how they write',
                ok:function(){ return !!window.CardinalAdjusters; }, go:function(){ window.CardinalAdjusters.open(); } },
   staff:     { id:'team',     t:'Team page',            s:'Add or change a teammate there',

@@ -11093,3 +11093,5 @@ Theo, in the Mac chat after the live check: "Can you polish it up a bit." (1496 
 | **Not listed as TEAM** | `notTeam()` / `NOT_TEAM` | Plus-addressed test sign-ins (the Practice Rep), `audit@`, and `jerry@` (a former teammate). They stay in `team_profiles`; only the Rolodex skips them. |
 | **No "0" on a chip** | `chipsHTML()` | An empty category's chip shows its name only. |
 | **No stuck grey row** | `@media (hover:hover)` | The hover fill only on devices that hover; `:active` while pressed; no tap flash. |
+| **Team first** | `CATS` order | Theo, 1 Dec: "Start with company team members first." Cardinal team is the first section and the first chip after All. |
+| **No partnership contacts** | `DOORS` | Theo, 1 Dec: "Do not put my own partnership contacts in the Rolodex." The Community Partners door is gone; partners stay in their own directory. Nothing is pre-loaded: only the team and crews appear automatically. |

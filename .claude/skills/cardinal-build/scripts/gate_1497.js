@@ -81,6 +81,14 @@ setTimeout(async () => {
     check('P13 hover fill sits inside @media (hover:hover)', /@media \(hover:hover\)\{ #cr-rdx \.rxmain:hover\{/.test(css));
     check('P14 no bare .rxmain:hover outside the media query', (css.match(/\.rxmain:hover/g) || []).length === 1);
     check('P15 names clamp at two lines, no nowrap', /#cr-rdx \.rxname\{[^}]*-webkit-line-clamp:2/.test(css) && !/#cr-rdx \.rxname\{[^}]*nowrap/.test(css));
+    // P17-19 Theo, 1 Dec: the team first; no partnership contacts
+    const rules = Array.from(host.querySelectorAll('.rxrule')).map(txt);
+    check('P17 the Cardinal team is the first section', /^Cardinal team/.test(rules[0] || ''), rules.join(' | '));
+    const chips = Array.from(host.querySelectorAll('.rxchip')).map(c => c.getAttribute('data-chip'));
+    check('P18 the team chip comes right after All', chips[0] === 'all' && chips[1] === 'staff', chips.join(','));
+    click(host.querySelector('.rxchip[data-chip="nonprofit"]')); await tick(20);
+    check('P19 no Community Partners door in the Rolodex', !host.querySelector('[data-door="nonprofit"]') && txt(host).indexOf('Community Partners') === -1, txt(host).slice(0, 200));
+    click(host.querySelector('.rxchip[data-chip="all"]')); await tick(20);
     // P16 the long crew name is in the DOM whole (nothing cut in the markup)
     check('P16 long name kept whole in the row', txt(row('c:c4').querySelector('.rxname')).indexOf('Fitzgerald-Worthington Roofing and Restoration') !== -1);
   } catch (e) { check('harness ran without throwing', false, e && e.stack); }

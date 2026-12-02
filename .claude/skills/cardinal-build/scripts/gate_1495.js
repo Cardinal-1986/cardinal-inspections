@@ -102,7 +102,9 @@ setTimeout(async () => {
     check('R3 hostile company name is escaped, never markup', !host.querySelector('.rxrow img') && w.__pwned !== 1 && n.some(x => x.indexOf('<img src=x') === 0));
     const supRow = host.querySelector('.rxrow[data-key="o:r1"]');
     check('R3 call and email buttons on a row: tel digits, mailto', supRow && supRow.querySelector('a[href="tel:5550102000"]') && supRow.querySelector('a[href="mailto:pat@example.com"]'));
-    check('R3 sections are titled and ordered: Suppliers first', txt(host.querySelector('.rxrule')).indexOf('Suppliers') === 0);
+    /* 1497: Theo, 1 Dec: "Start with company team members first." The team leads; Suppliers is next. */
+    const _rules = Array.from(host.querySelectorAll('.rxrule')).map(txt);
+    check('R3 sections are titled and ordered: the team first, then Suppliers (1497)', _rules[0].indexOf('Cardinal team') === 0 && _rules[1].indexOf('Suppliers') === 0, _rules.join(' | '));
     // search + chips
     typeInto(host.querySelector('[data-q]'), 'carpenter'); await tick(30);
     n = names();
