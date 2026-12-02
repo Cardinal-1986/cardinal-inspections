@@ -11107,3 +11107,17 @@ Theo, 1 Dec: "Can you make every leads cover photo be a street view of their hou
 | **No Street View there** | `return_error_code=true` | Google answers 404, so the `<img>` fails, tries `staticMapUrl` satellite once, then leaves the letter. |
 | **Nothing stored** | — | Google's terms don't allow keeping Street View images; the `<img>` asks Google each time. `projects.cover_image` is never read or written by the module. |
 | **The key** | `CardinalMaps.loadConfig()` | `hydrate()` waits for it; an `<img>` is wired once (`data-sv-state`). |
+
+## Build 1499 (1 Dec 2026): Team Chat
+Theo: "Can you create a group chat? With several tabs, general group team chat, Questions and help, What could make this app better?" His answers: all staff, and phones buzz only on @mentions.
+
+| What | Where | Rule |
+|---|---|---|
+| **The screen** | Menu → Daily → **Team Chat**, after the Rolodex. `#cr-tchat` (`cr-tchat-styles` + `cr-tchat-script`), `window.CardinalTeamChat` (`open(tab)`, `close`, `isOpen`, `reload`, `unread`, `channels`) | Class-shown like the Rolodex; registered in `hideAllViews()` and `navRestore()`. No scroll lock, no body observer, no realtime channel. |
+| **Three tabs** | `team`, `help`, `ideas`: Team, Questions & help, Make the app better | One table, `team_messages` (`team_messages.sql`, runs BEFORE the html). Read: all staff. Post: as yourself (`created_by` defaults to `auth.email()`, and the insert policy checks it; the app never sends it). Change or delete: your own row, or full access. |
+| **Fresh messages** | a 25s poll | Runs only while the screen is open and the app is in front, the 1417 job-thread pattern. Stops on close and on `hideAllViews()`. |
+| **@mentions** | `CardinalMentions.names/emails/preview` + `window.notifyTeam` → `/api/notify` | The same rule and path as the job thread ("@jerry" reaches nobody). Only the tagged people are buzzed. The "Will notify: …" line sits under the box. The buzz link is `#teamchat/<tab>`, stashed at boot like `#feedback`. |
+| **Unread** | per device, `localStorage cr-tc-read-<tab>` | Counts messages from others since that tab was last read (the last week, if never). The count shows on each tab and on the menu row, via CSS `attr(data-tc-unread)`, so the row's text stays "Team Chat". Refreshed when the menu button is tapped, on close, and with each poll. |
+| **Delete** | tap your own message → "Delete this message" | A soft delete (`deleted = true`). |
+| **Private reports** | the Make the app better tab | Points to Team Feedback (1411), which only Theo and Joan read. |
+| **Scottie** | the 1317 field rule + its `navRestore()` allow-list | Both include `teamchat`, so a field user sees the row and Back can land on it. |

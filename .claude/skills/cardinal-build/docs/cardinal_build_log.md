@@ -38747,3 +38747,27 @@ Theo, 1 Dec: "Can you make every leads cover photo be a street view of their hou
   - With the worker blocked, a font stayed pending and `page.screenshot()` timed out; the screenshots use CDP `Page.captureScreenshot`.
 - **Cost:** Google bills Street View Static per picture loaded, after a monthly free allowance; the browser cache absorbs repeats. Not measured against the account.
 - **Not verified:** Theo's phone, and an installed PWA loading Google images.
+
+## Build 1499 — Team Chat (1 Dec 2026)
+
+Theo asked for a group chat with three tabs (Team, Questions & help, What could make this app better). His answers: all staff see it; phones buzz only on @mentions; unread counts for the rest.
+1498 is the parallel Street View build. This branch was cut from 1497 (`53560d2`), and `patch_1499.py` re-anchors its stamp and CHANGELOG head on whatever base it is given.
+
+- **SQL:** `team_messages.sql`, a new table. It must run before this `index.html`.
+  - `staff_only_1407` is restrictive.
+  - Read: all staff. Insert: as yourself. Update and delete: your own row, or `is_full_access()`.
+- **Screen:** `cr-tchat`, Menu → Daily, right after the Rolodex. It has seven wirings: the menu row, the dispatcher, navRestore, hideAllViews, and the three icon maps.
+- **Field user:** the 1317 field CSS and navRestore's field allow-list now include `teamchat` (Scottie sees it).
+- **Buzz link:** the `#teamchat` boot stash is next to `#feedback`.
+- **Reuses:** CardinalMentions and window.notifyTeam (no new route), and notifyOutcomeText for the result line.
+- **Gates:**
+  - check_build GREEN vs 1497.
+  - gate_1499.js 44/44, RED on 1497 (4 failed, reported rather than crashing).
+  - gate_1497.js 20/20 and gate_1495.js 38/38 on 1499.
+  - render_1499.mjs 44/44 at 390px in Dark, Light and Sun, on all three tabs (contrast floors, 11px, 44px taps, no sideways scroll, the composer on the bottom edge). RED on 1497.
+  - gate_dupes: 38 over baseline, the same as 1497. Nine module-idiom names gain one definition each (close, esc, host, load, me, onClick, onInput, open, paint).
+- **Not verified:**
+  - the SQL against the live database (not run);
+  - a real push arriving;
+  - the installed app's bottom bar clearance on a real phone;
+  - Theo's eyes.

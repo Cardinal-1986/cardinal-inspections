@@ -4419,6 +4419,10 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
                referral sources). Daily, beside Suppliers: every desk uses it, so it
                lives in the section that never hides. Its own table, never projects. -->
           <button class="navopt" data-nav="rolodex" data-cri="rolodex lg">Rolodex</button>
+          <!-- 1499: Team Chat - the whole team, three tabs (Team, Questions & help, Make the app better).
+               Every desk sees it, Scottie in the field too (see the 1317 field rule). The unread
+               count is a data-tc-unread attribute painted by CSS, so this text stays "Team Chat". -->
+          <button class="navopt" data-nav="teamchat" data-cri="teamchat lg">Team Chat</button>
 
           <div class="navsec">Sell</div>
           <button class="navopt" data-nav="quickinsp" data-cri="camera lg">Quick Inspection</button>
@@ -4513,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-01 build 1498<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-01 build 1499<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -21451,6 +21455,8 @@ function hideAllViews(){
    { id:'cr-storm', api:window.CardinalStorm },
    /* 1495: the Rolodex - class-shown like Storm, closed through its own close(false). */
    { id:'cr-rdx', api:window.CardinalRolodex },
+   /* 1499: Team Chat - class-shown like the Rolodex; its close(false) also stops the poll. */
+   { id:'cr-tchat', api:window.CardinalTeamChat },
    /* 1022: the Line Item Library (admin) and the contract viewer — both are
       class-shown (.open) full-screen views that write the global scroll lock, and
       both were registered in neither hideAllViews nor navRestore, so navigating
@@ -22932,6 +22938,7 @@ navMenu.addEventListener('click', function(e){
   else if(nav === 'quickinsp'){ qiFreshStart(); }
   else if(nav === 'estimates' || nav === 'aiestimates'){ if(window.crOpenEstimates) window.crOpenEstimates(); } else if(nav === 'suppliers'){ if(window.CardinalABC) window.CardinalABC.open(); }
   else if(nav === 'rolodex'){ if(window.CardinalRolodex) window.CardinalRolodex.open(); }   /* 1495 */
+  else if(nav === 'teamchat'){ if(window.CardinalTeamChat) window.CardinalTeamChat.open(); }   /* 1499 */
   else if(nav === 'claims'){ if(window.crOpenClaims) window.crOpenClaims(); }
   else if(nav === 'pricing'){ if(window.crOpenPricing) window.crOpenPricing('roofing'); }
   else if(nav === 'coach'){ if(window.CardinalCoach) window.CardinalCoach.open(); }
@@ -25677,7 +25684,9 @@ var CardinalIcons = (function(){
     mail:       "<rect x='3.2' y='5' width='17.6' height='14' rx='2'/><path d='M3.8 7.2 12 12.4 20.2 7.2'/>",
     /* 1495: the Rolodex row and its Call buttons */
     phone:      "<path d='M6.6 3.5h2.6l1.4 4.2-1.9 1.4a11.6 11.6 0 0 0 6.2 6.2l1.4-1.9 4.2 1.4v2.6a2.1 2.1 0 0 1-2.3 2.1A16.8 16.8 0 0 1 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z'/>",
-    rolodex:    "<rect x='3.4' y='7.4' width='17.2' height='10.8' rx='2'/><path d='M8.3 7.4V5.6a1.1 1.1 0 0 1 1.1-1.1h5.2a1.1 1.1 0 0 1 1.1 1.1v1.8M7.2 11.6h5.6M7.2 14.6h9.6M6.4 18.2 5.2 20.6M17.6 18.2l1.2 2.4'/>"
+    rolodex:    "<rect x='3.4' y='7.4' width='17.2' height='10.8' rx='2'/><path d='M8.3 7.4V5.6a1.1 1.1 0 0 1 1.1-1.1h5.2a1.1 1.1 0 0 1 1.1 1.1v1.8M7.2 11.6h5.6M7.2 14.6h9.6M6.4 18.2 5.2 20.6M17.6 18.2l1.2 2.4'/>",
+    /* 1499: Team Chat - two speech bubbles */
+    teamchat:   "<path d='M14.8 4.6H5.2A2.2 2.2 0 0 0 3 6.8v6a2.2 2.2 0 0 0 2.2 2.2h1.3v3.2l3.6-3.2h4.7A2.2 2.2 0 0 0 17 12.8v-6a2.2 2.2 0 0 0-2.2-2.2z'/><path d='M17 8.6h1.8A2.2 2.2 0 0 1 21 10.8v5.4a2.2 2.2 0 0 1-2.2 2.2h-.6v2.8l-3.2-2.8H11a2.2 2.2 0 0 1-2-1.3'/>"
   };
   function get(name, cls){ return P[name] ? svg(P[name], cls) : ''; }
   /* 686: static markup cannot call get(), and a second pipeline of raw
@@ -31988,7 +31997,7 @@ function __histPush(st){
     __histLock = true;
     try{
       /* 1317: the back button cannot walk a field user out of Production */
-      if((typeof isFieldUser === 'function' && isFieldUser()) && ['production', 'dispatch', 'punchcard', 'route', 'punch'].indexOf(state.view) === -1){
+      if((typeof isFieldUser === 'function' && isFieldUser()) && ['production', 'dispatch', 'punchcard', 'route', 'punch', 'teamchat'].indexOf(state.view) === -1){
         state = { app: state.app, view: 'production', data: null };
       }
       switch(state.view){
@@ -32028,6 +32037,7 @@ function __histPush(st){
         case 'showcase':        if(window.CardinalShowcase) window.CardinalShowcase.open(); break;
         case 'storm':           if(window.CardinalStorm) window.CardinalStorm.open(); break;
         case 'rolodex':         if(window.CardinalRolodex) window.CardinalRolodex.open(); break;   /* 1495 */
+        case 'teamchat':        if(window.CardinalTeamChat) window.CardinalTeamChat.open(); break;   /* 1499 */
         case 'suppliers':       if(window.CardinalABC) window.CardinalABC.open(); break;
         /* Build 367: views added after this switch was written. */
         case 'communityHub':    if(window.CardinalCommunityHub) window.CardinalCommunityHub.show(); break;
@@ -33167,6 +33177,7 @@ async function enableNotifications(){
      STASHED here, because showHome() pushes #h before that script has even parsed. */
   try{ if(/^#(punch$|route\/)/.test(location.hash)) window.__crBootLink = location.hash; }catch(e){}
   try{ if(location.hash === '#feedback') window.__crFbLink = '#feedback'; }catch(e){}   /* 1411: cr-fb-script opens it */
+  try{ if(/^#teamchat(\/(team|help|ideas))?$/.test(location.hash)) window.__crTcLink = location.hash; }catch(e){}   /* 1499: cr-tchat-script opens it */
   try{ if(!/^#(p|e|list)\//.test(location.hash) && !/type=recovery/.test(location.hash) && !/^#(leads|reports|clients|feed|audit|board|me|team|settings)/.test(location.hash) && !/^#(punch$|route\/)/.test(location.hash)){ history.replaceState({ v:'home' }, '', '#h'); } }catch(e){}
   var __restored = false, __restoreTries = 0;
   /* 1299: since 1165 sign-in lands on showHome(), and the wrapper above makes
@@ -47538,6 +47549,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1499, d:'2026-12-01', t:'Team Chat', s:'A new Team Chat in the menu, under Daily, for the whole team. It has three tabs: Team, Questions & help, and Make the app better. Everyone on staff can read and post. Your phone buzzes only when someone tags you with @ and your name; a red number on the menu shows what you have not read. Tap your own message to delete it. For something private, Team Feedback is still there.' },
   { b: 1498, d:'2026-12-01', t:'Street View of the house', s:'Leads from 1 October on now show Street View of the house: a wide picture at the top of the lead\u2019s page and a small one on the lead cards, in Recent leads and in the insurance list. Where Google has no Street View, the satellite view shows instead, and older leads keep their letter. Tap the picture to open the address in Google Maps.' },
   { b: 1497, d:'2026-12-01', t:'Rolodex polish', s:'In the Rolodex, long names wrap instead of cutting off, a crew named for its contact no longer shows the name twice, empty categories no longer show a 0, the Cardinal team comes first, test accounts no longer show under the team, and a row no longer stays grey after you touch it.' },
   { b: 1495, d:'2026-11-30', t:'The Rolodex', s:'A new Rolodex in the menu, under Daily, holds the businesses and people we use: supplier reps, trades and subs, realtors and property managers, referral sources, nonprofits, insurance, and the city. Search it, call or email from the list, and add a card with Add. It stays out of the client and lead lists. The team and the crews show in it too, from the Team page and Crews.' },
@@ -73886,7 +73898,7 @@ body.cr-field #crBanner, body.cr-field #cbSearch, body.cr-field #headSearch,
 body.cr-field #newWrap, body.cr-field #cr-lnav, body.cr-field .pbnavbtn[data-hub="crews"],
 body.cr-field #navMenu #cr-nav-palette-hint,   /* 1430 */
 body.cr-field #navMenu .navsec{ --cr-stack:"1317 field user: Production only"; display:none !important; }
-body.cr-field #navMenu .navopt:not([data-nav="prodboard"]):not([data-nav="dispatch"]):not([data-nav="punch"]):not([data-nav="notify"]):not([data-nav="feedback"]){
+body.cr-field #navMenu .navopt:not([data-nav="prodboard"]):not([data-nav="dispatch"]):not([data-nav="punch"]):not([data-nav="notify"]):not([data-nav="feedback"]):not([data-nav="teamchat"]){
   --cr-stack:"1317 field user: Production only"; display:none !important; }
 body.cr-field #brandTitle{ --cr-stack:"1317 field user: no portal picker"; pointer-events:none; }
 /* A4 (P08.03): with the Crews tile hidden above, Crew Dispatch sat alone in the left half of a 1fr 1fr row */
@@ -79028,6 +79040,7 @@ claimstracker:'<path d="M9.4 1.8h5.2a1.6 1.6 0 0 1 1.6 1.6v.9H7.8v-.9a1.6 1.6 0 
 teamfeedback:'<path d="M4 3.5h16a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-8.6L6.5 21v-4H4a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2z"/>',
 supplementdesk:'<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="7.4" y="5" width="9.2" height="3.2" fill="#0d0d10"/><circle cx="9.2" cy="12" r="1.2" fill="#0d0d10"/><circle cx="12" cy="12" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="12" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="12" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="12" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="18.8" r="1.2" fill="#0d0d10"/>',
 rolodex:'<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V5.2A1.2 1.2 0 0 1 9.2 4h5.6A1.2 1.2 0 0 1 16 5.2V7z"/><rect x="6.5" y="10.8" width="7" height="1.7" fill="#0d0d10"/><rect x="6.5" y="14.2" width="11" height="1.7" fill="#0d0d10"/><path d="M6 19h2.4l-1.4 2.6H4.6zM15.6 19H18l1.4 2.6H17z"/>',   /* 1495 */
+teamchat:'<path d="M15 3.5H5A2.5 2.5 0 0 0 2.5 6v6.5A2.5 2.5 0 0 0 5 15h1.4v3.6L10.4 15H15a2.5 2.5 0 0 0 2.5-2.5V6A2.5 2.5 0 0 0 15 3.5z"/><path d="M19 8.5h-.5v4a4 4 0 0 1-4 4H11l-.8.7A2.5 2.5 0 0 0 12 18h3.3l3.7 3v-3a2.5 2.5 0 0 0 2.5-2.5V11A2.5 2.5 0 0 0 19 8.5z"/>',   /* 1499 */
 generic:'<circle cx="12" cy="12" r="4.6"/>'
 };
 var I5 = {
@@ -79068,6 +79081,7 @@ claimstracker:'<path d="M8.6 4.2H6.4a2 2 0 0 0-2 2v13.4a2 2 0 0 0 2 2h11.2a2 2 0
 teamfeedback:'<path d="M4 4.5h16v11H11l-4.5 4v-4H4z" class="m"/><path d="M8 9h8M8 12h5"/>',
 supplementdesk:'<rect x="5.5" y="3" width="13" height="18" rx="2" class="m"/><path d="M8.5 6.8h7"/><circle cx="9" cy="12.4" r="1" class="m"/><circle cx="12" cy="12.4" r="1" class="m"/><circle cx="15" cy="12.4" r="1" class="m"/><circle cx="9" cy="16.4" r="1" class="m"/><circle cx="12" cy="16.4" r="1" class="m"/><circle cx="15" cy="16.4" r="1" class="m"/>',
 rolodex:'<rect x="3.5" y="7.5" width="17" height="11" rx="2" class="m"/><path d="M8.5 7.5V5.5h7v2"/><path d="M7 12h6M7 15h9" class="m"/>',   /* 1495 */
+teamchat:'<path d="M14.5 4.5h-9.5a2 2 0 0 0-2 2v5.8a2 2 0 0 0 2 2h1.5v3l3.4-3h4.6a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2z"/><path d="M17.5 9h1.5a2 2 0 0 1 2 2v4.8a2 2 0 0 1-2 2h-.5v2.6l-3-2.6h-4.2a2 2 0 0 1-1.8-1.1" class="m"/>',   /* 1499 */
 generic:'<circle cx="12" cy="12" r="4.2"/>'   /* 1430: the dark dot's shape, not a dash */
 };
 /* the label carries its emoji ("📅 Schedule Board") because the rows
@@ -105355,6 +105369,559 @@ window.CardinalStreetView = Object.assign(window.CardinalStreetView || {}, {
   hydrate : hydrate,
   hero    : hero,
   since   : '2026-10-01'
+});
+})();
+</script>
+
+<style id="cr-tchat-styles">
+/* ── Team Chat (1499) ──────────────────────────────────────────────────────
+   One group chat for the whole team, in three tabs: Team, Questions & help,
+   and "What could make this app better?". Theo, 1 Dec 2026: everyone on staff
+   sees it (Scottie in the field too), and a phone buzzes ONLY when a message
+   @tags that person; everyone else sees an unread count.
+
+   Its own table (team_messages). Not the job thread (that lives on the job, in
+   checklist.comments) and not Team Feedback (1411, private to the sender and
+   the office) - the ideas tab points there for anything private.
+
+   Shell = the Rolodex's (1495): class-shown overlay, registered in
+   hideAllViews() and navRestore(), popstate close. NO SCROLL LOCK and NO
+   document.body OBSERVER: the panel is position:fixed inset:0 and its thread
+   has its own scroller. Fresh messages come from a 25s poll that runs ONLY
+   while the screen is open and the app is in front (the job thread's 1417
+   pattern) - no realtime channel. Own palette, every reference with a literal
+   fallback; dark base, rb-light twin. */
+#cr-tchat{
+  --tc-bg:#0e1013; --tc-card:#16191e; --tc-card2:#1d2128; --tc-ink:#eef1f5;
+  --tc-mute:#9aa3ad; --tc-mute2:#bcc3cc; --tc-line:rgba(255,255,255,.12);
+  --tc-acc:#ef5a62; --tc-btn:#c8202e; --tc-btnink:#ffffff; --tc-chip:#20242b;
+  --tc-mine:#2a1518; --tc-mineline:rgba(239,90,98,.45); --tc-badge:#c8202e;
+  display:none; position:fixed; inset:0; z-index:9480; flex-direction:column;
+  background:var(--tc-bg,#0e1013); color:var(--tc-ink,#eef1f5);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+}
+#cr-tchat.open{display:flex}
+#cr-tchat .tchead{flex:0 0 auto;width:100%;max-width:860px;margin:0 auto;box-sizing:border-box;
+  padding:max(14px,env(safe-area-inset-top)) 16px 0}
+#cr-tchat .tctop{display:flex;align-items:flex-start;gap:12px}
+#cr-tchat .tcback{flex:0 0 auto;width:44px;height:44px;border-radius:11px;cursor:pointer;
+  background:transparent;border:1px solid var(--tc-line,rgba(255,255,255,.12));
+  color:var(--tc-mute2,#bcc3cc);font-size:20px;line-height:1;margin-top:2px;font-family:inherit}
+#cr-tchat .tchd{flex:1;min-width:0}
+#cr-tchat h1{margin:0;font:700 clamp(26px,6vw,34px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.02em}
+#cr-tchat .tcsub{margin:7px 0 0;font:600 11px ui-monospace,'SF Mono',Menlo,monospace;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--tc-mute,#9aa3ad)}
+#cr-tchat .tctabs{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:0 16px 12px;
+  border-bottom:1px solid var(--tc-line,rgba(255,255,255,.12));scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#cr-tchat .tctabs::-webkit-scrollbar{display:none}
+#cr-tchat .tctab{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;
+  background:var(--tc-chip,#20242b);border:1px solid var(--tc-line,rgba(255,255,255,.12));
+  color:var(--tc-mute2,#bcc3cc);font:600 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:nowrap}
+#cr-tchat .tctab.on{background:var(--tc-ink,#eef1f5);border-color:var(--tc-ink,#eef1f5);color:var(--tc-bg,#0e1013)}
+#cr-tchat .tcn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;
+  margin-left:8px;border-radius:11px;box-sizing:border-box;background:var(--tc-badge,#c8202e);color:#ffffff;
+  font:800 12px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-tchat .tcthread{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#cr-tchat .tcin{max-width:860px;margin:0 auto;padding:12px 16px 14px;box-sizing:border-box}
+#cr-tchat .tcintro{margin:0 0 12px;padding:11px 13px;border-radius:11px;font-size:14px;line-height:1.5;
+  color:var(--tc-mute2,#bcc3cc);background:var(--tc-card,#16191e);border:1px solid var(--tc-line,rgba(255,255,255,.12))}
+#cr-tchat .tcintro b{color:var(--tc-ink,#eef1f5)}
+#cr-tchat .tcfb{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:0 14px;border-radius:10px;cursor:pointer;
+  background:transparent;color:var(--tc-ink,#eef1f5);border:1px solid var(--tc-line,rgba(255,255,255,.12));
+  font:700 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-tchat .tcday{display:flex;align-items:center;gap:10px;margin:16px 0 10px;
+  font:800 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--tc-mute,#9aa3ad)}
+#cr-tchat .tcday::before,#cr-tchat .tcday::after{content:'';flex:1;height:1px;background:var(--tc-line,rgba(255,255,255,.12))}
+#cr-tchat .tcmsg{display:flex;flex-direction:column;align-items:flex-start;margin:0 0 10px}
+#cr-tchat .tcmsg.mine{align-items:flex-end}
+#cr-tchat .tcwho{margin:0 4px 3px;font-size:12px;line-height:1.3;color:var(--tc-mute,#9aa3ad)}
+#cr-tchat .tcwho b{color:var(--tc-mute2,#bcc3cc);font-weight:700}
+#cr-tchat .tcbub{display:block;max-width:86%;box-sizing:border-box;margin:0;text-align:left;font:inherit;font-size:15px;line-height:1.45;
+  white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tc-ink,#eef1f5);
+  background:var(--tc-card,#16191e);border:1px solid var(--tc-line,rgba(255,255,255,.12));
+  border-radius:14px 14px 14px 4px;padding:9px 12px}
+#cr-tchat .mine .tcbub{background:var(--tc-mine,#2a1518);border-color:var(--tc-mineline,rgba(239,90,98,.45));
+  border-radius:14px 14px 4px 14px;cursor:pointer;min-height:44px;-webkit-tap-highlight-color:transparent}
+#cr-tchat .tcbub .tcat{font-weight:800}
+#cr-tchat .tcdel{min-height:44px;margin-top:6px;padding:0 14px;border-radius:10px;cursor:pointer;background:transparent;
+  color:var(--tc-acc,#ef5a62);border:1px solid var(--tc-acc,#ef5a62);font:700 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-tchat .tcnote{padding:26px 14px;text-align:center;color:var(--tc-mute,#9aa3ad);font-size:15px;line-height:1.6}
+#cr-tchat .tcnote b{color:var(--tc-ink,#eef1f5)}
+#cr-tchat .tcerr{margin:0 0 12px;padding:11px 13px;border-radius:10px;font-size:14px;line-height:1.45;
+  color:var(--tc-acc,#ef5a62);border:1px solid var(--tc-acc,#ef5a62)}
+#cr-tchat .tcerr b{color:var(--tc-acc,#ef5a62)}
+#cr-tchat .tccomp{flex:0 0 auto;border-top:1px solid var(--tc-line,rgba(255,255,255,.12));background:var(--tc-bg,#0e1013)}
+#cr-tchat .tccin{max-width:860px;margin:0 auto;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;
+  align-items:end;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+/* the installed app's bottom bar (#pwaNav, 64px + the safe area, z 9990) sits over this panel */
+body.standalone #cr-tchat .tccin{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+#cr-tchat .tcbox{display:block;width:100%;box-sizing:border-box;min-height:46px;max-height:140px;resize:none;
+  padding:11px 12px;border-radius:12px;border:1px solid var(--tc-line,rgba(255,255,255,.12));
+  background:var(--tc-card,#16191e);color:var(--tc-ink,#eef1f5);font-family:inherit;font-size:16px;line-height:1.35}
+#cr-tchat .tcbox::placeholder{color:var(--tc-mute,#9aa3ad)}
+#cr-tchat .tcsend{min-height:46px;min-width:74px;padding:0 16px;border-radius:12px;cursor:pointer;
+  background:var(--tc-btn,#c8202e);border:1px solid var(--tc-btn,#c8202e);color:var(--tc-btnink,#ffffff);
+  font:800 15px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-tchat .tcsend[disabled]{opacity:.55;cursor:default}
+#cr-tchat .tcwill{grid-column:1 / -1;font-size:13px;line-height:1.4;color:var(--tc-mute,#9aa3ad)}
+#cr-tchat .tcwill:empty{display:none}
+#cr-tchat .tcwill.warn{color:var(--tc-acc,#ef5a62)}
+#cr-tchat .tcbox:focus-visible,#cr-tchat .tcsend:focus-visible,#cr-tchat .tctab:focus-visible{outline:2px solid var(--tc-ink,#eef1f5);outline-offset:2px}
+#cr-tchat .mine .tcbub{-webkit-tap-highlight-color:transparent}
+@media (hover:hover){ #cr-tchat .tcfb:hover,#cr-tchat .tcback:hover{background:var(--tc-card2,#1d2128)} }
+@media (min-width:1100px){ body.cr-lnav-on #cr-tchat{left:var(--lnav-w,0px)} }
+/* Light mode follows the app setting, the 1231 rule ("Follow the settings"). */
+:root[data-theme="rb-light"] #cr-tchat{
+  --tc-bg:#f5f6f8; --tc-card:#ffffff; --tc-card2:#eef1f5; --tc-ink:#161a20;
+  --tc-mute:#5a6472; --tc-mute2:#3d4652; --tc-line:rgba(0,0,0,.14);
+  --tc-acc:#b3261e; --tc-btn:#b3261e; --tc-chip:#eef1f5; --tc-mine:#fbecec; --tc-mineline:rgba(179,38,30,.35); --tc-badge:#b3261e;
+}
+/* the unread count on the menu row - an attribute, so the row's TEXT stays "Team Chat"
+   (the desktop rail is built from that text and keys its icon on it) */
+#navMenu .navopt[data-nav="teamchat"][data-tc-unread]::after{content:attr(data-tc-unread);display:inline-flex;align-items:center;
+  justify-content:center;min-width:22px;height:22px;padding:0 6px;margin-left:8px;border-radius:11px;box-sizing:border-box;
+  background:#c8202e;color:#ffffff;font:800 12px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+</style>
+<script id="cr-tchat-script">
+/* 1499: Team Chat - the whole team in one place, in three tabs. Theo, 1 Dec 2026:
+   "Can you create a group chat? With several tabs, general group team chat,
+   Questions and help, What could make this app better?" Then: all staff see it,
+   and phones buzz only for @mentions.
+
+   ONE MENTION RULE: who a tag reaches is CardinalMentions (1417/1485 - "@jerry"
+   reaches nobody, a 3+ letter prefix must fit one person), and the buzz goes
+   through window.notifyTeam -> /api/notify, the same path the job thread uses.
+   No new API route, no second mention parser. */
+(function(){
+'use strict';
+var MOUNT = 'cr-tchat';
+var POLL_MS = 25000;
+var CH = [
+  { k:'team',  label:'Team',                intro:'<b>Everyone at Cardinal.</b> News, heads-ups and anything the whole team should see.' },
+  { k:'help',  label:'Questions &amp; help', intro:'<b>Stuck on something?</b> Ask here and whoever knows can answer. Tag someone with @ to buzz them.' },
+  { k:'ideas', label:'Make the app better', intro:'<b>What could make this app better?</b> Ideas here are for the whole team to see and add to.' }
+];
+var el = null, timer = null, missing = false, loadErr = null, sending = false, sendErr = '', outMsg = '', armDel = null;
+var cur = 'team', msgs = { team:[], help:[], ideas:[] }, loaded = {}, names = {}, unread = { team:0, help:0, ideas:0 };
+var draft = { team:'', help:'', ideas:'' };
+
+/* ICO() and esc() stay module-scoped, the Rolodex's idiom. */
+function esc(s){
+  return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
+    return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function me(){
+  var e = '';
+  try{ e = (window.my_email && window.my_email()) || ''; }catch(_){}
+  var cu = /** @type {any} */ (window.currentUser);
+  if(!e && cu && cu.email) e = cu.email;
+  return String(e || '').toLowerCase();
+}
+function chOf(k){ for(var i = 0; i < CH.length; i++) if(CH[i].k === k) return CH[i]; return CH[0]; }
+function tcIsOpen(){ return !!(el && el.classList.contains('open')); }
+function tcName(email){
+  var e = String(email || '').toLowerCase();
+  if(names[e]) return names[e];
+  var roster = (typeof TEAM_ROSTER !== 'undefined' ? TEAM_ROSTER : []);
+  for(var i = 0; i < roster.length; i++) if(String(roster[i].email || '').toLowerCase() === e) return roster[i].name;
+  return e.split('@')[0] || 'Someone';
+}
+/* per device: when each tab was last read. Storage can be off (private mode) - then nothing is unread-tracked. */
+function readAt(k){ try{ return localStorage.getItem('cr-tc-read-' + k) || ''; }catch(_){ return ''; } }
+function setReadAt(k, iso){ try{ localStorage.setItem('cr-tc-read-' + k, iso); }catch(_){} }
+function weekAgo(){ return new Date(Date.now() - 7 * 864e5).toISOString(); }
+function isMissing(e){
+  var m = String((e && (e.message || e.code)) || e) + ' ' + String(e && e.code);
+  return /team_messages/.test(m) && /(does not exist|could not find|schema cache|PGRST205|42P01)/i.test(m);
+}
+function host(){
+  if(el && el.isConnected) return el;
+  el = document.getElementById(MOUNT);
+  if(!el){
+    el = document.createElement('div');
+    el.id = MOUNT;
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'Team Chat');
+    document.body.appendChild(el);
+  }
+  if(!el.dataset.wired){
+    el.addEventListener('click', onClick);
+    el.addEventListener('input', onInput);
+    el.addEventListener('keydown', tcOnKey);
+    el.dataset.wired = '1';
+  }
+  return el;
+}
+
+/* ---------- reading ---------- */
+async function loadNames(){
+  var cx = window.supa;
+  if(!cx || !cx.from) return;
+  try{
+    var t = await cx.from('team_profiles').select('email,name').limit(300);
+    ((t && t.data) || []).forEach(function(r){ if(r && r.email && r.name) names[String(r.email).toLowerCase()] = r.name; });
+  }catch(_){}
+}
+async function load(k, quiet){
+  var cx = window.supa;
+  if(!cx || !cx.from){ loadErr = 'You are not signed in.'; paintThread(); return; }
+  try{
+    var r = await cx.from('team_messages').select('id,channel,body,created_by,created_at,edited_at,deleted')
+      .eq('channel', k).eq('deleted', false).order('created_at', { ascending:false }).limit(200);
+    if(r.error) throw r.error;
+    var list = (r.data || []).slice().reverse();
+    var sig = list.length + '|' + (list.length ? list[list.length - 1].id : '');
+    var was = msgs[k] || [], wsig = was.length + '|' + (was.length ? was[was.length - 1].id : '');
+    msgs[k] = list; loaded[k] = true; missing = false; loadErr = null;
+    if(k === cur && tcIsOpen()){
+      markRead(k);
+      if(!quiet || sig !== wsig) paintThread(!quiet);
+    }
+  }catch(e){
+    if(isMissing(e)){ missing = true; loadErr = null; }
+    else loadErr = String((e && (e.message || e.code)) || e);
+    if(k === cur){ paint(); }
+  }
+}
+function markRead(k){
+  var l = msgs[k] || [];
+  setReadAt(k, l.length ? l[l.length - 1].created_at : new Date().toISOString());
+  unread[k] = 0;
+  paintBadges();
+}
+/* The unread counts: messages from others since this device last read each tab.
+   Asked for when the menu opens, when this screen closes, and with each poll. */
+async function refreshUnread(){
+  var cx = window.supa, m = me();
+  if(!cx || !cx.from || !m || missing) return;
+  var since = {}, min = null;
+  CH.forEach(function(c){ since[c.k] = readAt(c.k) || weekAgo(); if(!min || since[c.k] < min) min = since[c.k]; });
+  try{
+    var r = await cx.from('team_messages').select('channel,created_at,created_by').eq('deleted', false)
+      .gt('created_at', min).order('created_at', { ascending:false }).limit(500);
+    if(r.error) throw r.error;
+    var n = { team:0, help:0, ideas:0 };
+    (r.data || []).forEach(function(x){
+      if(!x || !n.hasOwnProperty(x.channel)) return;
+      if(String(x.created_by || '').toLowerCase() === m) return;
+      if(x.created_at > since[x.channel]) n[x.channel]++;
+    });
+    if(tcIsOpen()) n[cur] = 0;
+    unread = n;
+  }catch(e){ if(isMissing(e)) missing = true; }
+  paintBadges();
+}
+function paintBadges(){
+  var tot = unread.team + unread.help + unread.ideas;
+  var row = document.querySelector('#navMenu .navopt[data-nav="teamchat"]');
+  if(row){
+    var v = tot ? (tot > 99 ? '99+' : String(tot)) : '';
+    if(v){ if(row.getAttribute('data-tc-unread') !== v) row.setAttribute('data-tc-unread', v); }
+    else if(row.hasAttribute('data-tc-unread')) row.removeAttribute('data-tc-unread');
+  }
+  if(!tcIsOpen()) return;
+  CH.forEach(function(c){
+    var b = el.querySelector('.tctab[data-ch="' + c.k + '"] .tcn');
+    var want = unread[c.k] && c.k !== cur ? String(unread[c.k] > 99 ? '99+' : unread[c.k]) : '';
+    if(b && !want) b.remove();
+    else if(want){
+      if(!b){ b = document.createElement('span'); b.className = 'tcn'; var t = el.querySelector('.tctab[data-ch="' + c.k + '"]'); if(t) t.appendChild(b); }
+      if(b.textContent !== want) b.textContent = want;
+    }
+  });
+}
+
+/* ---------- painting ---------- */
+function timeOf(iso){
+  var d = new Date(iso);
+  return isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+}
+function tcDayLabel(iso){
+  var d = new Date(iso); if(isNaN(d.getTime())) return '';
+  var t = new Date(); t.setHours(0, 0, 0, 0);
+  var x = new Date(d.getTime()); x.setHours(0, 0, 0, 0);
+  var diff = Math.round((t.getTime() - x.getTime()) / 864e5);
+  if(diff === 0) return 'Today';
+  if(diff === 1) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
+}
+/* escape first, then mark the @tags on the already-escaped text (lbRich's order) */
+function bodyHTML(s){
+  /* a sentence's full stop is not part of the name (mentionNamesIn's 1417 rule) */
+  return esc(s).replace(/(^|[^\w&;#])@([A-Za-z](?:[\w.-]*\w)?)/g, function(_, pre, nm){ return pre + '<b class="tcat">@' + nm + '</b>'; });
+}
+function msgHTML(x){
+  var mine = String(x.created_by || '').toLowerCase() === me();
+  return '<div class="tcmsg' + (mine ? ' mine' : '') + '" data-id="' + esc(x.id) + '">' +
+    '<div class="tcwho">' + (mine ? '' : '<b>' + esc(tcName(x.created_by)) + '</b> · ') + esc(timeOf(x.created_at)) + (x.edited_at ? ' · edited' : '') + '</div>' +
+    (mine ? '<button type="button" class="tcbub" data-mine="' + esc(x.id) + '" aria-label="Your message. Tap for options.">' + bodyHTML(x.body) + '</button>'
+          : '<div class="tcbub">' + bodyHTML(x.body) + '</div>') +
+    (mine && armDel === x.id ? '<button type="button" class="tcdel" data-del="' + esc(x.id) + '">Delete this message</button>' : '') +
+  '</div>';
+}
+function threadHTML(){
+  var c = chOf(cur), out = '<div class="tcintro">' + c.intro;
+  if(c.k === 'ideas'){
+    out += '<br>For something private, use <b>Team Feedback</b>: only Theo and Joan see it.' +
+      '<br><button type="button" class="tcfb" data-act="feedback">Open Team Feedback</button>';
+  }
+  out += '</div>';
+  if(missing){
+    return out + '<div class="tcerr" data-tc-missing><b>Team Chat isn’t switched on yet.</b> Its table has not been created, so nothing can be sent or read. (team_messages.sql runs first.)</div>';
+  }
+  if(loadErr) out += '<div class="tcerr"><b>Couldn’t load the chat.</b> ' + esc(loadErr) + '</div>';
+  var list = msgs[cur] || [];
+  if(!loaded[cur] && !loadErr) return out + '<div class="tcnote">Opening the chat…</div>';
+  if(!list.length) return out + '<div class="tcnote"><b>No messages yet.</b><br>Be the first to say something.</div>';
+  var lastDay = '';
+  list.forEach(function(x){
+    var d = tcDayLabel(x.created_at);
+    if(d && d !== lastDay){ out += '<div class="tcday">' + esc(d) + '</div>'; lastDay = d; }
+    out += msgHTML(x);
+  });
+  return out;
+}
+function willText(){
+  if(outMsg) return { text: outMsg, warn: /could not|not notified|nothing was delivered/i.test(outMsg) };
+  if(sendErr) return { text: sendErr, warn: true };
+  var t = draft[cur] || '';
+  var M = window.CardinalMentions;
+  if(!t.replace(/\s+/g, '') || !M || typeof M.preview !== 'function') return { text:'', warn:false };
+  var p = '';
+  try{ p = M.preview(t, me()) || ''; }catch(_){}
+  /* the job thread's line says to add a tag; here no tag is the normal case */
+  if(/^Nobody will be notified/.test(p)) p = 'Everyone can read this. Add @name to buzz someone.';
+  return { text: p, warn: /matches nobody|fits \d+ people|type more/.test(p) };
+}
+function paint(){
+  var h = host();
+  var tabs = CH.map(function(c){
+    var n = unread[c.k] && c.k !== cur ? '<span class="tcn">' + (unread[c.k] > 99 ? '99+' : unread[c.k]) + '</span>' : '';
+    return '<button type="button" class="tctab' + (c.k === cur ? ' on' : '') + '" data-ch="' + c.k + '" role="tab" aria-selected="' + (c.k === cur) + '">' + c.label + n + '</button>';
+  }).join('');
+  var w = willText();
+  h.innerHTML =
+    '<div class="tchead"><div class="tctop"><button type="button" class="tcback" data-act="back" aria-label="Back">‹</button>' +
+      '<div class="tchd"><h1>Team Chat</h1><p class="tcsub">Cardinal · everyone</p></div></div>' +
+      '<div class="tctabs" role="tablist" aria-label="Chat tabs">' + tabs + '</div></div>' +
+    '<div class="tcthread"><div class="tcin" data-thread>' + threadHTML() + '</div></div>' +
+    '<div class="tccomp"><div class="tccin">' +
+      '<textarea class="tcbox" data-box rows="1" maxlength="4000" placeholder="Message ' + esc(chOf(cur).label.replace(/&amp;/g, '&')) + '" aria-label="Write a message"' + (missing ? ' disabled' : '') + '></textarea>' +
+      '<button type="button" class="tcsend" data-act="send"' + (sending || missing ? ' disabled' : '') + '>' + (sending ? 'Sending…' : 'Send') + '</button>' +
+      '<div class="tcwill' + (w.warn ? ' warn' : '') + '" data-will role="status" aria-live="polite">' + esc(w.text) + '</div>' +
+    '</div></div>';
+  var box = h.querySelector('[data-box]');
+  if(box){ box.value = draft[cur] || ''; grow(box); }
+  toBottom(true);
+}
+function paintThread(force){
+  if(!tcIsOpen()) return;
+  var th = el.querySelector('[data-thread]');
+  if(!th){ paint(); return; }
+  var sc = el.querySelector('.tcthread');
+  var near = !sc || (sc.scrollHeight - sc.scrollTop - sc.clientHeight) < 120;
+  th.innerHTML = threadHTML();
+  if(force || near) toBottom(true);
+}
+function paintWill(){
+  var wl = el && el.querySelector('[data-will]');
+  if(!wl) return;
+  var w = willText();
+  if(wl.textContent !== w.text) wl.textContent = w.text;
+  wl.classList.toggle('warn', !!w.warn);
+}
+function toBottom(){
+  var sc = el && el.querySelector('.tcthread');
+  if(sc) sc.scrollTop = sc.scrollHeight;
+}
+function grow(box){
+  try{ box.style.height = 'auto'; box.style.height = Math.min(140, Math.max(46, box.scrollHeight)) + 'px'; }catch(_){}
+}
+
+/* ---------- writing ---------- */
+async function tcSend(){
+  if(sending || missing) return;
+  var box = el.querySelector('[data-box]');
+  var text = String((box && box.value) || '').replace(/^\s+|\s+$/g, '');
+  if(!text) return;
+  var cx = window.supa;
+  if(!cx || !cx.from){ sendErr = 'You are not signed in.'; paintWill(); return; }
+  var k = cur;
+  sending = true; sendErr = ''; outMsg = '';
+  var btn = el.querySelector('[data-act="send"]');
+  if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
+  var res;
+  /* created_by is NOT sent: the column defaults to auth.email() and the insert
+     policy checks it, so nobody can post as somebody else. */
+  try{ res = await cx.from('team_messages').insert({ channel:k, body:text }).select().single(); }
+  catch(e){ res = { error:e }; }
+  sending = false;
+  if(btn){ btn.disabled = false; btn.textContent = 'Send'; }
+  if(!res || res.error || !res.data){
+    var er = (res && res.error) || {};
+    if(isMissing(er)){ missing = true; paint(); return; }
+    sendErr = 'Couldn’t send: ' + (er.message || er.code || 'unknown error') + '. Your message is still in the box.';
+    paintWill(); return;
+  }
+  draft[k] = '';
+  if(box && cur === k){ box.value = ''; grow(box); }
+  msgs[k] = (msgs[k] || []).concat([res.data]);
+  loaded[k] = true;
+  if(cur === k){ paintThread(true); markRead(k); }
+  /* Theo's rule: only the people a message TAGS are buzzed. */
+  var M = window.CardinalMentions || {}, to = [];
+  try{ to = (typeof M.names === 'function' && typeof M.emails === 'function') ? (M.emails(M.names(text), me()) || []) : []; }catch(_){ to = []; }
+  if(to.length && typeof window.notifyTeam === 'function'){
+    var who = tcName(me()), where = chOf(k).label.replace(/&amp;/g, '&');
+    var r2 = null;
+    try{
+      r2 = await window.notifyTeam(to, who + ' tagged you in Team Chat — ' + where,
+        '<p><b>' + esc(who) + '</b> tagged you in Team Chat (' + esc(where) + '):</p><blockquote>' + esc(text) + '</blockquote>' +
+        '<p>Tap to open the chat and reply.</p>', '#teamchat/' + k);
+    }catch(_){ r2 = null; }
+    try{ outMsg = (typeof window.notifyOutcomeText === 'function') ? window.notifyOutcomeText(r2, to) : ''; }catch(_){ outMsg = ''; }
+    if(!outMsg) outMsg = (r2 && ((r2.sent || 0) + (r2.mailed || 0) + (r2.texted || 0))) ? 'Notified.' : 'Sent — could not tell whether anyone was buzzed.';
+  }else{
+    outMsg = '';
+  }
+  paintWill();
+}
+async function tcDeleteMsg(id){
+  var cx = window.supa;
+  if(!cx || !cx.from) return;
+  var res;
+  try{ res = await cx.from('team_messages').update({ deleted:true, edited_at:new Date().toISOString() }).eq('id', id).select().single(); }
+  catch(e){ res = { error:e }; }
+  armDel = null;
+  if(!res || res.error || !res.data){
+    try{ if(window.crToastErr) window.crToastErr('Couldn’t delete that message.'); }catch(_){}
+    paintThread(); return;
+  }
+  msgs[cur] = (msgs[cur] || []).filter(function(x){ return x.id !== id; });
+  paintThread();
+}
+
+/* ---------- events ---------- */
+function onInput(e){
+  var t = e.target;
+  if(t && t.hasAttribute && t.hasAttribute('data-box')){
+    draft[cur] = t.value; outMsg = ''; sendErr = '';
+    grow(t); paintWill();
+  }
+}
+function tcOnKey(e){
+  var t = e.target;
+  if(!(t && t.hasAttribute && t.hasAttribute('data-box'))) return;
+  if(e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  /* Enter sends where there is a real keyboard; on a phone Enter is a new line and Send sends. */
+  var desk = false;
+  try{ desk = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches); }catch(_){}
+  if(!desk) return;
+  e.preventDefault(); tcSend();
+}
+function onClick(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-act],[data-ch],[data-mine],[data-del]') : null;
+  if(!t || !host().contains(t)) return;
+  if(t.hasAttribute('data-ch')){
+    var k = t.getAttribute('data-ch');
+    if(k === cur) return;
+    cur = k; armDel = null; outMsg = ''; sendErr = '';
+    paint();
+    if(loaded[k]) markRead(k);
+    load(k);
+    return;
+  }
+  if(t.hasAttribute('data-del')){ tcDeleteMsg(t.getAttribute('data-del')); return; }
+  if(t.hasAttribute('data-mine')){
+    var id = t.getAttribute('data-mine');
+    armDel = armDel === id ? null : id; paintThread(); return;
+  }
+  var a = t.getAttribute('data-act');
+  if(a === 'back'){ close(); return; }
+  if(a === 'send'){ tcSend(); return; }
+  if(a === 'feedback'){
+    close(false);
+    try{ if(window.CardinalFeedback && typeof window.CardinalFeedback.open === 'function') window.CardinalFeedback.open(); }catch(_){}
+    return;
+  }
+}
+
+/* ---------- poll: only while open and in front ---------- */
+function pollStop(){ if(timer){ clearInterval(timer); timer = null; } }
+function pollArm(){
+  pollStop();
+  timer = setInterval(function(){
+    if(!tcIsOpen()){ pollStop(); return; }
+    if(document.visibilityState && document.visibilityState !== 'visible') return;
+    load(cur, true);
+    refreshUnread();
+  }, POLL_MS);
+}
+
+function open(k){
+  var h = host();
+  if(typeof window.hideAllViews === 'function'){ try{ window.hideAllViews(); }catch(_){} }
+  if(k && CH.some(function(c){ return c.k === k; })) cur = k;
+  armDel = null; outMsg = ''; sendErr = '';
+  h.classList.add('open');
+  paint();
+  if(typeof window.navSetView === 'function'){ try{ window.navSetView('teamchat'); }catch(_){} }
+  loadNames().then(function(){ if(tcIsOpen()) paintThread(); });
+  load(cur);
+  pollArm();
+  refreshUnread();
+}
+/* close(goHome): hideAllViews() calls this with false on its way elsewhere. */
+function close(goHome){
+  var h = host();
+  pollStop();
+  h.classList.remove('open');
+  if(goHome !== false && typeof window.showHome === 'function') window.showHome();
+  refreshUnread();
+}
+window.addEventListener('popstate', function(ev){
+  var v = ev.state && ev.state.view;
+  if(v !== 'teamchat' && tcIsOpen()){ pollStop(); el.classList.remove('open'); }
+});
+/* the menu: counts are fresh each time it opens (no observer - a click on the button) */
+(function(){
+  var nb = document.getElementById('navBtn');
+  if(nb) nb.addEventListener('click', function(){ refreshUnread(); });
+})();
+/* the buzz link: #teamchat/<tab> opens that tab once someone is signed in (the #feedback pattern, 1411) */
+var linkT = null;
+function tcLink(){
+  var h = location.hash || '';
+  if(window.__crTcLink){ h = window.__crTcLink; window.__crTcLink = ''; }
+  var m = /^#teamchat(?:\/(team|help|ideas))?$/.exec(h);
+  if(!m) return;
+  clearTimeout(linkT);
+  var tries = 0;
+  (function tcLinkGo(){
+    if(!window.currentUser){ if(++tries < 300) linkT = setTimeout(tcLinkGo, 400); return; }
+    try{ if(/^#teamchat/.test(location.hash)) history.replaceState(history.state, '', '#h'); }catch(_){}
+    open(m[1] || 'team');
+  })();
+}
+window.addEventListener('hashchange', tcLink);
+tcLink();
+/* the badge on the menu row once someone is signed in, without waiting for the menu */
+(function(){
+  var tries = 0;
+  (function tcBadgeFirst(){
+    if(!window.currentUser || !window.supa){ if(++tries < 60) setTimeout(tcBadgeFirst, 2000); return; }
+    refreshUnread();
+  })();
+})();
+
+window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
+  open  : open,
+  close : close,
+  isOpen: tcIsOpen,
+  reload: function(){ return load(cur); },
+  unread: refreshUnread,
+  channels: function(){ return CH.map(function(c){ return { k:c.k, label:c.label.replace(/&amp;/g, '&') }; }); }
 });
 })();
 </script>
