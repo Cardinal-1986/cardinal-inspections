@@ -4513,7 +4513,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-11-30 build 1495<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-01 build 1497<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -47529,6 +47529,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1497, d:'2026-12-01', t:'Rolodex polish', s:'In the Rolodex, long names wrap instead of cutting off, a crew named for its contact no longer shows the name twice, empty categories no longer show a 0, test accounts no longer show under the team, and a row no longer stays grey after you touch it.' },
   { b: 1495, d:'2026-11-30', t:'The Rolodex', s:'A new Rolodex in the menu, under Daily, holds the businesses and people we use: supplier reps, trades and subs, realtors and property managers, referral sources, nonprofits, insurance, and the city. Search it, call or email from the list, and add a card with Add. It stays out of the client and lead lists. The team and the crews show in it too, from the Team page and Crews.' },
   { b: 1494, d:'2026-11-28', t:'A crew\u2019s Jobs, Invoices and Payments add up', s:'Crews \u203a Jobs now lists every job the crew billed, with what was billed and paid on each, using the same numbers as the Invoices tab. Underneath, Paid to crew is every check, and Not tied to a job yet is the money in checks still to link to a bill on the Payments tab.' },
   { b: 1487, d:'2026-11-25', t:'Jerry Wamsley on his work email', s:'Jerry Wamsley is now jwamsley@cardinalrenovations.net everywhere in the app. Picking him in Reassign or on a new lead gives him the job under the email he signs in with, his name shows on his jobs, and he can use the Ask button.' },
@@ -104663,9 +104664,14 @@ window.CardinalCrewInvoice = Object.assign(window.CardinalCrewInvoice || {}, { o
   border:1px solid var(--rx-line,rgba(255,255,255,.12));border-radius:11px;margin-bottom:8px;padding:4px 6px 4px 4px}
 #cr-rdx .rxmain{flex:1;min-width:0;display:block;text-align:left;background:none;border:0;cursor:pointer;
   color:inherit;font:inherit;padding:9px 10px;min-height:52px;border-radius:9px}
-#cr-rdx .rxmain:hover{background:var(--rx-card2,#1d2128)}
-#cr-rdx .rxname{display:block;font-weight:700;font-size:15px;line-height:1.3;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 1497: the hover fill only on devices that really hover. On a phone :hover sticks to the
+   last row touched, which read as a selected row; a press still shows it while held. */
+#cr-rdx .rxmain{-webkit-tap-highlight-color:transparent}
+@media (hover:hover){ #cr-rdx .rxmain:hover{background:var(--rx-card2,#1d2128)} }
+#cr-rdx .rxmain:active{background:var(--rx-card2,#1d2128)}
+/* 1497: two lines before it cuts off (a three-part name lost its last part). */
+#cr-rdx .rxname{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-weight:700;font-size:15px;line-height:1.3;
+  overflow:hidden;overflow-wrap:break-word}
 #cr-rdx .rxmeta{display:block;font-size:13px;line-height:1.4;color:var(--rx-mute,#9aa3ad);margin-top:2px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cr-rdx .rxtag{display:inline-block;vertical-align:1px;margin-left:7px;padding:2px 6px;border-radius:5px;
@@ -104794,6 +104800,14 @@ function fromOwn(r){
            specialty:r.specialty, phone:r.phone, email:r.email, website:r.website, address:r.address,
            notes:r.notes, created_by:r.created_by, created_at:r.created_at, updated_at:r.updated_at };
 }
+/* 1497: team_profiles also holds sign-ins that are not people on the team: test and system
+   accounts (plus-addressed, like the Practice Rep; audit@) and a former teammate's sign-in (jerry@).
+   They stay in team_profiles (history and attribution need them); the Rolodex just doesn't list them. */
+var NOT_TEAM = ['audit@cardinalrenovations.net', 'jerry@cardinalrenovations.net'];
+function notTeam(email){
+  var e = String(email || '').toLowerCase();
+  return e.split('@')[0].indexOf('+') !== -1 || NOT_TEAM.indexOf(e) !== -1;
+}
 function fromTeam(t){
   return { key:'t:' + String(t.email || '').toLowerCase(), src:'team', cat:'staff', name:t.name || t.email,
            role:t.title || '', phone:t.phone, email:t.email };
@@ -104803,9 +104817,16 @@ function fromCrew(c){
            specialty:c.trade ? c.trade + ' crew' : 'Crew', phone:c.contact_phone, email:c.contact_email, address:c.address };
 }
 function title(r){ return r.company || r.name || '(no name)'; }
+/* 1497: a crew is often named for its contact (crew "Sam Sample", contact Sam Sample), or the
+   contact is the title's first name ("Sam" under Sam Sample). Then the name is said once. */
+function nameInTitle(r){
+  var n = String(r.name || '').toLowerCase().replace(/\s+/g, ' ').replace(/^ | $/g, '');
+  var t = String(r.company || '').toLowerCase().replace(/\s+/g, ' ').replace(/^ | $/g, '');
+  return !!n && !!t && (n === t || t.indexOf(n + ' ') === 0);
+}
 function subline(r){
   var a = [];
-  if(r.company && r.name) a.push(r.name);
+  if(r.company && r.name && !nameInTitle(r)) a.push(r.name);
   if(r.role) a.push(r.role);
   if(r.specialty) a.push(r.specialty);
   return a.join(' · ');
@@ -104875,7 +104896,7 @@ async function load(){
   /* The read-only rows never block the list: a sales rep cannot read crews, and that is correct. */
   try{
     var t = await cx.from('team_profiles').select('email,name,title,phone').limit(300);
-    team = ((t && t.data) || []).filter(function(x){ return x && (x.name || x.email); }).map(fromTeam);
+    team = ((t && t.data) || []).filter(function(x){ return x && (x.name || x.email) && !notTeam(x.email); }).map(fromTeam);
   }catch(_){ team = []; }
   try{
     var c = await cx.from('crews').select('id,name,trade,contact_name,contact_phone,contact_email,address,archived').limit(500);
@@ -104936,7 +104957,7 @@ function chipsHTML(){
     '<button type="button" class="rxchip' + (st.cat === 'all' ? ' on' : '') + '" data-chip="all" aria-pressed="' + (st.cat === 'all') + '">All<b>' + a.length + '</b></button>' +
     CATS.map(function(c){
       return '<button type="button" class="rxchip' + (st.cat === c.k ? ' on' : '') + '" data-chip="' + c.k + '" aria-pressed="' + (st.cat === c.k) + '">' +
-        esc(c.label) + '<b>' + (counts[c.k] || 0) + '</b></button>';
+        esc(c.label) + (counts[c.k] ? '<b>' + counts[c.k] + '</b>' : '') + '</button>';   /* 1497: no "0" */
     }).join('') + '</div>';
 }
 function listHTML(){
@@ -104965,7 +104986,7 @@ function detailHTML(r){
   if(r.address) acts += '<a class="rxbtn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&amp;query=' +
                   esc(encodeURIComponent(r.address)) + '">' + ICO('pin') + 'Map</a>';
   if(web) acts += '<a class="rxbtn" target="_blank" rel="noopener" href="' + esc(web) + '">' + ICO('compass') + 'Website</a>';
-  var info = [['Company', r.company], ['Contact', r.company ? r.name : ''], ['Role', r.role], ['What they do', r.specialty],
+  var info = [['Company', r.company], ['Contact', r.company && !nameInTitle(r) ? r.name : ''], ['Role', r.role], ['What they do', r.specialty],
               ['Phone', r.phone], ['Email', r.email], ['Website', r.website], ['Address', r.address], ['Notes', r.notes]]
     .filter(function(x){ return trim(x[1]); })
     .map(function(x){ return '<div class="rxi"><div class="l">' + esc(x[0]) + '</div><div class="v">' + esc(x[1]) + '</div></div>'; }).join('');

@@ -11082,3 +11082,14 @@ Theo: give a named sales rep the assistant "but make sure he can only see his cl
 | **Team and crews inside the Rolodex** | read-only rows | From `team_profiles` (TEAM) and `crews` (CREW). Changed on the Team page and in Crews, never here. |
 | **Doors** | inside each category | Suppliers screen (`CardinalABC.open`), Crews, Community Partners (`openDirectory`), Adjuster Directory, Team page. Each closes the Rolodex with `close(false)` first. |
 | **Not switched on yet** | `[data-rx-missing]` | If the table is missing, the screen says so, hides Add, and still lists team and crews. |
+
+## Build 1497 (1 Dec 2026): Rolodex polish
+Theo, in the Mac chat after the live check: "Can you polish it up a bit." (1496 skipped: the Mac's 30 Nov crew data import is tagged `import-1496`.)
+
+| What | Where | Rule |
+|---|---|---|
+| **Name said once** | `nameInTitle()` in `cr-rdx-script` | When the contact name equals the row title, or is its first name (a contact "Sam" under "Sam Sample"), the subtitle and the detail card's Contact line drop it. A longer contact name still shows. |
+| **Long names wrap** | `.rxname` | Two lines (`-webkit-line-clamp:2`) instead of one with an ellipsis. |
+| **Not listed as TEAM** | `notTeam()` / `NOT_TEAM` | Plus-addressed test sign-ins (the Practice Rep), `audit@`, and `jerry@` (a former teammate). They stay in `team_profiles`; only the Rolodex skips them. |
+| **No "0" on a chip** | `chipsHTML()` | An empty category's chip shows its name only. |
+| **No stuck grey row** | `@media (hover:hover)` | The hover fill only on devices that hover; `:active` while pressed; no tap flash. |

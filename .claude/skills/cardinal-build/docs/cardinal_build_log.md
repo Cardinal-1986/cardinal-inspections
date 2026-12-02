@@ -38692,3 +38692,26 @@ Theo, after a talk with Jerry Wamsley ("a general contact list, like a Rolodex .
   - gate_dupes: main was already 29 over its baseline; 1495 is 38. The 9 are this module's own scoped helpers (`esc`, `open`, `close`, `load`, `paint`, `me`, `host`, ...), the module idiom. Not rebaselined: that would also lock in the 29 from other builds. The global `ICO()` is reused rather than redefined.
 - **Not verified:** the look on Theo's phone; RLS against the live database (the SQL has not run yet).
 - `patch_1495.py` (scratchpad), `gate_1495.js`, `render_1495.mjs`, `rolodex_contacts.sql`.
+
+## Build 1497 — Rolodex polish (1 Dec 2026)
+
+Theo, via the Mac chat after the Mac's live check of 1495 at 390px: "Can you polish it up a bit." The Mac's notes were the list.
+1496 was skipped on purpose, because the Mac tagged its 30 Nov crew data import `import-1496`; `next_build.py` shows no branch holding 1496 or 1497.
+
+- **Name said once.** `subline()` and the detail card's Contact line skip the person's name when it equals the title, or is the title's first word.
+  - Live: four crews repeated their contact's full name and one repeated the first name.
+  - A crew whose contact has a longer name than the crew title still shows that name.
+- **Long names wrap to two lines.**
+- **TEAM hides test, system and former sign-ins.**
+  - Hidden: plus-addressed emails (theo+practice@, the Practice Rep), audit@, and jerry@ (a former teammate).
+  - Measured against the live `team_profiles` (12 rows).
+  - They stay in the table, because history and attribution use them.
+  - `TEAM_ROSTER` still lists jerry@ app-wide (assign pickers etc.). Not touched here; that is Theo's call.
+- **Empty chips show no "0".**
+- **Hover only where it hovers.** On a touch screen, :hover stuck to the last row touched.
+- **Gates:**
+  - check_build GREEN vs 1495.
+  - gate_1497.js 17/17 (RED on 1495, 12 fail), and gate_1495.js still 38/38 on 1497.
+  - render_1497.mjs 53/53 in Dark, Light and Sun at 390px (RED on 1495, 5 fail). It covers contrast, the 11px floor, 44px taps, no sideways scroll, the 2-line wrap fitting whole, and the subtitles.
+  - gate_dupes is unchanged at 38 over baseline (pre-existing on main). It adds 2 new unique names.
+- **Not verified:** Theo's phone.
