@@ -38793,3 +38793,14 @@ Theo: "Take Jerry out completely." This means jerry@ (Jerry Vera), not Jerry Wam
   - gate_1500.js 16/16, RED on 1499 (12 failed).
   - gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38.
   - render_1499.mjs 44/44 on 1500.
+
+## Build 1501 — Team Chat tabs fit on a phone (2 Dec 2026)
+
+The Mac's live check of 1499 found the third tab cut off at 390px ("Make the app bette…"). The strip scrolled sideways, and render_1499 only checked the page's own width, so it missed this.
+
+- The tabs are three equal grid columns, and a long name wraps onto two lines.
+- The unread count is a corner badge, so "99+" takes no width.
+- The tab names are unchanged.
+- render_1499 gained 4 checks: at 390 and 375px, every tab fits, and with "99+" on both badges every tab and badge stays on screen and each tab is at least 44px tall. 48/48 on 1501; RED on 1500 (4 failed).
+- check_build GREEN vs 1500. gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38.
+- Not pushed: waiting on Theo's yes.

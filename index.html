@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1500<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1501<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -47551,6 +47551,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1501, d:'2026-12-02', t:'Team Chat tabs fit on a phone', s:'Team Chat\u2019s three tabs now share the width of the screen, so Make the app better is no longer cut off at the right edge. A longer name wraps onto two lines, and the number of new messages sits on the corner of the tab.' },
   { b: 1500, d:'2026-12-02', t:'A former teammate is off the team lists', s:'A former teammate\u2019s sign-in is no longer on the Team page, in Reassign, in the rep and Assign to pickers, in the photo initials or in @tags (the Team Chat included). Old records keep the email they carry, and the Bank Register keeps its tab.' },
   { b: 1499, d:'2026-12-01', t:'Team Chat', s:'A new Team Chat in the menu, under Daily, for the whole team. It has three tabs: Team, Questions & help, and Make the app better. Everyone on staff can read and post. Your phone buzzes only when someone tags you with @ and your name; a red number on the menu shows what you have not read. Tap your own message to delete it. For something private, Team Feedback is still there.' },
   { b: 1498, d:'2026-12-01', t:'Street View of the house', s:'Leads from 1 October on now show Street View of the house: a wide picture at the top of the lead\u2019s page and a small one on the lead cards, in Recent leads and in the insurance list. Where Google has no Street View, the satellite view shows instead, and older leads keep their letter. Tap the picture to open the address in Google Maps.' },
@@ -105410,15 +105411,17 @@ window.CardinalStreetView = Object.assign(window.CardinalStreetView || {}, {
 #cr-tchat h1{margin:0;font:700 clamp(26px,6vw,34px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.02em}
 #cr-tchat .tcsub{margin:7px 0 0;font:600 11px ui-monospace,'SF Mono',Menlo,monospace;
   letter-spacing:.2em;text-transform:uppercase;color:var(--tc-mute,#9aa3ad)}
-#cr-tchat .tctabs{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:0 16px 12px;
-  border-bottom:1px solid var(--tc-line,rgba(255,255,255,.12));scrollbar-width:none;-webkit-overflow-scrolling:touch}
+/* 1501: three equal columns, so every tab fits at any phone width (was a sideways-scrolling row that
+   cut the third tab off at 390px). Overflow stays visible for the corner badges. */
+#cr-tchat .tctabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow:visible;margin:12px -16px 0;padding:0 16px 12px;
+  border-bottom:1px solid var(--tc-line,rgba(255,255,255,.12))}
 #cr-tchat .tctabs::-webkit-scrollbar{display:none}
-#cr-tchat .tctab{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;
+#cr-tchat .tctab{position:relative;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px 8px;border-radius:22px;cursor:pointer;
   background:var(--tc-chip,#20242b);border:1px solid var(--tc-line,rgba(255,255,255,.12));
-  color:var(--tc-mute2,#bcc3cc);font:600 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:nowrap}
+  color:var(--tc-mute2,#bcc3cc);font:600 14px/1.15 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:normal}
 #cr-tchat .tctab.on{background:var(--tc-ink,#eef1f5);border-color:var(--tc-ink,#eef1f5);color:var(--tc-bg,#0e1013)}
-#cr-tchat .tcn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;
-  margin-left:8px;border-radius:11px;box-sizing:border-box;background:var(--tc-badge,#c8202e);color:#ffffff;
+#cr-tchat .tcn{position:absolute;top:-8px;right:-6px;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;
+  border-radius:11px;box-sizing:border-box;background:var(--tc-badge,#c8202e);color:#ffffff;
   font:800 12px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
 #cr-tchat .tcthread{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #cr-tchat .tcin{max-width:860px;margin:0 auto;padding:12px 16px 14px;box-sizing:border-box}

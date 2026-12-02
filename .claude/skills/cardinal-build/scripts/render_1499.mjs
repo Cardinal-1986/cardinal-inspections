@@ -125,6 +125,31 @@ if (opened !== 'ok') {   /* BUG_CLASSES 37: on the control tree, report RED inst
   process.exit(1);
 }
 await page.waitForTimeout(900);
+/* 1501: the strip scrolls sideways, so "no sideways scroll" on the page never saw a cut-off third tab.
+   The Mac's live check did ("Make the app bette..." at 390px). Every tab must fit at iPhone widths. */
+for (const w of [390, 375]) {
+  await page.setViewportSize({ width: w, height: 844 });
+  await page.waitForTimeout(200);
+  const fit = await page.evaluate(() => { const s = document.querySelector('#cr-tchat .tctabs');
+    return { sw: s.scrollWidth, cw: s.clientWidth, labels: [...s.querySelectorAll('.tctab')].map(t => t.textContent.trim()) }; });
+  check(`at ${w}px all three tabs fit without scrolling the strip`, fit.labels.length === 3 && fit.sw <= fit.cw + 1, JSON.stringify(fit));
+  /* the worst case: "99+" on both other tabs. The badges must stay on screen and not push a tab out. */
+  const worst = await page.evaluate(() => {
+    const s = document.querySelector('#cr-tchat .tctabs');
+    const saved = [...s.querySelectorAll('.tcn')].map(b => [b, b.textContent]);
+    s.querySelectorAll('.tcn').forEach(b => { b.textContent = '99+'; });
+    const tabs = [...s.querySelectorAll('.tctab')].map(t => { const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.height)]; });
+    const badges = [...s.querySelectorAll('.tcn')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top)]; });
+    const out = { sw: s.scrollWidth, cw: s.clientWidth, vw: window.innerWidth, tabs, badges };
+    saved.forEach(([b, t]) => { b.textContent = t; });
+    return out;
+  });
+  check(`at ${w}px with "99+" badges every tab and badge stays on screen, tabs >= 44px tall`,
+    worst.badges.length >= 2 && worst.sw <= worst.cw + 1 && worst.tabs.every(t => t[0] >= 0 && t[1] <= worst.vw && t[2] >= 44) &&
+    worst.badges.every(b => b[0] >= 0 && b[1] <= worst.vw && b[2] >= 0), JSON.stringify(worst));
+}
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(200);
 const n0 = await page.evaluate(() => document.querySelectorAll('#cr-tchat .tcmsg').length);
 check('the Team tab renders its 4 seeded messages', n0 === 4, n0);
 const geo = await page.evaluate(() => {
