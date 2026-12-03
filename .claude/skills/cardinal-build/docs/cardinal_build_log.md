@@ -38846,3 +38846,11 @@ Theo asked what the app could do "for the genius". His are Wonder and Enablement
 - No `index.html` change, so the app stamp stays at 1503 (the 1055 precedent).
 - Gates: `gate_1504.mjs` 9/9, RED 0/9 against 1503's digest. Run against today's production rows (stubbed fetch, real handler): 15 built / 21 billed / 19 crew, admin email built on an empty calendar, nothing sent in dry mode. `node --check` on both files.
 - Not verified: a live send. It needs the deployed route and CRON_SECRET; after merge, `/api/digest?dry=1` with the cron secret shows the real email without sending.
+
+## Build 1505 — the type gate green again (3 Dec 2026)
+CI's `check` job had been red on every merge to main since 1485: gate_types grew by 24 (TS2339 1385 -> 1407, TS2554 0 -> 2). The new errors were diffed against 1484's tree (8019f29), keyed by code + message + source text so drifting line numbers could not hide or invent one:
+- TS2554 x2 — cr-tchat-script (1499) called `toBottom(true)`; `toBottom()` takes no argument and its callers already decide (`force || near`). Dead argument, no behaviour change. Removed, so TS2554 is back to 0 and can catch the next real wrong-arity call.
+- TS2339 x22 — DOM typing noise only: `e.target.closest/getAttribute/files` on an EventTarget (cr-crew-script 1491–1494, cr-crinv-script, cr-kphome-script), `.value` on an Element, `.disabled` on an HTMLElement (the 1503 Scope of Loss button). All runtime-correct; the same idiom makes up the existing 1385. Rebaselined to 1407 with this as the reason.
+- gate_types GREEN on 1505 (RED on 1503). check_build GREEN vs 1503 (+ negative control). No screen changed, so no sentinel.
+- Not touched, recorded: gate_dupes is RED identically on 1503 and 1505 (40 names over baseline). It is not in CI and this build adds no definition; it wants its own read.
+- Numbered 1505, not 1504: PR #783 (the Finish List, api-only) carries 1504 in the docs without bumping the app stamp.
