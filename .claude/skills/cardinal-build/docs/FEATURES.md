@@ -11148,3 +11148,9 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | What | Where | Notes |
 |---|---|---|
 | **A "Book my free inspection" request on the public website texts the office** | `api/web-lead.js` (new, public route, signature-gated) | The website's own plugin posts `{ ts, d, sig }`; `sig` is HMAC-SHA256 of `ts.d` with `WEB_LEAD_SECRET`. A wrong or missing signature, or a stamp more than ten minutes off, is a 401 and nothing is sent. One text per number in `WEB_LEAD_SMS_TO` (comma separated), through the same Twilio gate as `notify.js`. The numbers live in Vercel, never in the request. Missing keys answer `not_configured`. It does NOT create a Lead yet; that is the next step, and this route is where it will go. Nothing about the person is logged. |
+
+## Build 1506 (3 Dec 2026)
+
+| What | Where | Notes |
+|---|---|---|
+| **Every Activity Count tile opens** | `renderActivityCount()` -> `box()`; `crRecentActs(p)`, `crIn30()`, `LJ_RECENT`; `openLeadsRecent(v)`; `LJ_GROUPS` key `recent` | New Leads, Jobs Approved, Jobs Completed, Jobs Invoiced and Jobs Closed are buttons (`data-actlist`). A tap opens Leads & Jobs with one filter, group "Last 30 Days", on exactly the jobs the tile counted. The tiles and the filter read ONE rule (`crRecentActs`), so the number and the list cannot disagree; 1370's import-noon rule is inside it. `openLeadsRecent` clears the other filters and the search box, then goes through `openLeadsView()` so Back returns home. Money Collected is unchanged (admins: Invoices & AR; everyone else a plain box). The list sorts by the Leads & Jobs sort in force, not by the date of the event. |

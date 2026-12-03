@@ -38834,3 +38834,15 @@ Theo: "Can you have it text office phone for book inspection?" The website form 
 - New Vercel env vars: `WEB_LEAD_SECRET`, `WEB_LEAD_SMS_TO`. Twilio keys are the ones already there.
 - Gate: `scripts/test_weblead.mjs` drives the shipped handler with a recording fetch, 25/25. Its first run was red (6 failed): the recipient list split "(937) 555-0100" at the space. Fixed in the route, not the test.
 - Not done: no Lead is created in the CRM. No retry if Twilio is down (the email to the three inboxes still goes).
+
+## Build 1506 — the Activity Count boxes open (3 Dec 2026)
+
+Theo, with a screenshot of the home screen: "Make the buttons clickable and do something. Only one that works is the money".
+- The five job-count tiles were `<div>`s. They are now `button.actbox.actgo[data-actlist]`, the Money tile's own shape (1369), so they look the same and gain the same arrow.
+- Extend, not add: the list already existed. Leads & Jobs gains a filter group, "Last 30 Days" (`LJ_GROUPS` key `recent`, multi), with five options in the tiles' order. A tile sets `ljState.sets = { recent:[...] }` and calls `openLeadsView()`.
+- One rule: `crRecentActs(p)` returns which of the five things a job did in the last 30 days. `renderActivityCount()` counts with it and the filter matches with it. The old per-stage counters are gone from the strip (asserted by the patch).
+- The search box is cleared on the way in. A word left in it would hide rows and the list would be shorter than the tile.
+- `inWin` stays defined once (in `renderActivityCount`, for the money). The new helper is `crIn30`: a second `inWin` tripped gate_dupes on the first cut.
+- Not changed: what the numbers mean. "Jobs Completed" still counts jobs stamped Completed in the window, whatever stage they are at now, so the list can show jobs that have since moved on to Invoiced or Closed.
+- gate_1506.js 42/42, RED on 1503 (31 failed, no crash). check_build GREEN vs 1503. gate_dupes: no name gained a definition (the same 40 over baseline as 1503). Rendered at phone width in Edge, dark and light: the five tiles match the Money tile.
+- Not run here: gate_types (no tsc on this PC), and the Chromium gates gate_1369 / gate_1370 / gate_a11y / gate_1206 / the sentinel (they are written for the cloud runner's paths). gate_1506 re-checks 1369's admin/non-admin Money tile and 1370's import-noon rule in jsdom.

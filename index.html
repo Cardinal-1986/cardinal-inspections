@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1503<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-03 build 1506<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -12583,21 +12583,31 @@ function renderHome(){
 }
 
 
+/* 1506: one answer to "what did this job do in the last 30 days". The Activity Count tiles and the
+   Leads & Jobs "Last 30 Days" filter both read it, so a tile's number and the list it opens cannot
+   disagree. 1370's rule is unchanged: a migration noon stamp is not this month's work. */
+var LJ_RECENT = ['New · 30 days', 'Approved · 30 days', 'Completed · 30 days', 'Invoiced · 30 days', 'Closed · 30 days'];
+function crIn30(iso){ return !!iso && new Date(iso).getTime() >= Date.now() - 30*86400000; }
+function crRecentActs(p){
+  var ck = parseCkAll(p), out = [];
+  if(crIn30(crRealStamp(ck, ck.t_Lead) || p.created_at)) out.push(LJ_RECENT[0]);
+  if(crIn30(crRealStamp(ck, ck.t_Approved))) out.push(LJ_RECENT[1]);
+  if(crIn30(crRealStamp(ck, ck.t_Completed))) out.push(LJ_RECENT[2]);
+  if(crIn30(crRealStamp(ck, ck.t_Invoiced))) out.push(LJ_RECENT[3]);
+  if(crIn30(crRealStamp(ck, ck.t_Closed))) out.push(LJ_RECENT[4]);
+  return out;
+}
 /* ---------- work schedule + accounts receivable ---------- */
 function renderActivityCount(){
   var el = document.getElementById('actStrip');
   if(!el) return;
   var cut = Date.now() - 30*86400000;
   function inWin(iso){ return iso && new Date(iso).getTime() >= cut; }
-  var leads = 0, approved = 0, completed = 0, invoiced = 0, closed = 0, collected = 0;
+  var acts = {}, collected = 0;   /* 1506: counted by crRecentActs, the list's own rule */
+  LJ_RECENT.forEach(function(k){ acts[k] = 0; });
   cacheProjects.forEach(function(p){
     var ck = parseCkAll(p);
-    /* 1370: a migration noon stamp is not this month's work */
-    if(inWin(crRealStamp(ck, ck.t_Lead) || p.created_at)) leads++;
-    if(inWin(crRealStamp(ck, ck.t_Approved))) approved++;
-    if(inWin(crRealStamp(ck, ck.t_Completed))) completed++;
-    if(inWin(crRealStamp(ck, ck.t_Invoiced))) invoiced++;
-    if(inWin(crRealStamp(ck, ck.t_Closed))) closed++;
+    crRecentActs(p).forEach(function(k){ acts[k]++; });
     /* 1369: the old worksheet log counts only on a job with no collections (jobFinance's rule, 721) */
     if(collPaid[p.id] !== undefined) return;
     var ws = ck.ws || {};
@@ -12609,26 +12619,29 @@ function renderActivityCount(){
   (cacheCollections || []).forEach(function(c){
     if(inWin(c.collected_at || c.created_at)) collected += Number(c.amount) || 0;
   });
-  function box(lbl, val){
-    return '<div class="actbox"><span>' + lbl + '</span><b>' + val + '</b></div>';
+  /* 1506: every job count is a door. It opens Leads & Jobs on exactly the jobs counted. */
+  function box(lbl, key){
+    return '<button type="button" class="actbox actgo" data-actlist="' + esc(key) + '" title="See these jobs"><span>' + lbl + '</span><b>' + acts[key] + '</b></button>';
   }
   var adm1369 = false, w1369 = /** @type {any} */ (window); try{ adm1369 = !!(w1369.is_admin && w1369.is_admin()); }catch(_a){}
   function moneyBox(lbl, val){
-    if(!adm1369) return box(lbl, val);
+    if(!adm1369) return '<div class="actbox"><span>' + lbl + '</span><b>' + val + '</b></div>';
     return '<button type="button" class="actbox actgo" data-actmoney title="Open Invoices &amp; AR"><span>' + lbl + '</span><b>' + val + '</b></button>';
   }
   el.innerHTML =
-    box('New<br>Leads', leads) +
-    box('Jobs<br>Approved', approved) +
-    box('Jobs<br>Completed', completed) +
+    box('New<br>Leads', LJ_RECENT[0]) +
+    box('Jobs<br>Approved', LJ_RECENT[1]) +
+    box('Jobs<br>Completed', LJ_RECENT[2]) +
     moneyBox('Money<br>Collected', '$' + Math.round(collected).toLocaleString('en-US')) +
-    box('Jobs<br>Invoiced', invoiced) +
-    box('Jobs<br>Closed', closed);
+    box('Jobs<br>Invoiced', LJ_RECENT[3]) +
+    box('Jobs<br>Closed', LJ_RECENT[4]);
   if(el.dataset.crMoney !== '1'){   /* #actStrip is static markup: wire it once */
     el.dataset.crMoney = '1';
     el.addEventListener('click', function(e){
       var t = (e.target instanceof Element) ? e.target.closest('[data-actmoney]') : null;
       var w = /** @type {any} */ (window); if(t && typeof w.openAR === 'function') w.openAR();
+      var l = (e.target instanceof Element) ? e.target.closest('[data-actlist]') : null;   /* 1506 */
+      if(l) openLeadsRecent(l.getAttribute('data-actlist'));
     });
   }
 }
@@ -14293,7 +14306,8 @@ var LJ_GROUPS = [
   { key:'category', label:'Job Category', get:function(p){ return parseCkAll(p).job_category || ''; } },
   { key:'worktype', label:'Work Type',    get:function(p){ return parseCkAll(p).work_type || ''; } },
   { key:'trade',    label:'Trade',        multi:true, get:function(p){ return ljTrades(p); } },
-  { key:'source',   label:'Lead Source',  get:function(p){ return parseCkAll(p).lead_source || ''; } }
+  { key:'source',   label:'Lead Source',  get:function(p){ return parseCkAll(p).lead_source || ''; } },
+  { key:'recent',   label:'Last 30 Days', multi:true, get:function(p){ return crRecentActs(p); } }   /* 1506 */
 ];
 /* 1226: Lead is lemon here too. 1220 changed STAGE_COLORS and the pipeline
    strip and missed this list's own maps, so Leads & Jobs kept a grey pill and
@@ -14399,6 +14413,15 @@ function openLeadsView(stageKey){
   renderLeadsView();
   window.scrollTo(0,0);
 }
+/* 1506: an Activity Count tile opens this list on the jobs it counted. Every other filter and the
+   search box are cleared, or a word left in the box would hide some of them and the list would
+   disagree with the tile. It goes through openLeadsView(), so Back still returns home. */
+function openLeadsRecent(v){
+  if(LJ_RECENT.indexOf(v) === -1) return;
+  ljState.sets = { recent: [v] };
+  var q = /** @type {any} */ (document.getElementById('ljSearch')); if(q) q.value = '';
+  openLeadsView();
+}
 function ljGroupCounts(g){
   var counts = {};
   cacheProjects.forEach(function(p){
@@ -14411,6 +14434,7 @@ function ljGroupKeys(g, counts){
   var keys = Object.keys(counts);
   if(g.key === 'stage') return STAGES.filter(function(s){ return counts[s]; });
   if(g.key === 'priority') return ['Urgent','High','Normal'].filter(function(s){ return counts[s]; });
+  if(g.key === 'recent') return LJ_RECENT.filter(function(s){ return counts[s]; });   /* 1506: the tiles' order */
   keys.sort();
   /* 931: the bucket leads the Assigned To strip. A lead nobody owns is the
      one thing on this screen that needs doing, so it must not sort down
@@ -47579,6 +47603,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1506, d:'2026-12-03', t:'The Activity Count boxes open', s:'Tap New Leads, Jobs Approved, Jobs Completed, Jobs Invoiced or Jobs Closed on the home screen and Leads & Jobs opens on exactly those jobs from the last 30 days. Before, only Money Collected opened anything. The same choice is in the Leads & Jobs filters as “Last 30 Days”.' },
   { b: 1503, d:'2026-12-02', t:'Scopes are saved to the client\u2019s Documents', s:'A Scope of Loss uploaded on the Scope of Loss card is now saved in the client\u2019s insurance Documents before it is read. Before, the card read the numbers onto the claim and did not keep the file.' },
   { b: 1502, d:'2026-12-02', t:'The Team page lists the team', s:'The Team page shows the people on the team: the roster and their team profiles. It no longer adds everyone who ever created a lead, which had listed a partner, a former sign-in and a mistyped entry as teammates.' },
   { b: 1501, d:'2026-12-02', t:'Team Chat tabs fit on a phone', s:'Team Chat\u2019s three tabs now share the width of the screen, so Make the app better is no longer cut off at the right edge. A longer name wraps onto two lines, and the number of new messages sits on the corner of the tab.' },
