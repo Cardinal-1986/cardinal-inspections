@@ -30862,13 +30862,13 @@ var TEAM_ROSTER = [
    list, picker or @tag; old records keep the email they carry. The Bank Register keeps its tab. */
 var FORMER_TEAM = ['jerry@cardinalrenovations.net'];
 var ADMIN_EMAILS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
-var PRODUCTION_EMAILS = ['curtis@cardinalrenovations.net', 'scottie@cardinalrenovations.net'];
+var PRODUCTION_EMAILS = ['curtis@cardinalrenovations.net', 'scottie@cardinalrenovations.net', 'theo+production@cardinalrenovations.net']; /* TEMPORARY test login, revert after the production walkthrough */
 function isAdminUser(){ return TEAM && currentUser && ADMIN_EMAILS.indexOf(currentUser.email) !== -1; }
 function isProductionUser(){ return TEAM && currentUser && PRODUCTION_EMAILS.indexOf(currentUser.email) !== -1; }
 /* 1317: a FIELD user works Production and nothing else — Theo, 11 Oct: "Scottie stays only in
    productions and can't go anywhere else". Curtis is production but not field: he keeps
    everything he has. This is the app half; the database half is a field role in RLS. */
-var FIELD_EMAILS = ['scottie@cardinalrenovations.net'];
+var FIELD_EMAILS = ['scottie@cardinalrenovations.net', 'theo+production@cardinalrenovations.net']; /* TEMPORARY test login, revert after the production walkthrough */
 function isFieldUser(){ return !!(TEAM && currentUser && FIELD_EMAILS.indexOf(String(currentUser.email || '').toLowerCase()) !== -1); }
 window.isFieldUser = isFieldUser;
 /* 1252: who may assign and close punch work — Theo's rule, the same three
@@ -67003,7 +67003,7 @@ var estTot = {};
 var estSig = '';
 var lastSig = '';
 var ADMINS = ['theo@cardinalrenovations.net','joan@cardinalrenovations.net'];
-var PRODS  = ['curtis@cardinalrenovations.net','scottie@cardinalrenovations.net'];
+var PRODS  = ['curtis@cardinalrenovations.net','scottie@cardinalrenovations.net','theo+production@cardinalrenovations.net']; /* TEMPORARY test login, revert after the production walkthrough */
 function esc(s){
 return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
 return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
