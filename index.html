@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-02 build 1503<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-03 build 1505<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -47579,6 +47579,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1505, d:'2026-12-03', t:'Behind the scenes: the code check is green again', s:'No change you can see. The automatic code check had been failing on every update since build 1485. It was flagging page code that works, plus two harmless extra values passed to Team Chat\u2019s scroll-to-newest step. Those two are removed, so the check can catch a real mistake again.' },
   { b: 1503, d:'2026-12-02', t:'Scopes are saved to the client\u2019s Documents', s:'A Scope of Loss uploaded on the Scope of Loss card is now saved in the client\u2019s insurance Documents before it is read. Before, the card read the numbers onto the claim and did not keep the file.' },
   { b: 1502, d:'2026-12-02', t:'The Team page lists the team', s:'The Team page shows the people on the team: the roster and their team profiles. It no longer adds everyone who ever created a lead, which had listed a partner, a former sign-in and a mistyped entry as teammates.' },
   { b: 1501, d:'2026-12-02', t:'Team Chat tabs fit on a phone', s:'Team Chat\u2019s three tabs now share the width of the screen, so Make the app better is no longer cut off at the right edge. A longer name wraps onto two lines, and the number of new messages sits on the corner of the tab.' },
@@ -105745,7 +105746,7 @@ function paint(){
     '</div></div>';
   var box = h.querySelector('[data-box]');
   if(box){ box.value = draft[cur] || ''; grow(box); }
-  toBottom(true);
+  toBottom();
 }
 function paintThread(force){
   if(!tcIsOpen()) return;
@@ -105754,7 +105755,7 @@ function paintThread(force){
   var sc = el.querySelector('.tcthread');
   var near = !sc || (sc.scrollHeight - sc.scrollTop - sc.clientHeight) < 120;
   th.innerHTML = threadHTML();
-  if(force || near) toBottom(true);
+  if(force || near) toBottom();
 }
 function paintWill(){
   var wl = el && el.querySelector('[data-will]');
