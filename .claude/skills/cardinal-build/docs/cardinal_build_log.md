@@ -38834,3 +38834,15 @@ Theo: "Can you have it text office phone for book inspection?" The website form 
 - New Vercel env vars: `WEB_LEAD_SECRET`, `WEB_LEAD_SMS_TO`. Twilio keys are the ones already there.
 - Gate: `scripts/test_weblead.mjs` drives the shipped handler with a recording fetch, 25/25. Its first run was red (6 failed): the recipient list split "(937) 555-0100" at the space. Fixed in the route, not the test.
 - Not done: no Lead is created in the CRM. No retry if Twilio is down (the email to the three inboxes still goes).
+
+## Build 1504 — the Finish List in the morning digest (3 Dec 2026)
+
+Theo asked what the app could do "for the genius". His are Wonder and Enablement; finishing and rallying drain him, so the app should carry the finishing. He picked option 1: a daily list of work that started and never finished, each line with an owner.
+- Prime doctrine first: the digest already named stale estimates (784) and overdue carrier chases (1058), the 7am punch report covers punch items (1255), `api/remind.js` texts clients about sent invoices, and Invoices & AR (1107) is the in-app worklist. So this adds only what nothing covered.
+- Measured on production 3 Dec: 15 jobs `Completed` (none with an invoice document, several paid in part or full); 27 `Invoiced`, of which only 5 carry an invoice document and some are visibly paid in full; 232 of 276 crew invoices have no payment link, but almost all are old imports, so the crew group is limited to the last 60 days (19 today, $48,207).
+- `api/_finish.js` holds the rule as pure functions; `api/digest.js` fetches (one extra round trip) and puts the section on the admin email only, above the chases. It computes no balance (no third copy of `jobFinance`).
+- Fixed in passing: the digest's early return ignored `chases`, so a day with no appointments, stale estimates or reminders dropped 1058's chases with the email.
+- Added `?dry=1` to `/api/digest`.
+- No `index.html` change, so the app stamp stays at 1503 (the 1055 precedent).
+- Gates: `gate_1504.mjs` 9/9, RED 0/9 against 1503's digest. Run against today's production rows (stubbed fetch, real handler): 15 built / 21 billed / 19 crew, admin email built on an empty calendar, nothing sent in dry mode. `node --check` on both files.
+- Not verified: a live send. It needs the deployed route and CRON_SECRET; after merge, `/api/digest?dry=1` with the cron secret shows the real email without sending.

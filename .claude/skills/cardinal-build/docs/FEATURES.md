@@ -11148,3 +11148,13 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | What | Where | Notes |
 |---|---|---|
 | **A "Book my free inspection" request on the public website texts the office** | `api/web-lead.js` (new, public route, signature-gated) | The website's own plugin posts `{ ts, d, sig }`; `sig` is HMAC-SHA256 of `ts.d` with `WEB_LEAD_SECRET`. A wrong or missing signature, or a stamp more than ten minutes off, is a 401 and nothing is sent. One text per number in `WEB_LEAD_SMS_TO` (comma separated), through the same Twilio gate as `notify.js`. The numbers live in Vercel, never in the request. Missing keys answer `not_configured`. It does NOT create a Lead yet; that is the next step, and this route is where it will go. Nothing about the person is logged. |
+
+## Build 1504 (3 Dec 2026) — the Finish List in the morning digest
+
+| What | Where | Notes |
+|---|---|---|
+| **Finish List** on the admin digest email (Theo + Joan) | `api/_finish.js` (`buildFinish`, `finishHtml`, `finishSubject`), called from `api/digest.js` | Three groups, oldest first, 8 lines each plus "and N more": **Built, not billed or closed** (stage `Completed` 3+ days) · **Billed, not closed** (stage `Invoiced` 7+ days, insurance left to *Carriers to chase*) · **Crew bills to check** (crew invoices from the last 60 days with no `crew_payment_invoices` link). Each job line names its owner (`sales_rep`, else `created_by`), what has been paid, and the invoice total if one exists; paid ≥ invoice says *Looks paid in full — close it*. Subject gains "N to finish". |
+| Not repeated | — | Estimates waiting and overdue carrier chases were already in the digest; punch items are in the 7am punch report (`api/punch-buzz.js`). |
+| **No balance is computed** | — | The money model lives in `jobFinance()` (index.html) and once in `api/remind.js`; a third copy is avoided on purpose. Balances: Invoices & AR. |
+| `?dry=1` on `/api/digest` | `api/digest.js` | Builds every email and sends none (same CRON_SECRET door). |
+| Fix: an empty-calendar day dropped the admin email | `api/digest.js` early return | It returned before the admin email when there were no appointments, stale estimates or reminders, so 1058's overdue chases were dropped too. Chases and the Finish List now count. |

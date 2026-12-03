@@ -20,6 +20,8 @@
 //                   on an open door. Was optional until this build.
 //   ADMIN_EMAIL   — defaults to theo@cardinalrenovations.net
 
+import { buildFinish, finishHtml, finishSubject } from './_finish.js';
+
 const SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 const ADMIN = process.env.ADMIN_EMAIL || 'theo@cardinalrenovations.net';
 const ADMINS = [ADMIN, 'joan@cardinalrenovations.net'].filter((v, i, a) => a.indexOf(v) === i);
@@ -193,12 +195,12 @@ function emailBody(heading, rowsHtml, extraHtml) {
 }
 // 784: one place that names the email, so the three cases cannot drift apart.
 // No emoji — this is an outbound subject line, same rule as builds 772/773.
-function subjectFor(appts, stale, teamWide, rem) {
+function subjectFor(appts, stale, teamWide, rem, fin) {
   const a = appts ? `${appts} appointment${appts === 1 ? '' : 's'} today` : '';
   const s = stale ? `${stale} estimate${stale === 1 ? '' : 's'} waiting` : '';
   const r = rem ? `${rem} reminder${rem === 1 ? '' : 's'}` : '';
   const lead = teamWide ? 'Team schedule' : '';
-  const parts = [lead, a, s, r].filter(Boolean);
+  const parts = [lead, a, s, r, fin || ''].filter(Boolean);
   return (parts.join(' · ') || 'Nothing today') + ' — Cardinal';
 }
 
@@ -294,9 +296,44 @@ export default async function handler(req, res) {
       }
     } catch (e) { /* reminders are a bonus; never block the schedule email */ }
 
-    if (!appts.length && !stale.length && !reminders.length) {
-      res.status(200).json({ date: today, appointments: 0, stale_estimates: 0, reminders: 0, emails_sent: 0,
-        note: 'Nothing scheduled today, nothing waiting on an answer, and no reminders due.' });
+    /* Finish List (api/_finish.js): work that started and never finished.
+       Admin email only. Six reads in one round trip; any failure drops the
+       section and never the digest. */
+    let finish = { built: [], billed: [], crew: [], count: 0 };
+    try {
+      const since = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+      const pr = await fetch(`${SUPABASE_URL}/rest/v1/projects?stage=in.(Completed,Invoiced)` +
+        `&select=id,name,stage,sales_rep,created_by,checklist,updated_at`, { headers: sbHeaders });
+      const projs = pr.ok ? await pr.json() : [];
+      const pin = projs.length ? `in.(${projs.map(p => p.id).join(',')})` : null;
+      const none = Promise.resolve(null);
+      const [cR, iR, ciR, lR, crR] = await Promise.all([
+        pin ? fetch(`${SUPABASE_URL}/rest/v1/collections?project_id=${pin}&select=project_id,amount`, { headers: sbHeaders }) : none,
+        pin ? fetch(`${SUPABASE_URL}/rest/v1/inspection_reports?project_id=${pin}&title=ilike.invoice*` +
+                    `&select=project_id,total,status,sent_at`, { headers: sbHeaders }) : none,
+        fetch(`${SUPABASE_URL}/rest/v1/crew_invoices?invoice_date=gte.${since}` +
+              `&select=id,crew_id,project_id,invoice_number,invoice_date,total`, { headers: sbHeaders }),
+        fetch(`${SUPABASE_URL}/rest/v1/crew_payment_invoices?select=invoice_id`, { headers: sbHeaders }),
+        fetch(`${SUPABASE_URL}/rest/v1/crews?select=id,name`, { headers: sbHeaders })
+      ]);
+      const j = async r => (r && r.ok ? r.json() : []);
+      /* a failed crew read must not read as "no crew bills" while the links
+         read failed as "nothing matched" — so the crew group needs BOTH. */
+      const crewOk = ciR && ciR.ok && lR && lR.ok;
+      finish = buildFinish({
+        projects: projs, collections: await j(cR), invoices: await j(iR),
+        crewInvoices: crewOk ? await j(ciR) : [], crewLinks: crewOk ? await j(lR) : [],
+        crews: await j(crR)
+      });
+    } catch (e) { /* the digest still sends without this section */ }
+
+    /* 1058's guard missed this door: with no appointments, no stale estimates
+       and no reminders, the route returned here before the admin email was
+       built, so an overdue chase was computed and dropped. Chases and the
+       finish list both count now. */
+    if (!appts.length && !stale.length && !reminders.length && !chases.length && !finish.count) {
+      res.status(200).json({ date: today, appointments: 0, stale_estimates: 0, reminders: 0, finish: 0, emails_sent: 0,
+        note: 'Nothing scheduled today, nothing waiting on an answer, no reminders due and nothing to finish.' });
       return;
     }
 
@@ -344,11 +381,21 @@ export default async function handler(req, res) {
       /* 1058: `chases.length` joins this guard. Without it, a day with no
          appointments and no reminders sends no admin email at all — and an
          overdue chase would be computed, rendered and dropped in silence. */
-      if (!byRep[adm] || Object.keys(byRep).length > 1 || reminders.length || chases.length) {
-        sends.push({ to: adm, subject: subjectFor(appts.length, stale.length, true, reminders.length),
+      if (!byRep[adm] || Object.keys(byRep).length > 1 || reminders.length || chases.length || finish.count) {
+        sends.push({ to: adm, subject: subjectFor(appts.length, stale.length, true, reminders.length, finishSubject(finish)),
                      html: emailBody(`Team schedule for ${niceDate(today)}`, allRows,
-                                     remHtml + chaseHtml(chases) + staleHtml(stale, names)) });
+                                     remHtml + finishHtml(finish) + chaseHtml(chases) + staleHtml(stale, names)) });
       }
+    }
+
+    /* ?dry=1 — build every email and send none, so the Finish List can be read
+       on the live data before it lands in an inbox. Same cron door. */
+    const q = req.query || {};
+    if (q.dry === '1' || q.dry === 'true') {
+      res.status(200).json({ date: today, dry: true,
+        finish: { built: finish.built.length, billed: finish.billed.length, crew: finish.crew.length },
+        emails: sends.map(m => ({ to: m.to, subject: m.subject, html: m.html })) });
+      return;
     }
 
     const results = [];
@@ -388,7 +435,9 @@ export default async function handler(req, res) {
     }
 
     res.status(200).json({ date: today, appointments: appts.length, stale_estimates: stale.length,
-      reminders: reminders.length, stale_days: STALE_DAYS, emails_sent: accepted.length, audit, results });
+      reminders: reminders.length, stale_days: STALE_DAYS,
+      finish: { built: finish.built.length, billed: finish.billed.length, crew: finish.crew.length },
+      emails_sent: accepted.length, audit, results });
   } catch (err) {
     res.status(500).json({ error: err.message || String(err) });
   }
