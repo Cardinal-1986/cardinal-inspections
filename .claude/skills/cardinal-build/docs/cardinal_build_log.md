@@ -38823,3 +38823,14 @@ Theo asked where a client's updated scope was ("uploaded like a week ago"), then
 - Not covered: the New Insurance Claim modal's "Upload Scope of Loss" (handleSolUpload) has no client yet, so it still only pre-fills the form.
 - That PDF cannot be recovered by the app; it must be uploaded again.
 - gate_1503.js 13/13, RED on 1502 (8 failed). check_build GREEN vs 1502. harness_657 32/32 (it failed 4 on the first cut, whose error path could throw without the app around it; fixed). harness_665 29/35 on both 1502 and 1503 (same 6, pre-existing: scope_reads.sql is not at the root). gate_1499 44/44, gate_1498 24/24, gate_1497 20/20, gate_1495 38/38. gate_1502 T7 / gate_1500 J14-J15 pin their own build as newest and now fail by design.
+
+## api/web-lead.js — website inspection requests text the office (3 Dec 2026, no app build)
+
+Theo: "Can you have it text office phone for book inspection?" The website form saved each request and emailed three inboxes; a request marked "need a call asap" sat unread.
+- New route `api/web-lead.js`. `index.html` is untouched, so there is no build number and no stamp bump.
+- The website plugin (Cardinal Project Map 1.1.24, on the WordPress side, not in this repo) signs each inspection-form request and posts it here after the visitor has their thank-you page.
+- Verified before anything is sent: HMAC-SHA256 over `ts + '.' + d` with `WEB_LEAD_SECRET`, compared in constant time; the stamp must be within ten minutes; a signature already used on the same instance sends nothing.
+- The text goes to `WEB_LEAD_SMS_TO` only. A recipient inside the request is ignored (tested).
+- New Vercel env vars: `WEB_LEAD_SECRET`, `WEB_LEAD_SMS_TO`. Twilio keys are the ones already there.
+- Gate: `scripts/test_weblead.mjs` drives the shipped handler with a recording fetch, 25/25. Its first run was red (6 failed): the recipient list split "(937) 555-0100" at the space. Fixed in the route, not the test.
+- Not done: no Lead is created in the CRM. No retry if Twilio is down (the email to the three inboxes still goes).

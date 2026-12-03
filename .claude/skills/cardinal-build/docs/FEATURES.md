@@ -11142,3 +11142,9 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | What | Where | Notes |
 |---|---|---|
 | **A scope read on the Scope of Loss card is filed too** | `readScopeOfLoss()` -> `uploadInsuranceDoc('scope_of_loss', file, currentProject)` | Saved in the client's insurance Documents (job-files bucket) before it is read. Both Scope of Loss controls now keep the file; only the card reads it. The New Insurance Claim modal's upload (no client yet) still only pre-fills. |
+
+## Website inspection requests text the office (3 Dec 2026, no app build)
+
+| What | Where | Notes |
+|---|---|---|
+| **A "Book my free inspection" request on the public website texts the office** | `api/web-lead.js` (new, public route, signature-gated) | The website's own plugin posts `{ ts, d, sig }`; `sig` is HMAC-SHA256 of `ts.d` with `WEB_LEAD_SECRET`. A wrong or missing signature, or a stamp more than ten minutes off, is a 401 and nothing is sent. One text per number in `WEB_LEAD_SMS_TO` (comma separated), through the same Twilio gate as `notify.js`. The numbers live in Vercel, never in the request. Missing keys answer `not_configured`. It does NOT create a Lead yet; that is the next step, and this route is where it will go. Nothing about the person is logged. |
