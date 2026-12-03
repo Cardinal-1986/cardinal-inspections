@@ -6,7 +6,7 @@
 python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 ```
 
-`132` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
+`133` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
 
 ## Read this before trusting the order
 
@@ -14,7 +14,7 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 
 ⚠️ **31 file(s) are named by no build-log heading**, so their order is unknown and they are listed last. That is not a grep artifact — checked, only one of them appears anywhere in the log's text. Most are documented in `CLAUDE.md` or `FEATURES.md` instead; the `documented in` column says where. **A file marked `NOTHING` is named by no doc at all** — read it before running it.
 
-⚠️ **18 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
+⚠️ **19 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
 
 `replayable` means every statement in the file guards itself (`if not exists` / `if exists` / `or replace` / `on conflict`). A file that is **not** replayable errors on a second run rather than corrupting anything — that is the safe failure, and it is not the same as DESTRUCTIVE.
 
@@ -51,7 +51,7 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 27 | 655 | `insurance_claims_coverage_cols.sql` | 3 | ✅ | — | FEATURES.md |
 | 28 | 658 | `insurance_claims_ord_law_basis.sql` | 6 | ✅ | — | build log only |
 | 29 | 660 | `insurance_claims_ord_law_bc_totals.sql` | 5 | ✅ | — | build log only |
-| 30 | 665 | `scope_reads.sql` | 12 | ✅ | — | FEATURES.md |
+| 30 | 665, 1503 | `scope_reads.sql` | 12 | ✅ | — | FEATURES.md |
 | 31 | 667 | `supplement_desk.sql` | 9 | ✅ | — | FEATURES.md |
 | 32 | 670 | `code_letters.sql` | 13 | ✅ | — | CLAUDE.md |
 | 33 | 671 | `supplement_mirror_tiebreak.sql` | 2 | ✅ | — | OPEN_ITEMS.md |
@@ -123,37 +123,38 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 99 | 1492 | `crew_invoices.sql` | 18 | ✅ | **⚠ YES** | FEATURES.md |
 | 100 | 1495 | `rolodex_contacts.sql` | 13 | ✅ | — | FEATURES.md, OPEN_ITEMS.md |
 | 101 | 1499 | `team_messages.sql` | 13 | ✅ | — | FEATURES.md |
-| 102 | — | `collections_payment_provider.sql` | 5 | ✅ | — | **NOTHING** |
-| 103 | — | `companycam_caption_sample.sql` | 8 | ✅ | — | **NOTHING** |
-| 104 | — | `companycam_projects.sql` | 10 | ✅ | — | FEATURES.md, HANDOFF.md |
-| 105 | — | `definer_guards.sql` | 4 | ✅ | — | **NOTHING** |
-| 106 | — | `delete_empty_test_claims.sql` | 2 | — | **⚠ YES** | **NOTHING** |
-| 107 | — | `design_jobs_achieved.sql` | 2 | ✅ | — | **NOTHING** |
-| 108 | — | `dhrn_partner_name.sql` | 1 | — | — | OPEN_ITEMS.md |
-| 109 | — | `is_staff_policies.sql` | 18 | ✅ | **⚠ YES** | **NOTHING** |
-| 110 | — | `library_counties_entry.sql` | 1 | — | — | **NOTHING** |
-| 111 | — | `materials_cardinal_brands.sql` | 1 | ✅ | — | **NOTHING** |
-| 112 | — | `materials_carvedwood_from_matrix.sql` | 5 | ✅ | **⚠ YES** | **NOTHING** |
-| 113 | — | `materials_mastic_carvedwood.sql` | 1 | — | — | **NOTHING** |
-| 114 | — | `materials_pgpm_trim_coil_gutters.sql` | 3 | ✅ | — | **NOTHING** |
-| 115 | — | `oc_color_wall_fix.sql` | 3 | ✅ | — | **NOTHING** |
-| 116 | — | `oc_colors.sql` | 24 | ✅ | — | **NOTHING** |
-| 117 | — | `oc_colors_from_designer_datasheet.sql` | 2 | — | — | **NOTHING** |
-| 118 | — | `oc_colors_from_duration_datasheet.sql` | 2 | — | — | **NOTHING** |
-| 119 | — | `oc_colors_from_style_board_guide.sql` | 1 | — | — | **NOTHING** |
-| 120 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
-| 121 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
-| 122 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
-| 123 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
-| 124 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
-| 125 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
-| 126 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
-| 127 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
-| 128 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
-| 129 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
-| 130 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
-| 131 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
-| 132 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
+| 102 | 1500 | `remove_former_teammate_1500.sql` | 4 | ✅ | **⚠ YES** | FEATURES.md |
+| 103 | — | `collections_payment_provider.sql` | 5 | ✅ | — | **NOTHING** |
+| 104 | — | `companycam_caption_sample.sql` | 8 | ✅ | — | **NOTHING** |
+| 105 | — | `companycam_projects.sql` | 10 | ✅ | — | FEATURES.md, HANDOFF.md |
+| 106 | — | `definer_guards.sql` | 4 | ✅ | — | **NOTHING** |
+| 107 | — | `delete_empty_test_claims.sql` | 2 | — | **⚠ YES** | **NOTHING** |
+| 108 | — | `design_jobs_achieved.sql` | 2 | ✅ | — | **NOTHING** |
+| 109 | — | `dhrn_partner_name.sql` | 1 | — | — | OPEN_ITEMS.md |
+| 110 | — | `is_staff_policies.sql` | 18 | ✅ | **⚠ YES** | **NOTHING** |
+| 111 | — | `library_counties_entry.sql` | 1 | — | — | **NOTHING** |
+| 112 | — | `materials_cardinal_brands.sql` | 1 | ✅ | — | **NOTHING** |
+| 113 | — | `materials_carvedwood_from_matrix.sql` | 5 | ✅ | **⚠ YES** | **NOTHING** |
+| 114 | — | `materials_mastic_carvedwood.sql` | 1 | — | — | **NOTHING** |
+| 115 | — | `materials_pgpm_trim_coil_gutters.sql` | 3 | ✅ | — | **NOTHING** |
+| 116 | — | `oc_color_wall_fix.sql` | 3 | ✅ | — | **NOTHING** |
+| 117 | — | `oc_colors.sql` | 24 | ✅ | — | **NOTHING** |
+| 118 | — | `oc_colors_from_designer_datasheet.sql` | 2 | — | — | **NOTHING** |
+| 119 | — | `oc_colors_from_duration_datasheet.sql` | 2 | — | — | **NOTHING** |
+| 120 | — | `oc_colors_from_style_board_guide.sql` | 1 | — | — | **NOTHING** |
+| 121 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
+| 122 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
+| 123 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
+| 124 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
+| 125 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
+| 126 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
+| 127 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
+| 128 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
+| 129 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
+| 130 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
+| 131 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
+| 132 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
+| 133 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
 
 ## Rebuilding from empty
 
