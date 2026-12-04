@@ -38865,3 +38865,16 @@ Theo's idea 2 from the Working Genius list ("Yes build it"): the app does the ch
 - Numbered 1507: `next_build.py` reports 1506 claimed by `claude/build-1506-activity-tiles` (unmerged). No `index.html` change, so the app stamp stays 1505.
 - Gates: `gate_1507.mjs` 8/8 (renamed from the working name gate_1506), RED against 1505's digest, 3 passed and 5 failed (O1, O2, O6, O7, O8 fail; O3–O5 guard against over-holding and pass on both). `gate_1504.mjs` still 9/9. `node --check` on both api files.
 - Not verified: a live send. After merge, `/api/digest?dry=1` with the cron secret shows every email without sending.
+
+## Build 1509 — the Photo Album holds every photo (4 Dec 2026)
+
+Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest 50 loading first and a Show more button: "Yes". The reason is the photo app being built beside this one, which will put hundreds of photos on a job; the largest album today holds 45.
+- `GAL_MAX` no longer means "the most an album can hold". It is the page size and the per-add batch. `galTotal` is what the album really holds (an exact count from the first page's query).
+- Extend, not add: `loadGallery()` is the same function. In album mode it calls `photoDb.pageByProject()`; in Inspection Photos mode it calls `photoDb.listByIds()` with the picked ids, because a pick can be older than the first page and the old "load everything, then filter" would not scale.
+- Paging is by `created_at` with `lte`, not by offset: the rows at the oldest photo's own instant come back again and are dropped by id, so two photos saved at the same instant on a page edge are neither lost nor doubled. The fetch asks for 5 extra to cover those repeats.
+- The button goes BELOW the grid. The album view everyone sees is the section renderer (the 1229 wrapper), which sorts newest first under date headings; the first cut put the button above the grid and the gate caught it.
+- Both renderers set the counter, so both now read `galCountText()`. Both delete paths (the tile's X in the plain view, the Select bar's Delete in the album view) take the photo off `galTotal` and re-sync the button.
+- Messages changed: "Gallery is full" and "The album is full" are gone; a batch over 50 says how many were left for the next add.
+- Not changed, on purpose: `photoDb.listByProject()` and its seven other callers (report pickers, the inspection assistant) still load a whole album. That is right for today's sizes; when albums pass a few hundred photos those pickers will want paging too. The quick-inspection flow keeps its own 50-photo limit.
+- gate_1509.mjs 22/22 in headless Chromium on the real page with a fake database client (45 photos; 130 photos paged twice; same-instant photos on the page edge; Inspection Photos from before the first page; adding 60 to an album of 130; deleting from the Select bar). RED on the build before: 13 of 22 fail, no crash. check_build GREEN vs 1505.
+- Not run here: gate_types (no tsc on this PC) and the cloud runner's Chromium gates.

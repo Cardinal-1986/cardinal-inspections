@@ -11167,3 +11167,9 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | **The admin list holds a rep's line back for a week** | `api/_finish.js` (`forAdmin`, `ESCALATE_DAYS = 7`) | Theo and Joan see a rep-owned line only once it is `DONE_DAYS + 7` (10) or `BILLED_DAYS + 7` (14) days in stage, i.e. after a week of the owner being reminded. A line owned by an admin, by nobody, or by someone off staff shows at once. The admin email says how many are "with their owners". Crew bills are unchanged and admin-only. No table: the clock is the job's own age. |
 | `?dry=1` reports it | `api/digest.js` | `finish.held_for_owners` and `finish.owners` in the dry-run reply. |
 | Already built, not repeated | `api/remind.js` | Clients with a sent, unpaid retail invoice already get texted (3 days, then weekly, max 4). This build is the staff half of idea 2. |
+
+## Build 1509 (4 Dec 2026)
+
+| What | Where | Notes |
+|---|---|---|
+| **The Photo Album holds every photo** | `GAL_MAX` (now the page and the per-add batch), `galTotal`, `galCountText()`; `photoDb.pageByProject(id, limit, before)`, `photoDb.listByIds(id, ids)`; `galEarlierSync()`, `galShowEarlier()`, `#galEarlier`; `loadGallery()` | The album used to stop at 50 ("Gallery is full"). It now opens on its newest 50 and a button below the grid brings in the 50 before them. Adding from the phone, the several-photos camera (`mcRoom`) and the CompanyCam copy panel (`galCcAdd`) take 50 per go with no album limit. Inspection Photos load by id, so a pick from before the first page still shows. The counter reads "45 photos" or "50 of 130 photos". Not changed: the quick-inspection flow's own 50-photo limit (`qi`), and every other `photoDb.listByProject` caller, which still loads the whole album. |

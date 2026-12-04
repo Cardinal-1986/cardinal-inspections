@@ -4517,7 +4517,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-03 build 1505<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1509<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -11904,6 +11904,15 @@ var pdb = {
 };
 
 var GAL_MAX = 50;
+/* 1509: GAL_MAX used to be the most photos an album could hold. Theo, 3 Dec 2026: lift it. It is now
+   how many photos load at a time (the newest first) and how many go in per add. galTotal is how many
+   the album really holds. An album of GAL_MAX or fewer loads and looks exactly as it did. */
+var galTotal = 0;
+function galCountText(){
+  if(galMode === 'insp') return currentPhotos.length + ' / ' + INSP_MAX;
+  var n = currentPhotos.length, t = Math.max(galTotal, n);
+  return t > n ? (n + ' of ' + t + ' photos') : (n + (n === 1 ? ' photo' : ' photos'));
+}
 var GKEY = 'cardinal_project_photos_v1';
 function glsLoad(){ try{ return JSON.parse(localStorage.getItem(GKEY)) || []; }catch(e){ return []; } }
 function glsSave(l){ localStorage.setItem(GKEY, JSON.stringify(l)); }
@@ -11921,6 +11930,38 @@ var photoDb = {
       return await attachSignedPhotoUrls(r.data || []);
     }
     return glsLoad().filter(function(x){ return x.project_id === projectId; });
+  },
+  /* 1509: one page of an album, newest first, handed back oldest-to-newest so the grid reads as it
+     always has. `before` is the created_at of the oldest photo already on screen; rows at that same
+     instant come back too and the caller drops the ones it has, so none is skipped. `count` is the
+     whole album when `before` is not given. */
+  pageByProject: async function(projectId, limit, before){
+    if(TEAM){
+      var q = sb.from('project_photos')
+        .select('id,project_id,data,storage_path,created_by,created_at,section,caption', { count: 'exact' })
+        .eq('project_id', projectId);
+      if(before) q = q.lte('created_at', before);
+      var r = await q.order('created_at', {ascending:false}).limit(limit);
+      if(r.error) throw r.error;
+      var rows = await attachSignedPhotoUrls((r.data || []).slice().reverse());
+      return { rows: rows, count: (typeof r.count === 'number') ? r.count : rows.length };
+    }
+    var all = glsLoad().filter(function(x){ return x.project_id === projectId; });
+    var pool = before ? all.filter(function(x){ return String(x.created_at || '') <= String(before); }) : all;
+    return { rows: pool.slice(Math.max(0, pool.length - limit)), count: pool.length };
+  },
+  /* 1509: the Inspection Photos by id, so a pick older than the album's first page still shows */
+  listByIds: async function(projectId, ids){
+    if(!ids || !ids.length) return [];
+    if(TEAM){
+      var r = await sb.from('project_photos')
+        .select('id,project_id,data,storage_path,created_by,created_at,section,caption')
+        .eq('project_id', projectId).in('id', ids)
+        .order('created_at', {ascending:true});
+      if(r.error) throw r.error;
+      return await attachSignedPhotoUrls(r.data || []);
+    }
+    return glsLoad().filter(function(x){ return x.project_id === projectId && ids.indexOf(String(x.id)) !== -1; });
   },
   add: async function(projectId, dataUrl, extra){
     if(TEAM){
@@ -15737,23 +15778,69 @@ function downloadReport(r){
 var currentPhotos = [];
 var galChecked = {};
 
+/* 1509: the album opens on its newest GAL_MAX photos. The album view lists newest first, so this
+   button sits below the grid and brings in the GAL_MAX before them. It is only there when the album
+   holds more than are on screen. */
+function galEarlierSync(){
+  var grid = document.getElementById('galGrid');
+  if(!grid || !grid.parentNode) return;
+  var b = document.getElementById('galEarlier');
+  var left = (galMode === 'insp') ? 0 : Math.max(0, galTotal - currentPhotos.length);
+  if(!left){ if(b) b.remove(); return; }
+  if(!b){
+    b = document.createElement('button');
+    b.type = 'button'; b.id = 'galEarlier'; b.className = 'btn ghost';
+    b.style.cssText = 'display:block;width:100%;margin:12px 0 0;min-height:44px;';
+    b.addEventListener('click', galShowEarlier);
+    grid.parentNode.insertBefore(b, grid.nextSibling);
+  }
+  var n = Math.min(GAL_MAX, left);
+  b.disabled = false;
+  b.textContent = 'Show ' + n + ' earlier photo' + (n === 1 ? '' : 's') + ' (' + left + ' more in this album)';
+}
+async function galShowEarlier(){
+  if(!currentProject || galMode === 'insp' || !currentPhotos.length) return;
+  var b = document.getElementById('galEarlier');
+  if(b){ b.disabled = true; b.textContent = 'Loading earlier photos…'; }
+  try{
+    var pid = currentProject.id;
+    /* a few extra, because the photos at the oldest one's own instant come back again */
+    var pg = await photoDb.pageByProject(pid, GAL_MAX + 5, currentPhotos[0].created_at);
+    if(!currentProject || currentProject.id !== pid || galMode === 'insp') return;
+    var have = {};
+    currentPhotos.forEach(function(p){ have[String(p.id)] = 1; });
+    var older = pg.rows.filter(function(p){ return !have[String(p.id)]; });
+    if(older.length > GAL_MAX) older = older.slice(older.length - GAL_MAX);
+    if(!older.length) galTotal = currentPhotos.length;   /* nothing older is left: stop offering */
+    currentPhotos = older.concat(currentPhotos);
+    renderGallery();
+    try{ healPhotoThumbs(older); }catch(_){}
+  }catch(e){ showError('Could not load earlier photos: ' + (e.message || e)); }
+  galEarlierSync();
+}
 async function loadGallery(){
   var grid = document.getElementById('galGrid');
   if(!currentProject){ grid.innerHTML=''; return; }
   grid.innerHTML = '<div class="loading">Loading photos…</div>';
   try{
-    currentPhotos = await photoDb.listByProject(currentProject.id);
     if(galMode === 'insp'){
-      var __set = getInspPhotoIds(currentProject);
-      currentPhotos = currentPhotos.filter(function(p){ return __set.indexOf(String(p.id)) !== -1; });
+      currentPhotos = await photoDb.listByIds(currentProject.id, getInspPhotoIds(currentProject));
+      galTotal = 0;
+    }else{
+      var __pg = await photoDb.pageByProject(currentProject.id, GAL_MAX);
+      currentPhotos = __pg.rows;
+      galTotal = __pg.count;
     }
   }catch(e){
     currentPhotos = [];
+    galTotal = 0;
+    galEarlierSync();
     grid.innerHTML = '<div class="galempty">Could not load photos: ' + esc(e.message || e) + '</div>';
     return;
   }
   galChecked = {};
   renderGallery();
+  galEarlierSync();
   /* 1221: old photos earn their tile-sized twin as the job is opened */
   try{ healPhotoThumbs(currentPhotos); }catch(_){}
   /* 1228: and the client's CompanyCam job, if it is linked */
@@ -15908,9 +15995,7 @@ document.addEventListener('click', async function(e){
 });
 function renderGallery(){
   var grid = document.getElementById('galGrid');
-  document.getElementById('galCount').textContent =
-    galMode === 'insp' ? (currentPhotos.length + ' / ' + INSP_MAX)
-                       : (currentPhotos.length + ' / ' + GAL_MAX);
+  document.getElementById('galCount').textContent = galCountText();   /* 1509 */
   refreshInspGalN();
   if(!currentPhotos.length){
     grid.innerHTML = galMode === 'insp'
@@ -15947,12 +16032,14 @@ document.getElementById('galGrid').addEventListener('click', async function(e){
     try{
       await photoDb.remove(id);
       currentPhotos = currentPhotos.filter(function(x){ return x.id !== id; });
+      if(galTotal > 0) galTotal--;   /* 1509 */
       delete galChecked[id];
       var left2 = getInspPhotoIds(currentProject).filter(function(x){ return x !== String(id); });
       if(left2.length !== getInspPhotoIds(currentProject).length){
         try{ await patchProjectCk(currentProject, { insp_photos: left2 }); }catch(e2){}
       }
       renderGallery();
+      galEarlierSync();
     }catch(err){ showError('Could not delete photo: ' + (err.message || err)); }
     return;
   }
@@ -15963,12 +16050,8 @@ document.getElementById('galGrid').addEventListener('click', async function(e){
 
 async function addGalleryFiles(files, metas){
   if(!currentProject || !files || !files.length) return;
-  var room = GAL_MAX - currentPhotos.length;
+  var room = GAL_MAX;   /* 1509: the album has no limit; GAL_MAX go in per add so a phone stays responsive */
   var status = document.getElementById('galStatus');
-  if(room <= 0){
-    status.textContent = 'Gallery is full (' + GAL_MAX + ' photos). Delete or transfer some first.';
-    return;
-  }
   var take = Array.prototype.slice.call(files, 0, room);
   var skipped = files.length - take.length;
   /* 1404: one unreadable file no longer stops the batch — each is tried, and the status says what happened */
@@ -15989,7 +16072,7 @@ async function addGalleryFiles(files, metas){
     return;
   }
   status.textContent = skipped > 0
-    ? ('Added ' + take.length + ' \u2014 ' + skipped + ' skipped (' + GAL_MAX + '-photo limit).')
+    ? ('Added ' + take.length + '. ' + skipped + ' more were not added: ' + GAL_MAX + ' go in at a time, so add the rest next.')
     : ('Added ' + take.length + ' photo' + (take.length === 1 ? '' : 's') + '.');
   setTimeout(function(){ status.textContent = ''; }, 4000);
   await loadGallery();
@@ -16234,12 +16317,11 @@ function galCcToggleAll(){
   var want = all.some(function(c){ return !c.checked; });   /* any unticked -> tick everything */
   all.forEach(function(c){ c.checked = want; });
   galCcRefreshN();
-  /* The album cap is what actually bites at 60 results, so say so before the
+  /* 1509: the album has no limit now, but GAL_MAX are copied per press, so say so before the
      press rather than after the fetches. */
-  var room = GAL_MAX - (Array.isArray(currentPhotos) ? currentPhotos.length : 0);
+  var room = GAL_MAX;
   if(want && all.length > room){
-    galCcStatus(all.length + ' ticked · only ' + Math.max(0, room) +
-                ' will fit (the album holds ' + GAL_MAX + ')', true);
+    galCcStatus(all.length + ' ticked · ' + room + ' are copied at a time', true);
   }else{
     galCcStatus(want ? (all.length + ' ticked') : 'Cleared.');
   }
@@ -16254,11 +16336,7 @@ async function galCcAdd(){
   var foreign = [].slice.call(document.querySelectorAll('#galCcGrid .gcc-p.foreign input:checked')).length;
   if(foreign && !await crAsk(foreign + ' of the photographs you ticked look like a different job than this ' +
       'client\u2019s property. They will be copied into this album anyway. Continue?')) return;
-  var room = GAL_MAX - currentPhotos.length;
-  if(room <= 0){
-    galCcStatus('The album is full (' + GAL_MAX + ' photos). Delete some first.', true);
-    return;
-  }
+  var room = GAL_MAX;   /* 1509: no album limit; GAL_MAX copied per press */
   var take = picked.slice(0, room);
   galCcBusy = true;
   var btn = document.getElementById('galCcAddBtn');
@@ -16298,7 +16376,7 @@ async function galCcAdd(){
     files.length + ' copied into the album' +
     (failed ? ' \u00b7 ' + failed + ' could not be fetched' : '') +
     (picked.length > take.length
-      ? ' \u00b7 ' + (picked.length - take.length) + ' skipped (' + GAL_MAX + '-photo limit)'
+      ? ' · ' + (picked.length - take.length) + ' not copied (' + GAL_MAX + ' at a time)'
       : ''),
     failed > 0);
 }
@@ -47579,6 +47657,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1509, d:'2026-12-04', t:'The Photo Album holds every photo', s:'An album used to stop at 50 photos. It has no limit now. It opens on the newest 50, and a button below them shows the 50 before those, as many times as you need. Adding from the phone, the camera or CompanyCam still takes 50 at a time. An album with 50 or fewer looks the same as before.' },
   { b: 1505, d:'2026-12-03', t:'Behind the scenes: the code check is green again', s:'No change you can see. The automatic code check had been failing on every update since build 1485. It was flagging page code that works, plus two harmless extra values passed to Team Chat\u2019s scroll-to-newest step. Those two are removed, so the check can catch a real mistake again.' },
   { b: 1503, d:'2026-12-02', t:'Scopes are saved to the client\u2019s Documents', s:'A Scope of Loss uploaded on the Scope of Loss card is now saved in the client\u2019s insurance Documents before it is read. Before, the card read the numbers onto the claim and did not keep the file.' },
   { b: 1502, d:'2026-12-02', t:'The Team page lists the team', s:'The Team page shows the people on the team: the roster and their team profiles. It no longer adds everyone who ever created a lead, which had listed a partner, a former sign-in and a mistyped entry as teammates.' },
@@ -52589,9 +52668,9 @@ if(countEl && Array.isArray(window.currentPhotos)){
 var galMode = window.galMode || 'all';
 var INSP_MAX = window.INSP_MAX || 30;
 var GAL_MAX  = window.GAL_MAX  || 50;
-countEl.textContent = galMode === 'insp'
+countEl.textContent = (typeof window.galCountText === 'function') ? window.galCountText() : (galMode === 'insp'
 ? (window.currentPhotos.length + ' / ' + INSP_MAX)
-: (window.currentPhotos.length + ' / ' + GAL_MAX);
+: (window.currentPhotos.length + ' / ' + GAL_MAX));
 }
 if(typeof window.refreshInspGalN === 'function'){
 try{ window.refreshInspGalN(); }catch(_){}
@@ -52802,6 +52881,7 @@ try{ await window.photoDb.remove(ids[i]); gone.push(String(ids[i])); }catch(e){ 
 }
 var cur = Array.isArray(window.currentPhotos) ? window.currentPhotos : [];
 for(var j = cur.length - 1; j >= 0; j--){ if(gone.indexOf(String(cur[j].id)) !== -1) cur.splice(j, 1); }
+if(typeof window.galTotal === 'number') window.galTotal = Math.max(0, window.galTotal - gone.length);   /* 1509 */
 try{
 var pr = window.currentProject;
 if(pr && typeof window.getInspPhotoIds === 'function' && typeof window.patchProjectCk === 'function'){
@@ -52812,6 +52892,7 @@ if(left.length !== had.length) await window.patchProjectCk(pr, { insp_photos: le
 }catch(_){}
 window.galChecked = {};
 if(typeof window.renderGallery === 'function') window.renderGallery();
+if(typeof window.galEarlierSync === 'function') window.galEarlierSync();   /* 1509 */
 if(gone.length < ids.length) crTell('Deleted ' + gone.length + ' of ' + ids.length + ' \u2014 the rest could not be deleted. Try again.');
 }
 async function onBulkMove(e){
@@ -53225,9 +53306,8 @@ function mcSupported(){
 }
 function mcRoom(){
   if(target) return Math.max(0, (Number(target.room && target.room()) || 20) - shots.length);
-  var max = window.GAL_MAX || 50;
-  var have = Array.isArray(window.currentPhotos) ? window.currentPhotos.length : 0;
-  return Math.max(0, max - have - shots.length);
+  var max = window.GAL_MAX || 50;   /* 1509: per camera session; the album itself has no limit */
+  return Math.max(0, max - shots.length);
 }
 function mcBuild(){
   if(root) return root;
