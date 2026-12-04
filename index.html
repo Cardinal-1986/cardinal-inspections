@@ -4423,6 +4423,9 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
                Every desk sees it, Scottie in the field too (see the 1317 field rule). The unread
                count is a data-tc-unread attribute painted by CSS, so this text stays "Team Chat". -->
           <button class="navopt" data-nav="teamchat" data-cri="teamchat lg">Team Chat</button>
+          <!-- 1508: Ideas - the quick idea inbox and the board by stage (Theo's Working Genius list,
+               ideas 3 and 4). Every desk: an idea's owner may be anyone, Scottie in the field too. -->
+          <button class="navopt" data-nav="ideas" data-cri="flag lg">Ideas</button>
 
           <div class="navsec">Sell</div>
           <button class="navopt" data-nav="quickinsp" data-cri="camera lg">Quick Inspection</button>
@@ -4517,7 +4520,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-03 build 1505<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-03 build 1508<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -4553,6 +4556,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
       <span class="cbi" data-go="selfcheck" data-cri="pulse lg">Self Check</span>
       <span class="cbi" data-go="whatsnew" data-cri="sparkle lg">What's New</span>
       <span class="cbi" data-go="feedback" data-cri="chat lg">Team Feedback</span>
+      <span class="cbi" data-go="ideas" data-cri="flag lg">Ideas</span>
       <span class="cbi" data-go="walk" data-cri="pin lg">Field Walkthrough</span>
       <span class="cbi" data-go="itellab" data-cri="flask lg">iTel Lab Results</span>
       <span class="cbi" data-go="medmig" data-cri="camera lg">Migrate Legacy Photos</span>
@@ -22958,6 +22962,7 @@ navMenu.addEventListener('click', function(e){
   else if(nav === 'audit'){ openAuditLog(); }
   else if(nav === 'notify'){ enableNotifications(); }
   else if(nav === 'feedback'){ if(window.CardinalFeedback) window.CardinalFeedback.open(); }
+  else if(nav === 'ideas'){ if(window.CardinalIdeas) window.CardinalIdeas.open(); }
   else if(nav === 'team'){ try{ openTeamView(); }catch(err){ crTell('Team: ' + (err.message || err)); } }
   else if(nav === 'settings'){ openSettingsView(); }
   else if(nav === 'board'){ openScheduleBoard(); }
@@ -33209,6 +33214,7 @@ async function enableNotifications(){
      STASHED here, because showHome() pushes #h before that script has even parsed. */
   try{ if(/^#(punch$|route\/)/.test(location.hash)) window.__crBootLink = location.hash; }catch(e){}
   try{ if(location.hash === '#feedback') window.__crFbLink = '#feedback'; }catch(e){}   /* 1411: cr-fb-script opens it */
+  try{ if(/^#ideas(\/new)?$/.test(location.hash)) window.__crIdLink = location.hash; }catch(e){}   /* 1508: cr-idea-script opens it */
   try{ if(/^#teamchat(\/(team|help|ideas))?$/.test(location.hash)) window.__crTcLink = location.hash; }catch(e){}   /* 1499: cr-tchat-script opens it */
   try{ if(!/^#(p|e|list)\//.test(location.hash) && !/type=recovery/.test(location.hash) && !/^#(leads|reports|clients|feed|audit|board|me|team|settings)/.test(location.hash) && !/^#(punch$|route\/)/.test(location.hash)){ history.replaceState({ v:'home' }, '', '#h'); } }catch(e){}
   var __restored = false, __restoreTries = 0;
@@ -47579,6 +47585,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1508, d:'2026-12-03', t:'Ideas: a quick inbox and a board by stage', s:'A new Ideas screen in the menu, under Daily. Type an idea or a question in the box at the top and tap Save; it goes to your inbox, which only you and the office can see. The office moves an idea through six stages: Inbox, Solution, Gut-check, Rally, Help, Finish, then Done. Past the inbox, the whole team can see where every idea stands. Give an idea an owner and a due date and the owner gets a notification now, and the morning email reminds them until it is done.' },
   { b: 1505, d:'2026-12-03', t:'Behind the scenes: the code check is green again', s:'No change you can see. The automatic code check had been failing on every update since build 1485. It was flagging page code that works, plus two harmless extra values passed to Team Chat\u2019s scroll-to-newest step. Those two are removed, so the check can catch a real mistake again.' },
   { b: 1503, d:'2026-12-02', t:'Scopes are saved to the client\u2019s Documents', s:'A Scope of Loss uploaded on the Scope of Loss card is now saved in the client\u2019s insurance Documents before it is read. Before, the card read the numbers onto the claim and did not keep the file.' },
   { b: 1502, d:'2026-12-02', t:'The Team page lists the team', s:'The Team page shows the people on the team: the roster and their team profiles. It no longer adds everyone who ever created a lead, which had listed a partner, a former sign-in and a mistyped entry as teammates.' },
@@ -73089,6 +73096,7 @@ var ROUTES = {
   finrates:  'showFinanceRates',
   whatsnew:  'CardinalChangelog.show',
   feedback:  'CardinalFeedback.open',
+  ideas:     'CardinalIdeas.open',
   walk:      'CardinalWalk.showRunner',
   itellab:   'CardinalItelLab.open',
   medmig:    'CardinalMediaMigrate.showRunner',
@@ -73929,7 +73937,7 @@ body.cr-field #crBanner, body.cr-field #cbSearch, body.cr-field #headSearch,
 body.cr-field #newWrap, body.cr-field #cr-lnav, body.cr-field .pbnavbtn[data-hub="crews"],
 body.cr-field #navMenu #cr-nav-palette-hint,   /* 1430 */
 body.cr-field #navMenu .navsec{ --cr-stack:"1317 field user: Production only"; display:none !important; }
-body.cr-field #navMenu .navopt:not([data-nav="prodboard"]):not([data-nav="dispatch"]):not([data-nav="punch"]):not([data-nav="notify"]):not([data-nav="feedback"]):not([data-nav="teamchat"]){
+body.cr-field #navMenu .navopt:not([data-nav="prodboard"]):not([data-nav="dispatch"]):not([data-nav="punch"]):not([data-nav="notify"]):not([data-nav="feedback"]):not([data-nav="teamchat"]):not([data-nav="ideas"]){
   --cr-stack:"1317 field user: Production only"; display:none !important; }
 body.cr-field #brandTitle{ --cr-stack:"1317 field user: no portal picker"; pointer-events:none; }
 /* A4 (P08.03): with the Crews tile hidden above, Crew Dispatch sat alone in the left half of a 1fr 1fr row */
@@ -104254,6 +104262,383 @@ window.addEventListener('hashchange', fbLink);
 fbLink();
 
 window.CardinalFeedback = Object.assign(window.CardinalFeedback || {}, { open: fbOpen, close: fbClose, isOpen: fbIsOpen });
+})();
+</script>
+
+<style id="cr-idea-styles">
+/* v2026-12-03 build 1508 — Ideas (Menu → Daily → Ideas). The idea inbox and the
+   idea board by stage. Every colour is var(--id-*,#literal): the fallbacks ARE
+   the dark palette, the light twin re-declares the names under rb-light. A fixed
+   overlay with its own scroll, the Team Feedback shape (1411) — it never writes
+   the global scroll lock. */
+#cr-idea{position:fixed;inset:0;z-index:10060;display:none;overflow-y:auto;overscroll-behavior:contain;
+  background:rgba(0,0,0,.62);-webkit-overflow-scrolling:touch;}
+#cr-idea.open{display:block;}
+#cr-idea .id-sheet{max-width:640px;margin:0 auto;min-height:100%;box-sizing:border-box;
+  background:var(--id-bg,#141619);color:var(--id-ink,#f2f2f2);
+  padding:0 16px calc(96px + env(safe-area-inset-bottom,0px));font:400 15px/1.45 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;}
+@media (min-width:700px){ #cr-idea .id-sheet{margin:24px auto;min-height:0;border-radius:14px;border:1px solid var(--id-line,#2a2d32);} }
+@media (min-width:1100px){ #cr-idea .id-sheet{max-width:1320px;} }
+#cr-idea .id-hd{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;
+  padding:calc(12px + env(safe-area-inset-top,0px)) 0 10px;background:var(--id-bg,#141619);border-bottom:1px solid var(--id-line,#2a2d32);}
+#cr-idea .id-hd h2{flex:1;margin:0;font:700 19px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:var(--id-ink,#f2f2f2);}
+#cr-idea .id-x{min-width:44px;min-height:44px;border:0;border-radius:10px;background:transparent;
+  color:var(--id-ink,#f2f2f2);font:400 26px/1 Arial,sans-serif;cursor:pointer;}
+#cr-idea .id-cap{margin:14px 0 6px;}
+#cr-idea .id-cap label{display:block;margin:0 0 6px;font-size:14px;color:var(--id-mute,#a9adb3);}
+#cr-idea textarea,#cr-idea select,#cr-idea input[type="date"]{display:block;width:100%;box-sizing:border-box;padding:10px 12px;
+  border-radius:10px;border:1px solid var(--id-line,#2a2d32);background:var(--id-field,#0d0e10);
+  color:var(--id-ink,#f2f2f2);font:400 16px/1.45 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;}
+#cr-idea textarea{min-height:84px;resize:vertical;}
+#cr-idea select,#cr-idea input[type="date"]{min-height:44px;}
+#cr-idea textarea::placeholder{color:var(--id-mute,#a9adb3);}
+#cr-idea .id-save{width:100%;min-height:50px;margin-top:8px;border:0;border-radius:10px;background:#c8202e;color:#ffffff;
+  font:700 16px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;cursor:pointer;}
+#cr-idea .id-save[disabled]{opacity:.55;cursor:default;}
+#cr-idea .id-msg{min-height:20px;margin:8px 0 0;font-size:14px;color:var(--id-mute,#a9adb3);}
+#cr-idea .id-msg.err{color:var(--id-err,#ff8a8a);}
+#cr-idea .id-msg.ok{color:var(--id-ok,#5cc98a);}
+#cr-idea .id-chips{display:flex;gap:6px;overflow-x:auto;margin:16px -16px 4px;padding:0 16px 4px;scrollbar-width:none;}
+#cr-idea .id-chips::-webkit-scrollbar{display:none;}
+#cr-idea .id-chip{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--id-line,#2a2d32);
+  background:transparent;color:var(--id-mute,#a9adb3);font:700 14px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;}
+#cr-idea .id-chip[aria-pressed="true"]{color:var(--id-ink,#f2f2f2);border-color:var(--id-ink,#f2f2f2);background:var(--id-card,#1d2024);}
+#cr-idea .id-board{display:block;}
+#cr-idea .id-col{display:none;}
+#cr-idea .id-col.on{display:block;}
+#cr-idea .id-colhd{margin:14px 0 2px;font:700 16px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:var(--id-ink,#f2f2f2);}
+#cr-idea .id-colsub{margin:0 0 8px;font-size:13px;color:var(--id-mute,#a9adb3);}
+@media (min-width:1100px){
+  #cr-idea .id-board.wide{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:start;}
+  #cr-idea .id-board.wide .id-col{display:block;}
+}
+#cr-idea .id-item{margin:8px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--id-line,#2a2d32);background:var(--id-card,#1d2024);}
+#cr-idea .id-open{display:block;width:100%;padding:0;border:0;background:transparent;text-align:left;cursor:pointer;color:inherit;font:inherit;}
+#cr-idea .id-body{white-space:pre-wrap;word-break:break-word;color:var(--id-ink,#f2f2f2);}
+#cr-idea .id-meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:13px;color:var(--id-mute,#a9adb3);}
+#cr-idea .id-meta b{color:var(--id-ink,#f2f2f2);font-weight:700;}
+#cr-idea .id-late{color:var(--id-err,#ff8a8a);font-weight:700;}
+#cr-idea .id-note{margin:8px 0 0;padding:8px 10px;border-left:3px solid #c8202e;border-radius:6px;background:var(--id-field,#0d0e10);
+  white-space:pre-wrap;word-break:break-word;font-size:14px;color:var(--id-ink,#f2f2f2);}
+#cr-idea .id-ed{margin-top:10px;padding-top:10px;border-top:1px solid var(--id-line,#2a2d32);}
+#cr-idea .id-ed label{display:block;margin:10px 0 4px;font-size:13px;color:var(--id-mute,#a9adb3);}
+#cr-idea .id-mv{display:flex;gap:8px;}
+#cr-idea .id-mv button,#cr-idea .id-row button{flex:1;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--id-line,#2a2d32);
+  background:transparent;color:var(--id-ink,#f2f2f2);font:700 14px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;cursor:pointer;}
+#cr-idea .id-mv button.fwd{background:#c8202e;border-color:#c8202e;color:#ffffff;}
+#cr-idea .id-mv button[disabled]{opacity:.4;cursor:default;}
+#cr-idea .id-row{display:flex;gap:8px;margin-top:10px;}
+#cr-idea .id-row button.go{background:#c8202e;border-color:#c8202e;color:#ffffff;}
+#cr-idea .id-none{margin:8px 0;color:var(--id-mute,#a9adb3);font-size:14px;}
+#cr-idea .id-foot{margin:22px 0 0;font-size:13px;color:var(--id-mute,#a9adb3);}
+:root[data-theme="rb-light"] #cr-idea{--id-bg:#ffffff;--id-card:#f4f5f7;--id-field:#ffffff;--id-ink:#161616;--id-mute:#5f6670;
+  --id-line:#d5d9de;--id-ok:#1e7a45;--id-err:#b3261e;}
+@media print{ #cr-idea{display:none !important;} }
+</style>
+<script id="cr-idea-script">
+/* v2026-12-03 build 1508 — Ideas: the quick idea inbox and the idea board by stage.
+   Theo, 3 Dec 2026 ("Do both"), ideas 3 and 4 of the Working Genius list. His
+   geniuses are Wonder and Enablement; finishing and rallying drain him. So:
+     · INBOX — one box at the top saves an idea or question before it is lost.
+       It lands in the inbox, which only the person who saved it and the admins
+       can see (ideas.sql's RLS, not this file, enforces that).
+     · BOARD — six stages, the Working Genius steps in plain words: Inbox
+       (a question) → Solution → Gut-check → Rally → Help → Finish → Done. Past
+       the inbox the whole team can read it, so everyone can tell which stage an
+       idea is at. Most meeting friction is people talking about different stages.
+     · OWNER + DUE DATE — an admin gives an idea an owner and a date. The owner
+       gets a push now and, from then on, the morning email follows up with them
+       (api/digest.js), not with Theo. The owner can move it along and write a note.
+   One table, ideas (ideas.sql). Links: #ideas opens the board, #ideas/new opens
+   it with the box focused. */
+(function(){
+'use strict';
+var STAGES = [
+  { k:'wonder',      t:'Inbox',     g:'Wonder',      s:'A question or a hunch. Only you and the office see these.' },
+  { k:'invention',   t:'Solution',  g:'Invention',   s:'Turning the question into a real answer.' },
+  { k:'discernment', t:'Gut-check', g:'Discernment', s:'Is it a good idea? Poke holes in it.' },
+  { k:'galvanizing', t:'Rally',     g:'Galvanizing', s:'Getting people on board and moving.' },
+  { k:'enablement',  t:'Help',      g:'Enablement',  s:'Whoever is doing it gets what they need.' },
+  { k:'tenacity',    t:'Finish',    g:'Tenacity',    s:'Pushing it over the line.' }
+];
+var EXTRA = [ { k:'done', t:'Done', g:'', s:'' }, { k:'parked', t:'Parked', g:'', s:'' } ];
+var ORDER = STAGES.map(function(x){ return x.k; }).concat(['done']);
+var LABEL = {};
+STAGES.concat(EXTRA).forEach(function(x){ LABEL[x.k] = x.t; });
+
+var el = null, rows = [], team = [], view = 'wonder', openId = null, busy = false, wide = false;
+
+function idEsc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function idDb(){ return window.supa || window.sb || null; }
+function idMe(){ var u = /** @type {any} */ (window.currentUser); return (u && u.email) ? String(u.email).toLowerCase() : ''; }
+function idAdmin(){ try{ return typeof window.isAdminUser === 'function' && !!window.isAdminUser(); }catch(e){ return false; } }
+function idName(e){
+  var x = String(e || '').toLowerCase();
+  for(var i = 0; i < team.length; i++){ if(team[i].email === x) return team[i].name; }
+  var n = x.split('@')[0].split(/[._+]/)[0];
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'Someone';
+}
+function idToday(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function idDate(ds){
+  if(!ds) return '';
+  var d = new Date(ds + 'T12:00:00'); if(isNaN(d.getTime())) return ds;
+  return d.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+}
+function idDays(t){ var x = Date.parse(t || ''); return isFinite(x) ? Math.max(0, Math.floor((Date.now() - x) / 86400000)) : 0; }
+function idCanEdit(r){ return idAdmin() || (!!r.owner && r.owner === idMe()); }
+function idStaffOk(e){ return !!e && e.indexOf('+') === -1 && e.indexOf('audit@') !== 0; }
+
+function idEnsure(){
+  if(el) return el;
+  el = document.createElement('div');
+  el.id = 'cr-idea';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Ideas');
+  el.innerHTML = '<div class="id-sheet"><div class="id-hd"><h2>Ideas</h2>' +
+    '<button type="button" class="id-x" data-id="close" aria-label="Close">×</button></div><div class="id-main"></div></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', idClick);
+  el.addEventListener('input', function(e){ var tg = /** @type {any} */ (e.target); if(tg && tg.id === 'idNew') idSaveState(); });
+  return el;
+}
+function idSaveState(){
+  var b = el && el.querySelector('[data-id="add"]'), t = el && /** @type {HTMLTextAreaElement|null} */ (el.querySelector('#idNew'));
+  if(b && t) /** @type {HTMLButtonElement} */ (b).disabled = busy || !String(t.value || '').trim();
+}
+function idSay(t, bad, good){
+  var m = el && el.querySelector('#idMsg');
+  if(!m) return;
+  m.textContent = t;
+  m.className = 'id-msg' + (bad ? ' err' : good ? ' ok' : '');
+}
+
+function idCard(r){
+  var today = idToday(), late = r.due_on && r.due_on < today && r.stage !== 'done';
+  var meta = [];
+  meta.push(r.owner ? 'Owner: <b>' + idEsc(idName(r.owner)) + '</b>' : 'No owner yet');
+  if(r.due_on) meta.push('<span class="' + (late ? 'id-late' : '') + '">' + (late ? 'Was due ' : 'Due ') + idEsc(idDate(r.due_on)) + '</span>');
+  meta.push(idDays(r.stage_at) + 'd in ' + idEsc(LABEL[r.stage] || r.stage));
+  if(r.stage === 'wonder' && r.created_by !== idMe()) meta.push('from ' + idEsc(idName(r.created_by)));
+  var h = '<div class="id-item" data-rid="' + idEsc(r.id) + '">' +
+    '<button type="button" class="id-open" data-id="toggle" aria-expanded="' + (openId === r.id) + '">' +
+    '<div class="id-body">' + idEsc(r.body) + '</div><div class="id-meta">' + meta.join('<span>·</span>') + '</div></button>' +
+    (r.note ? '<div class="id-note">' + idEsc(r.note) + '</div>' : '');
+  if(openId === r.id) h += idEditor(r);
+  return h + '</div>';
+}
+
+function idEditor(r){
+  var admin = idAdmin(), can = idCanEdit(r);
+  var i = ORDER.indexOf(r.stage);
+  var back = i > 0 ? ORDER[i - 1] : (r.stage === 'parked' ? 'wonder' : null);
+  var fwd = (i >= 0 && i < ORDER.length - 1) ? ORDER[i + 1] : (r.stage === 'parked' ? 'invention' : null);
+  if(!can) return '<div class="id-ed"><p class="id-none">Only the office or this idea’s owner can move it.</p></div>';
+  var h = '<div class="id-ed"><div class="id-mv">' +
+    '<button type="button" data-id="move" data-v="' + (back || '') + '"' + (back ? '' : ' disabled') + '>← ' + idEsc(back ? LABEL[back] : 'Back') + '</button>' +
+    '<button type="button" class="fwd" data-id="move" data-v="' + (fwd || '') + '"' + (fwd ? '' : ' disabled') + '>' + idEsc(fwd ? LABEL[fwd] : 'Done') + ' →</button></div>';
+  if(admin){
+    var opts = '<option value="">No owner yet</option>' + team.map(function(p){
+      return '<option value="' + idEsc(p.email) + '"' + (p.email === r.owner ? ' selected' : '') + '>' + idEsc(p.name) + '</option>';
+    }).join('');
+    if(r.owner && !team.some(function(p){ return p.email === r.owner; })) opts += '<option value="' + idEsc(r.owner) + '" selected>' + idEsc(idName(r.owner)) + '</option>';
+    h += '<label for="idOwn">Owner (the app follows up with them)</label><select id="idOwn">' + opts + '</select>' +
+      '<label for="idDue">Due date</label><input type="date" id="idDue" value="' + idEsc(r.due_on || '') + '">' +
+      '<label for="idText">The idea</label><textarea id="idText" maxlength="2000">' + idEsc(r.body) + '</textarea>';
+  }
+  h += '<label for="idNote">Note (where it stands, what’s next)</label><textarea id="idNote" maxlength="2000">' + idEsc(r.note || '') + '</textarea>' +
+    '<div class="id-row"><button type="button" class="go" data-id="save">Save</button>' +
+    (admin && r.stage !== 'parked' ? '<button type="button" data-id="move" data-v="parked">Park it</button>' : '') +
+    (admin || (r.created_by === idMe() && r.stage === 'wonder') ? '<button type="button" data-id="del">Delete</button>' : '') +
+    '</div><div class="id-msg" data-msg></div></div>';
+  return h;
+}
+
+function idRender(){
+  var m = el.querySelector('.id-main');
+  wide = window.matchMedia && window.matchMedia('(min-width:1100px)').matches;
+  var counts = {};
+  rows.forEach(function(r){ counts[r.stage] = (counts[r.stage] || 0) + 1; });
+  var h = '<div class="id-cap"><label for="idNew">Save an idea or a question before it’s lost. It goes to your inbox; decide later.</label>' +
+    '<textarea id="idNew" maxlength="2000" placeholder="What if we…"></textarea>' +
+    '<button type="button" class="id-save" data-id="add" disabled>Save to inbox</button><div class="id-msg" id="idMsg" role="status"></div></div>';
+  var onBoard = view !== 'done' && view !== 'parked';
+  /* on a wide screen all six stages show side by side, so the stage chips
+     collapse to one "Board" chip beside Done and Parked */
+  var chipList = (wide ? [{ k:'board', t:'Board', g:'', s:'' }] : STAGES).concat(EXTRA);
+  var chips = chipList.map(function(x){
+    var n = x.k === 'board' ? 0 : (counts[x.k] || 0);
+    var on = x.k === 'board' ? onBoard : view === x.k;
+    return '<button type="button" class="id-chip" data-id="view" data-v="' + x.k + '" aria-pressed="' + on + '">' +
+      idEsc(x.t) + (n ? ' ' + n : '') + '</button>';
+  }).join('');
+  h += '<div class="id-chips" role="group" aria-label="Stage">' + chips + '</div>';
+  var cols = onBoard ? STAGES : EXTRA.filter(function(x){ return x.k === view; });
+  h += '<div class="id-board' + (wide && onBoard ? ' wide' : '') + '">' + cols.map(function(c){
+    var list = rows.filter(function(r){ return r.stage === c.k; });
+    var on = (wide && onBoard) || c.k === view;
+    return '<section class="id-col' + (on ? ' on' : '') + '" data-col="' + c.k + '">' +
+      '<h3 class="id-colhd">' + idEsc(c.t) + (c.g ? ' <span style="font-weight:400;color:var(--id-mute,#a9adb3)">· ' + idEsc(c.g) + '</span>' : '') + '</h3>' +
+      (c.s ? '<p class="id-colsub">' + idEsc(c.s) + '</p>' : '') +
+      (list.length ? list.map(idCard).join('') : '<p class="id-none">Nothing here.</p>') + '</section>';
+  }).join('') + '</div>';
+  h += '<p class="id-foot">Give an idea an owner and a date, and the morning email follows up with them, not you.</p>';
+  m.innerHTML = h;
+  idSaveState();
+}
+
+function idLoad(){
+  var db = idDb();
+  if(!db) return Promise.resolve();
+  var a = Promise.resolve(db.from('ideas').select('*').order('stage_at', { ascending:true }).limit(500)).then(function(r){
+    if(r && r.error){ rows = []; idSay('Couldn’t load ideas: ' + (r.error.message || 'unknown error'), true); return; }
+    rows = (r && r.data) || [];
+  }, function(){ rows = []; });
+  var b = team.length ? Promise.resolve() : Promise.resolve(db.from('team_profiles').select('email,name').order('name')).then(function(r){
+    team = ((r && r.data) || []).map(function(p){ return { email: String(p.email || '').toLowerCase(), name: p.name || idName(p.email) }; })
+      .filter(function(p){ return idStaffOk(p.email); });
+  }, function(){});
+  return Promise.all([a, b]);
+}
+
+function idNotify(to, subject, body){
+  try{
+    to = String(to || '').toLowerCase();
+    if(to && to !== idMe() && typeof window.notifyTeam === 'function'){
+      window.notifyTeam([to], subject, body, '#ideas').catch(function(){});
+    }
+  }catch(_){}
+}
+
+function idAdd(){
+  var t = /** @type {HTMLTextAreaElement|null} */ (el.querySelector('#idNew')), body = String((t && t.value) || '').trim();
+  if(!body || busy) return;
+  var db = idDb();
+  if(!db || !idMe()){ idSay('You need to be signed in to save an idea.', true); return; }
+  busy = true; idSaveState(); idSay('Saving…');
+  Promise.resolve(db.from('ideas').insert({ body: body.slice(0, 2000), created_by: idMe(), stage: 'wonder' }).select().single()).then(function(r){
+    busy = false;
+    if(r && r.error){ idSaveState(); idSay('Didn’t save: ' + (r.error.message || 'unknown error') + '. Your text is still here.', true); return; }
+    if(r && r.data) rows.push(r.data);
+    view = 'wonder';
+    idRender();
+    idSay('Saved to your inbox.', false, true);
+  }, function(e){
+    busy = false; idSaveState();
+    idSay('Didn’t save: ' + String((e && e.message) || e) + '. Your text is still here.', true);
+  });
+}
+
+function idUpdate(id, patch, card){
+  var db = idDb(), r0 = rows.filter(function(r){ return String(r.id) === String(id); })[0];
+  if(!db || !r0) return;
+  /* read the old values NOW: a client that hands back the same object it was
+     given would otherwise make every "did it change?" below compare new to new */
+  var was = { stage: r0.stage, owner: r0.owner };
+  patch.updated_at = new Date().toISOString();
+  if(patch.stage && patch.stage !== was.stage) patch.stage_at = patch.updated_at;
+  var idErr = function(t){ var m = card && card.querySelector('[data-msg]'); if(m){ m.textContent = t; m.className = 'id-msg err'; } };
+  Promise.resolve(db.from('ideas').update(patch).eq('id', id).select().single()).then(function(r){
+    if(r && r.error){ idErr('Didn’t save: ' + (r.error.message || 'unknown error')); return; }
+    var nu = (r && r.data) || Object.assign({}, r0, patch);
+    rows = rows.map(function(x){ return String(x.id) === String(id) ? nu : x; });
+    if(nu.owner && nu.owner !== was.owner){
+      idNotify(nu.owner, 'An idea is yours now', '<p>' + idEsc(String(nu.body || '').slice(0, 300)) + '</p>' +
+        (nu.due_on ? '<p>Due ' + idEsc(idDate(nu.due_on)) + '. The morning email will remind you.</p>' : ''));
+    }
+    if(patch.stage && patch.stage !== was.stage && nu.created_by && nu.created_by !== nu.owner){
+      idNotify(nu.created_by, 'Your idea moved to ' + (LABEL[nu.stage] || nu.stage), '<p>' + idEsc(String(nu.body || '').slice(0, 300)) + '</p>');
+    }
+    if(patch.stage && patch.stage !== was.stage) openId = null;
+    idRender();
+    if(patch.stage && patch.stage !== was.stage) idSay('Moved to ' + (LABEL[patch.stage] || patch.stage) + '.', false, true);
+  }, function(e){ idErr('Didn’t save: ' + String((e && e.message) || e)); });
+}
+
+function idDelete(id, card){
+  var db = idDb();
+  if(!db) return;
+  if(!window.confirm('Delete this idea? This can’t be undone.')) return;
+  Promise.resolve(db.from('ideas').delete().eq('id', id)).then(function(r){
+    if(r && r.error){ var m = card && card.querySelector('[data-msg]'); if(m){ m.textContent = 'Didn’t delete: ' + (r.error.message || ''); m.className = 'id-msg err'; } return; }
+    rows = rows.filter(function(x){ return String(x.id) !== String(id); });
+    openId = null;
+    idRender();
+  }, function(){});
+}
+
+function idClick(e){
+  if(e.target === el){ idClose(); return; }
+  var b = /** @type {HTMLElement|null} */ (e.target.closest('[data-id]'));
+  if(!b) return;
+  var k = b.getAttribute('data-id'), v = b.getAttribute('data-v');
+  if(k === 'close'){ idClose(); return; }
+  if(k === 'add'){ idAdd(); return; }
+  if(k === 'view'){ view = (v === 'board') ? 'wonder' : v; openId = null; idRender(); return; }
+  var card = /** @type {HTMLElement|null} */ (b.closest('.id-item')), id = card && card.getAttribute('data-rid');
+  if(!id) return;
+  if(k === 'toggle'){ openId = (openId === id) ? null : id; idRender(); return; }
+  var r0 = rows.filter(function(r){ return String(r.id) === String(id); })[0];
+  if(!r0) return;
+  if(k === 'move' && v){ idUpdate(id, { stage: v }, card); return; }
+  if(k === 'del'){ idDelete(id, card); return; }
+  if(k === 'save'){
+    var patch = {};
+    var note = /** @type {HTMLTextAreaElement|null} */ (card.querySelector('#idNote'));
+    patch.note = String((note && note.value) || '').trim() || null;
+    if(idAdmin()){
+      var own = /** @type {HTMLSelectElement|null} */ (card.querySelector('#idOwn'));
+      var due = /** @type {HTMLInputElement|null} */ (card.querySelector('#idDue'));
+      var txt = /** @type {HTMLTextAreaElement|null} */ (card.querySelector('#idText'));
+      patch.owner = (own && own.value) ? own.value.toLowerCase() : null;
+      patch.due_on = (due && due.value) || null;
+      var body = String((txt && txt.value) || '').trim();
+      if(body) patch.body = body.slice(0, 2000);
+    }
+    idUpdate(id, patch, card);
+  }
+}
+
+function idOpen(focusNew){
+  idEnsure();
+  view = 'wonder'; openId = null;   /* every visit starts at the inbox */
+  el.classList.add('open');
+  idRender();
+  idLoad().then(function(){
+    if(!el.classList.contains('open')) return;
+    idRender();
+    if(focusNew){ var t = /** @type {HTMLTextAreaElement|null} */ (el.querySelector('#idNew')); if(t) try{ t.focus(); }catch(_){} }
+  });
+}
+function idClose(){ if(el) el.classList.remove('open'); openId = null; }
+function idIsOpen(){ return !!(el && el.classList.contains('open')); }
+
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && idIsOpen()) idClose(); });
+window.addEventListener('popstate', function(){ if(idIsOpen()) idClose(); });
+window.addEventListener('resize', function(){
+  if(!idIsOpen()) return;
+  var w = window.matchMedia && window.matchMedia('(min-width:1100px)').matches;
+  if(w !== wide) idRender();
+});
+
+/* the push link: #ideas opens the board, #ideas/new opens it with the box focused */
+var idLinkT = null;
+function idLink(){
+  var h = location.hash || '';
+  if(window.__crIdLink){ h = window.__crIdLink; window.__crIdLink = ''; }
+  if(h !== '#ideas' && h !== '#ideas/new') return;
+  clearTimeout(idLinkT);
+  var tries = 0;
+  (function idLinkGo(){
+    if(!window.currentUser){ if(++tries < 300) idLinkT = setTimeout(idLinkGo, 400); return; }
+    try{ if(/^#ideas/.test(location.hash)) history.replaceState(history.state, '', '#h'); }catch(_){}
+    idOpen(h === '#ideas/new');
+  })();
+}
+window.addEventListener('hashchange', idLink);
+idLink();
+
+window.CardinalIdeas = Object.assign(window.CardinalIdeas || {}, { open: idOpen, close: idClose, isOpen: idIsOpen });
 })();
 </script>
 

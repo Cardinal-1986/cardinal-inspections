@@ -21,6 +21,7 @@
 //   ADMIN_EMAIL   — defaults to theo@cardinalrenovations.net
 
 import { buildFinish, finishHtml, finishSubject, byOwner, forAdmin, ownerHtml } from './_finish.js';
+import { ideaFollowups, ownerIdeasHtml, lateIdeasHtml } from './_ideas.js';
 
 const SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 const ADMIN = process.env.ADMIN_EMAIL || 'theo@cardinalrenovations.net';
@@ -327,11 +328,22 @@ export default async function handler(req, res) {
       });
     } catch (e) { /* the digest still sends without this section */ }
 
+    /* 1508 Ideas: owned, dated, still-open ideas. The owner hears first; the
+       admins only once it is a week late (api/_ideas.js). */
+    let ideaF = { byOwner: {}, late: [] };
+    try {
+      const iR = await fetch(`${SUPABASE_URL}/rest/v1/ideas?owner=not.is.null&due_on=not.is.null` +
+        `&stage=in.(wonder,invention,discernment,galvanizing,enablement,tenacity)` +
+        `&select=id,body,stage,owner,due_on`, { headers: sbHeaders });
+      if (iR.ok) ideaF = ideaFollowups(await iR.json(), today, ADMINS);
+    } catch (e) { /* the digest still sends without this section */ }
+    const ideaOwners = Object.keys(ideaF.byOwner);
+
     /* 1058's guard missed this door: with no appointments, no stale estimates
        and no reminders, the route returned here before the admin email was
        built, so an overdue chase was computed and dropped. Chases and the
        finish list both count now. */
-    if (!appts.length && !stale.length && !reminders.length && !chases.length && !finish.count) {
+    if (!appts.length && !stale.length && !reminders.length && !chases.length && !finish.count && !ideaOwners.length && !ideaF.late.length) {
       res.status(200).json({ date: today, appointments: 0, stale_estimates: 0, reminders: 0, finish: 0, emails_sent: 0,
         note: 'Nothing scheduled today, nothing waiting on an answer, no reminders due and nothing to finish.' });
       return;
@@ -372,14 +384,19 @@ export default async function handler(req, res) {
 
     const sends = [];
     const heading = `Your schedule for ${niceDate(today)}`;
-    const reps = [...new Set(Object.keys(byRep).concat(Object.keys(staleByRep), Object.keys(ownFin)))];
+    const isAdm = e => ADMINS.some(a => a.toLowerCase() === String(e).toLowerCase());
+    const ideaTag = n => n ? `${n} idea${n === 1 ? '' : 's'} due` : '';
+    const reps = [...new Set(Object.keys(byRep).concat(Object.keys(staleByRep), Object.keys(ownFin),
+                                                       ideaOwners.filter(e => !isAdm(e))))];
     for (const rep of reps) {
       const list = byRep[rep] || [];
       const mine = staleByRep[rep] || [];
       const fin = ownFin[rep];
+      const myIdeas = ideaF.byOwner[rep] || [];
       const rows = list.map(a => apptHtml(a, names[a.project_id], false)).join('');
-      sends.push({ to: rep, subject: subjectFor(list.length, mine.length, false, 0, fin ? `${fin.count} to finish` : ''),
-                   html: emailBody(heading, rows, ownerHtml(fin) + staleHtml(mine, names)) });
+      const tail = [fin ? `${fin.count} to finish` : '', ideaTag(myIdeas.length)].filter(Boolean).join(' · ');
+      sends.push({ to: rep, subject: subjectFor(list.length, mine.length, false, 0, tail),
+                   html: emailBody(heading, rows, ownerHtml(fin) + ownerIdeasHtml(myIdeas) + staleHtml(mine, names)) });
     }
     // admin gets the whole team's day too (when there is more than their own),
     // and always when a reminder is due — reminders only ride on the admin email.
@@ -389,10 +406,14 @@ export default async function handler(req, res) {
       /* 1058: `chases.length` joins this guard. Without it, a day with no
          appointments and no reminders sends no admin email at all — and an
          overdue chase would be computed, rendered and dropped in silence. */
-      if (!byRep[adm] || Object.keys(byRep).length > 1 || reminders.length || chases.length || adminFin.count || adminFin.held) {
-        sends.push({ to: adm, subject: subjectFor(appts.length, stale.length, true, reminders.length, finishSubject(adminFin)),
+      const admIdeas = ideaF.byOwner[adm] || ideaF.byOwner[adm.toLowerCase()] || [];
+      if (!byRep[adm] || Object.keys(byRep).length > 1 || reminders.length || chases.length || adminFin.count || adminFin.held
+          || admIdeas.length || ideaF.late.length) {
+        const tail = [finishSubject(adminFin), ideaTag(admIdeas.length)].filter(Boolean).join(' · ');
+        sends.push({ to: adm, subject: subjectFor(appts.length, stale.length, true, reminders.length, tail),
                      html: emailBody(`Team schedule for ${niceDate(today)}`, allRows,
-                                     remHtml + finishHtml(adminFin) + chaseHtml(chases) + staleHtml(stale, names)) });
+                                     remHtml + ownerIdeasHtml(admIdeas) + finishHtml(adminFin) + lateIdeasHtml(ideaF.late) +
+                                     chaseHtml(chases) + staleHtml(stale, names)) });
       }
     }
 
@@ -403,6 +424,7 @@ export default async function handler(req, res) {
       res.status(200).json({ date: today, dry: true,
         finish: { built: finish.built.length, billed: finish.billed.length, crew: finish.crew.length,
                   held_for_owners: adminFin.held, owners: Object.keys(ownFin).length },
+        ideas: { owners: ideaOwners.length, late: ideaF.late.length },
         emails: sends.map(m => ({ to: m.to, subject: m.subject, html: m.html })) });
       return;
     }

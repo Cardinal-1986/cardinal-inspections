@@ -6,7 +6,7 @@
 python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 ```
 
-`133` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
+`134` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
 
 ## Read this before trusting the order
 
@@ -124,37 +124,38 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 100 | 1495 | `rolodex_contacts.sql` | 13 | ✅ | — | FEATURES.md, OPEN_ITEMS.md |
 | 101 | 1499 | `team_messages.sql` | 13 | ✅ | — | FEATURES.md |
 | 102 | 1500 | `remove_former_teammate_1500.sql` | 4 | ✅ | **⚠ YES** | FEATURES.md |
-| 103 | — | `collections_payment_provider.sql` | 5 | ✅ | — | **NOTHING** |
-| 104 | — | `companycam_caption_sample.sql` | 8 | ✅ | — | **NOTHING** |
-| 105 | — | `companycam_projects.sql` | 10 | ✅ | — | FEATURES.md, HANDOFF.md |
-| 106 | — | `definer_guards.sql` | 4 | ✅ | — | **NOTHING** |
-| 107 | — | `delete_empty_test_claims.sql` | 2 | — | **⚠ YES** | **NOTHING** |
-| 108 | — | `design_jobs_achieved.sql` | 2 | ✅ | — | **NOTHING** |
-| 109 | — | `dhrn_partner_name.sql` | 1 | — | — | OPEN_ITEMS.md |
-| 110 | — | `is_staff_policies.sql` | 18 | ✅ | **⚠ YES** | **NOTHING** |
-| 111 | — | `library_counties_entry.sql` | 1 | — | — | **NOTHING** |
-| 112 | — | `materials_cardinal_brands.sql` | 1 | ✅ | — | **NOTHING** |
-| 113 | — | `materials_carvedwood_from_matrix.sql` | 5 | ✅ | **⚠ YES** | **NOTHING** |
-| 114 | — | `materials_mastic_carvedwood.sql` | 1 | — | — | **NOTHING** |
-| 115 | — | `materials_pgpm_trim_coil_gutters.sql` | 3 | ✅ | — | **NOTHING** |
-| 116 | — | `oc_color_wall_fix.sql` | 3 | ✅ | — | **NOTHING** |
-| 117 | — | `oc_colors.sql` | 24 | ✅ | — | **NOTHING** |
-| 118 | — | `oc_colors_from_designer_datasheet.sql` | 2 | — | — | **NOTHING** |
-| 119 | — | `oc_colors_from_duration_datasheet.sql` | 2 | — | — | **NOTHING** |
-| 120 | — | `oc_colors_from_style_board_guide.sql` | 1 | — | — | **NOTHING** |
-| 121 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
-| 122 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
-| 123 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
-| 124 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
-| 125 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
-| 126 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
-| 127 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
-| 128 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
-| 129 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
-| 130 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
-| 131 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
-| 132 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
-| 133 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
+| 103 | 1508 | `ideas.sql` | 16 | ✅ | — | FEATURES.md |
+| 104 | — | `collections_payment_provider.sql` | 5 | ✅ | — | **NOTHING** |
+| 105 | — | `companycam_caption_sample.sql` | 8 | ✅ | — | **NOTHING** |
+| 106 | — | `companycam_projects.sql` | 10 | ✅ | — | FEATURES.md, HANDOFF.md |
+| 107 | — | `definer_guards.sql` | 4 | ✅ | — | **NOTHING** |
+| 108 | — | `delete_empty_test_claims.sql` | 2 | — | **⚠ YES** | **NOTHING** |
+| 109 | — | `design_jobs_achieved.sql` | 2 | ✅ | — | **NOTHING** |
+| 110 | — | `dhrn_partner_name.sql` | 1 | — | — | OPEN_ITEMS.md |
+| 111 | — | `is_staff_policies.sql` | 18 | ✅ | **⚠ YES** | **NOTHING** |
+| 112 | — | `library_counties_entry.sql` | 1 | — | — | **NOTHING** |
+| 113 | — | `materials_cardinal_brands.sql` | 1 | ✅ | — | **NOTHING** |
+| 114 | — | `materials_carvedwood_from_matrix.sql` | 5 | ✅ | **⚠ YES** | **NOTHING** |
+| 115 | — | `materials_mastic_carvedwood.sql` | 1 | — | — | **NOTHING** |
+| 116 | — | `materials_pgpm_trim_coil_gutters.sql` | 3 | ✅ | — | **NOTHING** |
+| 117 | — | `oc_color_wall_fix.sql` | 3 | ✅ | — | **NOTHING** |
+| 118 | — | `oc_colors.sql` | 24 | ✅ | — | **NOTHING** |
+| 119 | — | `oc_colors_from_designer_datasheet.sql` | 2 | — | — | **NOTHING** |
+| 120 | — | `oc_colors_from_duration_datasheet.sql` | 2 | — | — | **NOTHING** |
+| 121 | — | `oc_colors_from_style_board_guide.sql` | 1 | — | — | **NOTHING** |
+| 122 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
+| 123 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
+| 124 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
+| 125 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
+| 126 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
+| 127 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
+| 128 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
+| 129 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
+| 130 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
+| 131 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
+| 132 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
+| 133 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
+| 134 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
 
 ## Rebuilding from empty
 
