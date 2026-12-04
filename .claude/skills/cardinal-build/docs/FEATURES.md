@@ -11194,3 +11194,7 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | Window Measure Sheet (paper form) | `docs/Cardinal_Window_Measure_Sheet.pdf`, `COMPANY_DOCS` row, trade Windows |
 | The existing window master is now named "Andersen Window Construction Agreement (Master)" | same file, `docs/Cardinal_Window_Contract.pdf` |
 
+## Build 1513 - Window measure sheet (in the app)
+
+Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, mount `#cr-wms`, module `cr-wms-script`, `window.CardinalWindowMeasure { sync, toggle, flush, order, sheetHtml, state }`). Data: `checklist.win_measure = { brand, job, rep, date, notes, doc_id, windows:[{ floor 1|2|B, room, side F|R|B|L, now, going, same, material, color_in, color_out, w, wf, h, hf, glass[], grids, notes }] }`. Numbers are computed by `order()` (floor rank, then entry order), never stored. The paper master is `docs/Cardinal_Window_Measure_Sheet.pdf` (1512); its lists (12 window types, Vinyl/Wood/Fibrex, Tempered/Obscure/Triple/Tint) are the form's lists. Gate: `gate_1513.mjs`.
+

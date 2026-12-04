@@ -38902,3 +38902,12 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - gate_1512.mjs; check_build green.
 - **Also in 1512 (same day):** a client's one draft estimate "would not open". The row and the editor were fine (opened in real Chrome). Two things on the page were wrong: on a wide screen a Job Menu tile opened its pane above the scrolled screen, so the tap looked dead (`crJmReveal()` now scrolls it into view, only when its top is off screen); and the published list printed "No estimates yet." directly under the draft (hidden by `cr-estempty-styles` when a saved row is listed). Both proved in real Chrome on the live page; not seen on a phone.
 - **Also in 1512:** `docs/Cardinal_Gutter_Contract_Fillable.pdf` added. Company Documents had listed it since July with no file behind it (404 live). Taken from the master folder whose print copy is byte-identical to the live print master; blank form, no fields filled. gate_1512 now requires every listed file to exist.
+
+## Build 1513 (4 Dec 2026) - the window measure sheet, in the app
+
+- **What:** `#pWinMeasureBtn` beside + New contract on the client profile opens `#cr-wms` INLINE in the Contracts section (`cr-wms-styles` + `cr-wms-script`, `window.CardinalWindowMeasure`). It is the paper sheet from 1512 as a form: job header (rep, date, brand, replacement / new construction, total), one card per window numbered by floor order (1-01, 2-01, B-01), and special notes for the installer.
+- **Where it is kept:** `checklist.win_measure`, written through `patchProjectCk()` (merge on the fresh row, offline outbox). No SQL. One sheet per job.
+- **Print / share:** builds a plain Letter document and files it on the job through `db.create()`; a second print updates the same document (`win_measure.doc_id`). Its title does not start with "Contract", so it lists with the job's other documents, not under Contracts.
+- **Deliberately not added:** no overlay, no scroll-lock writer, no body observer; `renderProjectDocs()` calls `sync()` so a different client closes an open sheet. No money and no signature on it.
+- **Not done:** the Andersen and ProVia window agreements under + New contract (asked for the same day; the measure sheet was put first). Not run on a real phone.
+

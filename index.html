@@ -4522,7 +4522,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1512<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1513<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -5041,7 +5041,9 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
           </div>
         </span>
         <button class="chipbtn" id="pUploadContractBtn" type="button">Upload signed contract</button>
+        <button class="chipbtn" id="pWinMeasureBtn" type="button" aria-controls="cr-wms" aria-expanded="false" title="Measure every window on this job, room by room">Window measure sheet</button>
       </div>
+      <div id="cr-wms" hidden></div>
       <div id="contractDocsMount"><div class="loading">Loading…</div></div>
       <div class="cr-trash-mount"></div>
     </div>
@@ -15589,6 +15591,7 @@ function renderProjectDocs(){
   if(cm) cm.innerHTML = ctrs.length ? docTable(ctrs)
     : '<div class="empty"><b>No contracts yet.</b><br>Use <b>+ New contract</b>, or approve the job from the pipeline to auto-create one.</div>';
   try{ crRenderTrash(); }catch(_t){}   /* 1345 */
+  try{ if(window.CardinalWindowMeasure) window.CardinalWindowMeasure.sync(); }catch(_w){}   /* 1513 */
   /* E: the builder's "not published yet" list hides what this table now shows, so it re-reads the table */
   try{ if(window.CardinalEstimates && typeof window.CardinalEstimates.refilterSaved === 'function') window.CardinalEstimates.refilterSaved(); }catch(_rs){}
 }
@@ -47689,6 +47692,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1513, d:'2026-12-04', t:'Window measure sheet, in the app', s:'On a client\u2019s job, under <b>Contracts</b>, there is a new <b>Window measure sheet</b> button beside + New contract. Add each window in order (1st floor from the front-left, clockwise, then the 2nd floor, basement last) and the app numbers them 1-01, 1-02, 2-01. Each window has its room, side of the house, what is there now, what is going in, material, colors, width and height in inches, glass and notes. It saves as you go, also with no signal. <b>Print / share the sheet</b> makes a clean one-page list for the installer and keeps it on the job.' },
   { b: 1512, d:'2026-12-04', t:'ProVia window contract and a measure sheet', s:'Two new files under <b>Company Documents \u2192 Windows</b>. The <b>ProVia Window Construction Agreement</b> is the window contract with ProVia lines, colors, glass and grids in place of the Andersen ones; the terms and both 3-day cancellation notices are the same pages. The <b>Window Measure Sheet</b> is a paper form for the rep: one box per window, numbered from the front-left of the first floor going clockwise. The contract that was already there is now named <b>Andersen</b> so the two are easy to tell apart. Also: tapping a Job Menu box such as Estimates now brings what it opened into view, and a client with a draft estimate no longer shows "No estimates yet" under it.' },
   { b: 1510, d:'2026-12-04', t:'Perch, the job-photo app, has a door', s:'Perch is Cardinal\u2019s own app for job photos. It is a separate app with its own home-screen icon, and it uses your Cardinal sign-in. Two ways in from here: <b>Perch \u00b7 job photos</b> in the menu, and <b>Open in Perch</b> on any client\u2019s Photo Album, which opens that same client there. A photo taken in Perch is stamped with the time and place and shows up in the Photo Album here.' },
   { b: 1509, d:'2026-12-04', t:'The Photo Album holds every photo', s:'An album used to stop at 50 photos. It has no limit now. It opens on the newest 50, and a button below them shows the 50 before those, as many times as you need. Adding from the phone, the camera or CompanyCam still takes 50 at a time. An album with 50 or fewer looks the same as before.' },
@@ -106070,6 +106074,296 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
   unread: refreshUnread,
   channels: function(){ return CH.map(function(c){ return { k:c.k, label:c.label.replace(/&amp;/g, '&') }; }); }
 });
+})();
+</script>
+
+<style id="cr-wms-styles">
+/* 1513: the window measure sheet, filled in on the job. Inline in the Contracts section: no overlay,
+   no scroll lock, no observer. Its own ground and inks in both themes, so nothing here depends on
+   what the section behind it paints. */
+#cr-wms{margin:10px 0 14px;border:1px solid #3a3f4a;border-radius:12px;background:#16181d;color:#f2f0ea;padding:12px;font:500 15px/1.4 'Segoe UI',-apple-system,system-ui,sans-serif}
+#cr-wms[hidden]{display:none}
+#cr-wms h4{margin:0;font:800 17px/1.2 'Segoe UI',-apple-system,system-ui,sans-serif;color:#fff}
+#cr-wms .wms-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#cr-wms .wms-state{font-size:13px;color:#a9afba}
+#cr-wms .wms-state.bad{color:#ff9a9a;font-weight:700}
+#cr-wms .wms-rule{margin:8px 0 10px;font-size:13px;color:#a9afba}
+#cr-wms .wms-who{font-size:14px;color:#d7dae0;margin:6px 0 2px}
+#cr-wms label.wms-l{display:block;font:700 12px/1.3 'Segoe UI',-apple-system,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#a9afba;margin:10px 0 4px}
+#cr-wms input[type=text],#cr-wms input[type=date],#cr-wms input[type=number],#cr-wms select,#cr-wms textarea{width:100%;box-sizing:border-box;min-height:46px;border:1px solid #454b57;border-radius:10px;background:#0e1014;color:#fff;padding:8px 10px;font:500 16px/1.3 'Segoe UI',-apple-system,system-ui,sans-serif}
+#cr-wms textarea{min-height:70px;resize:vertical}
+#cr-wms .wms-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#cr-wms .wms-chips{display:flex;flex-wrap:wrap;gap:6px}
+#cr-wms .wms-chip{min-height:44px;min-width:44px;padding:0 12px;border:1px solid #454b57;border-radius:22px;background:#0e1014;color:#f2f0ea;font:600 14px/1 'Segoe UI',-apple-system,system-ui,sans-serif;cursor:pointer}
+#cr-wms .wms-chip[aria-pressed="true"]{background:#c8202e;border-color:#c8202e;color:#fff}
+#cr-wms .wms-floor{margin:14px 0 6px;font:800 13px/1.2 'Segoe UI',-apple-system,system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#d7dae0}
+#cr-wms .wms-card{border:1px solid #3a3f4a;border-radius:12px;background:#1e2027;margin:0 0 8px;overflow:hidden}
+#cr-wms .wms-sum{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;border:0;background:transparent;color:inherit;text-align:left;padding:8px 12px;cursor:pointer;font:inherit}
+#cr-wms .wms-no{flex:none;min-width:52px;text-align:center;padding:6px 6px;border-radius:8px;background:#0e1014;border:1px solid #454b57;font:800 15px/1 'Segoe UI',-apple-system,system-ui,sans-serif;color:#fff}
+#cr-wms .wms-sumt{min-width:0;flex:1}
+#cr-wms .wms-sumt b{display:block;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr-wms .wms-sumt small{display:block;font-size:13px;color:#a9afba;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr-wms .wms-need{flex:none;font:700 12px/1 'Segoe UI',-apple-system,system-ui,sans-serif;color:#231a00;background:#f3c64b;border-radius:10px;padding:5px 8px}
+#cr-wms .wms-body{padding:2px 12px 12px;border-top:1px solid #3a3f4a}
+#cr-wms .wms-sizes{display:grid;grid-template-columns:1fr;gap:0 8px}
+@media (min-width:560px){#cr-wms .wms-sizes{grid-template-columns:1fr 1fr}}
+#cr-wms .wms-size{display:grid;grid-template-columns:1fr 96px;gap:6px}
+#cr-wms .wms-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#cr-wms .wms-btn{min-height:46px;padding:0 14px;border:1px solid #454b57;border-radius:10px;background:#0e1014;color:#f2f0ea;font:700 14px/1 'Segoe UI',-apple-system,system-ui,sans-serif;cursor:pointer}
+#cr-wms .wms-btn.pri{background:#c8202e;border-color:#c8202e;color:#fff}
+#cr-wms .wms-btn.warn{color:#ffb3b3}
+#cr-wms .wms-btn[disabled]{opacity:.55;cursor:default}
+#cr-wms .wms-warn{margin:10px 0 0;font-size:14px;color:#f3c64b}
+#cr-wms .wms-empty{padding:14px 4px;color:#a9afba;font-size:14px}
+:root[data-theme="rb-light"] #cr-wms{background:#ffffff;color:#161616;border-color:#c9ccd3}
+:root[data-theme="rb-light"] #cr-wms h4,:root[data-theme="rb-light"] #cr-wms .wms-sumt b{color:#161616}
+:root[data-theme="rb-light"] #cr-wms .wms-state,:root[data-theme="rb-light"] #cr-wms .wms-rule,:root[data-theme="rb-light"] #cr-wms label.wms-l,:root[data-theme="rb-light"] #cr-wms .wms-sumt small,:root[data-theme="rb-light"] #cr-wms .wms-empty{color:#565d68}
+:root[data-theme="rb-light"] #cr-wms .wms-state.bad{color:#a3121d}
+:root[data-theme="rb-light"] #cr-wms .wms-who,:root[data-theme="rb-light"] #cr-wms .wms-floor{color:#33383f}
+:root[data-theme="rb-light"] #cr-wms input[type=text],:root[data-theme="rb-light"] #cr-wms input[type=date],:root[data-theme="rb-light"] #cr-wms input[type=number],:root[data-theme="rb-light"] #cr-wms select,:root[data-theme="rb-light"] #cr-wms textarea{background:#fff;color:#161616;border-color:#b9bdc6}
+:root[data-theme="rb-light"] #cr-wms .wms-chip,:root[data-theme="rb-light"] #cr-wms .wms-btn{background:#fff;color:#161616;border-color:#b9bdc6}
+:root[data-theme="rb-light"] #cr-wms .wms-chip[aria-pressed="true"],:root[data-theme="rb-light"] #cr-wms .wms-btn.pri{background:#c8202e;border-color:#c8202e;color:#fff}
+:root[data-theme="rb-light"] #cr-wms .wms-btn.warn{color:#a3121d}
+:root[data-theme="rb-light"] #cr-wms .wms-card{background:#f6f6f4;border-color:#c9ccd3}
+:root[data-theme="rb-light"] #cr-wms .wms-body{border-top-color:#c9ccd3}
+:root[data-theme="rb-light"] #cr-wms .wms-no{background:#fff;color:#161616;border-color:#b9bdc6}
+:root[data-theme="rb-light"] #cr-wms .wms-warn{color:#7a5200}
+</style>
+<script id="cr-wms-script">
+/* 1513: WINDOW MEASURE SHEET, the in-app version of docs/Cardinal_Window_Measure_Sheet.pdf.
+   One sheet per job, kept on the job itself (checklist.win_measure) through patchProjectCk(), the
+   shared merge-on-fresh-copy write, so it works offline like every other checklist key.
+   A worksheet, not a contract: no money, no signature. "Print / share" writes a plain Letter
+   document to the job through db.create(), the one document pipeline. */
+(function(){
+  var TYPES = ['Double-hung','Single-hung','Casement','Awning','Slider','Picture','Bay','Bow','Hopper','Garden','Shape','Other'];
+  var SIDES = [['F','Front'],['R','Right'],['B','Back'],['L','Left']];
+  var FLOORS = [['1','1st floor'],['2','2nd floor'],['B','Basement']];
+  var MATS = ['Vinyl','Wood','Fibrex'];
+  var GLASS = ['Tempered','Obscure','Triple','Tint'];
+  var FRACS = ['','1/8','1/4','3/8','1/2','5/8','3/4','7/8'];
+  var S = { pid:null, pr:null, data:null, open:false, cur:-1, timer:null, state:'', bad:false, rm:-1, busy:false };
+
+  function h(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function pr(){ return window.currentProject || null; }
+  function wmsToday(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function wmsBlank(floor){ return { floor: floor || '1', room:'', side:'', now:'', going:'', same:false, material:'', color_in:'', color_out:'', w:'', wf:'', h:'', hf:'', glass:[], grids:'', notes:'' }; }
+  function wmsRead(p){
+    var all = {}; try{ all = (typeof window.parseCkAll === 'function' ? window.parseCkAll(p) : JSON.parse(p.checklist || '{}')) || {}; }catch(e){ all = {}; }
+    var d = all.win_measure; if(!d || typeof d !== 'object') return null;
+    d = JSON.parse(JSON.stringify(d));
+    if(!Array.isArray(d.windows)) d.windows = [];
+    d.windows = d.windows.map(function(w){ var b = wmsBlank(); Object.keys(b).forEach(function(k){ if(w && w[k] != null) b[k] = w[k]; }); if(!Array.isArray(b.glass)) b.glass = []; if(!/^(1|2|B)$/.test(b.floor)) b.floor = '1'; return b; });
+    return d;
+  }
+  function wmsFresh(){
+    var rep = ''; try{ var up = (typeof window.getUserProfile === 'function') ? window.getUserProfile() : null; rep = (up && up.full) || ''; }catch(e){}
+    return { brand:'', job:'', rep:rep, date:wmsToday(), notes:'', windows:[] };
+  }
+  /* display order and numbers: 1st floor, then 2nd, then basement; within a floor, the order entered */
+  function order(d){
+    var out = [];
+    FLOORS.forEach(function(f){ var n = 0; d.windows.forEach(function(w, i){ if(w.floor === f[0]){ n++; out.push({ i:i, no: f[0] + '-' + ('0' + n).slice(-2), floor:f[0] }); } }); });
+    return out;
+  }
+  function size(v, f){ v = String(v == null ? '' : v).trim(); return v ? (v + (f ? ' ' + f : '')) : (f || ''); }
+  function goingText(w){ return w.same ? (w.now ? w.now : 'Same type as now') : w.going; }
+  function wmsMissing(w){ var m = []; if(!size(w.w, w.wf) || !size(w.h, w.hf)) m.push('size'); if(!w.now) m.push('type now'); if(!w.same && !w.going) m.push('type going in'); return m; }
+  function addr(p){ return [p.address, p.street].filter(Boolean)[0] ? [p.address || p.street, p.city, p.state, p.zip].filter(Boolean).join(', ') : ''; }
+
+  function chips(key, list, val, extra){
+    return '<div class="wms-chips" role="group">' + list.map(function(x){ var v = Array.isArray(x) ? x[0] : x, t = Array.isArray(x) ? x[1] : x;
+      var on = Array.isArray(val) ? val.indexOf(v) !== -1 : val === v;
+      return '<button type="button" class="wms-chip" data-wk="' + key + '" data-wv="' + h(v) + '" aria-pressed="' + on + '"' + (extra || '') + '>' + h(t) + '</button>'; }).join('') + '</div>';
+  }
+  function fracSel(key, val){ return '<select data-wf="' + key + '" aria-label="Fraction of an inch">' + FRACS.map(function(f){ return '<option value="' + f + '"' + (f === (val || '') ? ' selected' : '') + '>' + (f || '0') + '</option>'; }).join('') + '</select>'; }
+
+  function wmsCardHtml(o, w){
+    var isOpen = S.cur === o.i, miss = wmsMissing(w);
+    var line2 = [w.now && (w.now + ' → ' + (w.same ? 'same' : (w.going || '?'))), (size(w.w, w.wf) && size(w.h, w.hf)) ? (size(w.w, w.wf) + ' × ' + size(w.h, w.hf) + ' in.') : ''].filter(Boolean).join(' · ');
+    var sideName = (SIDES.filter(function(s){ return s[0] === w.side; })[0] || [])[1] || '';
+    var html = '<div class="wms-card" data-wi="' + o.i + '">' +
+      '<button type="button" class="wms-sum" data-wopen="' + o.i + '" aria-expanded="' + isOpen + '"><span class="wms-no">' + o.no + '</span><span class="wms-sumt"><b>' + h(w.room || 'Room not set') + (sideName ? ' · ' + sideName : '') + '</b><small>' + h(line2 || 'Tap to fill in') + '</small></span>' +
+      (miss.length ? '<span class="wms-need">Needs ' + h(miss[0]) + '</span>' : '') + '</button>';
+    if(isOpen) html += '<div class="wms-body">' +
+      '<label class="wms-l">Floor</label>' + chips('floor', FLOORS, w.floor) +
+      '<label class="wms-l" for="wms-room-' + o.i + '">Room</label><input type="text" id="wms-room-' + o.i + '" data-wt="room" value="' + h(w.room) + '" placeholder="Kitchen, Bedroom 2…" autocomplete="off">' +
+      '<label class="wms-l">Side of the house</label>' + chips('side', SIDES, w.side) +
+      '<label class="wms-l">Window now (what is there today)</label>' + chips('now', TYPES, w.now) +
+      '<label class="wms-l">Going in</label><div class="wms-chips" style="margin-bottom:6px"><button type="button" class="wms-chip" data-wk="same" data-wv="1" aria-pressed="' + !!w.same + '">Same type as now</button></div>' +
+      (w.same ? '' : chips('going', TYPES, w.going)) +
+      '<label class="wms-l">Material going in</label>' + chips('material', MATS, w.material) +
+      '<div class="wms-two"><div><label class="wms-l" for="wms-ci-' + o.i + '">Color inside</label><input type="text" id="wms-ci-' + o.i + '" data-wt="color_in" value="' + h(w.color_in) + '" autocomplete="off"></div>' +
+      '<div><label class="wms-l" for="wms-co-' + o.i + '">Color outside</label><input type="text" id="wms-co-' + o.i + '" data-wt="color_out" value="' + h(w.color_out) + '" autocomplete="off"></div></div>' +
+      '<div class="wms-sizes"><div><label class="wms-l" for="wms-w-' + o.i + '">Width (inches)</label><div class="wms-size"><input type="text" inputmode="numeric" pattern="[0-9]*" id="wms-w-' + o.i + '" data-wt="w" value="' + h(w.w) + '" autocomplete="off">' + fracSel('wf', w.wf) + '</div></div>' +
+      '<div><label class="wms-l" for="wms-h-' + o.i + '">Height (inches)</label><div class="wms-size"><input type="text" inputmode="numeric" pattern="[0-9]*" id="wms-h-' + o.i + '" data-wt="h" value="' + h(w.h) + '" autocomplete="off">' + fracSel('hf', w.hf) + '</div></div></div>' +
+      '<label class="wms-l">Glass</label>' + chips('glass', GLASS, w.glass) +
+      '<label class="wms-l" for="wms-g-' + o.i + '">Grids</label><input type="text" id="wms-g-' + o.i + '" data-wt="grids" value="' + h(w.grids) + '" placeholder="None, colonial, prairie…" autocomplete="off">' +
+      '<label class="wms-l" for="wms-n-' + o.i + '">Notes</label><textarea id="wms-n-' + o.i + '" data-wt="notes">' + h(w.notes) + '</textarea>' +
+      '<div class="wms-acts"><button type="button" class="wms-btn pri" data-wact="done">Done</button><button type="button" class="wms-btn" data-wact="copy">Copy this window</button>' +
+      '<button type="button" class="wms-btn warn" data-wact="rm">' + (S.rm === o.i ? 'Tap again to remove' : 'Remove') + '</button></div></div>';
+    return html + '</div>';
+  }
+
+  function render(){
+    var m = document.getElementById('cr-wms'); if(!m) return;
+    var p = S.pr, d = S.data;
+    if(!S.open || !p || !d){ m.hidden = true; m.innerHTML = ''; wmsLabel(); return; }
+    m.hidden = false;
+    var ord = order(d), incomplete = d.windows.filter(function(w){ return wmsMissing(w).length; }).length;
+    var html = '<div class="wms-top"><h4>Window measure sheet</h4><span class="wms-state' + (S.bad ? ' bad' : '') + '" id="wms-state" role="status">' + h(S.state) + '</span></div>' +
+      '<div class="wms-who">' + h(p.name || 'Client') + (addr(p) ? ' · ' + h(addr(p)) : '') + '</div>' +
+      '<div class="wms-two"><div><label class="wms-l" for="wms-rep">Cardinal rep</label><input type="text" id="wms-rep" data-ht="rep" value="' + h(d.rep) + '" autocomplete="off"></div>' +
+      '<div><label class="wms-l" for="wms-date">Date</label><input type="date" id="wms-date" data-ht="date" value="' + h(d.date) + '"></div></div>' +
+      '<label class="wms-l">Brand</label>' + chips('brand', ['Andersen','ProVia'], d.brand, ' data-hd="1"') +
+      '<label class="wms-l">Job</label>' + chips('job', ['Replacement','New construction'], d.job, ' data-hd="1"') +
+      '<p class="wms-rule">Same order every house: 1st floor, front-left window, clockwise all the way around. Then the 2nd floor the same way. Basement last. <b>Total windows: ' + d.windows.length + '</b></p>';
+    FLOORS.forEach(function(f){
+      var mine = ord.filter(function(o){ return o.floor === f[0]; });
+      if(mine.length) html += '<div class="wms-floor">' + f[1] + ' · ' + mine.length + '</div>' + mine.map(function(o){ return wmsCardHtml(o, d.windows[o.i]); }).join('');
+    });
+    if(!d.windows.length) html += '<div class="wms-empty">No windows yet. Start at the front-left window on the 1st floor.</div>';
+    html += '<div class="wms-acts">' + FLOORS.map(function(f){ return '<button type="button" class="wms-btn' + (f[0] === '1' ? ' pri' : '') + '" data-wadd="' + f[0] + '">+ ' + f[1] + ' window</button>'; }).join('') + '</div>' +
+      '<label class="wms-l" for="wms-notes">Special notes for the installer</label><textarea id="wms-notes" data-ht="notes" placeholder="Glass, access, ladders, trim, anything else">' + h(d.notes) + '</textarea>' +
+      (incomplete ? '<p class="wms-warn" id="wms-warn">' + incomplete + (incomplete === 1 ? ' window is' : ' windows are') + ' missing a size or a type.</p>' : '') +
+      '<div class="wms-acts"><button type="button" class="wms-btn pri" data-wact="print"' + (d.windows.length && !S.busy ? '' : ' disabled') + '>' + (S.busy ? 'Making the sheet…' : 'Print / share the sheet') + '</button>' +
+      (d.doc_id ? '<button type="button" class="wms-btn" data-wact="opendoc">Open the last printed copy</button>' : '') +
+      '<button type="button" class="wms-btn" data-wact="close">Close</button></div>';
+    m.innerHTML = html; wmsLabel();
+  }
+  function wmsLabel(){
+    var b = document.getElementById('pWinMeasureBtn'); if(!b) return;
+    var p = pr(), d = (S.pr && p && S.pid === p.id) ? S.data : (p ? wmsRead(p) : null), n = d && d.windows ? d.windows.length : 0;
+    b.textContent = 'Window measure sheet' + (n ? ' · ' + n : '');
+    b.setAttribute('aria-expanded', String(!!S.open));
+  }
+  function setState(t, bad){ S.state = t; S.bad = !!bad; var e = document.getElementById('wms-state'); if(e){ e.textContent = t; e.className = 'wms-state' + (bad ? ' bad' : ''); } }
+
+  /* saving: debounced, always to the job the sheet was opened on, through the shared checklist patch */
+  function queue(){ setState('Saving…'); clearTimeout(S.timer); S.timer = setTimeout(save, 700); }
+  async function save(){
+    clearTimeout(S.timer); S.timer = null;
+    var p = S.pr, d = S.data; if(!p || !d) return true;
+    d.updated_at = new Date().toISOString();
+    try{ d.updated_by = (window.currentUser && window.currentUser.email) || d.updated_by || null; }catch(e){}
+    try{
+      if(typeof window.patchProjectCk !== 'function') throw new Error('the app is still loading');
+      await window.patchProjectCk(p, { win_measure: JSON.parse(JSON.stringify(d)) });
+      if(S.pr === p && !S.timer) setState(navigator.onLine === false ? 'Saved on this phone. It will sync when there is signal.' : 'Saved');
+      return true;
+    }catch(e){
+      if(S.pr === p) setState('NOT SAVED: ' + ((e && e.message) || e) + '. Keep this screen open and tap any field to try again.', true);
+      return false;
+    }
+  }
+
+  function wmsToggle(){
+    var p = pr();
+    if(!p){ if(window.crToastErr) window.crToastErr('Open a client first. A measure sheet belongs to a job.'); return; }
+    if(S.open && S.pid === p.id){ if(S.timer) save(); S.open = false; render(); return; }
+    S.pid = p.id; S.pr = p; S.data = wmsRead(p) || wmsFresh(); S.open = true; S.cur = -1; S.rm = -1; S.state = S.data.updated_at ? 'Saved' : ''; S.bad = false;
+    render();
+    var m = document.getElementById('cr-wms'); if(m && m.scrollIntoView) try{ m.scrollIntoView({ block:'nearest' }); }catch(e){}
+  }
+  /* called whenever the job's document lists are drawn: a different client closes the sheet */
+  function wmsSync(){
+    var p = pr();
+    if(S.open && (!p || p.id !== S.pid)){ if(S.timer) save(); S.open = false; S.pr = null; S.data = null; S.pid = null; render(); return; }
+    wmsLabel();
+  }
+  function focusCard(i){ var c = document.querySelector('#cr-wms .wms-card[data-wi="' + i + '"]'); if(c && c.scrollIntoView) try{ c.scrollIntoView({ block:'nearest' }); }catch(e){} }
+
+  function wmsOnClick(e){
+    var t = e.target.closest ? e.target.closest('[data-wopen],[data-wk],[data-wadd],[data-wact]') : null; if(!t || !S.data) return;
+    var d = S.data, w = d.windows[S.cur];
+    if(t.hasAttribute('data-wopen')){ var i = +t.getAttribute('data-wopen'); S.cur = (S.cur === i ? -1 : i); S.rm = -1; render(); if(S.cur !== -1) focusCard(S.cur); return; }
+    if(t.hasAttribute('data-wadd')){
+      var fl = t.getAttribute('data-wadd'), nw = wmsBlank(fl), last = null;
+      d.windows.forEach(function(x){ if(x.floor === fl) last = x; }); if(!last) last = d.windows[d.windows.length - 1];
+      /* the things that rarely change from one window to the next carry over; the room, side, size and type never do */
+      if(last){ nw.material = last.material; nw.color_in = last.color_in; nw.color_out = last.color_out; nw.grids = last.grids; }
+      d.windows.push(nw); S.cur = d.windows.length - 1; S.rm = -1; render(); focusCard(S.cur); queue(); return; }
+    if(t.hasAttribute('data-wk')){
+      var k = t.getAttribute('data-wk'), v = t.getAttribute('data-wv');
+      if(t.hasAttribute('data-hd')){ d[k] = (d[k] === v ? '' : v); }
+      else if(!w){ return; }
+      else if(k === 'same'){ w.same = !w.same; if(w.same) w.going = ''; }
+      else if(k === 'glass'){ var at = w.glass.indexOf(v); if(at === -1) w.glass.push(v); else w.glass.splice(at, 1); }
+      else if(k === 'floor'){ w.floor = v; }
+      else { w[k] = (w[k] === v ? '' : v); }
+      S.rm = -1; render(); queue(); return; }
+    var act = t.getAttribute('data-wact');
+    if(act === 'done'){ S.cur = -1; S.rm = -1; render(); return; }
+    if(act === 'copy' && w){ var c = JSON.parse(JSON.stringify(w)); c.room = ''; c.side = w.side; c.notes = ''; d.windows.splice(S.cur + 1, 0, c); S.cur = S.cur + 1; S.rm = -1; render(); focusCard(S.cur); queue(); return; }
+    if(act === 'rm' && w){ if(S.rm !== S.cur){ S.rm = S.cur; render(); return; } d.windows.splice(S.cur, 1); S.cur = -1; S.rm = -1; render(); queue(); return; }
+    if(act === 'close'){ wmsToggle(); return; }
+    if(act === 'opendoc'){ if(typeof window.openEditor === 'function') window.openEditor(d.doc_id); return; }
+    if(act === 'print'){ printSheet(); return; }
+  }
+  function wmsOnInput(e){
+    var t = e.target; if(!S.data || !t || !t.getAttribute) return;
+    var hk = t.getAttribute('data-ht'), wk = t.getAttribute('data-wt'), fk = t.getAttribute('data-wf'), w = S.data.windows[S.cur];
+    if(hk){ S.data[hk] = t.value; queue(); return; }
+    if(wk && w){ w[wk] = (wk === 'w' || wk === 'h') ? t.value.replace(/[^0-9]/g, '') : t.value; queue(); return; }
+    if(fk && w){ w[fk] = t.value; queue(); return; }
+  }
+
+  /* the printed sheet: a plain Letter page. Every value is escaped; nothing here is a price. */
+  function sheetHtml(p, d){
+    var ord = order(d), title = 'Window Measure Sheet — ' + (p.name || 'Client');
+    var dt = d.date ? (function(){ var x = d.date.split('-'); return x.length === 3 ? (+x[1]) + '/' + (+x[2]) + '/' + x[0] : d.date; })() : '';
+    var rows = ord.map(function(o){ var w = d.windows[o.i], side = (SIDES.filter(function(s){ return s[0] === w.side; })[0] || [])[1] || '';
+      var glass = w.glass.slice(); if(w.grids) glass.push('Grids: ' + w.grids);
+      return '<tr><td class="no">' + o.no + '</td><td><b>' + h(w.room) + '</b>' + (side ? '<br>' + side : '') + '</td><td>' + h(w.now) + '</td><td><b>' + h(goingText(w)) + '</b>' + (w.same && w.now ? '<br><i>same type as now</i>' : '') + (w.material ? '<br>' + h(w.material) : '') + '</td>' +
+        '<td>' + (w.color_in ? 'In: ' + h(w.color_in) : '') + (w.color_in && w.color_out ? '<br>' : '') + (w.color_out ? 'Out: ' + h(w.color_out) : '') + '</td>' +
+        '<td class="sz">' + ((size(w.w, w.wf) && size(w.h, w.hf)) ? '<b>' + h(size(w.w, w.wf)) + '</b> × <b>' + h(size(w.h, w.hf)) + '</b>' : '<i>NOT MEASURED</i>') + '</td><td>' + h(glass.join(', ')) + '</td><td>' + h(w.notes) + '</td></tr>'; }).join('');
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' + h(title) + '</title><style>' +
+      '@page{size:Letter;margin:.5in}*{box-sizing:border-box}body{margin:0;padding:24px;font:11pt/1.35 Arial,Helvetica,sans-serif;color:#111;background:#fff}' +
+      '.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #c8202e;padding-bottom:8px}.hd h1{margin:0;font:800 20pt/1 Arial,Helvetica,sans-serif;letter-spacing:.02em}.hd h1 span{color:#c8202e}.co{font-size:9pt;text-align:right;color:#333}' +
+      '.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;margin:12px 0 6px}.meta div{border-bottom:1px solid #999;padding:3px 0}.meta small{font-size:8pt;text-transform:uppercase;letter-spacing:.05em;color:#555;margin-right:6px}' +
+      '.rule{font-size:9pt;color:#333;margin:8px 0}table{width:100%;border-collapse:collapse;margin-top:6px}th{font-size:8pt;text-transform:uppercase;letter-spacing:.04em;text-align:left;background:#eee;border:1px solid #777;padding:4px 5px}' +
+      'td{border:1px solid #777;padding:5px;vertical-align:top;font-size:10pt}tr{page-break-inside:avoid}td.no{font-weight:800;white-space:nowrap}td.sz{white-space:nowrap;font-size:11pt}' +
+      '.notes{margin-top:14px;border:1px solid #777;padding:8px;min-height:1.1in;white-space:pre-wrap}.notes small{display:block;font-size:8pt;text-transform:uppercase;letter-spacing:.05em;color:#555;margin-bottom:4px}.ft{margin-top:10px;font-size:8pt;color:#555;display:flex;justify-content:space-between}' +
+      '@media print{body{padding:0}}</style></head><body>' +
+      '<div class="hd"><h1>WINDOW <span>MEASURE SHEET</span></h1><div class="co"><b>Cardinal Roofing &amp; Renovations, LLC</b><br>5735 Webster Street, Dayton, OH 45414<br>Office: (937) 576-6753</div></div>' +
+      '<div class="meta"><div><small>Client</small>' + h(p.name || '') + '</div><div><small>Cardinal rep</small>' + h(d.rep) + '</div><div><small>Install address</small>' + h(addr(p)) + '</div><div><small>Date</small>' + h(dt) + '</div>' +
+      '<div><small>Brand</small>' + h(d.brand) + '</div><div><small>Job</small>' + h(d.job) + ' &nbsp; <small>Total windows</small><b>' + d.windows.length + '</b></div></div>' +
+      '<p class="rule">Number = floor-order. 1st floor from the front-left window, clockwise; then the 2nd floor the same way; basement (B) last.</p>' +
+      '<table><thead><tr><th>#</th><th>Room / side</th><th>Window now</th><th>Going in</th><th>Color</th><th>Width × height (in.)</th><th>Glass</th><th>Notes</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="notes"><small>Special notes for the installer</small>' + h(d.notes) + '</div>' +
+      '<div class="ft"><span>Cardinal Roofing &amp; Renovations &nbsp; Window Measure Sheet</span><span>Measurements are width x height in inches.</span></div></body></html>';
+  }
+  async function printSheet(){
+    var p = S.pr, d = S.data; if(!p || !d || !d.windows.length || S.busy) return;
+    S.busy = true; render();
+    try{
+      if(!(await save())) return;
+      var html = sheetHtml(p, d), title = 'Window Measure Sheet — ' + (p.name || 'Client'), id = d.doc_id || null;
+      if(id){ try{ await window.db.update(id, { html: html, title: title }); }catch(e){ id = null; } }
+      if(!id){ id = await window.db.create(title, html, p.name, p.id); d.doc_id = id; await save(); }
+      try{ if(typeof window.reload === 'function') await window.reload(); }catch(e){}
+      if(window.crToastOk) window.crToastOk('Measure sheet saved to this job. Print or share it from here.');
+      if(typeof window.openEditor === 'function') await window.openEditor(id);
+    }catch(e){
+      setState('Could not make the printed sheet: ' + ((e && e.message) || e) + '. Your entries are still saved.', true);
+    }finally{ S.busy = false; if(S.open) render(); }
+  }
+
+  function wmsBoot(){
+    var b = document.getElementById('pWinMeasureBtn'), m = document.getElementById('cr-wms');
+    if(!b || !m || b.__wms) return; b.__wms = 1;
+    b.addEventListener('click', wmsToggle);
+    m.addEventListener('click', wmsOnClick);
+    m.addEventListener('input', wmsOnInput);
+    m.addEventListener('change', wmsOnInput);
+    window.addEventListener('pagehide', function(){ if(S.timer) save(); });
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wmsBoot); else wmsBoot();
+
+  window.CardinalWindowMeasure = Object.assign(window.CardinalWindowMeasure || {}, {
+    sync: wmsSync, toggle: wmsToggle, flush: save, order: order, sheetHtml: sheetHtml,
+    state: function(){ return { open:S.open, pid:S.pid, cur:S.cur, data:S.data, status:S.state, bad:S.bad }; }
+  });
 })();
 </script>
 
