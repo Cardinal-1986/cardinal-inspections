@@ -38917,3 +38917,41 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Theo: "The measure sheet make a printable pdf version". The sheet's button is now **Print / PDF** and prints the generated Letter sheet directly through `CardinalPrint.frame()` (a hidden srcdoc iframe), instead of opening the document editor first. The document is still filed on the job (one per job, updated in place); "Open the saved copy to share" opens it in the editor.
 - No PDF library was added: a PDF is the print screen's Save as PDF, the same as every other document in the app.
 - gate_1514.mjs. Not run: a real phone's print screen.
+
+## Build 1511 / perch 2 (4 Dec 2026) - Perch redrawn to the approved mockup
+
+- **`perch/index.html` only.** `index.html` stays at 1510; Perch carries its own stamp (`PERCH_BUILD`, "perch 2").
+- **Why:** perch 1 was built from the build order without the final mockup open. Theo, on first sight: "It looks nothing like what we had planned." This build redraws the screens to the mockup deck's pages 1-4 and 11.
+- **What changed on screen:** the five-button bar (Clients, Map, camera, To OK, Menu); the slide-in menu (Clients, Recents, Map, Checklists, To OK, Showcase, Sign out); client cards with a camera button and a line for distance, trade and photo count; chips Today / Nearby / Recent / Stage / A-Z with Stage as a sheet; admin and production open on **Today** (crew on site, today's appointments from `appointments`), reps on their own list; the profile with Call / Text / Send / Directions, the status card with Report / Estimate / Job details, a Photos header with a Gallery door and the All / Before / Build / After / Insp. filters; the full-screen Gallery; Recents; the viewer with the stamp chip and Share clean.
+- **A control whose feature is not built is drawn dimmed with a "Soon" tag** and only says so when tapped: Text, Send, Report, Estimate, By shot, Map, To OK, Checklists, Showcase.
+- **New behaviour:** with Before, Build or After switched on, the camera says "Marking as ..." and the photo is saved with `stage_mark`. Insp. shows the photos in `checklist.insp_photos`. Trade comes from `checklist.trades`; distance from `checklist.geo` (few jobs have it, so Nearby says so when none do). Share clean shares the display copy, which carries no location inside the file.
+- gate_perch1.mjs 57/57 in headless Chromium. Not run: a real phone.
+
+## perch 3 (4 Dec 2026) - shot lists in Perch
+
+- **`perch/index.html` only**, on top of perch 2. `index.html` stays at 1510.
+- **Four lists, seven shots each**, approved by Theo on 4 Dec: Roofing, Siding, Gutters, Windows. They live in `SHOTS`, keyed by the trade names in `checklist.trades`; a job with two trades gets both. Editing them in Settings is a later slice.
+- **By shot** in the Gallery is live: one heading per shot, its photos under it, and a dashed **Take it** tile where a shot is missing. Take it opens the photo sheet named for that shot and the photo is saved with `shot_key` (`<trade>.<shot>`).
+- **The profile has a Shot list bar** ("3 of 7 done") that opens By shot. **A client card shows "N shots missing"** only once the job is In progress or Complete, so a lead is never nagged.
+- A trade with no list, or a job with no trade set, says so and guesses nothing. The missing-shot check never blocks anything (Theo, 3 Dec).
+- Not in this slice: the crew's "Before you leave" screen with reasons, and the office flag. Those ride with the crew link.
+- gate_perch1.mjs 66/66 in headless Chromium. Not run: a real phone.
+
+## perch 4 (4 Dec 2026) - the home screen as decided
+
+- `perch/index.html` only. The home screen is the Clients screen (deck pages 1 and 11): there is no separate dashboard, by Theo's 3 Dec answers recorded on the Mac.
+- **Reps open on Nearby** when the phone shares where it is and at least one of their clients has a map location; otherwise they stay on Most recent, silently. Admin and production still open on Today.
+- **The middle camera, pressed away from a client, asks "Photos for which client?"** (nearest first, or most recent; typing narrows it) and opens that client with the photo sheet up.
+- Still not built on this screen: voice search, and the To OK count (To OK itself is a later slice).
+- gate_perch1.mjs in headless Chromium. Not run: a real phone.
+
+## perch 5 (4 Dec 2026) - Home
+
+- `perch/index.html` only. Perch opens on **Home**: "Welcome, <name>" and the date, search, quick buttons (Map, To OK, Checklists), **clients as big photo cards you swipe sideways** (Nearby / Recent / Today), then **Updates** (who added photos, to which client, when). The full client list is "See all N". Drawn from the Mac's new mockup page 1 (18-page deck).
+- The card's picture is the client's newest stored photo; a client with none shows their initials. Lost and on-hold jobs are not on the cards.
+- Nearby is the default only when the phone shares where it is and a client has a map location; otherwise Recent.
+- Typing in Home's search carries into the full list. Back from a client returns to where it was opened from (Home, the list or Recents). The Clients button in the bar is Home.
+- Map, To OK and Checklists are dimmed "Soon". No star on the cards and no voice search yet: neither is built, so neither is drawn.
+- gate_perch1.mjs in headless Chromium. Not run: a real phone.
+
+- **Published 4 Dec 2026** on Theo's "Publish perch": perch 2 to 5 went live together, after builds 1513 and 1514.
