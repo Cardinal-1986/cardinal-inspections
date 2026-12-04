@@ -38955,3 +38955,9 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - gate_perch1.mjs in headless Chromium. Not run: a real phone.
 
 - **Published 4 Dec 2026** on Theo's "Publish perch": perch 2 to 5 went live together, after builds 1513 and 1514.
+
+## perch 6 (4 Dec 2026) - the star on the Home cards
+
+- Theo, relayed from the Mac chat: "1 - 2 yes if homescreen is what we discussed like company cam" (2 = add the star for favourite clients). Each Home card has a star beside it (a sibling button, 44px, not inside the card button). Tap lights it, the client leads the swipe cards under any chip, tap again takes it off.
+- **Per signed-in user, on this device** (`localStorage` `perch.fav.<email>`). A favourite does not follow the user to another phone: that needs a table, and SQL waits for Theo's go.
+- gate_perch1.mjs grows by 8 checks. Not run: a real phone.

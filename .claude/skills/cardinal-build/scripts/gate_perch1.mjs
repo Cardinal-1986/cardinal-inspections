@@ -87,6 +87,18 @@ ok(/Test Alder/.test(await page.locator('.pcard >> nth=0').innerText()) && await
 ok(/See all 7/.test(await page.locator('#seeAll').innerText()), 'See all carries the client count');
 await page.waitForFunction(() => /added/.test(document.getElementById('hupd').innerText));
 ok(/Rep added \d+ photos/.test(await page.locator('#hupd').innerText()), 'Updates says who added photos');
+/* perch 6: the star */
+ok(await page.locator('#reel .pstar').count() === 6 && await page.locator('#reel .pstar[aria-pressed="true"]').count() === 0 && await page.locator('.pcard .pstar, .pcard button').count() === 0, 'every card has a star beside it, none lit, and none inside the card button');
+{ const bb = await page.locator('#reel .pstar >> nth=0').boundingBox(); ok(bb && bb.width >= 44 && bb.height >= 44, 'the star is a 44px target'); }
+await page.click('#reel .pstar[data-star="c3"]');
+ok(await page.locator('#home').count() === 1 && await page.locator('.status').count() === 0 && await page.locator('#reel .pstar[data-star="c3"][aria-pressed="true"]').count() === 1, 'tapping the star lights it and does not open the client');
+ok((await page.locator('#reel .pcard >> nth=0').getAttribute('data-pid')) === 'c3' && /Test Alder/.test(await page.locator('#reel .pcard >> nth=1').innerText()), 'a favourite leads the cards; the rest keep their order');
+ok(/Remove .* from favourites/.test(await page.locator('#reel .pstar[data-star="c3"]').getAttribute('aria-label')), 'the lit star says what a tap will do');
+await page.reload(); await page.waitForSelector('#home .pcard');
+ok((await page.locator('#reel .pcard >> nth=0').getAttribute('data-pid')) === 'c3' && await page.locator('#reel .pstar[aria-pressed="true"]').count() === 1, 'the favourite is still there after closing and reopening');
+ok(await page.evaluate(() => Object.keys(localStorage).filter(k => /^perch\.fav\./.test(k)).join('|')) === 'perch.fav.rep@cardinalrenovations.net' || (await page.evaluate(() => Object.keys(localStorage).filter(k => /^perch\.fav\./.test(k)).length)) === 1, 'favourites are kept per signed-in user');
+await page.click('#reel .pstar[data-star="c3"]');
+ok(await page.locator('#reel .pstar[aria-pressed="true"]').count() === 0 && /Test Alder/.test(await page.locator('.pcard >> nth=0').innerText()), 'tapping again takes the star off and the order goes back');
 await page.click('#home [data-hsort="today"]');
 ok(await page.locator('.pcard').count() === 2 && /Test Cedar/.test(await page.locator('#reel').innerText()), 'Today narrows the cards to jobs with photos today or in progress');
 await page.click('.pcard[data-pid="c3"]'); await page.waitForSelector('.status');

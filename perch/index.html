@@ -94,7 +94,12 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .hsec button{min-height:44px;border:0;background:transparent;font-weight:600;font-size:13.5px;padding:0 0 0 12px}
 .reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
 .reel::-webkit-scrollbar{display:none}
-.pcard{flex:none;width:72%;max-width:300px;aspect-ratio:1.38;border:0;padding:0;border-radius:16px;overflow:hidden;position:relative;background:var(--slate);color:#fff;text-align:left;scroll-snap-align:start}
+.pslot{flex:none;width:72%;max-width:300px;position:relative;scroll-snap-align:start}
+.pcard{display:block;width:100%;aspect-ratio:1.38;border:0;padding:0;border-radius:16px;overflow:hidden;position:relative;background:var(--slate);color:#fff;text-align:left}
+/* perch 6: the star is a sibling of the card, not inside it (a button cannot hold a button) */
+.pstar{position:absolute;right:4px;top:2px;width:44px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center;z-index:1}
+.pstar svg{width:26px;height:26px;fill:rgba(11,13,15,.45);stroke:#fff;stroke-width:1.8;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.pstar[aria-pressed="true"] svg{fill:#F5B301;stroke:#fff}
 .pcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pcard .tag{position:absolute;left:10px;top:10px;background:#fff;color:var(--ink);border-radius:12px;padding:3px 9px;font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:6px}
 .pcard .tag i{width:8px;height:8px;border-radius:50%}
@@ -224,7 +229,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 5 · 2026-12-04';
+var PERCH_BUILD = 'perch 6 · 2026-12-04';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -521,12 +526,22 @@ function rowsHtml(){
 /* HOME (Theo, 4 Dec: open like the photo app the crew already knows): a welcome line, search, quick
    buttons, clients as big photo cards you swipe sideways, then who added what. The full list is
    "See all". */
+/* perch 6: favourite clients. One list per signed-in user, kept on this device; a starred client leads
+   the cards whatever the chip. */
+function favKey(){ return 'perch.fav.' + String((S.user && S.user.email) || 'anon').toLowerCase(); }
+function favs(){ try{ var a = JSON.parse(localStorage.getItem(favKey()) || '[]'); return Array.isArray(a) ? a.map(String) : []; }catch(e){ return []; } }
+function isFav(id){ return favs().indexOf(String(id)) !== -1; }
+function toggleFav(id){
+  var a = favs(), i = a.indexOf(String(id)); if(i === -1) a.push(String(id)); else a.splice(i, 1);
+  try{ localStorage.setItem(favKey(), JSON.stringify(a)); return true; }catch(e){ toast('This phone would not save the star.'); return false; }
+}
 function homeClients(){
   var k = S.hsort, r = S.clients.filter(function(p){ return !offWord(p); });
   var last = function(p){ var m = S.meta[p.id]; return (m && m.last) || ''; };
   if(k === 'today') r = r.filter(function(p){ var m = S.meta[p.id]; return (m && m.today) || stepOf(p, S.evidence[p.id]) === 4; });
   if(k === 'nearby' && S.here) r = r.filter(function(p){ return milesTo(p) != null; }).sort(function(a, b){ return milesTo(a) - milesTo(b); });
   else r = r.slice().sort(function(a, b){ var x = last(a), y = last(b); return x === y ? 0 : (x < y ? 1 : -1); });
+  var f = favs(); if(f.length){ var on = [], off = []; r.forEach(function(p){ (f.indexOf(String(p.id)) !== -1 ? on : off).push(p); }); r = on.concat(off); }
   return r.slice(0, 12);
 }
 function reelHtml(){
@@ -534,10 +549,13 @@ function reelHtml(){
   if(!r.length) return '<div class="empty" style="padding:22px 8px">' + (S.hsort === 'today' ? 'Nothing on site yet today.' : S.hsort === 'nearby' ? 'No client has a map location saved yet.' : 'No clients yet.') + '</div>';
   return '<div class="reel" id="reel">' + r.map(function(p){
     var i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, url = m.cover ? S.covers[m.cover] : '';
-    return '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '">' +
+    var fav = isFav(p.id);
+    return '<div class="pslot"><button class="pstar" data-star="' + esc(p.id) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Remove ' : 'Add ') + esc(p.name || 'client') + (fav ? ' from favourites' : ' to favourites') + '">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1L3.2 9.6l6.1-.8z"/></svg></button>' +
+      '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '">' +
       (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
       '<span class="tag"><i style="background:' + stageDot(i) + '"></i>' + STEPS[i] + '</span>' +
-      '<span class="pcap"><b>' + esc(p.name || 'No name') + '</b><small>' + esc(place(p) || 'No address yet') + '</small></span></button>'; }).join('') + '</div>';
+      '<span class="pcap"><b>' + esc(p.name || 'No name') + '</b><small>' + esc(place(p) || 'No address yet') + '</small></span></button></div>'; }).join('') + '</div>';
 }
 function updatesHtml(n){
   var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
@@ -867,8 +885,9 @@ function nearby(){
     function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
 }
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
+  if(t.dataset.star){ if(toggleFav(t.dataset.star)){ var rb = document.getElementById('reelbox'); if(rb){ rb.innerHTML = reelHtml(); ensureCovers(); var ns = rb.querySelector('[data-star="' + t.dataset.star + '"]'); if(ns) ns.focus(); } } return; }
   if(t.id === 'shoot'){ S.shot = null; return openPick(); }
   if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
   if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
