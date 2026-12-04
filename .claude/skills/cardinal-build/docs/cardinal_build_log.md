@@ -38922,3 +38922,11 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Not in this slice: the crew's "Before you leave" screen with reasons, and the office flag. Those ride with the crew link.
 - gate_perch1.mjs 66/66 in headless Chromium. Not run: a real phone.
 
+## perch 4 (4 Dec 2026) - the home screen as decided
+
+- `perch/index.html` only. The home screen is the Clients screen (deck pages 1 and 11): there is no separate dashboard, by Theo's 3 Dec answers recorded on the Mac.
+- **Reps open on Nearby** when the phone shares where it is and at least one of their clients has a map location; otherwise they stay on Most recent, silently. Admin and production still open on Today.
+- **The middle camera, pressed away from a client, asks "Photos for which client?"** (nearest first, or most recent; typing narrows it) and opens that client with the photo sheet up.
+- Still not built on this screen: voice search, and the To OK count (To OK itself is a later slice).
+- gate_perch1.mjs in headless Chromium. Not run: a real phone.
+

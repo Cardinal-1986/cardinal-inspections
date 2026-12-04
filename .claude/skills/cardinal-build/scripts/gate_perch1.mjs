@@ -99,8 +99,15 @@ ok(await page.locator('.client').count() === 7, 'All stages brings the list back
 ok((await page.locator('.tabbar .tab').allInnerTexts()).join('|') === 'Clients|Map|To OK|Menu' && await page.locator('.tabbar #shoot').count() === 1, 'the bar is Clients, Map, camera, To OK, Menu');
 ok(await page.locator('[data-sort="today"]').count() === 0, 'a rep has no Today chip');
 ok(await page.locator('.client .cardcam').count() === 7 && /Roof \+ gutters/.test(await page.locator('[data-card="a1"] .meta').innerText()) && /130/.test(await page.locator('[data-card="a1"] .meta').innerText()), 'each card has a camera button and a line with the trade and photo count');
-await page.click('#shoot');
-ok(/camera on a client/.test(await page.locator('#toast').innerText()), 'the middle camera on the list points to the card cameras');
+await page.click('#shoot'); await page.waitForSelector('#pick #chq');
+ok(/which client/.test(await page.locator('#pick h3').innerText()) && await page.locator('#pick [data-choose]').count() === 7, 'the middle camera on the list asks which client');
+await page.fill('#chq', 'birch');
+ok(await page.locator('#pick [data-choose]').count() === 1, 'typing narrows the choice');
+await page.click('#pick [data-choose="b2"]'); await page.waitForSelector('#pick #pCam');
+ok(/Test Birch/.test(await page.locator('#pick h3').innerText()), 'picking one opens that client with the photo sheet up');
+await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
+await page.click('.top [data-go="list"]');
+ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
 ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
 await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');

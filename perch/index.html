@@ -205,7 +205,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 3 · 2026-12-04';
+var PERCH_BUILD = 'perch 4 · 2026-12-04';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -717,8 +717,32 @@ async function addPhotos(files, source){
   S.recents = null;
   if(S.pid === pid){ await loadPhotos(pid); try{ await loadShots(pid); }catch(e3){} if(S.view === 'gallery') renderGallery(); else renderProfile(); }
 }
+/* The middle camera, pressed away from a client: "Photos for which client?" Nearest first when the
+   phone has shared where it is, otherwise the most recent. Typing narrows it. */
+function chooserRows(q){
+  q = String(q || '').trim().toLowerCase();
+  var r = S.clients.filter(function(p){ return !q || [p.name, p.address, p.street, p.city, p.phone].join(' ').toLowerCase().indexOf(q) !== -1; });
+  if(S.here) r = r.slice().sort(function(a, b){ var x = milesTo(a), y = milesTo(b); return (x == null ? 1e9 : x) - (y == null ? 1e9 : y); });
+  if(!r.length) return '<p style="margin:10px 0">No clients match.</p>';
+  return r.slice(0, 8).map(function(p){ var mi = milesTo(p);
+    return '<button class="opt" data-choose="' + esc(p.id) + '"><span style="margin:0;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b style="font-weight:700">' + esc(p.name || 'No name') + '</b><br><small style="font-weight:500;color:var(--muted)">' + esc(place(p) || 'No address yet') + '</small></span><span>' + (mi != null ? (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi' : '') + '</span></button>'; }).join('');
+}
+function openChooser(){
+  closeOver(); scrim();
+  var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Photos for which client');
+  p.innerHTML = '<h3>Photos for which client?</h3><p>' + (S.here ? 'Nearest first.' : 'Most recent first.') + '</p>' +
+    '<label class="search" style="margin-bottom:6px">' + ICON.search + '<input id="chq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label><div id="chrows">' + chooserRows('') + '</div>';
+  document.body.appendChild(p);
+  p.addEventListener('input', function(e){ if(e.target.id === 'chq') document.getElementById('chrows').innerHTML = chooserRows(e.target.value); });
+  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return; closeOver(); openClient(t.dataset.choose, true); });
+  if(!S.here && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
+    S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
+    var box = document.getElementById('chrows'), q = document.getElementById('chq');
+    if(box && q && S.clients.some(function(c){ return milesTo(c) != null; })){ box.innerHTML = chooserRows(q.value); p.querySelector('p').textContent = 'Nearest first.'; }
+  }, function(){}, { timeout: 8000, maximumAge: 60000 });
+}
 function openPick(){
-  if(S.view !== 'profile' && S.view !== 'gallery'){ toast('Tap the camera on a client’s card to take photos for that job.'); return; }
+  if(S.view !== 'profile' && S.view !== 'gallery') return openChooser();
   closeOver(true); scrim();
   var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Add photos');
   var c = S.clients.find(function(x){ return x.id === S.pid; }) || {};
@@ -793,6 +817,10 @@ async function boot(){
   app.innerHTML = '<main class="wrap"><div class="empty">Loading clients…</div></main>';
   try{ await loadClients(); }catch(e){ return renderSignIn('Could not load clients: ' + (e.message || e)); }
   S.sort = isWide() ? 'today' : 'recent';
+  if(!isWide() && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
+    S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
+    if(S.sort === 'recent' && !S.q && !S.stage && S.clients.some(function(c){ return milesTo(c) != null; })){ S.sort = 'nearby'; if(S.view === 'list') renderList(); }
+  }, function(){}, { timeout: 8000, maximumAge: 60000 });
   /* the Cardinal app's "Open in Perch" passes the client's id as ?p= ; an id the signed-in
      person cannot see simply is not in the list, so it lands on the list */
   var want = null;
