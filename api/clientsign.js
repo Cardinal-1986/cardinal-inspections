@@ -22,18 +22,21 @@ const APP_ORIGIN = 'https://app.cardinalroster.com';
 const MASTERS = {
   roof:   { href: '/docs/Cardinal_Roofing_Contract.pdf', page: 3, pages: '3\u20135', name: 'Roofing Construction Agreement' },
   siding: { href: '/docs/Cardinal_Siding_Contract.pdf', page: 2, pages: '2\u20134', name: 'Siding Construction Agreement' },
-  gutter: { href: '/docs/Cardinal_Gutter_Contract.pdf', page: 3, pages: '3\u20135', name: 'Gutter Construction Agreement' }
+  gutter: { href: '/docs/Cardinal_Gutter_Contract.pdf', page: 3, pages: '3\u20135', name: 'Gutter Construction Agreement' },
+  andersen: { href: '/docs/Cardinal_Window_Contract.pdf', page: 3, pages: '3\u20136', name: 'Andersen Window Construction Agreement' },
+  provia: { href: '/docs/Cardinal_ProVia_Window_Contract.pdf', page: 3, pages: '3\u20136', name: 'ProVia Window Construction Agreement' }
 };
 function masterFor(html) {
   const h = String(html || '');
   if (!/Notice of Cancellation/i.test(h)) return null;
-  const m = /class="est-title">\s*(ROOFING|SIDING|GUTTER)\s+CONSTRUCTION/i.exec(h) ||
+  const m = /class="est-title">\s*(ROOFING|SIDING|GUTTER|ANDERSEN WINDOW|PROVIA WINDOW)\s+CONSTRUCTION/i.exec(h) ||
+            /Company Documents\s*(?:&#8594;|\u2192)\s*Windows\s*(?:&#8594;|\u2192)\s*(Andersen|ProVia)\b/i.exec(h) ||
             /Company Documents\s*(?:&#8594;|\u2192)\s*(Roofing|Siding|Gutter)s?\b/i.exec(h);
   if (!m) return null;
-  const k = m[1].toLowerCase();
+  const k = m[1].toLowerCase().replace(/ window$/, '');   /* 1515: the two window agreements */
   return MASTERS[k === 'roofing' ? 'roof' : k] || null;
 }
-const MENU_RX = /<b>\s*(?:&#9776;|\u2630)\s*Menu\s*(?:&#8594;|\u2192)\s*Company Documents\s*(?:&#8594;|\u2192)\s*(?:Roofing|Siding|Gutters)\s*(?:&#8594;|\u2192)\s*([^<]*?\(Master\))\s*<\/b>/g;
+const MENU_RX = /<b>\s*(?:&#9776;|\u2630)\s*Menu\s*(?:&#8594;|\u2192)\s*Company Documents\s*(?:&#8594;|\u2192)\s*(?:Roofing|Siding|Gutters|Windows)\s*(?:&#8594;|\u2192)\s*([^<]*?\(Master\))\s*<\/b>/g;
 function masterLinked(html, master, origin) {
   if (!master) return html;
   const href = (origin || '') + master.href + '#page=' + master.page;
