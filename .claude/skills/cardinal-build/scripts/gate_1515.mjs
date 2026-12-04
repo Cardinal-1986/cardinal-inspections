@@ -109,7 +109,7 @@ await p.evaluate(() => { window.openProject('p1'); }); await wait(1800);
 await p.evaluate(() => { const b = document.getElementById('pWinMeasureBtn'); const t = b && b.closest('[id^="tab-"]'); if (t && window.showTab) window.showTab(t.id.slice(4)); }); await wait(400);
 await p.evaluate(() => { const b = document.getElementById('pWinMeasureBtn'); const m = document.getElementById('cr-wms'); if (b && (!m || m.hidden)) b.click(); }); await wait(300);
 await p.evaluate(() => { const a = document.querySelector('#cr-wms [data-wadd="1"]'); if (a) a.click(); }); await wait(300);
-const chips = await p.evaluate(() => [...document.querySelectorAll('#cr-wms button')].map(x => x.textContent.trim()).filter(t => /^Slider/.test(t)));
+const chips = await p.evaluate(() => [...document.querySelectorAll('#cr-wms button')].map(x => (x.getAttribute('data-wv') || x.textContent).trim()).filter(t => /^Slider/.test(t)));   /* 1518: the tile label is short, the stored value is what counts */
 ok(chips.indexOf('Slider (2-lite)') !== -1 && chips.indexOf('Slider (3-lite)') !== -1 && chips.indexOf('Slider') === -1, 'E  the measure sheet asks 2-lite or 3-lite', [...new Set(chips)]);
 ok(existsSync(resolve(ROOT, 'docs/Cardinal_Window_Contract.pdf')) && existsSync(resolve(ROOT, 'docs/Cardinal_ProVia_Window_Contract.pdf')), 'D  both masters are in docs/');
 ok(errs.length === 0, 'no page errors', errs);

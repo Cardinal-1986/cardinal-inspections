@@ -38987,3 +38987,11 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 
 - Theo: "Theres no way to go from perch back to CRM either". The Perch menu drawer gains **Cardinal app**, a plain link to `/` above Sign out (`window.PERCH_CRM_URL` overrides it if Perch ever moves to its own domain). It opens the app's home, not the same client: the app has no link that opens a client by id.
 - gate_perch1.mjs +1 check. Not run: a real phone, the installed home-screen icon.
+
+## Build 1518 (4 Dec 2026) - window measure sheet: one open card per window
+
+- Theo on the live sheet (1513-1515): "a little bit scattered, and not what I had envisioned"; shown the Mac's mock beside it: "Yes its much better." Layout only, in `cr-wms-styles` / `cr-wms-script`: every window is an open card in the paper card's order (number + room, side bar, Window now tiles, Going in tiles with Same, material + colours, Width / Height boxes, glass + grids + notes, footer with Copy, floor mover, Remove). `checklist.win_measure`, its keys, values and `TYPES` are untouched; `sheetHtml`, save, flush and print are not edited. A tap redraws its own card only (`paintCard`); add, copy, remove and a floor move redraw the list because they renumber.
+- Departures from the mock, all forced by the real screen: tiles are 44px (the app's tap floor, gate_1513 H) not 36; the small labels are 11px not 10; inside the app the sheet is ~318px wide on a 390px phone, so Brand and Job stack and the Grids field takes its own row under the glass tiles (both go side by side from 560px). A card is about 1,120px tall on a phone, more than one screen.
+- A global phone rule sets every input to 18px `!important`; the size number needs its own `!important` to be 24px.
+- gate_1518.mjs 20/20, red on 1517. gate_1515 26/26 after its slider check was pointed at the stored value. gate_1513's B-F and H drive "the one open card" and are superseded by gate_1518 for layout. Not run: a real phone, light theme by eye, a real print.
+
