@@ -38987,3 +38987,8 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 
 - Theo: "Theres no way to go from perch back to CRM either". The Perch menu drawer gains **Cardinal app**, a plain link to `/` above Sign out (`window.PERCH_CRM_URL` overrides it if Perch ever moves to its own domain). It opens the app's home, not the same client: the app has no link that opens a client by id.
 - gate_perch1.mjs +1 check. Not run: a real phone, the installed home-screen icon.
+
+## perch 8 (4 Dec 2026) - the menu drawer lists the clients
+
+- Theo, 3 Dec: "A slide out drawer menu with our clients with filter nearby, most recent, stage etc"; 4 Dec he asked whether the home had it. The Perch menu drawer now opens with the clients themselves (first 8, then See all), chips Nearby / Recent / A-Z and a stage picker. It uses the Clients list's own sorter and stage (`shownClients`, `S.sort`, `S.stage`), so the two always agree; the list's search box is not applied. Tapping a client closes the menu and opens them.
+- gate_perch1.mjs +6 checks. Not run: a real phone, Nearby with a real location.

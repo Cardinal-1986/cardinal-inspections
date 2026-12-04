@@ -139,6 +139,16 @@ await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
 ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Cardinal app|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
+/* perch 8: the drawer lists the clients */
+{ const names = (await page.locator('#drawer .drow[data-dpid] b').allInnerTexts()); ok(names.length >= 6 && names.length <= 8, 'the menu lists the clients themselves', names);
+  ok((await page.locator('#drawer [data-dsort]').allInnerTexts()).join('|') === 'Nearby|Recent|A\u2013Z' && await page.locator('#drawer #dStage').count() === 1, 'with Nearby, Recent, A\u2013Z and a stage filter');
+  await page.click('#drawer [data-dsort="az"]'); const az = await page.locator('#drawer .drow[data-dpid] b').allInnerTexts(); ok(az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') && await page.locator('#drawer [data-dsort="az"][aria-pressed="true"]').count() === 1, 'A\u2013Z sorts the drawer by name', az);
+  const all = az.length; await page.selectOption('#drawer #dStage', 'Lost'); const lost = await page.locator('#drawer .drow[data-dpid] b').allInnerTexts(); ok(lost.length >= 1 && lost.length < all && /Test Elm/.test(lost.join('|')), 'the stage filter narrows the drawer', lost);
+  await page.selectOption('#drawer #dStage', ''); await page.click('#drawer [data-dsort="recent"]');
+  const bb = await page.locator('#drawer .drow >> nth=0').boundingBox(); ok(bb && bb.height >= 44, 'a client row is a full-size target');
+  const first = await page.locator('#drawer .drow[data-dpid] >> nth=0').getAttribute('data-dpid'); await page.click('#drawer .drow[data-dpid] >> nth=0'); await page.waitForSelector('.status');
+  ok(await page.locator('#drawer').count() === 0 && !!first, 'tapping a client closes the menu and opens them');
+  await page.click('.top [data-back]'); await page.waitForSelector('#menuBtn, .tab'); await page.click('#menuBtn'); await page.waitForSelector('#drawer'); }
 { const l = page.locator('#drawer a#toCrm'); const bb = await l.boundingBox(); ok(await l.getAttribute('href') === '/' && bb && bb.height >= 44, 'the menu has a link back to the Cardinal app, a full-size target'); }
 await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');
 ok(/Rep added \d+ photos/.test(await page.locator('#rec').innerText()) && /Test Alder/.test(await page.locator('#rec').innerText()), 'Recents groups the newest photos by who and client');
