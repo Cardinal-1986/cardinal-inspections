@@ -38992,3 +38992,8 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 
 - Theo, 3 Dec: "A slide out drawer menu with our clients with filter nearby, most recent, stage etc"; 4 Dec he asked whether the home had it. The Perch menu drawer now opens with the clients themselves (first 8, then See all), chips Nearby / Recent / A-Z and a stage picker. It uses the Clients list's own sorter and stage (`shownClients`, `S.sort`, `S.stage`), so the two always agree; the list's search box is not applied. Tapping a client closes the menu and opens them.
 - gate_perch1.mjs +6 checks. Not run: a real phone, Nearby with a real location.
+
+## perch 9 (4 Dec 2026) - the desk layout
+
+- Theo sent a picture of his 3440px monitor: Perch was a 640px phone column in the middle of it. At 1100px and wider the menu is a fixed 340px side panel (`#side`, the drawer's own markup via `menuHtml()` / `wireMenu()`), listing up to 60 clients with the same sort and stage controls; the page takes the rest, photo grids fill the width, and the Menu tab is hidden. A childList observer on `#app` (replaced whole on each render) keeps the panel in step. Phones are unchanged.
+- gate_perch1.mjs +4 checks at 3440x1440 and back to 390. Not run: Theo's real monitor, a real photo-heavy client at that width.

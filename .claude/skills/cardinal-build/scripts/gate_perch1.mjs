@@ -253,6 +253,17 @@ await page.click('#menuBtn'); await page.click('#drawer [data-go="signout"]'); a
 ok(await page.locator('#siPass').getAttribute('type') === 'password', 'signing out returns to the sign-in screen');
 ok(!/service_role|sb_secret|eyJhbGciOi/.test(src) && /sb_publishable_/.test(src), 'the file carries the publishable key and no other secret');
 ok(!/cr-pwaNav|CardinalHeader|hideAllViews/.test(src), 'no CRM code in the file');
+/* perch 9: the desk layout */
+{ const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: getComputedStyle(document.getElementById('menuBtn')).display, scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow[data-dpid]').length }; });
+  ok(m.side[0] === 0 && m.side[1] === 340 && m.wrap[0] >= 340 && m.wrap[1] > 2800 && !m.scrim, 'at a desk the menu is a fixed side panel and the page takes the rest of the width', m);
+  ok(m.menu === 'none' && m.rows === 7, 'the side panel lists every client and the Menu button is not needed', m);
+  await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.status');
+  ok(await pg.locator('#side').count() === 1 && await pg.locator('#side .drow[data-dpid="c3"][aria-current="true"]').count() === 1, 'opening a client keeps the panel, with that client marked');
+  await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(250);
+  ok(await pg.locator('#side').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-side'))), 'narrowed to a phone, the panel is gone');
+  await pg.close(); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);
