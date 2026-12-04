@@ -38977,3 +38977,9 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 
 - Two print rules each hid every top-level element but their own view (`body>*:not(#cr-ce-view)`, `body > *:not(#cr-lrs-view)`), unconditionally, so each hid the other's view and both printed blank. Each is now scoped to a body class (`cr-ce-printing` / `cr-lrs-printing`) set by `window.crPrintScope()` from the two Print buttons and on `beforeprint`, cleared on `afterprint`. Edited in place, no override layer. `#cr-lrs-view{display:block}` in print is scoped too, or the sheet would have joined every other print.
 - `gate_1516_probe.mjs` (Chromium, print media): 1514 shows nothing for either view, 1516 shows exactly the one view; gate_1514 6/6; check_build green. Not run: a real printer, a real phone. Rebuilt on top of 1515 after it published.
+
+## Build 1517 (4 Dec 2026) - the client drawer on an ultrawide screen
+
+- Theo: "make a view for ultrawide monitors", then "1" to the client drawer. At 2200px and wider (1471's line, `CR_SPLIT_MQ`), a client opened while the Clients list is on screen slides in over the right half; the list stays, the open card is outlined, and clicking another card swaps the drawer. `#projectView` itself is the drawer under `body.cr-cdrawer` - no second client page. `crCdrWanted()` is asked before `hideAllViews()`; `hideAllViews()` calls `crCdrEnd()`, so every navigation ends it. **Close** returns to the list at the same search and scroll; **Open full page** and opening any job section (`crSplitTab`) give the client the whole screen. Community clients keep their own takeover. No new scroll-lock writer, no new observer.
+- Driven in Chromium at 3440x1440 (open, swap, full, close, section, home) and looked at in a picture. gate_1515 26/26, gate_1514 6/6, check_build green. Not run: Theo's real monitor, light theme by eye, an insurance client.
+
