@@ -116,7 +116,7 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
   var WIDE = { 'Garden':1, 'Shape':1, 'Other':1 };
   var FLOOR_S = [['1','1st'],['2','2nd'],['B','Bsmt']];
   var HOUSE = '<svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><rect x="1" y="1" width="32" height="20" fill="none" stroke="#6a7488" stroke-dasharray="3 2"/><circle cx="3" cy="19" r="2.2" fill="#c8202e"/><path d="M3 17V4h27v12" fill="none" stroke="#c8202e" stroke-width="1.4"/></svg>';
-  function seg(key, list, val, extra, label){
+  function wmsSeg(key, list, val, extra, label){
     return '<div class="wms-seg" role="group" aria-label="' + h(label) + '">' + list.map(function(x){ var v = Array.isArray(x) ? x[0] : x, t = Array.isArray(x) ? x[1] : x;
       return '<button type="button" data-wk="' + key + '" data-wv="' + h(v) + '" aria-pressed="' + (val === v) + '"' + (extra || '') + '>' + h(t) + '</button>'; }).join('') + '</div>';
   }
@@ -135,11 +135,11 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
     var i = o.i;
     return '<div class="wms-card" data-wi="' + i + '">' +
       '<div class="wms-ch"><span class="wms-no">' + o.no + '</span><input type="text" class="wms-room" id="wms-room-' + i + '" data-wt="room" value="' + h(w.room) + '" placeholder="Room: Kitchen, Bedroom 2…" aria-label="Room, window ' + o.no + '" autocomplete="off">' +
-        seg('side', SIDES, w.side, '', 'Side of the house') + '</div>' +
+        wmsSeg('side', SIDES, w.side, '', 'Side of the house') + '</div>' +
       '<div class="wms-sec"><div class="wms-lab"><span>Window now</span><i>what is there today</i></div>' + tiles('now', w.now, false, 'Window now') + '</div>' +
       '<div class="wms-sec"><div class="wms-lab"><span>Going in</span><span class="wms-labr"><span class="wms-need" data-need="go"' + (noGoing(w) ? '' : ' hidden') + '>Pick one</span>' +
         '<button type="button" class="wms-same" data-wk="same" data-wv="1" aria-pressed="' + !!w.same + '">Same type as now</button></span></div>' + tiles('going', w.same ? w.now : w.going, !!w.same, 'Going in') + '</div>' +
-      '<div class="wms-sec"><div class="wms-lab"><span>Material</span></div>' + seg('material', MATS, w.material, '', 'Material going in') +
+      '<div class="wms-sec"><div class="wms-lab"><span>Material</span></div>' + wmsSeg('material', MATS, w.material, '', 'Material going in') +
         '<div class="wms-row2"><label class="wms-in"><small>Inside</small><input type="text" id="wms-ci-' + i + '" data-wt="color_in" value="' + h(w.color_in) + '" autocomplete="off"></label>' +
         '<label class="wms-in"><small>Outside</small><input type="text" id="wms-co-' + i + '" data-wt="color_out" value="' + h(w.color_out) + '" autocomplete="off"></label></div></div>' +
       '<div class="wms-sec"><div class="wms-lab" data-need="size"' + (noSize(w) ? '' : ' hidden') + '><span>Size</span><span class="wms-need">Needs size</span></div>' +
@@ -148,11 +148,11 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
         GLASS.map(function(g){ return '<button type="button" class="wms-t" data-wk="glass" data-wv="' + g + '" aria-pressed="' + (w.glass.indexOf(g) !== -1) + '">' + g + '</button>'; }).join('') +
         '<input type="text" class="wms-grids" id="wms-g-' + i + '" data-wt="grids" value="' + h(w.grids) + '" placeholder="Grids" aria-label="Grids" autocomplete="off"></div>' +
         '<textarea class="wms-note" rows="1" id="wms-n-' + i + '" data-wt="notes" placeholder="Notes for this window" aria-label="Notes for this window">' + h(w.notes) + '</textarea></div>' +
-      '<div class="wms-foot"><button type="button" class="wms-btn" data-wact="copy">Copy to next window</button>' + seg('floor', FLOOR_S, w.floor, '', 'Floor') +
+      '<div class="wms-foot"><button type="button" class="wms-btn" data-wact="copy">Copy to next window</button>' + wmsSeg('floor', FLOOR_S, w.floor, '', 'Floor') +
         '<button type="button" class="wms-btn warn" data-wact="rm">' + (S.rm === i ? 'Tap again to remove' : 'Remove') + '</button></div></div>';
   }
   function warnText(d){ var n = d.windows.filter(function(w){ return wmsMissing(w).length; }).length; return n ? n + (n === 1 ? ' window is' : ' windows are') + ' missing a size or a type.' : ''; }
-  function grow(t){ if(!t || !t.style) return; t.style.height = 'auto'; t.style.height = Math.max(44, t.scrollHeight || 0) + 'px'; }
+  function wmsGrow(t){ if(!t || !t.style) return; t.style.height = 'auto'; t.style.height = Math.max(44, t.scrollHeight || 0) + 'px'; }
 
   function render(){
     var m = document.getElementById('cr-wms'); if(!m) return;
@@ -164,7 +164,7 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
       '<div class="wms-who">' + h(p.name || 'Client') + (addr(p) ? ' · ' + h(addr(p)) : '') + '</div>' +
       '<div class="wms-hdr"><label class="wms-f"><small>Cardinal rep</small><input type="text" id="wms-rep" data-ht="rep" value="' + h(d.rep) + '" autocomplete="off"></label>' +
       '<label class="wms-f"><small>Date</small><input type="date" id="wms-date" data-ht="date" value="' + h(d.date) + '"></label>' +
-      seg('brand', ['Andersen','ProVia'], d.brand, ' data-hd="1"', 'Brand') + seg('job', [['Replacement','Replacement'],['New construction','New const.']], d.job, ' data-hd="1"', 'Job') + '</div>' +
+      wmsSeg('brand', ['Andersen','ProVia'], d.brand, ' data-hd="1"', 'Brand') + wmsSeg('job', [['Replacement','Replacement'],['New construction','New const.']], d.job, ' data-hd="1"', 'Job') + '</div>' +
       '<div class="wms-rule">' + HOUSE + '<span>1st floor, front-left window, clockwise. Then 2nd floor the same way. Basement last. <b>' + n + (n === 1 ? ' window' : ' windows') + '</b></span></div>';
     FLOORS.forEach(function(f){
       var mine = ord.filter(function(o){ return o.floor === f[0]; });
@@ -178,7 +178,7 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
       (d.doc_id ? '<button type="button" class="wms-btn" data-wact="opendoc">Open the saved copy to share</button>' : '') +
       '<button type="button" class="wms-btn" data-wact="close">Close</button></div>';
     m.innerHTML = html; wmsLabel();
-    var ns = m.querySelectorAll('.wms-note'); for(var k = 0; k < ns.length; k++) if(ns[k].value) grow(ns[k]);
+    var ns = m.querySelectorAll('.wms-note'); for(var k = 0; k < ns.length; k++) if(ns[k].value) wmsGrow(ns[k]);
   }
 '''
 cut("  function chips(key, list, val, extra){", "  function wmsLabel(){", VIEW)
@@ -192,7 +192,7 @@ EVENTS = r'''  function cardEl(i){ return document.querySelector('#cr-wms .wms-c
     var o = order(d).filter(function(x){ return x.i === i; })[0]; if(!o) return;
     c.outerHTML = wmsCardHtml(o, d.windows[i]);
     c = cardEl(i); if(!c) return;
-    var n = c.querySelector('.wms-note'); if(n && n.value) grow(n);
+    var n = c.querySelector('.wms-note'); if(n && n.value) wmsGrow(n);
     if(refocus){ var b = c.querySelector(refocus); if(b) try{ b.focus({ preventScroll:true }); }catch(e){} }
   }
   function refreshNeeds(i){
@@ -242,7 +242,7 @@ EVENTS = r'''  function cardEl(i){ return document.querySelector('#cr-wms .wms-c
     if(w) S.cur = i;
     if(wk && w){
       if(wk === 'w' || wk === 'h'){ var clean = t.value.replace(/[^0-9]/g, ''); if(clean !== t.value) t.value = clean; w[wk] = clean; refreshNeeds(i); }
-      else { w[wk] = t.value; if(wk === 'notes') grow(t); }
+      else { w[wk] = t.value; if(wk === 'notes') wmsGrow(t); }
       queue(); return; }
     if(fk && w){ w[fk] = t.value; refreshNeeds(i); queue(); return; }
   }
