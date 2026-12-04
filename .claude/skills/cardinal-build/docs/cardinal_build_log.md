@@ -38983,3 +38983,7 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Theo: "make a view for ultrawide monitors", then "1" to the client drawer. At 2200px and wider (1471's line, `CR_SPLIT_MQ`), a client opened while the Clients list is on screen slides in over the right half; the list stays, the open card is outlined, and clicking another card swaps the drawer. `#projectView` itself is the drawer under `body.cr-cdrawer` - no second client page. `crCdrWanted()` is asked before `hideAllViews()`; `hideAllViews()` calls `crCdrEnd()`, so every navigation ends it. **Close** returns to the list at the same search and scroll; **Open full page** and opening any job section (`crSplitTab`) give the client the whole screen. Community clients keep their own takeover. No new scroll-lock writer, no new observer.
 - Driven in Chromium at 3440x1440 (open, swap, full, close, section, home) and looked at in a picture. gate_1515 26/26, gate_1514 6/6, check_build green. Not run: Theo's real monitor, light theme by eye, an insurance client.
 
+## perch 7 (4 Dec 2026) - a way back to the Cardinal app
+
+- Theo: "Theres no way to go from perch back to CRM either". The Perch menu drawer gains **Cardinal app**, a plain link to `/` above Sign out (`window.PERCH_CRM_URL` overrides it if Perch ever moves to its own domain). It opens the app's home, not the same client: the app has no link that opens a client by id.
+- gate_perch1.mjs +1 check. Not run: a real phone, the installed home-screen icon.
