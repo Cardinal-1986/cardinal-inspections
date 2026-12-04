@@ -38878,3 +38878,17 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Not changed, on purpose: `photoDb.listByProject()` and its seven other callers (report pickers, the inspection assistant) still load a whole album. That is right for today's sizes; when albums pass a few hundred photos those pickers will want paging too. The quick-inspection flow keeps its own 50-photo limit.
 - gate_1509.mjs 22/22 in headless Chromium on the real page with a fake database client (45 photos; 130 photos paged twice; same-instant photos on the page edge; Inspection Photos from before the first page; adding 60 to an album of 130; deleting from the Select bar). RED on the build before: 13 of 22 fail, no crash. check_build GREEN vs 1505.
 - Not run here: gate_types (no tsc on this PC) and the cloud runner's Chromium gates.
+
+## Build 1510 / perch 1 (4 Dec 2026) - Perch slice 1, with a door from the app
+
+- **Perch is a separate application**, `perch/index.html`, shipped from this project at `/perch/` the way the Visualizer is. A separate Vercel project was the first plan; the connector refused to create one (403) and no CLI is on the build PC, so it ships as a folder that can be lifted out later. No CRM code in the file.
+- **Slice 1:** sign-in with the Cardinal login; one client list; the client profile with the one six-step status bar and a by-day gallery; the stamped camera.
+- **The status bar is one rule for every job** (Theo, 4 Dec): Lead, Inspected, Approved, Scheduled, In progress, Complete. No claim step and no job-kind words anywhere. Inspected = `checklist.insp_photos` is non-empty or the job has a document in `inspection_reports` whose title is not an estimate, contract, work order, invoice or change order. In progress = Scheduled plus a camera photo in the last 14 days (the install date takes over when the crew link ships).
+- **One set of photos.** Perch writes the same `project_photos` rows and the same `photos` bucket paths the Photo Album reads (`projects/<id>/<ms>-<rand>.jpg` + `-t.jpg`), and adds the untouched original under `projects/<id>/orig/` with its SHA-256. The stamp (time taken, place, accuracy, who, camera or phone library) is columns on the row, never burned into the picture. `received_at` is set by a database trigger, not by the phone.
+- **Database:** `02_photo_stamp.sql` (12 nullable columns on `project_photos`, trigger `perch_stamp_received`) was applied on 4 Dec before this build, through the SQL editor. The album selects its columns by name, so nothing it shows changed.
+- **`index.html`:** a drawer row and an "Open in Perch" link on the Photo Album. Nothing else.
+- **Not in this slice:** the crew link, offline queue, shot lists, spoken notes, the customer link, before/after, the map, Recents, reports and estimates.
+- **Known limit:** the section column defaults to 'Inspection' in the database, so a Perch photo lands in the album like any other new photo. A Perch photo is NOT added to a job's Inspection Photos list.
+- gate_perch1.mjs 37/37 in headless Chromium against a fake client (list, filters, the bar's six steps and its evidence rules, 130 photos paged twice, the stamp viewer, a real JPEG through the camera input: three uploads, the original byte for byte, the row's columns). gate_1510.mjs covers the two doors. check_build green.
+- Not run here: gate_types (no tsc on this PC), the sentinel, and a real phone. The camera, the location prompt and Add to Home Screen need Theo's phone.
+

@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2C3742">
+<title>Perch</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
+<!--
+  PERCH — Cardinal's job-photo app. Slice 1 (4 Dec 2026): sign-in, one client list, the client
+  profile with its status bar and photo gallery, and the stamped camera.
+
+  A SEPARATE APP in its own folder (the Visualizer's pattern). No CRM code in this file. It shares
+  the Supabase project: the same sign-in, the same projects rows (so the database's own rule
+  decides which clients a rep sees), and the same project_photos rows and photos bucket the
+  Cardinal app's Photo Album reads. One set of photos.
+
+  Settled by Theo, 3-4 Dec 2026, and built in:
+    * every job has ONE status bar: Lead, Inspected, Approved, Scheduled, In progress, Complete.
+      No claim step, and the words for the two job kinds appear nowhere.
+    * the original file is kept untouched with a fingerprint, beside a display copy.
+    * the stamp is data on the photo, never burned into the picture.
+    * a photo picked from the phone is marked "added from phone" and is not proof-stamped.
+  Carries the publishable key and no other secret.
+-->
+<style>
+:root{
+  --slate:#2C3742; --bg:#F3F1EC; --card:#ffffff; --line:#E4E0D8; --ink:#1E2328; --muted:#56606B;
+  --done:#1F6B3A; --now:#FFCF0A; --wait:#D9D5CC; --blue:#2F6FB3; --warn-bg:#FFF3C4; --warn-ink:#5C4700;
+  --head:"Archivo","Segoe UI",system-ui,sans-serif; --body:"Figtree","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px)) 110px max(16px,env(safe-area-inset-right,0px))}
+h1{font:700 26px/1.15 var(--head);margin:0}
+.top{display:flex;align-items:center;gap:10px;padding:calc(14px + env(safe-area-inset-top,0px)) 0 12px}
+.top .count{color:var(--muted);font-weight:600}
+.iconbtn{min-width:44px;min-height:44px;border:0;background:transparent;border-radius:12px;display:grid;place-items:center}
+.iconbtn svg{width:22px;height:22px}
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 14px;min-height:48px}
+.search input{border:0;outline:0;background:transparent;width:100%;min-width:0;min-height:46px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.chip[aria-pressed="true"]{background:var(--slate);color:#fff;border-color:var(--slate)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.client{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px;margin:0 0 10px;min-height:72px}
+.av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:700 14px var(--head);color:var(--slate)}
+.client .mid{flex:1;min-width:0}
+.client b{display:block;font:700 17px/1.25 var(--head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.client .sub{color:var(--muted);font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage{flex:none;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13.5px;color:var(--ink)}
+.stage i{width:9px;height:9px;border-radius:50%;background:var(--wait)}
+.empty{padding:36px 8px;text-align:center;color:var(--muted)}
+.more{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600}
+/* profile */
+.addr{color:var(--muted);margin:2px 0 0}
+.acts{display:flex;gap:10px;margin:14px 0}
+.act{flex:1;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
+.act.solid{background:var(--slate);color:#fff;border-color:var(--slate)}
+.act svg{width:18px;height:18px}
+.status{padding:16px}
+.status .row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.status .row b{font:700 18px var(--head)}
+.status .row span{color:var(--muted);font-size:14px}
+.bar{display:flex;margin:14px 0 2px}
+.step{flex:1;text-align:center;position:relative;font-size:11.5px;line-height:1.2;color:var(--muted);padding-top:20px}
+.step:before{content:"";position:absolute;top:6px;left:-50%;right:50%;height:2px;background:var(--wait)}
+.step:first-child:before{display:none}
+.step:after{content:"";position:absolute;top:0;left:50%;margin-left:-7px;width:14px;height:14px;border-radius:50%;background:var(--wait);border:2px solid var(--card)}
+.step.done:after,.step.done:before{background:var(--done)}
+.step.now:after{background:var(--now);box-shadow:0 0 0 3px rgba(255,207,10,.35)}
+.step.now:before{background:var(--done)}
+.step.now{color:var(--ink);font-weight:600}
+.bar.off .step:after,.bar.off .step:before{background:var(--wait)!important;box-shadow:none}
+.offnote{margin:10px 0 0;font-weight:600;color:var(--muted)}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;margin:22px 0 2px}
+.ghead h2{font:700 19px var(--head);margin:0}
+.ghead span{color:var(--muted);font-weight:600}
+.day{margin:16px 0 8px;font-weight:600;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ph{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--wait)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph em{position:absolute;left:6px;bottom:6px;font:600 11px var(--body);font-style:normal;background:rgba(30,35,40,.82);color:#fff;border-radius:6px;padding:2px 6px}
+/* bottom bar */
+.tabbar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;padding:8px max(16px,env(safe-area-inset-left,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));z-index:5}
+.tab{flex:1;min-height:52px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.tab svg{width:22px;height:22px}
+.tab[aria-current="page"]{color:var(--ink)}
+.shoot{flex:none;width:68px;height:68px;margin-top:-26px;border-radius:50%;border:4px solid var(--card);background:var(--slate);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(30,35,40,.25)}
+.shoot svg{width:28px;height:28px}
+/* sign in */
+.signin{max-width:420px;margin:0 auto;padding:calc(64px + env(safe-area-inset-top,0px)) 20px 40px}
+.signin h1{font-size:34px}
+.signin p{color:var(--muted);margin:6px 0 22px}
+.field{display:block;margin:0 0 12px;font-weight:600;font-size:14.5px}
+.field input{display:block;width:100%;min-height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.primary{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--slate);color:#fff;font-weight:700}
+.msg{margin:12px 0 0;min-height:22px;color:#8A1F1F;font-weight:600}
+/* sheets */
+.sheet{position:fixed;inset:0;z-index:20;background:#111417;color:#fff;display:flex;flex-direction:column}
+.sheet .shead{display:flex;align-items:center;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top,0px)) 8px 8px}
+.sheet .shead b{font:600 16px var(--body)}
+.sheet .pic{flex:1;min-height:0;display:grid;place-items:center;position:relative}
+.sheet .pic img{max-width:100%;max-height:100%;object-fit:contain}
+.stamp{position:absolute;left:12px;bottom:12px;background:rgba(17,20,23,.82);border-radius:10px;padding:8px 10px;font-size:13.5px;line-height:1.4}
+.stamp b{display:block}
+.stamp.loose{background:rgba(92,71,0,.9)}
+.sheet .sfoot{padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));color:#C9CED4;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
+.pick{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-radius:20px 20px 0 0;border-top:1px solid var(--line);padding:16px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));box-shadow:0 -8px 30px rgba(30,35,40,.2)}
+.pick h3{font:700 18px var(--head);margin:0 0 4px}
+.pick p{margin:0 0 12px;color:var(--muted)}
+.pick .act{margin:0 0 10px;width:100%}
+.scrim{position:fixed;inset:0;background:rgba(30,35,40,.45);z-index:14}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input id="camIn" type="file" accept="image/*" capture="environment" hidden>
+<input id="libIn" type="file" accept="image/*" multiple hidden>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+'use strict';
+var PERCH_BUILD = 'perch 1 · 2026-12-04';
+var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
+var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
+/* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
+var sb = window.PERCH_TEST_CLIENT || window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } });
+
+var PAGE = 50;                       /* photos per load, the same as the Cardinal album (build 1509) */
+var DISP = { max: 1600, q: 0.82 };   /* the display copy, the Cardinal app's own numbers */
+var TILE = { max: 512, q: 0.72 };    /* its tile twin, <path>-t.jpg, the Cardinal app's own convention */
+var STEPS = ['Lead', 'Inspected', 'Approved', 'Scheduled', 'In progress', 'Complete'];
+var S = { user: null, clients: [], q: '', sort: 'recent', stage: '', view: 'list', pid: null, photos: [], total: 0, evidence: {} };
+var app = document.getElementById('app');
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function ck(p){ try{ return JSON.parse(p.checklist || '{}') || {}; }catch(e){ return {}; } }
+function initials(n){ var w = String(n || '?').trim().split(/\s+/); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); }
+function place(p){ return [p.street || String(p.address || '').split(',')[0], p.city].filter(Boolean).join(', '); }
+function thumbOf(path){ var p = String(path || ''); return (!p || /-t\.jpg$/i.test(p)) ? '' : p.replace(/\.(jpe?g|png|webp)$/i, '') + '-t.jpg'; }
+function fmtDay(iso){ var d = new Date(iso), t = new Date(), y = new Date(t - 864e5);
+  if(d.toDateString() === t.toDateString()) return 'Today';
+  if(d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' }); }
+function fmtTime(iso){ return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+var toastT;
+function toast(t){ var el = document.getElementById('toast'); if(!el){ el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(function(){ el.hidden = true; }, 3200); }
+
+var ICON = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.800 6 5"/><path d="M16 5.200a3.200 3.200 0 0 1 0 5.800M18 14.500c1.700.700 2.700 2.200 3 4.500"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+  nav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.500l7 3.500 3.500 7z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="width:20px;height:20px;color:var(--muted);flex:none"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/></svg>'
+};
+
+/* ---- the status bar: one rule for every job --------------------------------------------- */
+function stepOf(p, ev){
+  var st = p.stage || 'Lead';
+  if(st === 'Completed' || st === 'Invoiced' || st === 'Closed') return 5;
+  if(st === 'Scheduled') return (ev && ev.crewStarted) ? 4 : 3;
+  if(st === 'Approved') return 2;
+  /* Lead, Prospect, OnHold, Lost: Inspected when there is evidence of an inspection */
+  return (ev && ev.inspected) ? 1 : 0;
+}
+function offWord(p){ return p.stage === 'Lost' ? 'Lost' : p.stage === 'OnHold' ? 'On hold' : ''; }
+function stageDot(i){ return i >= 5 ? 'var(--done)' : i === 4 ? 'var(--now)' : i === 3 ? 'var(--slate)' : i === 2 ? '#1E8A8A' : i === 1 ? 'var(--blue)' : 'var(--wait)'; }
+
+/* ---- data --------------------------------------------------------------------------------- */
+async function loadClients(){
+  var r = await sb.from('projects').select('id,name,address,street,city,phone,stage,checklist,updated_at,created_at').order('updated_at', { ascending: false }).limit(1000);
+  if(r.error) throw r.error;
+  S.clients = r.data || [];
+  /* evidence for the bar, for the whole list in two small reads (a failure leaves the
+     bar on what the stage alone says, never an error) */
+  S.evidence = {};
+  S.clients.forEach(function(p){
+    var c = ck(p);
+    S.evidence[p.id] = { inspected: Array.isArray(c.insp_photos) && c.insp_photos.length > 0, crewStarted: false };
+  });
+  try{
+    var d = await sb.from('inspection_reports').select('project_id,title').limit(3000);
+    if(!d.error) (d.data || []).forEach(function(x){ if(x.project_id && S.evidence[x.project_id] && isInspTitle(x.title)) S.evidence[x.project_id].inspected = true; });
+  }catch(e){}
+  try{
+    var c2 = await sb.from('project_photos').select('project_id').eq('source', 'camera').gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).limit(2000);
+    if(!c2.error) (c2.data || []).forEach(function(x){ if(S.evidence[x.project_id]) S.evidence[x.project_id].crewStarted = true; });
+  }catch(e){}
+}
+/* the Cardinal app keeps estimates, contracts, work orders and invoices in the same table as
+   inspection reports and tells them apart by the title's first words; an inspection report
+   is what is left */
+function isInspTitle(t){
+  var x = String(t || '').trim().replace(/^EST-\d{4}-\d+\s*—\s*/i, '');
+  return !!x && !/^(estimate|siding estimate|window estimate|andersen estimate|gutter estimate|repair estimate|contract|work order|invoice|change order)/i.test(x);
+}
+async function sign(rows){
+  var paths = [];
+  rows.forEach(function(r){ if(r.storage_path){ paths.push(r.storage_path); var t = thumbOf(r.storage_path); if(t) paths.push(t); } });
+  if(!paths.length) return rows;
+  var res = await sb.storage.from('photos').createSignedUrls(paths, 3600);
+  var by = {};
+  if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, i){ if(d && d.signedUrl && !d.error) by[d.path || paths[i]] = d.signedUrl; });
+  rows.forEach(function(r){ r._src = by[r.storage_path] || r.data || ''; r._thumb = by[thumbOf(r.storage_path)] || r._src; });
+  return rows;
+}
+var PCOLS = 'id,project_id,data,storage_path,created_by,created_at,section,caption,taken_at,received_at,lat,lng,place_accuracy_m,heading_deg,taken_by,source,stage_mark';
+async function loadPhotos(pid, before){
+  var q = sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid);
+  if(before) q = q.lte('created_at', before);
+  var r = await q.order('created_at', { ascending: false }).limit(before ? PAGE + 5 : PAGE);
+  if(r.error) throw r.error;
+  var rows = await sign(r.data || []);
+  if(!before){ S.photos = rows; S.total = typeof r.count === 'number' ? r.count : rows.length; }
+  else {
+    var have = {}; S.photos.forEach(function(x){ have[x.id] = 1; });
+    var older = rows.filter(function(x){ return !have[x.id]; }).slice(0, PAGE);
+    if(!older.length) S.total = S.photos.length;
+    S.photos = S.photos.concat(older);
+  }
+  /* the crew has started when a camera photo exists from the last two weeks (slice 1's rule;
+     the install date takes over when the crew link ships) */
+  var ev = S.evidence[pid] || (S.evidence[pid] = {});
+  ev.crewStarted = ev.crewStarted || S.photos.some(function(x){ return x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5; });
+}
+
+/* ---- screens ------------------------------------------------------------------------------- */
+function tabbar(){
+  return '<nav class="tabbar" aria-label="Perch">' +
+    '<button class="tab" data-go="list"' + (S.view === 'list' ? ' aria-current="page"' : '') + '>' + ICON.people + 'Clients</button>' +
+    '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>' +
+    '<button class="tab" data-go="signout">' + ICON.out + 'Sign out</button></nav>';
+}
+function renderSignIn(msg){
+  app.innerHTML = '<main class="signin"><h1>Perch</h1><p>Cardinal job photos. Sign in with your Cardinal login.</p>' +
+    '<form id="si"><label class="field">Email<input id="siEmail" type="email" autocomplete="username" required></label>' +
+    '<label class="field">Password<input id="siPass" type="password" autocomplete="current-password" required></label>' +
+    '<button class="primary" type="submit">Sign in</button><p class="msg" id="siMsg" role="alert">' + esc(msg || '') + '</p></form></main>';
+  document.getElementById('si').addEventListener('submit', async function(e){
+    e.preventDefault();
+    var m = document.getElementById('siMsg'); m.textContent = '';
+    var r = await sb.auth.signInWithPassword({ email: document.getElementById('siEmail').value.trim(), password: document.getElementById('siPass').value });
+    if(r.error){ m.textContent = 'That email and password did not sign in. Check them and try again.'; return; }
+    boot();
+  });
+}
+function shownClients(){
+  var q = S.q.trim().toLowerCase();
+  var r = S.clients.filter(function(p){
+    if(S.stage && stepName(p) !== S.stage) return false;
+    return !q || [p.name, p.address, p.street, p.city, p.phone].join(' ').toLowerCase().indexOf(q) !== -1;
+  });
+  if(S.sort === 'az') r = r.slice().sort(function(a, b){ return String(a.name || '').localeCompare(String(b.name || '')); });
+  return r;
+}
+function stepName(p){ return offWord(p) || STEPS[stepOf(p, S.evidence[p.id])]; }
+function renderList(){
+  S.view = 'list';
+  var r = shownClients();
+  var stages = ['', 'Lead', 'Inspected', 'Approved', 'Scheduled', 'In progress', 'Complete'];
+  app.innerHTML = '<main class="wrap"><div class="top"><h1>Clients</h1><span class="count">' + r.length + '</span></div>' +
+    '<label class="search">' + ICON.search + '<input id="q" type="search" placeholder="Name, address or phone" aria-label="Search clients" value="' + esc(S.q) + '"></label>' +
+    '<div class="chips" role="group" aria-label="Sort and filter">' +
+      '<button class="chip" data-sort="recent" aria-pressed="' + (S.sort === 'recent') + '">Most recent</button>' +
+      '<button class="chip" data-sort="az" aria-pressed="' + (S.sort === 'az') + '">A–Z</button>' +
+      stages.slice(1).map(function(s){ return '<button class="chip" data-stage="' + s + '" aria-pressed="' + (S.stage === s) + '">' + s + '</button>'; }).join('') +
+    '</div><div id="rows">' + rowsHtml(r) + '</div></main>' + tabbar();
+}
+function rowsHtml(r){
+  if(!r.length) return '<div class="empty">No clients match. Clear the search or the filter.</div>';
+  return r.slice(0, 200).map(function(p){
+    var off = offWord(p), i = stepOf(p, S.evidence[p.id]);
+    return '<button class="card client" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
+      '<span class="mid"><b>' + esc(p.name || 'No name') + '</b><span class="sub">' + esc(place(p) || 'No address yet') + '</span></span>' +
+      '<span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></button>';
+  }).join('') + (r.length > 200 ? '<div class="empty">Showing the first 200. Search to narrow it down.</div>' : '');
+}
+function barHtml(p, ev){
+  var i = stepOf(p, ev), off = offWord(p);
+  return '<div class="bar' + (off ? ' off' : '') + '" role="img" aria-label="' + esc(off ? off + '. Reached ' + STEPS[i] : 'Step ' + (i + 1) + ' of 6: ' + STEPS[i]) + '">' +
+    STEPS.map(function(s, k){ return '<span class="step' + (k < i ? ' done' : k === i ? ' now' : '') + '">' + s + '</span>'; }).join('') + '</div>' +
+    (off ? '<p class="offnote">' + off + '</p>' : '');
+}
+function galleryHtml(){
+  if(!S.photos.length) return '<div class="empty">No photos yet. Tap the camera to take the first one.</div>';
+  var groups = [], by = {};
+  S.photos.forEach(function(ph){
+    var d = new Date(ph.taken_at || ph.created_at).toDateString();
+    if(!by[d]){ by[d] = { iso: ph.taken_at || ph.created_at, who: {}, rows: [] }; groups.push(by[d]); }
+    by[d].rows.push(ph); by[d].who[ph.taken_by || String(ph.created_by || '').split('@')[0] || 'Unknown'] = 1;
+  });
+  var html = groups.map(function(g){
+    return '<p class="day">' + esc(fmtDay(g.iso)) + ' · ' + esc(Object.keys(g.who).join(', ')) + ' · ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</p><div class="grid">' +
+      g.rows.map(function(ph){ return '<button class="ph" data-ph="' + esc(ph.id) + '" aria-label="Open photo"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + '</button>'; }).join('') + '</div>';
+  }).join('');
+  var left = Math.max(0, S.total - S.photos.length);
+  if(left) html += '<button class="more" id="earlier">Show ' + Math.min(PAGE, left) + ' earlier photo' + (Math.min(PAGE, left) === 1 ? '' : 's') + ' (' + left + ' more)</button>';
+  return html;
+}
+function renderProfile(){
+  S.view = 'profile';
+  var p = S.clients.find(function(x){ return x.id === S.pid; });
+  if(!p) return renderList();
+  var ev = S.evidence[p.id] || {};
+  var maps = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.address || place(p));
+  app.innerHTML = '<main class="wrap"><div class="top"><button class="iconbtn" data-go="list" aria-label="Back to clients">' + ICON.back + '</button><div style="min-width:0"><h1>' + esc(p.name || 'No name') + '</h1><p class="addr">' + esc(place(p) || 'No address yet') + '</p></div></div>' +
+    '<div class="acts">' + (p.phone ? '<button class="act solid" id="call">' + ICON.phone + 'Call</button>' : '') +
+      (place(p) ? '<a class="act" href="' + esc(maps) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') + '</div>' +
+    '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + (S.total ? S.total + (S.total === 1 ? ' photo' : ' photos') : '') + '</span></div>' + barHtml(p, ev) + '</section>' +
+    '<div class="ghead"><h2>Photos</h2><span>' + (S.total > S.photos.length ? S.photos.length + ' of ' + S.total : S.photos.length) + '</span></div>' +
+    '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
+}
+function renderViewer(id){
+  var ph = S.photos.find(function(x){ return String(x.id) === String(id); }); if(!ph) return;
+  var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo');
+  var lib = ph.source === 'library', when = ph.taken_at || ph.created_at;
+  var lines = lib
+    ? '<b>Added from phone · not stamped</b>Reached Cardinal ' + esc(fmtTime(ph.received_at || ph.created_at))
+    : '<b>' + esc(fmtTime(when)) + '</b>' + (ph.lat != null ? esc(Number(ph.lat).toFixed(4) + ', ' + Number(ph.lng).toFixed(4)) + (ph.place_accuracy_m ? ' · within ' + Math.round(ph.place_accuracy_m) + ' m' : '') + '<br>' : '') +
+      (ph.received_at ? 'received ' + esc(new Date(ph.received_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) : '') + (ph.taken_by ? ' · ' + esc(ph.taken_by) : '');
+  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo" style="color:#fff">' + ICON.x + '</button><b>' + (S.photos.indexOf(ph) + 1) + ' of ' + S.total + '</b><span style="width:44px"></span></div>' +
+    '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div></div>' +
+    '<div class="sfoot">' + esc(ph.caption || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>';
+  document.body.appendChild(el);
+  document.getElementById('vClose').onclick = function(){ el.remove(); };
+  document.getElementById('vClose').focus();
+}
+
+/* ---- the camera: keep the original, stamp it, make the copies the album already reads ------- */
+function scale(file, max, q){
+  return new Promise(function(resolve, reject){
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function(){
+      var k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(b){ b ? resolve(b) : reject(new Error('could not make the copy')); }, 'image/jpeg', q);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('this phone could not open the photo')); };
+    img.src = url;
+  });
+}
+async function sha256(file){
+  var buf = await file.arrayBuffer(), h = await crypto.subtle.digest('SHA-256', buf);
+  return Array.prototype.map.call(new Uint8Array(h), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+function whereAmI(){
+  return new Promise(function(resolve){
+    if(!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(function(g){ resolve({ lat: g.coords.latitude, lng: g.coords.longitude, acc: g.coords.accuracy }); }, function(){ resolve(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
+  });
+}
+async function addPhotos(files, source){
+  var pid = S.pid; if(!pid || !files.length) return;
+  var takenAt = source === 'camera' ? new Date().toISOString() : null;
+  var here = source === 'camera' ? await whereAmI() : null;
+  var who = (S.user && S.user.email) || null, name = who ? who.split('@')[0] : null;
+  var ok = 0, bad = [];
+  for(var i = 0; i < files.length; i++){
+    toast('Saving photo ' + (i + 1) + ' of ' + files.length + '…');
+    var f = files[i], stem = 'projects/' + pid + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
+    var ext = (String(f.name || '').match(/\.([a-z0-9]{2,5})$/i) || [0, 'jpg'])[1].toLowerCase();
+    var orig = 'projects/' + pid + '/orig/' + stem.split('/').pop() + '.' + ext, spath = stem + '.jpg';
+    try{
+      var print = await sha256(f);
+      var up0 = await sb.storage.from('photos').upload(orig, f, { contentType: f.type || 'image/jpeg', cacheControl: '31536000', upsert: false });
+      if(up0.error) throw up0.error;
+      var disp = await scale(f, DISP.max, DISP.q);
+      var up1 = await sb.storage.from('photos').upload(spath, disp, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
+      if(up1.error) throw up1.error;
+      try{ await sb.storage.from('photos').upload(thumbOf(spath), await scale(f, TILE.max, TILE.q), { contentType: 'image/jpeg', cacheControl: '31536000', upsert: true }); }catch(tErr){}
+      var row = { project_id: pid, data: sb.storage.from('photos').getPublicUrl(spath).data.publicUrl, storage_path: spath, created_by: who,
+        taken_at: takenAt, taken_by: name, source: source, original_path: orig, original_sha256: print,
+        lat: here ? here.lat : null, lng: here ? here.lng : null, place_accuracy_m: here ? here.acc : null };
+      var ins = await sb.from('project_photos').insert(row);
+      if(ins.error){ try{ await sb.storage.from('photos').remove([orig, spath, thumbOf(spath)]); }catch(e2){} throw ins.error; }
+      ok++;
+    }catch(err){ bad.push((f.name ? f.name + ': ' : '') + (err.message || err)); }
+  }
+  toast(bad.length ? ('Saved ' + ok + ' of ' + files.length + '. Not saved: ' + bad.join(' · ')) : ('Saved ' + ok + (ok === 1 ? ' photo' : ' photos') + (source === 'camera' && !here ? ' (no location: the phone did not share it)' : '')));
+  if(S.pid === pid){ await loadPhotos(pid); renderProfile(); }
+}
+function openPick(){
+  if(S.view !== 'profile'){ toast('Open a client first, then take photos for that job.'); return; }
+  var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim';
+  var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Add photos');
+  var c = S.clients.find(function(x){ return x.id === S.pid; }) || {};
+  p.innerHTML = '<h3>Photos for ' + esc(c.name || 'this client') + '</h3><p>' + esc(place(c)) + '</p>' +
+    '<button class="act solid" id="pCam">' + ICON.cam + 'Take a photo</button>' +
+    '<button class="act" id="pLib">Choose from my phone</button>' +
+    '<p style="margin:0;font-size:14px">A photo taken here is stamped with the time and place. One chosen from the phone is marked "added from phone" and is not stamped.</p>';
+  document.body.appendChild(s); document.body.appendChild(p);
+  var shut = function(){ s.remove(); p.remove(); };
+  s.onclick = shut;
+  document.getElementById('pCam').onclick = function(){ shut(); document.getElementById('camIn').click(); };
+  document.getElementById('pLib').onclick = function(){ shut(); document.getElementById('libIn').click(); };
+  document.getElementById('pCam').focus();
+}
+document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []); e.target.value = ''; addPhotos(f, 'camera'); });
+document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []).slice(0, PAGE); e.target.value = ''; addPhotos(f, 'library'); });
+
+/* ---- wiring -------------------------------------------------------------------------------- */
+async function openClient(pid){
+  S.pid = pid; S.photos = []; S.total = 0;
+  var p = S.clients.find(function(x){ return x.id === pid; });
+  app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
+  try{ await loadPhotos(pid); }catch(e){ toast('Could not load this client: ' + (e.message || e)); }
+  renderProfile(); window.scrollTo(0, 0);
+}
+app.addEventListener('click', async function(e){
+  var t = e.target.closest('[data-pid],[data-go],[data-sort],[data-stage],[data-ph],#shoot,#earlier,#call');
+  if(!t) return;
+  if(t.id === 'shoot') return openPick();
+  if(t.id === 'call'){ var p = S.clients.find(function(x){ return x.id === S.pid; });
+    /* shows the number first; a second tap dials, so a pocket tap never calls */
+    if(t.dataset.armed){ location.href = 'tel:' + String(p.phone).replace(/[^\d+]/g, ''); return; }
+    t.dataset.armed = '1'; t.innerHTML = ICON.phone + esc(p.phone); return; }
+  if(t.id === 'earlier'){ t.disabled = true; t.textContent = 'Loading earlier photos…';
+    try{ await loadPhotos(S.pid, S.photos[S.photos.length - 1].created_at); }catch(err){ toast('Could not load earlier photos.'); }
+    document.getElementById('gal').innerHTML = galleryHtml(); return; }
+  if(t.dataset.ph) return renderViewer(t.dataset.ph);
+  if(t.dataset.pid) return openClient(t.dataset.pid);
+  if(t.dataset.sort){ S.sort = t.dataset.sort; return renderList(); }
+  if(t.dataset.stage != null && t.hasAttribute('data-stage')){ S.stage = S.stage === t.dataset.stage ? '' : t.dataset.stage; return renderList(); }
+  if(t.dataset.go === 'list'){ S.pid = null; return renderList(); }
+  if(t.dataset.go === 'signout'){ await sb.auth.signOut(); S.user = null; return renderSignIn(); }
+});
+app.addEventListener('input', function(e){ if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('rows').innerHTML = rowsHtml(shownClients()); } });
+async function boot(){
+  var s = await sb.auth.getSession();
+  S.user = s && s.data && s.data.session ? s.data.session.user : null;
+  if(!S.user) return renderSignIn();
+  app.innerHTML = '<main class="wrap"><div class="empty">Loading clients…</div></main>';
+  try{ await loadClients(); }catch(e){ return renderSignIn('Could not load clients: ' + (e.message || e)); }
+  /* the Cardinal app's "Open in Perch" passes the client's id as ?p= ; an id the signed-in
+     person cannot see simply is not in the list, so it lands on the list */
+  var want = null;
+  try{ want = new URLSearchParams(location.search).get('p'); }catch(e){}
+  if(want && S.clients.some(function(x){ return x.id === want; })) return openClient(want);
+  renderList();
+}
+window.Perch = { boot: boot, state: S, stepOf: stepOf, build: PERCH_BUILD };
+boot();
+</script>
+</body>
+</html>

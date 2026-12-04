@@ -11173,3 +11173,16 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | What | Where | Notes |
 |---|---|---|
 | **The Photo Album holds every photo** | `GAL_MAX` (now the page and the per-add batch), `galTotal`, `galCountText()`; `photoDb.pageByProject(id, limit, before)`, `photoDb.listByIds(id, ids)`; `galEarlierSync()`, `galShowEarlier()`, `#galEarlier`; `loadGallery()` | The album used to stop at 50 ("Gallery is full"). It now opens on its newest 50 and a button below the grid brings in the 50 before them. Adding from the phone, the several-photos camera (`mcRoom`) and the CompanyCam copy panel (`galCcAdd`) take 50 per go with no album limit. Inspection Photos load by id, so a pick from before the first page still shows. The counter reads "45 photos" or "50 of 130 photos". Not changed: the quick-inspection flow's own 50-photo limit (`qi`), and every other `photoDb.listByProject` caller, which still loads the whole album. |
+
+## Build 1510 (4 Dec 2026) - Perch slice 1, and its two doors
+
+| Thing | Where |
+|---|---|
+| **Perch**, the job-photo app (separate application) | `perch/index.html` + `perch/manifest.json` + icons. Own stamp `PERCH_BUILD` ("perch 1"), own session key `cr-perch-auth`, test seam `window.PERCH_TEST_CLIENT` |
+| Sign-in, one client list (search, Most recent / A-Z, stage chips) | `renderSignIn()`, `renderList()`; reads `projects`, so the database's rule decides which clients a rep sees |
+| The status bar: Lead, Inspected, Approved, Scheduled, In progress, Complete | `stepOf()`; one bar for every job (Theo, 4 Dec); Lost / On hold grey it |
+| Client profile + by-day gallery, 50 at a time | `renderProfile()`, `galleryHtml()`, `loadPhotos()` (the 1509 paging) |
+| The stamped camera | `addPhotos()`: original kept untouched under `projects/<id>/orig/` with a SHA-256, display copy + `-t.jpg` tile where the album expects them, one `project_photos` row with the stamp columns from `02_photo_stamp.sql` (applied 4 Dec) |
+| Drawer row "Perch - job photos" | `data-nav="perch"`, handler beside `desk` |
+| "Open in Perch" on the Photo Album | `#galPerchBtn`, passes `?p=<project id>` |
+

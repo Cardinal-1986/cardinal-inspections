@@ -4424,6 +4424,11 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
                count is a data-tc-unread attribute painted by CSS, so this text stays "Team Chat". -->
           <button class="navopt" data-nav="teamchat" data-cri="teamchat lg">Team Chat</button>
 
+          <!-- 1510: Perch is a SEPARATE APP in /perch/ (the Visualizer's pattern), not a screen in
+               this file. One row for every desk; a rep sees only their own clients there because
+               the database's own rule on projects decides it, not this row. -->
+          <button class="navopt" data-nav="perch" data-cri="camera lg">Perch &middot; job photos</button>
+
           <div class="navsec">Sell</div>
           <button class="navopt" data-nav="quickinsp" data-cri="camera lg">Quick Inspection</button>
           <button class="navopt" data-nav="inspections" data-cri="search lg">Inspections</button>
@@ -4517,7 +4522,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1509<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1510<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -5275,6 +5280,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
       <div class="galtools" style="margin:6px 0 10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
         <button class="btn" id="galCamBtn">Take photos</button>
         <button class="btn ghost" id="galAddBtn">&#43; Add from phone</button>
+        <a class="btn ghost" id="galPerchBtn" href="/perch/" style="text-decoration:none;" title="Open this client in Perch, the job-photo app">Open in Perch</a>
         <button class="chipbtn" id="galCcBtn" style="display:none;">From CompanyCam</button>
         <button class="btn" id="galInspBtn">&#10145;&#65039; Add checked to Inspection Photos</button>
         <button class="btn" id="galInspRmBtn" style="display:none;">&#10060; Remove checked from Inspection</button>
@@ -16394,6 +16400,10 @@ document.getElementById('galCcQ').addEventListener('keydown', function(e){
 document.getElementById('galCcGrid').addEventListener('change', function(e){
   if(e.target && e.target.matches && e.target.matches('[data-gcc-pick]')) galCcRefreshN();
 });
+/* 1510: the album's door into Perch carries the client's id, so Perch opens on the same job. */
+document.getElementById('galPerchBtn').addEventListener('click', function(){
+  try{ this.href = (window.CR_PERCH_URL || '/perch/') + (currentProject && currentProject.id ? '?p=' + encodeURIComponent(currentProject.id) : ''); }catch(_e){}
+});
 document.getElementById('galInspBtn').addEventListener('click', async function(){
   if(!currentProject) return;
   var ids = Object.keys(galChecked).map(String);
@@ -23070,6 +23080,7 @@ navMenu.addEventListener('click', function(e){
   /* 679's rule: the Desk is a standalone page with its own sign-in -
      location.href, not window.open (no tab inside an installed PWA). */
   else if(nav === 'desk'){ window.location.href = '/supplement.html'; }
+  else if(nav === 'perch'){ window.location.href = (window.CR_PERCH_URL || '/perch/'); }
   /* 953: the Production and Community sections' rows - each routes the way
      the banner's own data-go switch does, one behaviour per destination. */
   else if(nav === 'prodboard'){ if(window.CardinalProduction && typeof window.CardinalProduction.open === 'function') window.CardinalProduction.open(); }
@@ -47657,6 +47668,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1510, d:'2026-12-04', t:'Perch, the job-photo app, has a door', s:'Perch is Cardinal\u2019s own app for job photos. It is a separate app with its own home-screen icon, and it uses your Cardinal sign-in. Two ways in from here: <b>Perch \u00b7 job photos</b> in the menu, and <b>Open in Perch</b> on any client\u2019s Photo Album, which opens that same client there. A photo taken in Perch is stamped with the time and place and shows up in the Photo Album here.' },
   { b: 1509, d:'2026-12-04', t:'The Photo Album holds every photo', s:'An album used to stop at 50 photos. It has no limit now. It opens on the newest 50, and a button below them shows the 50 before those, as many times as you need. Adding from the phone, the camera or CompanyCam still takes 50 at a time. An album with 50 or fewer looks the same as before.' },
   { b: 1505, d:'2026-12-03', t:'Behind the scenes: the code check is green again', s:'No change you can see. The automatic code check had been failing on every update since build 1485. It was flagging page code that works, plus two harmless extra values passed to Team Chat\u2019s scroll-to-newest step. Those two are removed, so the check can catch a real mistake again.' },
   { b: 1503, d:'2026-12-02', t:'Scopes are saved to the client\u2019s Documents', s:'A Scope of Loss uploaded on the Scope of Loss card is now saved in the client\u2019s insurance Documents before it is read. Before, the card read the numbers onto the claim and did not keep the file.' },

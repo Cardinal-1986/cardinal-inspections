@@ -1,0 +1,157 @@
+// gate_perch1.mjs — Perch slice 1 (perch/index.html), in headless Chromium against a fake client.
+// Usage: node gate_perch1.mjs [path-to-perch-index.html]
+// Env: PW_HOME (folder holding node_modules/playwright-core), PW_CHROME (chromium executable).
+import { createRequire } from 'module';
+import { pathToFileURL } from 'url';
+import path from 'path';
+import fs from 'fs';
+const require = createRequire(path.join(process.env.PW_HOME || process.cwd(), 'x.js'));
+const { chromium } = require('playwright-core');
+const file = path.resolve(process.argv[2] || 'perch/index.html');
+let fails = 0, n = 0;
+const ok = (c, what) => { n++; if (!c) fails++; console.log((c ? 'PASS ' : 'FAIL ') + what); };
+
+const FAKE = () => {
+  const now = Date.now();
+  const iso = (d) => new Date(now - d * 864e5).toISOString();
+  const projects = [
+    { id: 'a1', name: 'Test Alder', address: '1 Alder Way, Dayton, OH', street: '1 Alder Way', city: 'Dayton', phone: '(937) 555-0101', stage: 'Prospect', checklist: '{}', updated_at: iso(1) },
+    { id: 'b2', name: 'Test Birch', address: '2 Birch Rd, Kettering, OH', street: '2 Birch Rd', city: 'Kettering', phone: '', stage: 'Lead', checklist: JSON.stringify({ insp_photos: ['x'] }), updated_at: iso(2) },
+    { id: 'c3', name: 'Test Cedar', address: '3 Cedar Ct, Vandalia, OH', street: '3 Cedar Ct', city: 'Vandalia', phone: '', stage: 'Scheduled', checklist: '{}', updated_at: iso(3) },
+    { id: 'd4', name: 'Test Dogwood', address: '4 Dogwood Dr, Troy, OH', street: '4 Dogwood Dr', city: 'Troy', phone: '', stage: 'Invoiced', checklist: '{}', updated_at: iso(4) },
+    { id: 'e5', name: 'Test Elm', address: '5 Elm St, Dayton, OH', street: '5 Elm St', city: 'Dayton', phone: '', stage: 'Lost', checklist: '{}', updated_at: iso(5) },
+    { id: 'f6', name: 'Test Fir', address: '6 Fir Ln, Dayton, OH', street: '6 Fir Ln', city: 'Dayton', phone: '', stage: 'Approved', checklist: '{}', updated_at: iso(6) }
+  ];
+  const photos = [];
+  for (let i = 0; i < 130; i++) photos.push({ id: 'p' + i, project_id: 'a1', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'rep@cardinal.test', created_at: new Date(now - i * 3600e3).toISOString(), source: i === 0 ? 'library' : (i === 1 ? 'camera' : null), taken_at: i === 1 ? new Date(now - 3600e3).toISOString() : null, lat: i === 1 ? 39.88 : null, lng: i === 1 ? -84.2 : null, place_accuracy_m: i === 1 ? 6 : null, received_at: new Date(now - i * 3600e3 + 9000).toISOString(), taken_by: i === 1 ? 'rep' : null });
+  photos.push({ id: 'c0', project_id: 'c3', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'crew@cardinal.test', created_at: iso(0.1), source: 'camera', taken_at: iso(0.1) });
+  const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
+  projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
+  const calls = { inserts: [], uploads: [], removed: [] };
+  const table = (name) => {
+    const st = { name, filters: [], lte: null, lim: null, count: false };
+    const q = {
+      select(_c, o) { st.count = !!(o && o.count); return q; },
+      eq(k, v) { st.filters.push([k, v]); return q; },
+      lte(k, v) { st.lte = [k, v]; return q; },
+      gte(k, v) { st.gte = [k, v]; return q; },
+      order() { return q; },
+      limit(n) { st.lim = n; return q; },
+      insert(row) { calls.inserts.push({ table: name, row }); if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
+      then(res) {
+        let rows = name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.slice() : name === 'inspection_reports' ? reports.slice() : [];
+        st.filters.forEach(([k, v]) => { rows = rows.filter(r => r[k] === v); });
+        const total = rows.length;
+        if (st.lte) rows = rows.filter(r => r[st.lte[0]] <= st.lte[1]);
+        if (st.gte) rows = rows.filter(r => r[st.gte[0]] >= st.gte[1]);
+        if (name === 'project_photos') rows.sort((a, b) => a.created_at < b.created_at ? 1 : -1);
+        if (st.lim) rows = rows.slice(0, st.lim);
+        return Promise.resolve({ data: rows, error: null, count: st.count ? total : null }).then(res);
+      }
+    };
+    return q;
+  };
+  window.__calls = calls;
+  window.PERCH_TEST_CLIENT = {
+    auth: {
+      getSession: () => Promise.resolve({ data: { session: window.__signedOut ? null : { user: { email: 'rep@cardinal.test' } } } }),
+      signInWithPassword: () => Promise.resolve({ error: { message: 'no' } }),
+      signOut: () => { window.__signedOut = true; return Promise.resolve({}); }
+    },
+    from: table,
+    storage: { from: () => ({
+      createSignedUrls: () => Promise.resolve({ data: [], error: null }),
+      upload: (p, f) => { calls.uploads.push({ path: p, size: f.size, type: f.type }); return Promise.resolve({ error: null }); },
+      remove: (a) => { calls.removed.push(a); return Promise.resolve({}); },
+      getPublicUrl: (p) => ({ data: { publicUrl: 'https://example.test/' + p } })
+    }) }
+  };
+};
+
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROME || undefined });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: 39.8876, longitude: -84.1994, accuracy: 7 }, permissions: ['geolocation'] });
+await ctx.route('**/*', (r) => { const u = r.request().url(); return u.startsWith('file:') || u.startsWith('data:') || u.startsWith('blob:') ? r.continue() : r.fulfill({ status: 200, contentType: u.includes('supabase-js') ? 'application/javascript' : 'text/css', body: '' }); });
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+await page.addInitScript(FAKE);
+const src = fs.readFileSync(file, 'utf8');
+
+await page.goto(pathToFileURL(file).href);
+await page.waitForSelector('.client');
+ok(await page.locator('.client').count() === 7, 'the list shows all seven clients');
+const txt = await page.locator('#rows').innerText();
+ok(/Test Alder[\s\S]*Lead/.test(txt), 'a Prospect with no inspection reads Lead');
+ok(/Test Birch[\s\S]*?Inspected/.test(txt), 'a Lead with inspection photos reads Inspected');
+ok(/Test Gum[\s\S]*?Inspected/.test(txt), 'a Lead with an inspection report reads Inspected');
+ok(/Test Cedar[\s\S]*?In progress/.test(txt), 'on the list, Scheduled with a fresh camera photo reads In progress');
+ok(/Test Dogwood[\s\S]*?Complete/.test(txt) && /Test Elm[\s\S]*?Lost/.test(txt), 'Invoiced reads Complete; Lost reads Lost');
+ok(!/insurance|retail/i.test(await page.locator('body').innerText()) && !/>\s*(Insurance|Retail)\s*</.test(src), 'the two job-kind words appear nowhere on screen');
+ok(!/Claim filed/i.test(src), 'no claim step in the file');
+await page.fill('#q', 'kettering');
+ok(await page.locator('.client').count() === 1, 'search narrows by city');
+await page.fill('#q', '');
+await page.click('[data-stage="Approved"]');
+ok(await page.locator('.client').count() === 1 && /Test Fir/.test(await page.locator('#rows').innerText()), 'the Approved filter shows only the approved job');
+await page.click('[data-stage="Approved"]');
+await page.click('#shoot');
+ok(/Open a client first/.test(await page.locator('#toast').innerText()), 'the camera on the list asks for a client first');
+
+await page.click('[data-pid="a1"]');
+await page.waitForSelector('.bar');
+ok(await page.locator('.step').count() === 6, 'the bar has six steps');
+ok((await page.locator('.step').allInnerTexts()).join('|') === 'Lead|Inspected|Approved|Scheduled|In progress|Complete', 'the six steps are the settled ones, in order');
+ok(await page.locator('.ph').count() === 50, 'the gallery opens on 50 photos');
+ok(/50 of 130/.test(await page.locator('.ghead').innerText()), 'the header says 50 of 130');
+await page.click('#earlier'); await page.waitForFunction(() => document.querySelectorAll('.ph').length === 100);
+ok(true, 'Show earlier loads the next 50');
+await page.click('#earlier'); await page.waitForFunction(() => document.querySelectorAll('.ph').length === 130);
+ok(await page.locator('#earlier').count() === 0, 'at 130 of 130 the button is gone');
+ok(await page.locator('.ph em').count() === 1, 'one photo is marked From phone');
+await page.click('[data-ph="p1"]');
+const st = await page.locator('#viewer .stamp').innerText();
+ok(/39\.8800, -84\.2000/.test(st) && /within 6 m/.test(st) && /received/.test(st), 'a camera photo shows time, place, accuracy and time received');
+await page.click('#vClose');
+await page.click('[data-ph="p0"]');
+ok(/not stamped/.test(await page.locator('#viewer .stamp').innerText()), 'a phone-library photo says it is not stamped');
+await page.click('#vClose');
+await page.click('#call');
+ok(/555-0101/.test(await page.locator('#call').innerText()), 'Call shows the number before it dials');
+
+// the camera path: a real JPEG through the file input
+const jpg = await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; c.getContext('2d').fillRect(0, 0, 2400, 1800); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; });
+await page.setInputFiles('#camIn', { name: 'shot.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.waitForFunction(() => window.__calls.inserts.length === 1);
+const c1 = await page.evaluate(() => window.__calls);
+const row = c1.inserts[0].row;
+ok(c1.uploads.length === 3 && /\/orig\//.test(c1.uploads[0].path) && /-t\.jpg$/.test(c1.uploads[2].path), 'three uploads: the original, the display copy, the tile');
+ok(c1.uploads[0].size === Buffer.from(jpg, 'base64').length, 'the original goes up byte for byte');
+ok(row.source === 'camera' && !!row.taken_at && /^[0-9a-f]{64}$/.test(row.original_sha256) && row.original_path === c1.uploads[0].path, 'the row carries camera, time taken, the fingerprint and the original path');
+ok(Math.abs(row.lat - 39.8876) < 1e-6 && row.place_accuracy_m === 7, 'the row carries the place and its accuracy');
+ok(row.project_id === 'a1' && row.storage_path === c1.uploads[1].path && !('received_at' in row), 'it is a project_photos row the album reads; time received is left to the server');
+ok(Object.keys(row).every(k => ['project_id', 'data', 'storage_path', 'created_by', 'taken_at', 'taken_by', 'source', 'original_path', 'original_sha256', 'lat', 'lng', 'place_accuracy_m'].includes(k)), 'no unexpected column is written');
+await page.setInputFiles('#libIn', { name: 'old.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.waitForFunction(() => window.__calls.inserts.length === 2);
+const row2 = (await page.evaluate(() => window.__calls)).inserts[1].row;
+ok(row2.source === 'library' && row2.taken_at === null && row2.lat === null, 'a phone-library photo gets no time taken and no place');
+
+await page.click('[data-go="list"]');
+await page.click('[data-pid="c3"]'); await page.waitForSelector('.bar');
+ok(/In progress/.test(await page.locator('.status .row b').innerText()), 'Scheduled with a fresh camera photo reads In progress');
+await page.click('[data-go="list"]');
+await page.click('[data-pid="e5"]'); await page.waitForSelector('.bar');
+ok(await page.locator('.bar.off').count() === 1 && /Lost/.test(await page.locator('.offnote').innerText()), 'a Lost job greys the bar and says Lost');
+
+await page.goto(pathToFileURL(file).href + '?p=c3'); await page.waitForSelector('.bar');
+ok(/Test Cedar/.test(await page.locator('h1').innerText()), '?p= opens that client');
+await page.goto(pathToFileURL(file).href + '?p=nope'); await page.waitForSelector('.client');
+ok(true, 'an unknown ?p= lands on the list');
+const small = await page.evaluate(() => [...document.querySelectorAll('button,a.act,input[type=search]')].filter(e => e.offsetParent && (e.getBoundingClientRect().height < 44)).map(e => e.className || e.id));
+ok(small.length === 0, 'every control on the list is at least 44px tall' + (small.length ? ' — small: ' + small.join(',') : ''));
+await page.click('[data-go="signout"]'); await page.waitForSelector('#si');
+ok(await page.locator('#siPass').getAttribute('type') === 'password', 'signing out returns to the sign-in screen');
+ok(!/service_role|sb_secret|eyJhbGciOi/.test(src) && /sb_publishable_/.test(src), 'the file carries the publishable key and no other secret');
+ok(!/cr-pwaNav|CardinalHeader|hideAllViews/.test(src), 'no CRM code in the file');
+ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
+await browser.close();
+console.log(`\n${n - fails}/${n} passed`);
+process.exit(fails ? 1 : 0);

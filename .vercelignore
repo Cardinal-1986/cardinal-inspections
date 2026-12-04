@@ -101,6 +101,15 @@ spark/
 # Votes live in localStorage — no table, so there is no migration to run and
 # nothing of the business depends on it.
 
+# --- perch/ DELIBERATELY SHIPS (build 1510). Perch, the job-photo app, is a
+#     SEPARATE APPLICATION in its own folder: the Visualizer's pattern, no CRM
+#     code in it (gate_perch1.mjs checks). Gated by its own Supabase sign-in
+#     (storageKey cr-perch-auth); it reads projects and reads/writes
+#     project_photos and the photos bucket under the policies the Photo Album
+#     already runs on. A signed-out visitor sees a sign-in form and nothing
+#     else. It carries the publishable anon key and no other secret. Laid out
+#     as a folder so it can become the root of its own Vercel project later. ---
+
 # --- visualizer/ DELIBERATELY SHIPS (build 807). The Exterior Visualizer is a
 #     SEPARATE APPLICATION — its own file, no CRM code in it at all — served
 #     from this project at /visualizer/ so it is reachable today. It is laid
