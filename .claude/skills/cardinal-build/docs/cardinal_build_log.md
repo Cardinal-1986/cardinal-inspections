@@ -38910,4 +38910,4 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - **Print / share:** builds a plain Letter document and files it on the job through `db.create()`; a second print updates the same document (`win_measure.doc_id`). Its title does not start with "Contract", so it lists with the job's other documents, not under Contracts.
 - **Deliberately not added:** no overlay, no scroll-lock writer, no body observer; `renderProjectDocs()` calls `sync()` so a different client closes an open sheet. No money and no signature on it.
 - **Not done:** the Andersen and ProVia window agreements under + New contract (asked for the same day; the measure sheet was put first). Not run on a real phone.
-
+- **Also in 1513:** `docs/Cardinal_ProVia_Window_Contract.pdf` replaced. One sentence on page 3 (lead times) now reads 6-8 weeks, from Theo's own figure; the other five pages, the T&C and both cancellation notices have identical text (diffed page by page against the 1512 file).
