@@ -56,7 +56,8 @@ CSS = r'''<style id="cr-wms-styles">
 #cr-wms .wms-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 #cr-wms .wms-hdr .wms-seg{grid-column:1/-1}
 @media (min-width:560px){#cr-wms .wms-hdr .wms-seg{grid-column:auto}}
-#cr-wms .wms-grid.off{opacity:.35}
+#cr-wms .wms-samenote{font-size:14px;color:#d7dae0}
+#cr-wms .wms-samenote b{color:#fff}
 #cr-wms .wms-t{min-width:0;min-height:44px;border:1px solid #454b57;border-radius:7px;background:#0e1014;color:#f2f0ea;font:600 12.5px/1.1 'Segoe UI',-apple-system,system-ui,sans-serif;padding:2px 2px;text-align:center;cursor:pointer}
 #cr-wms .wms-t.w2{grid-column:span 2}
 #cr-wms .wms-same{min-height:44px;border:1px solid #454b57;border-radius:22px;background:#0e1014;color:#f2f0ea;font:600 12px/1 'Segoe UI',-apple-system,system-ui,sans-serif;letter-spacing:0;text-transform:none;padding:0 12px;cursor:pointer}
@@ -105,6 +106,8 @@ CSS = r'''<style id="cr-wms-styles">
 :root[data-theme="rb-light"] #cr-wms .wms-rule{background:#f6f6f4;border-color:#c9ccd3}
 :root[data-theme="rb-light"] #cr-wms .wms-sz{background:#fff;border-color:#8a909c}
 :root[data-theme="rb-light"] #cr-wms .wms-szr select{background:#ececea;color:#161616;border-color:#b9bdc6}
+:root[data-theme="rb-light"] #cr-wms .wms-samenote{color:#33383f}
+:root[data-theme="rb-light"] #cr-wms .wms-samenote b{color:#161616}
 :root[data-theme="rb-light"] #cr-wms .wms-warn{color:#7a5200}
 </style>
 '''
@@ -138,7 +141,8 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
         wmsSeg('side', SIDES, w.side, '', 'Side of the house') + '</div>' +
       '<div class="wms-sec"><div class="wms-lab"><span>Window now</span><i>what is there today</i></div>' + tiles('now', w.now, false, 'Window now') + '</div>' +
       '<div class="wms-sec"><div class="wms-lab"><span>Going in</span><span class="wms-labr"><span class="wms-need" data-need="go"' + (noGoing(w) ? '' : ' hidden') + '>Pick one</span>' +
-        '<button type="button" class="wms-same" data-wk="same" data-wv="1" aria-pressed="' + !!w.same + '">Same type as now</button></span></div>' + tiles('going', w.same ? w.now : w.going, !!w.same, 'Going in') + '</div>' +
+        '<button type="button" class="wms-same" data-wk="same" data-wv="1" aria-pressed="' + !!w.same + '">Same type as now</button></span></div>' +
+        (w.same ? '<div class="wms-samenote">' + (w.now ? 'Same as now: <b>' + h(TLAB[w.now] || w.now) + '</b>' : 'Same as now. Pick the window now above.') + '</div>' : tiles('going', w.going, false, 'Going in')) + '</div>' +
       '<div class="wms-sec"><div class="wms-lab"><span>Material</span></div>' + wmsSeg('material', MATS, w.material, '', 'Material going in') +
         '<div class="wms-row2"><label class="wms-in"><small>Inside</small><input type="text" id="wms-ci-' + i + '" data-wt="color_in" value="' + h(w.color_in) + '" autocomplete="off"></label>' +
         '<label class="wms-in"><small>Outside</small><input type="text" id="wms-co-' + i + '" data-wt="color_out" value="' + h(w.color_out) + '" autocomplete="off"></label></div></div>' +
@@ -150,6 +154,11 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
         '<textarea class="wms-note" rows="1" id="wms-n-' + i + '" data-wt="notes" placeholder="Notes for this window" aria-label="Notes for this window">' + h(w.notes) + '</textarea></div>' +
       '<div class="wms-foot"><button type="button" class="wms-btn" data-wact="copy">Copy to next window</button>' + wmsSeg('floor', FLOOR_S, w.floor, '', 'Floor') +
         '<button type="button" class="wms-btn warn" data-wact="rm">' + (S.rm === i ? 'Tap again to remove' : 'Remove') + '</button></div></div>';
+  }
+  function wmsBleed(m){
+    try{ var wrap = m.closest ? m.closest('.wrap') : null, pad = wrap ? parseFloat(getComputedStyle(wrap).paddingLeft) || 0 : 0;
+      var out = (window.innerWidth <= 560 && pad > 14) ? (14 - pad) + 'px' : '';
+      m.style.marginLeft = out; m.style.marginRight = out; }catch(e){}
   }
   function warnText(d){ var n = d.windows.filter(function(w){ return wmsMissing(w).length; }).length; return n ? n + (n === 1 ? ' window is' : ' windows are') + ' missing a size or a type.' : ''; }
   function wmsGrow(t){ if(!t || !t.style) return; t.style.height = 'auto'; t.style.height = Math.max(44, t.scrollHeight || 0) + 'px'; }
@@ -177,7 +186,7 @@ VIEW = r'''  /* 1518: every window is one open card, in the paper card's order. 
       '<div class="wms-acts"><button type="button" class="wms-btn pri" data-wact="print"' + (n && !S.busy ? '' : ' disabled') + '>' + (S.busy ? 'Making the sheet…' : 'Print / PDF') + '</button>' +
       (d.doc_id ? '<button type="button" class="wms-btn" data-wact="opendoc">Open the saved copy to share</button>' : '') +
       '<button type="button" class="wms-btn" data-wact="close">Close</button></div>';
-    m.innerHTML = html; wmsLabel();
+    m.innerHTML = html; wmsLabel(); wmsBleed(m);
     var ns = m.querySelectorAll('.wms-note'); for(var k = 0; k < ns.length; k++) if(ns[k].value) wmsGrow(ns[k]);
   }
 '''

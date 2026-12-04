@@ -4,7 +4,7 @@
  *   A  every window renders open: no accordion row, no Done button
  *   B  a tile stores the full value ("Slider 2" stores "Slider (2-lite)"), on ITS card only,
  *      and redraws only that card
- *   C  Same dims the Going in grid, mirrors Window now and clears going; a tile tap turns Same off
+ *   C  Same hides the Going in grid, says what goes in and clears going; Same off brings the grid back
  *   D  the yellow tags sit on the card and clear as the size is typed, without redrawing the field
  *   E  the floor mover renumbers; Remove still asks twice
  *   F  + 1st floor adds a card with Room focused and carries material / colors / grids
@@ -79,14 +79,20 @@ ok(b.kept0 && b.kept2, 'B  a tile tap redraws only its own card', b);
 
 /* C */
 await tap(p, C(1) + '[data-wk="going"][data-wv="Casement"]'); await wait(60);
+const cH0 = await p.evaluate(() => Math.round(document.querySelector('#cr-wms .wms-card[data-wi="1"]').getBoundingClientRect().height));
 await tap(p, C(1) + '[data-wk="same"]'); await wait(60);
-const c1 = await p.evaluate(() => { const c = document.querySelector('#cr-wms .wms-card[data-wi="1"]'), g = c.querySelectorAll('.wms-grid')[1], on = g.querySelector('[aria-pressed="true"]'); return { off: g.classList.contains('off'), op: getComputedStyle(g).opacity, on: on ? on.getAttribute('data-wv') : null, same: c.querySelector('.wms-same').getAttribute('aria-pressed') }; });
+const c1 = await p.evaluate(() => { const c = document.querySelector('#cr-wms .wms-card[data-wi="1"]'), n = c.querySelector('.wms-samenote'); return { grids: c.querySelectorAll('.wms-grid').length, note: n ? n.textContent : null, same: c.querySelector('.wms-same').getAttribute('aria-pressed'), pick: !!(c.querySelector('[data-need="go"]') || {}).offsetParent, h: Math.round(c.getBoundingClientRect().height) }; });
 const cd1 = await data(p);
-ok(c1.off && +c1.op < 0.5 && c1.on === 'Slider (2-lite)' && c1.same === 'true' && cd1.windows[1].same === true && cd1.windows[1].going === '', 'C  Same dims the grid, mirrors Window now and clears going', { c1, w: cd1.windows[1] });
+ok(c1.grids === 1 && c1.note === 'Same as now: Slider 2' && c1.same === 'true' && !c1.pick && cd1.windows[1].same === true && cd1.windows[1].going === '', 'C  Same hides the Going in grid, says what goes in and clears going', { c1, w: cd1.windows[1] });
+ok(cH0 - c1.h >= 150, 'C  a Same window is a much shorter card', { off: cH0, on: c1.h });
+console.log('  INFO  card height at 390px: Same off ' + cH0 + 'px, Same on ' + c1.h + 'px');
+await tap(p, C(1) + '[data-wk="same"]'); await wait(60);
 await tap(p, C(1) + '[data-wk="going"][data-wv="Picture"]'); await wait(60);
 const cd2 = await data(p);
-const c2 = await p.evaluate(() => { const c = document.querySelector('#cr-wms .wms-card[data-wi="1"]'); return { off: c.querySelectorAll('.wms-grid')[1].classList.contains('off'), same: c.querySelector('.wms-same').getAttribute('aria-pressed') }; });
-ok(cd2.windows[1].same === false && cd2.windows[1].going === 'Picture' && !c2.off && c2.same === 'false', 'C  tapping a Going in tile turns Same off and picks that tile', { c2, w: cd2.windows[1] });
+const c2 = await p.evaluate(() => { const c = document.querySelector('#cr-wms .wms-card[data-wi="1"]'); return { grids: c.querySelectorAll('.wms-grid').length, same: c.querySelector('.wms-same').getAttribute('aria-pressed') }; });
+ok(cd2.windows[1].same === false && cd2.windows[1].going === 'Picture' && c2.grids === 2 && c2.same === 'false', 'C  Same off brings the grid back and a tile picks the type', { c2, w: cd2.windows[1] });
+const cw = await p.evaluate(() => { const r = document.getElementById('cr-wms').getBoundingClientRect(), w = document.querySelector('#projectView .wrap'); return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), width: Math.round(r.width), wrapPad: w ? getComputedStyle(w).paddingLeft : null, page: document.documentElement.scrollWidth <= innerWidth }; });
+ok(cw.left >= 12 && cw.left <= 16 && cw.right >= 12 && cw.right <= 16 && cw.page, 'C  on a 390px phone the sheet runs to a 12-16px gutter and the page does not scroll sideways', cw);
 
 /* D */
 const need = i => p.evaluate(i => { const c = document.querySelector('#cr-wms .wms-card[data-wi="' + i + '"]'); const vis = e => !!(e && e.getClientRects().length); return { size: vis(c.querySelector('[data-need="size"] .wms-need')), go: vis(c.querySelector('[data-need="go"]')), warn: (document.getElementById('wms-warn') || {}).textContent || '', warnOn: vis(document.getElementById('wms-warn')) }; }, i);
