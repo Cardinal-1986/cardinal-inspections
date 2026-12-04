@@ -11167,3 +11167,15 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | **The admin list holds a rep's line back for a week** | `api/_finish.js` (`forAdmin`, `ESCALATE_DAYS = 7`) | Theo and Joan see a rep-owned line only once it is `DONE_DAYS + 7` (10) or `BILLED_DAYS + 7` (14) days in stage, i.e. after a week of the owner being reminded. A line owned by an admin, by nobody, or by someone off staff shows at once. The admin email says how many are "with their owners". Crew bills are unchanged and admin-only. No table: the clock is the job's own age. |
 | `?dry=1` reports it | `api/digest.js` | `finish.held_for_owners` and `finish.owners` in the dry-run reply. |
 | Already built, not repeated | `api/remind.js` | Clients with a sent, unpaid retail invoice already get texted (3 days, then weekly, max 4). This build is the staff half of idea 2. |
+
+## Build 1508 (3 Dec 2026) — Ideas: the quick idea inbox and the board by stage
+
+| What | Where | Notes |
+|---|---|---|
+| **Ideas** screen | `<style id="cr-idea-styles">` + `<script id="cr-idea-script">`, `window.CardinalIdeas` (`open`, `close`, `isOpen`) | Menu → Daily → Ideas (every desk, field mode too) and Tools → Ideas. A fixed overlay in the Team Feedback (1411) shape: own scroll, never the global scroll lock, closes on Back/Escape. Links `#ideas` and `#ideas/new` (box focused), stashed at boot beside `#feedback`. |
+| **Inbox** (quick capture) | top of the screen | One box and "Save to inbox". Any staff member can save; it lands in stage `wonder` under their own address, unowned. |
+| **Board by stage** | same | The six Working Genius steps in plain words: Inbox (Wonder) → Solution (Invention) → Gut-check (Discernment) → Rally (Galvanizing) → Help (Enablement) → Finish (Tenacity) → Done, plus Parked. Phone: one stage at a time from a chip row. 1100px and wider: the six side by side. Each card shows owner, due date (red when late) and days in stage. |
+| **Who sees and moves what** | `ideas.sql` RLS (the fence), mirrored in the UI | Inbox and Parked: only the person who saved it, its owner and the admins. Past the inbox: every staff member reads it. Admins move, assign an owner and a due date, edit, park and delete. An idea's owner can move it back/forward and write a note, never reassign it. The person who saved an inbox idea can delete it. |
+| **Pushes** | `notifyTeam(…, '#ideas')` | A new owner is pushed ("An idea is yours now"); the person who saved an idea is pushed when it changes stage. |
+| **Morning follow-up** | `api/_ideas.js`, called from `api/digest.js` | An owner's own email lists their open ideas due within 2 days or late ("Your ideas"). Admins see an idea only once it is 7+ days late ("Ideas stuck past their date"), or at once if its owner is no longer staff. Undated ideas are never chased. Theo's own ideas show in his email. No money anywhere. |
+| Table | `ideas.sql` | `ideas(id, created_at, created_by, body, stage, owner, due_on, note, stage_at, updated_at)`. Run before the index.html change. |
