@@ -40,7 +40,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--page);color:var(--ink);font:16px/1.4 var(--body)}
-button,input{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
@@ -213,6 +213,42 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .signin{max-width:420px;margin:0 auto;padding:calc(64px + env(safe-area-inset-top,0px)) 20px 40px}
 .signin h1{font-size:34px}
 .signin p{color:var(--muted);margin:6px 0 22px}
+.chatrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600;font-size:15px;text-align:left}
+.chatrow b{flex:1}
+.chatrow span{font:600 12.5px var(--body);color:var(--muted);background:var(--bg);border-radius:10px;padding:2px 8px}
+.chatrow svg{width:18px;height:18px}
+.chatp{display:flex;flex-direction:column;min-height:0}
+.chathead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:14px 14px 8px}
+.chathead b{font:700 16px var(--body)}
+.chathead span{font-size:12.5px;color:var(--muted)}
+.chatlist{display:flex;flex-direction:column;gap:10px;padding:4px 14px 14px;min-height:46vh}
+.chatlist .empty{padding:24px 4px}
+.cmsg{align-self:flex-start;max-width:92%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.cmsg.me{align-self:flex-end;background:#EAF0F6;border-color:#D5DFEA}
+.cmsg .mh{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--muted)}
+.cmsg .mh b{color:var(--ink);font-size:13.5px}
+.cmsg .mtx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;margin-top:2px}
+.cmsg .mph{display:block;width:132px;height:132px;margin:6px 0 4px;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--bg)}
+.cmsg .mph img{width:100%;height:100%;object-fit:cover;display:block}
+.cmsg .mold{font-size:13px;color:var(--muted);margin:4px 0}
+.cmsg .mrm{display:block;min-height:44px;margin:2px 0 -8px auto;padding:0 2px;border:0;background:transparent;color:var(--muted);font-weight:600;font-size:13px}
+.chatphoto{display:flex;align-items:center;gap:10px;padding:8px 12px 0;font-size:13.5px;font-weight:600}
+.chatphoto img{width:44px;height:44px;object-fit:cover;border-radius:8px}
+.chatphoto span{flex:1}
+.chatphoto button{min-width:44px;min-height:44px;border:0;background:transparent;display:grid;place-items:center}
+.chatphoto svg{width:18px;height:18px}
+.chatsend{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;margin:0}
+.chatsend textarea{flex:1;min-width:0;min-height:48px;max-height:140px;resize:none;border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;font-size:16px;color:inherit;background:var(--card)}
+.chatsend button{min-width:68px;min-height:48px;border:0;border-radius:14px;background:var(--slate);color:#fff;font-weight:700}
+.chatsend button:disabled{opacity:.5}
+.chatfoot{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom,0px));background:var(--page);border-top:1px solid var(--line);margin:0 -16px}
+@media (min-width:1100px){
+  body.has-chat{padding-right:400px}
+  body.has-chat .tabbar{right:400px}
+  #chat{position:fixed;top:0;right:0;bottom:0;width:400px;background:var(--page);border-left:1px solid var(--line);z-index:5}
+  #chat .chatlist{flex:1;overflow-y:auto;overscroll-behavior:contain}
+  #chat .chatfoot{position:static;margin:0}
+}
 .field{display:block;margin:0 0 12px;font-weight:600;font-size:14.5px}
 .field input{display:block;width:100%;min-height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .primary{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--slate);color:#fff;font-weight:700}
@@ -257,7 +293,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 9 · 2026-12-04';
+var PERCH_BUILD = 'perch 10 · 2026-12-04';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -751,6 +787,7 @@ function renderProfile(){
     '</div>' +
     '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
       '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button><button id="jobBtn">' + ICON.info + 'Job details</button></div></section>' +
+    (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.text + '<b>Team chat</b><span id="chatcount">' + S.chat.length + '</span>' + ICON.chev + '</button>') +
     shotBar(p) +
     '<div class="ghead"><h2>Photos <span>' + S.total + '</span></h2><button data-go="gallery">Gallery ' + '›</button></div>' +
     filtChips() + '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
@@ -820,11 +857,12 @@ function renderViewer(id){
   el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button><b>' + (S.photos.indexOf(ph) !== -1 ? (S.photos.indexOf(ph) + 1) + ' of ' + S.total : esc(shotLabel || 'Photo')) + '</b><span style="width:44px"></span></div>' +
     '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div></div>' +
     '<div class="cap">' + esc(ph.caption || shotLabel || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>' +
-    '<div class="vacts"><button class="vact" id="vShare">' + ICON.share + 'Share clean</button><button class="vact soon" data-soon="Add to a report" aria-disabled="true">' + ICON.doc + 'Report</button>' +
+    '<div class="vacts"><button class="vact" id="vShare">' + ICON.share + 'Share clean</button><button class="vact" id="vChat">' + ICON.text + 'Chat</button><button class="vact soon" data-soon="Add to a report" aria-disabled="true">' + ICON.doc + 'Report</button>' +
     '<button class="vact soon" data-soon="Showcase" aria-disabled="true">' + ICON.star + 'Showcase</button><button class="vact soon" data-soon="Send to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button></div>';
   document.body.appendChild(el);
   document.getElementById('vClose').onclick = function(){ el.remove(); };
   document.getElementById('vShare').onclick = function(){ shareClean(ph); };
+  document.getElementById('vChat').onclick = function(){ el.remove(); chatAbout(ph.id); };
   el.addEventListener('click', function(e){ var t = e.target.closest('[data-soon]'); if(t) toast(t.dataset.soon + ' comes in a later update.'); });
   document.getElementById('vClose').focus();
 }
@@ -943,9 +981,11 @@ document.getElementById('libIn').addEventListener('change', function(e){ var f =
 /* ---- wiring -------------------------------------------------------------------------------- */
 async function openClient(pid, thenCamera){
   S.pid = pid; S.photos = []; S.total = 0; S.filt = 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = [];
+  S.chat = []; S.chatErr = ''; S.chatPhoto = null;
   app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
   try{ await loadPhotos(pid); }catch(e){ toast('Could not load this client: ' + (e.message || e)); }
   try{ await loadShots(pid); }catch(e){}
+  try{ await loadChat(pid); }catch(e){ S.chatErr = 'Chat is not switched on yet.'; }
   renderProfile(); window.scrollTo(0, 0);
   if(thenCamera) openPick();
 }
@@ -953,6 +993,7 @@ async function go(where, what){
   if(where === 'home'){ renderHome(); window.scrollTo(0, 0); }
   else if(where === 'list'){ S.pid = null; renderList(); window.scrollTo(0, 0); }
   else if(where === 'profile'){ renderProfile(); }
+  else if(where === 'chat'){ renderChat(); }
   else if(where === 'gallery'){ S.gmode = 'day'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'shots'){ S.gmode = 'shot'; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'soon'){ S.soon = what || 'Map'; renderSoon(); }
@@ -967,6 +1008,105 @@ function nearby(){
     if(!S.clients.some(function(p){ return milesTo(p) != null; })) toast('No client has a map location saved yet, so the order did not change.'); },
     function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
 }
+/* perch 10: the job chat. Team notes per client (job_messages). Staff only: nothing here is ever shown
+   or sent to a homeowner. The database decides who may read a client's chat (the same people who can
+   see the client). */
+S.chat = []; S.chatErr = ''; S.chatPhoto = null; S.chatSig = '';
+async function loadChat(pid){
+  var r = await sb.from('job_messages').select('id,project_id,body,photo_id,created_by,created_at').eq('project_id', pid).eq('deleted', false).order('created_at', { ascending: true }).limit(300);
+  if(pid !== S.pid) return;
+  if(r.error){ S.chat = []; S.chatErr = 'Chat is not switched on yet.'; return; }
+  S.chat = r.data || []; S.chatErr = '';
+}
+function chatMine(m){ return !!(S.user && String(m.created_by || '').toLowerCase() === String(S.user.email || '').toLowerCase()); }
+function chatPhotoOf(id){ var f = function(x){ return String(x.id) === String(id); }; return S.photos.find(f) || S.shotRows.find(f) || null; }
+function chatListHtml(){
+  if(S.chatErr) return '<div class="empty">' + esc(S.chatErr) + '</div>';
+  if(!S.chat.length) return '<div class="empty">No messages yet. Notes here stay with the team. The homeowner never sees them.</div>';
+  return S.chat.map(function(m){
+    var ph = m.photo_id ? chatPhotoOf(m.photo_id) : null;
+    return '<div class="cmsg' + (chatMine(m) ? ' me' : '') + '"><div class="mh"><b>' + esc(whoOf(m)) + '</b><span>' + esc(ago(m.created_at)) + '</span></div>' +
+      (m.photo_id ? (ph ? '<button class="mph" data-ph="' + esc(ph.id) + '" aria-label="Open the photo"><img src="' + esc(ph._thumb || ph._src) + '" alt=""></button>' : '<div class="mold">An earlier photo. Open the gallery to find it.</div>') : '') +
+      '<div class="mtx">' + esc(m.body) + '</div>' +
+      (chatMine(m) ? '<button class="mrm" data-mrm="' + esc(m.id) + '">Remove</button>' : '') + '</div>';
+  }).join('');
+}
+function chatPhotoHtml(){
+  var ph = S.chatPhoto ? chatPhotoOf(S.chatPhoto) : null; if(!ph) return '';
+  return '<img src="' + esc(ph._thumb || ph._src) + '" alt=""><span>Photo attached</span><button type="button" data-chatx="1" aria-label="Take the photo off">' + ICON.x + '</button>';
+}
+function chatBoxHtml(){
+  return '<div class="chathead"><b>Chat</b><span>Team only</span></div><div class="chatlist" id="chatlist" aria-live="polite"></div>' +
+    '<div class="chatfoot" id="chatfoot"><div class="chatphoto" id="chatphoto" hidden></div>' +
+    '<form class="chatsend" id="chatsend"><textarea id="chatmsg" rows="1" maxlength="4000" placeholder="Message the team" aria-label="Message the team"></textarea><button type="submit" id="chatgo">Send</button></form></div>';
+}
+function chatRepaint(){
+  var l = document.getElementById('chatlist'); if(!l) return;
+  var sig = String(S.pid) + '|' + S.chatErr + '|' + S.chat.map(function(m){ return m.id; }).join(',') + '|' + S.photos.length;
+  if(sig !== S.chatSig || !l.firstChild){ S.chatSig = sig; l.innerHTML = chatListHtml();
+    if(l.closest('#chat')) l.scrollTop = l.scrollHeight; else if(S.view === 'chat') window.scrollTo(0, document.documentElement.scrollHeight); }
+  var f = document.getElementById('chatfoot'); if(f) f.hidden = !!S.chatErr;
+  var c = document.getElementById('chatphoto'); if(c){ var h = chatPhotoHtml(); if(c.innerHTML !== h && (h || c.firstChild)) c.innerHTML = h; c.hidden = !h; }
+  var n = document.getElementById('chatcount'); if(n) n.textContent = String(S.chat.length);
+}
+async function sendChat(){
+  var ta = document.getElementById('chatmsg'), body = ta ? ta.value.trim() : '';
+  if(!body && S.chatPhoto) body = 'Photo';
+  if(!body) return;
+  var btn = document.getElementById('chatgo'), pid = S.pid, row = { project_id: pid, body: body.slice(0, 4000) };
+  if(S.chatPhoto) row.photo_id = String(S.chatPhoto);
+  if(btn) btn.disabled = true;
+  var r; try{ r = await sb.from('job_messages').insert(row); }catch(e){ r = { error: e }; }
+  if(btn) btn.disabled = false;
+  if(r && r.error){ toast('Could not send. Your message is still in the box.'); return; }
+  if(ta) ta.value = ''; S.chatPhoto = null;
+  try{ await loadChat(pid); }catch(e){}
+  chatRepaint();
+}
+async function removeChat(id){
+  var r; try{ r = await sb.from('job_messages').update({ deleted: true, edited_at: new Date().toISOString() }).eq('id', id); }catch(e){ r = { error: e }; }
+  if(r && r.error){ toast('Could not remove that message.'); return; }
+  try{ await loadChat(S.pid); }catch(e){}
+  chatRepaint();
+}
+function wireChat(root){
+  root.addEventListener('submit', function(e){ e.preventDefault(); sendChat(); });
+  root.addEventListener('keydown', function(e){ if(e.target.id === 'chatmsg' && e.key === 'Enter' && !e.shiftKey && isDesk()){ e.preventDefault(); sendChat(); } });
+  root.addEventListener('click', function(e){
+    var t = e.target.closest('[data-mrm],[data-chatx],[data-ph]'); if(!t) return;
+    if(t.dataset.chatx){ S.chatPhoto = null; return chatRepaint(); }
+    /* the first tap asks, the second removes, so a stray tap never deletes a note */
+    if(t.dataset.mrm){ if(t.dataset.armed) return removeChat(t.dataset.mrm); t.dataset.armed = '1'; t.textContent = 'Tap again to remove'; return; }
+    if(t.dataset.ph && root.id === 'chat') return renderViewer(t.dataset.ph);
+  });
+}
+function chatWanted(){ return isDesk() && !!S.user && !!S.pid && (S.view === 'profile' || S.view === 'gallery'); }
+function paintChat(){
+  var want = chatWanted(), d = document.getElementById('chat');
+  document.body.classList.toggle('has-chat', want);
+  if(!want){ if(d) d.remove(); return; }
+  if(!d){ d = document.createElement('aside'); d.id = 'chat'; d.className = 'chatp'; d.setAttribute('aria-label', 'Team chat'); document.body.appendChild(d); wireChat(d); }
+  if(d.dataset.pid !== String(S.pid)){ d.dataset.pid = String(S.pid); d.innerHTML = chatBoxHtml(); S.chatSig = ''; }
+  chatRepaint();
+}
+function renderChat(){
+  var p = S.clients.find(function(x){ return x.id === S.pid; }); if(!p) return renderList();
+  if(isDesk()) return renderProfile();
+  S.view = 'chat'; S.chatSig = '';
+  app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back">' + ICON.back + '</button><h1>' + esc(p.name || 'No name') + '</h1></div>' +
+    '<div class="chatp" id="chatpage">' + chatBoxHtml() + '</div></main>' + tabbar();
+  wireChat(document.getElementById('chatpage')); chatRepaint();
+}
+function chatAbout(id){
+  S.chatPhoto = id;
+  if(isDesk()){ chatRepaint(); var ta = document.getElementById('chatmsg'); if(ta) ta.focus(); return; }
+  renderChat(); window.scrollTo(0, document.documentElement.scrollHeight);
+}
+/* new notes from the rest of the team show up without a reload; nothing is fetched while the tab is hidden */
+setInterval(function(){
+  if(document.visibilityState !== 'visible' || !S.pid || S.chatErr || !(chatWanted() || S.view === 'chat')) return;
+  var pid = S.pid; loadChat(pid).then(function(){ if(pid === S.pid) chatRepaint(); }, function(){});
+}, 30000);
 app.addEventListener('click', async function(e){
   var t = e.target.closest('[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
@@ -998,7 +1138,8 @@ app.addEventListener('input', function(e){
   /* typing on Home carries the search into the full list */
   if(e.target.id === 'hq'){ S.q = e.target.value; S.stage = ''; if(S.sort === 'today') S.sort = 'recent'; renderList(); var q = document.getElementById('q'); if(q){ q.focus(); try{ q.setSelectionRange(q.value.length, q.value.length); }catch(_e){} } return; }
   if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('rows').innerHTML = rowsHtml(); } });
-try{ new MutationObserver(function(){ paintSide(); }).observe(app, { childList: true }); }catch(_o){}
+try{ new MutationObserver(function(){ paintSide(); paintChat(); }).observe(app, { childList: true }); }catch(_o){}
+if(DESK_MQ){ var _chatMq = function(){ if(S.view === 'chat' || S.view === 'profile') renderProfile(); else paintChat(); }; try{ DESK_MQ.addEventListener('change', _chatMq); }catch(_c){ try{ DESK_MQ.addListener(_chatMq); }catch(_c2){} } }
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', paintSide); }catch(_l){ try{ DESK_MQ.addListener(paintSide); }catch(_l2){} } }
 async function boot(){
   var s = await sb.auth.getSession();

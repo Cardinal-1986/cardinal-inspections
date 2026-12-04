@@ -38997,3 +38997,10 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 
 - Theo sent a picture of his 3440px monitor: Perch was a 640px phone column in the middle of it. At 1100px and wider the menu is a fixed 340px side panel (`#side`, the drawer's own markup via `menuHtml()` / `wireMenu()`), listing up to 60 clients with the same sort and stage controls; the page takes the rest, photo grids fill the width, and the Menu tab is hidden. A childList observer on `#app` (replaced whole on each render) keeps the panel in step. Phones are unchanged.
 - gate_perch1.mjs +4 checks at 3440x1440 and back to 390. Not run: Theo's real monitor, a real photo-heavy client at that width.
+
+## perch 10 (4 Dec 2026) - the job chat
+
+- Theo: "On the clients page, how about similar to company cam with like a chat or something", then "Go on chat on right side". Team notes per client in a new table, `job_messages` (`perch/03_job_messages.sql`, run by hand BEFORE this goes live; read/post follows who can see the project, change/remove is your own or full access, plus the 1407 staff gate). At 1100px and wider a client's page has a fixed 400px chat panel on the right (`#chat`, painted by the same `#app` observer as the side panel); on a phone a "Team chat" row opens its own page. Send, two-tap Remove (soft delete), and a photo can be taken into a note from the viewer's Chat button (`photo_id`). New notes are polled every 30s while the tab is visible. Without the table the page says chat is not switched on and offers no box.
+- Not in this version: editing a note, notifications, unread counts. `.msg` and `.mb` were already taken in Perch (the sign-in error is `.msg`, red), so the chat uses `.cmsg` / `.mtx`.
+- gate_perch1.mjs +14 checks (111/111); on perch 9 the chat checks report red instead of crashing. Not run: the real table, a real phone, Theo's monitor.
+
