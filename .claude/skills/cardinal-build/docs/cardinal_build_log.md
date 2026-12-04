@@ -38854,3 +38854,14 @@ CI's `check` job had been red on every merge to main since 1485: gate_types grew
 - gate_types GREEN on 1505 (RED on 1503). check_build GREEN vs 1503 (+ negative control). No screen changed, so no sentinel.
 - Not touched, recorded: gate_dupes is RED identically on 1503 and 1505 (40 names over baseline). It is not in CI and this build adds no definition; it wants its own read.
 - Numbered 1505, not 1504: PR #783 (the Finish List, api-only) carries 1504 in the docs without bumping the app stamp.
+
+## Build 1507 — owner reminders: the Finish List goes to each job's owner first (3 Dec 2026)
+Theo's idea 2 from the Working Genius list ("Yes build it"): the app does the chasing, the owner of a stalled job hears about it first, and Theo only hears once it is still stuck after the reminders.
+- Prime doctrine first: the client half already exists. `api/remind.js` texts the client on every sent, unpaid retail invoice (3 days, then every 7, max 4). Reps already get their own digest email, and `audit_events` shows those are delivered (Jacob, Joey and a sales address were accepted on recent mornings). So this build only routes the 1504 Finish List.
+- Owner = `sales_rep`, else `created_by`, only when `isStaff()` says so (`_staff.js`'s FORMER list keeps a departed rep from getting mail; their jobs escalate to the admin list at once). Admin-owned and ownerless lines stay on the admin list with no delay.
+- The owner's copy carries no money and no crew bills (Production's "no money" rule; crew money is `is_cardinal_admin()`).
+- Escalation without a table: a rep's line is on the rep's email from day 3 (built) or 7 (billed), and reaches the admin list 7 days later. The admin email says how many are being held with their owners.
+- Measured on production 3 Dec, before shipping: of the jobs on the list, only 7 lines belong to a non-admin (Jacob 4, Joey 2, Curtis 1); 2 of Jacob's are inside their reminder week and drop off the admin list for now. **About 30 are Theo's own or have no `sales_rep`**, and those stay with Theo. Reminders can only take a job off his plate once someone else owns it.
+- Numbered 1507: `next_build.py` reports 1506 claimed by `claude/build-1506-activity-tiles` (unmerged). No `index.html` change, so the app stamp stays 1505.
+- Gates: `gate_1507.mjs` 8/8 (renamed from the working name gate_1506), RED against 1505's digest, 3 passed and 5 failed (O1, O2, O6, O7, O8 fail; O3–O5 guard against over-holding and pass on both). `gate_1504.mjs` still 9/9. `node --check` on both api files.
+- Not verified: a live send. After merge, `/api/digest?dry=1` with the cron secret shows every email without sending.

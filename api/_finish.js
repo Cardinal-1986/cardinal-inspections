@@ -32,11 +32,30 @@
 //
 // Every group is capped at MAX_ROWS lines, oldest first, with a count of the
 // rest — a list nobody can finish over coffee gets ignored by the third day.
+//
+// OWNER REMINDERS (build 1506, Theo 3 Dec: idea 2, "Yes build it"). The app
+// does the chasing so the owner does not have to (Galvanizing drains him):
+//   · every job line goes to its OWNER's own morning email first — the person
+//     in projects.sales_rep, else created_by — when that person is current
+//     staff (isStaff) and is not an admin (admins already get the full list).
+//   · the admin list then holds a rep's line back for ESCALATE_DAYS: Theo and
+//     Joan see it only once the owner has had a week of reminders and it is
+//     still there. Lines owned by an admin, by nobody, or by someone no longer
+//     on staff are not held back — there is nobody else to remind.
+//   · the owner's copy carries NO money. Production is settled as "no money
+//     anywhere" and crew money is admin-only; a rep needs the job and what is
+//     missing, not the ledger. Crew bills never go to a rep.
+// The clock is the job's own age, so no table records who was reminded: a rep
+// line is on the owner's list from day DONE_DAYS/BILLED_DAYS and reaches the
+// admin list ESCALATE_DAYS later.
 
 export const DONE_DAYS = 3;
 export const BILLED_DAYS = 7;
 export const CREW_DAYS = 60;
 export const MAX_ROWS = 8;
+export const ESCALATE_DAYS = 7;
+
+import { isStaff } from './_staff.js';
 
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -67,6 +86,11 @@ export function ownerName(email) {
   if (!e) return 'no owner';
   const local = e.split('@')[0].split(/[._]/)[0];
   return local ? local.charAt(0).toUpperCase() + local.slice(1) : e;
+}
+// The address a reminder goes to, or '' when nobody on staff owns the job.
+export function ownerEmail(p) {
+  const e = String((p && (p.sales_rep || p.created_by)) || '').trim().toLowerCase();
+  return isStaff(e) ? e : '';
 }
 // Test rows are not work. Exact-shape match only ("Test Test", "test"), so a
 // client whose surname happens to be Test is never dropped.
@@ -109,6 +133,7 @@ export function buildFinish(rows, now) {
     const item = {
       id: p.id, name: p.name || 'Unnamed', days: age,
       owner: ownerName(p.sales_rep || p.created_by),
+      ownerEmail: ownerEmail(p),
       paid: paid[p.id] || 0,
       invoice: inv[p.id] || null,
       crm: crmOf(p)
@@ -139,7 +164,7 @@ export function buildFinish(rows, now) {
    digest's other sections. Empty list -> empty string (the section vanishes;
    a green "nothing to finish" every day would train the eye to skip it). */
 export function finishHtml(f) {
-  if (!f || !f.count) return '';
+  if (!f || (!f.count && !f.held)) return '';
   const T = 'border-collapse:collapse;width:100%;font-size:14px;border:1px solid #ddd;';
   const D = 'padding:6px 10px;white-space:nowrap;font-weight:700;color:#9c1822;vertical-align:top;';
   const C = 'padding:6px 10px;';
@@ -175,7 +200,67 @@ export function finishHtml(f) {
               f.billed, jobRow, 'see Invoices &amp; AR in the app')}
       ${group('Crew bills to check', `${f.crew.length} from the last ${CREW_DAYS} days with no payment matched, ${money(crewTotal)}`,
               f.crew, crewRow, 'see Crews &rarr; All Payments')}
+      ${f.held ? `<p style="${G}font-size:13px;margin:10px 0 0;">${f.held} more ${f.held === 1 ? 'is' : 'are'} with ${f.held === 1 ? 'its owner' : 'their owners'}, who ${f.held === 1 ? 'is' : 'are'} reminded every morning. You see a line here once it has sat a week past their reminder.</p>` : ''}
       <p style="${G}font-size:12px;margin:10px 0 0;">A line leaves this list when the job moves stage (bill it, or close it once it&rsquo;s paid) or a crew payment is matched to the bill. Balances live in Invoices &amp; AR.</p>
+    </div>`;
+}
+
+/* byOwner — the job lines each non-admin owner is reminded about, keyed by
+   email. Crew bills are admin-only and never appear here. */
+export function byOwner(f, admins) {
+  const adm = new Set((admins || []).map(a => String(a).toLowerCase()));
+  const out = {};
+  const add = (key, x) => {
+    const e = x.ownerEmail;
+    if (!e || adm.has(e)) return;
+    const o = out[e] = out[e] || { built: [], billed: [], count: 0 };
+    o[key].push(x); o.count++;
+  };
+  ((f && f.built) || []).forEach(x => add('built', x));
+  ((f && f.billed) || []).forEach(x => add('billed', x));
+  return out;
+}
+/* forAdmin — the admin's list with lines still inside their owner's reminder
+   week held back. `held` counts them, so the admin email can say they exist. */
+export function forAdmin(f, admins) {
+  const adm = new Set((admins || []).map(a => String(a).toLowerCase()));
+  const reminded = x => !!x.ownerEmail && !adm.has(x.ownerEmail);
+  let held = 0;
+  const keep = start => x => {
+    if (reminded(x) && x.days < start + ESCALATE_DAYS) { held++; return false; }
+    return true;
+  };
+  const built = ((f && f.built) || []).filter(keep(DONE_DAYS));
+  const billed = ((f && f.billed) || []).filter(keep(BILLED_DAYS));
+  const crew = (f && f.crew) || [];
+  return { built, billed, crew, held, count: built.length + billed.length + crew.length };
+}
+/* ownerHtml — the owner's own section. Same shape as finishHtml, no money. */
+export function ownerHtml(o) {
+  if (!o || !o.count) return '';
+  const C = 'padding:6px 10px;';
+  const G = 'color:#666;';
+  const D = 'padding:6px 10px;white-space:nowrap;font-weight:700;color:#9c1822;vertical-align:top;';
+  const row = (x, what) => `<tr><td style="${D}">${x.days}d</td><td style="${C}"><b>${esc(x.name)}</b>
+      <br><span style="${G}">${what(x)}</span></td></tr>`;
+  const group = (title, list, what) => {
+    if (!list.length) return '';
+    const shown = list.slice(0, MAX_ROWS);
+    const more = list.length - shown.length;
+    return `<p style="font-size:14px;margin:14px 0 4px;"><b>${esc(title)}</b></p>
+      <table style="border-collapse:collapse;width:100%;font-size:14px;border:1px solid #ddd;">${shown.map(x => row(x, what)).join('')}${
+        more > 0 ? `<tr><td></td><td style="${C}${G}font-size:13px;">and ${more} more &mdash; see your pipeline</td></tr>` : ''}</table>`;
+  };
+  const builtWhat = x => x.invoice ? 'Built, and the invoice is not marked sent. Send it, or move the job on.'
+                                   : 'Built, with no invoice in the app. Get it billed, or move the job on.';
+  const billedWhat = x => x.looksPaid ? 'Looks paid in full. Close it out.'
+                                      : 'Billed and not closed. Follow up on payment, or close it if it is paid.';
+  return `<div style="margin:22px 0 0;padding:12px 14px;border:2px solid #C8202E;border-radius:8px;">
+      <p style="font-size:16px;margin:0 0 2px;color:#C8202E;"><b>Your jobs to finish</b></p>
+      <p style="${G}font-size:13px;margin:0;">These are yours, oldest first. If one is still here in a week, it goes to the office.</p>
+      ${group('Built, not billed or closed', o.built, builtWhat)}
+      ${group('Billed, not closed', o.billed, billedWhat)}
+      <p style="${G}font-size:12px;margin:10px 0 0;">A job leaves this list when it moves stage. If something here is wrong, tell the office.</p>
     </div>`;
 }
 

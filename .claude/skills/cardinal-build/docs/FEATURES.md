@@ -11158,3 +11158,12 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | **No balance is computed** | — | The money model lives in `jobFinance()` (index.html) and once in `api/remind.js`; a third copy is avoided on purpose. Balances: Invoices & AR. |
 | `?dry=1` on `/api/digest` | `api/digest.js` | Builds every email and sends none (same CRON_SECRET door). |
 | Fix: an empty-calendar day dropped the admin email | `api/digest.js` early return | It returned before the admin email when there were no appointments, stale estimates or reminders, so 1058's overdue chases were dropped too. Chases and the Finish List now count. |
+
+## Build 1507 (3 Dec 2026) — owner reminders: the Finish List goes to each job's owner first
+
+| What | Where | Notes |
+|---|---|---|
+| **"Your jobs to finish"** on each owner's own morning email | `api/_finish.js` (`ownerEmail`, `byOwner`, `ownerHtml`), called from `api/digest.js` | Each Finish List job line (built-not-billed, billed-not-closed) goes to its owner: `sales_rep`, else `created_by`, when that address is current staff (`isStaff`, so former staff never get mail) and is not Theo or Joan. An owner with nothing booked and no estimate waiting still gets an email that day. **No money in it**: no paid-so-far, no invoice total, no crew bills (production is "no money anywhere", crew money is admin-only). |
+| **The admin list holds a rep's line back for a week** | `api/_finish.js` (`forAdmin`, `ESCALATE_DAYS = 7`) | Theo and Joan see a rep-owned line only once it is `DONE_DAYS + 7` (10) or `BILLED_DAYS + 7` (14) days in stage, i.e. after a week of the owner being reminded. A line owned by an admin, by nobody, or by someone off staff shows at once. The admin email says how many are "with their owners". Crew bills are unchanged and admin-only. No table: the clock is the job's own age. |
+| `?dry=1` reports it | `api/digest.js` | `finish.held_for_owners` and `finish.owners` in the dry-run reply. |
+| Already built, not repeated | `api/remind.js` | Clients with a sent, unpaid retail invoice already get texted (3 days, then weekly, max 4). This build is the staff half of idea 2. |

@@ -20,7 +20,7 @@
 //                   on an open door. Was optional until this build.
 //   ADMIN_EMAIL   — defaults to theo@cardinalrenovations.net
 
-import { buildFinish, finishHtml, finishSubject } from './_finish.js';
+import { buildFinish, finishHtml, finishSubject, byOwner, forAdmin, ownerHtml } from './_finish.js';
 
 const SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 const ADMIN = process.env.ADMIN_EMAIL || 'theo@cardinalrenovations.net';
@@ -363,15 +363,23 @@ export default async function handler(req, res) {
       (staleByRep[who] = staleByRep[who] || []).push(e);
     }
 
+    /* 1506 owner reminders: each job line goes to its owner first (see
+       api/_finish.js). An owner with nothing booked and nothing waiting still
+       gets an email when they have a job to finish. Admins are not in ownFin;
+       their own lines stay on the full list. */
+    const ownFin = byOwner(finish, ADMINS);
+    const adminFin = forAdmin(finish, ADMINS);
+
     const sends = [];
     const heading = `Your schedule for ${niceDate(today)}`;
-    const reps = [...new Set(Object.keys(byRep).concat(Object.keys(staleByRep)))];
+    const reps = [...new Set(Object.keys(byRep).concat(Object.keys(staleByRep), Object.keys(ownFin)))];
     for (const rep of reps) {
       const list = byRep[rep] || [];
       const mine = staleByRep[rep] || [];
+      const fin = ownFin[rep];
       const rows = list.map(a => apptHtml(a, names[a.project_id], false)).join('');
-      sends.push({ to: rep, subject: subjectFor(list.length, mine.length, false),
-                   html: emailBody(heading, rows, staleHtml(mine, names)) });
+      sends.push({ to: rep, subject: subjectFor(list.length, mine.length, false, 0, fin ? `${fin.count} to finish` : ''),
+                   html: emailBody(heading, rows, ownerHtml(fin) + staleHtml(mine, names)) });
     }
     // admin gets the whole team's day too (when there is more than their own),
     // and always when a reminder is due — reminders only ride on the admin email.
@@ -381,10 +389,10 @@ export default async function handler(req, res) {
       /* 1058: `chases.length` joins this guard. Without it, a day with no
          appointments and no reminders sends no admin email at all — and an
          overdue chase would be computed, rendered and dropped in silence. */
-      if (!byRep[adm] || Object.keys(byRep).length > 1 || reminders.length || chases.length || finish.count) {
-        sends.push({ to: adm, subject: subjectFor(appts.length, stale.length, true, reminders.length, finishSubject(finish)),
+      if (!byRep[adm] || Object.keys(byRep).length > 1 || reminders.length || chases.length || adminFin.count || adminFin.held) {
+        sends.push({ to: adm, subject: subjectFor(appts.length, stale.length, true, reminders.length, finishSubject(adminFin)),
                      html: emailBody(`Team schedule for ${niceDate(today)}`, allRows,
-                                     remHtml + finishHtml(finish) + chaseHtml(chases) + staleHtml(stale, names)) });
+                                     remHtml + finishHtml(adminFin) + chaseHtml(chases) + staleHtml(stale, names)) });
       }
     }
 
@@ -393,7 +401,8 @@ export default async function handler(req, res) {
     const q = req.query || {};
     if (q.dry === '1' || q.dry === 'true') {
       res.status(200).json({ date: today, dry: true,
-        finish: { built: finish.built.length, billed: finish.billed.length, crew: finish.crew.length },
+        finish: { built: finish.built.length, billed: finish.billed.length, crew: finish.crew.length,
+                  held_for_owners: adminFin.held, owners: Object.keys(ownFin).length },
         emails: sends.map(m => ({ to: m.to, subject: m.subject, html: m.html })) });
       return;
     }
