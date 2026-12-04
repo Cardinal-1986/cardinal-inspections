@@ -17,7 +17,7 @@ const FAKE = () => {
   const projects = [
     { id: 'a1', name: 'Test Alder', address: '1 Alder Way, Dayton, OH', street: '1 Alder Way', city: 'Dayton', phone: '(937) 555-0101', stage: 'Prospect', checklist: JSON.stringify({ trades: ['Roofing', 'Gutters'] }), updated_at: iso(1) },
     { id: 'b2', name: 'Test Birch', address: '2 Birch Rd, Kettering, OH', street: '2 Birch Rd', city: 'Kettering', phone: '', stage: 'Lead', checklist: JSON.stringify({ insp_photos: ['x'] }), updated_at: iso(2) },
-    { id: 'c3', name: 'Test Cedar', address: '3 Cedar Ct, Vandalia, OH', street: '3 Cedar Ct', city: 'Vandalia', phone: '', stage: 'Scheduled', checklist: '{}', updated_at: iso(3) },
+    { id: 'c3', name: 'Test Cedar', address: '3 Cedar Ct, Vandalia, OH', street: '3 Cedar Ct', city: 'Vandalia', phone: '', stage: 'Scheduled', checklist: JSON.stringify({ trades: ['Gutters', 'Windows'] }), updated_at: iso(3) },
     { id: 'd4', name: 'Test Dogwood', address: '4 Dogwood Dr, Troy, OH', street: '4 Dogwood Dr', city: 'Troy', phone: '', stage: 'Invoiced', checklist: '{}', updated_at: iso(4) },
     { id: 'e5', name: 'Test Elm', address: '5 Elm St, Dayton, OH', street: '5 Elm St', city: 'Dayton', phone: '', stage: 'Lost', checklist: '{}', updated_at: iso(5) },
     { id: 'f6', name: 'Test Fir', address: '6 Fir Ln, Dayton, OH', street: '6 Fir Ln', city: 'Dayton', phone: '', stage: 'Approved', checklist: '{}', updated_at: iso(6) }
@@ -35,6 +35,7 @@ const FAKE = () => {
       eq(k, v) { st.filters.push([k, v]); return q; },
       lte(k, v) { st.lte = [k, v]; return q; },
       gte(k, v) { st.gte = [k, v]; return q; },
+      not(k) { st.notnull = k; return q; },
       order() { return q; },
       limit(n) { st.lim = n; return q; },
       insert(row) { calls.inserts.push({ table: name, row }); if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
@@ -44,6 +45,7 @@ const FAKE = () => {
         const total = rows.length;
         if (st.lte) rows = rows.filter(r => r[st.lte[0]] <= st.lte[1]);
         if (st.gte) rows = rows.filter(r => r[st.gte[0]] >= st.gte[1]);
+        if (st.notnull) rows = rows.filter(r => r[st.notnull] != null);
         if (name === 'project_photos') rows.sort((a, b) => a.created_at < b.created_at ? 1 : -1);
         if (st.lim) rows = rows.slice(0, st.lim);
         return Promise.resolve({ data: rows, error: null, count: st.count ? total : null }).then(res);
@@ -167,7 +169,26 @@ await page.click('.top [data-go="profile"]'); await page.waitForSelector('.statu
 await page.click('.top [data-go="list"]');
 await page.click('[data-pid="c3"]'); await page.waitForSelector('.bar');
 ok(/In progress/.test(await page.locator('.status .row b').innerText()), 'Scheduled with a fresh camera photo reads In progress');
+ok(/0 of 14 done/.test(await page.locator('.clbar').innerText()), 'a two-trade job gets both shot lists: 0 of 14');
+await page.click('[data-go="shots"]'); await page.waitForSelector('.takeit');
+ok(await page.locator('.takeit').count() === 14 && (await page.locator('.trade').allInnerTexts()).join('|') === 'Gutters|Windows', 'By shot lists every shot under its trade, each with Take it');
+ok(/Old gutters, each run · missing/.test(await page.locator('#gal').innerText()) && /Label on the new window/.test(await page.locator('#gal').innerText()), 'the approved shot names are on screen');
+await page.click('[data-shot="gutters.hangers-and-spacing"]'); await page.waitForSelector('#pick #pCam');
+ok(/Hangers and spacing/.test(await page.locator('#pick h3').innerText()), 'Take it opens the photo sheet named for that shot');
+const nIns = await page.evaluate(() => window.__calls.inserts.length);
+await page.setInputFiles('#camIn', { name: 's.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.waitForFunction((n) => window.__calls.inserts.length === n + 1, nIns);
+ok((await page.evaluate(() => window.__calls)).inserts[nIns].row.shot_key === 'gutters.hangers-and-spacing', 'the photo is saved against that shot');
+await page.waitForFunction(() => document.querySelectorAll('.takeit').length === 13);
+ok(/Hangers and spacing · 1/.test(await page.locator('#gal').innerText()), 'the shot now shows its photo and 13 are left');
+await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
+await page.click('.top [data-go="profile"]'); await page.waitForSelector('.clbar');
+ok(/1 of 14 done/.test(await page.locator('.clbar').innerText()), 'the profile bar reads 1 of 14 done');
+await page.click('#shoot'); await page.waitForSelector('#pick #pCam');
+ok(/Photos for Test Cedar/.test(await page.locator('#pick h3').innerText()), 'the plain camera afterwards is not tied to a shot');
+await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
 await page.click('.top [data-go="list"]');
+ok(/13 shots missing/.test(await page.locator('[data-card="c3"]').innerText()) && !/shots? missing/.test(await page.locator('[data-card="a1"]').innerText()), 'the card says 13 shots missing on the job in progress, and nothing on a lead');
 await page.click('[data-pid="e5"]'); await page.waitForSelector('.bar');
 ok(await page.locator('.bar.off').count() === 1 && /Lost/.test(await page.locator('.offnote').innerText()), 'a Lost job greys the bar and says Lost');
 

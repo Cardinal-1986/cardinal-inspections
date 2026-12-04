@@ -14,7 +14,8 @@
 <!--
   PERCH — Cardinal's job-photo app. "perch 2" (4 Dec 2026): the screens redrawn to the approved
   mockup (Perch-Mockup-v3, pages 1-4 and 11): the menu, the five-button bar, the client cards,
-  the profile, the full gallery and Recents.
+  the profile, the full gallery and Recents. "perch 3" adds shot lists: By shot, Take it, and the
+  missing-shot count.
 
   A SEPARATE APP in its own folder (the Visualizer's pattern). No CRM code in this file. It shares
   the Supabase project: the same sign-in, the same projects rows (so the database's own rule
@@ -74,6 +75,14 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .stage i{width:8px;height:8px;border-radius:50%;background:var(--wait)}
 .cardcam{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--slate);color:#fff;display:grid;place-items:center;position:relative;z-index:1}
 .cardcam svg{width:20px;height:20px}
+.pill{display:inline-block;margin-top:5px;background:var(--amber-bg);color:var(--amber-ink);font-weight:700;font-size:12px;border-radius:8px;padding:2px 8px}
+.clbar{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:10px 0 0;padding:0 14px;font-weight:700;font-size:15px;text-align:left}
+.clbar svg{width:20px;height:20px}
+.clbar .pill{margin:0 0 0 auto;font-size:13px;padding:4px 10px}
+.clbar .pill.all{background:#DDEFE2;color:#14502A}
+.takeit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:1.18;border:2px dashed #C9A227;background:#FFF8DC;color:var(--amber-ink);border-radius:8px;font-weight:700;font-size:13.5px}
+.takeit svg{width:20px;height:20px}
+.trade{margin:18px 0 0;font:800 17px var(--head)}
 .empty{padding:32px 8px;text-align:center;color:var(--muted)}
 .more{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600}
 /* profile */
@@ -196,7 +205,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 2 · 2026-12-04';
+var PERCH_BUILD = 'perch 3 · 2026-12-04';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -209,8 +218,25 @@ var STEPS = ['Lead', 'Inspected', 'Approved', 'Scheduled', 'In progress', 'Compl
 /* who opens on Today and sees the whole day. WHICH clients anyone can read is the database's rule. */
 var WIDE = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net', 'curtis@cardinalrenovations.net', 'scottie@cardinalrenovations.net'];
 var MARKS = { before: 'Before', build: 'Build', after: 'After' };
+/* SHOT LISTS, one per trade, keyed by the trade names the Cardinal app saves in checklist.trades.
+   Roofing is the mockup's seven; Siding, Gutters and Windows are page 17's. Theo approved all
+   four on 4 Dec 2026, in the order the crew works. A trade set to null has no list yet and is never guessed at.
+   Editing these in Settings is a later slice; until then they live here. */
+var SHOTS = {
+  Roofing: ['Old roof, all slopes', 'Decking after tear-off', 'Underlayment', 'Flashing, chimney', 'Vents and boots', 'Ridge', 'Finished, all slopes'],
+  Siding: ['Old siding, all four sides', 'Rot or damage found', 'House wrap, seams taped', 'Window and door flashing', 'Corners, J-channel and trim', 'Finished, all four sides', 'Close-up: colour and profile'],
+  Gutters: ['Old gutters, each run', 'Fascia behind the old gutters', 'Hangers and spacing', 'Downspouts and outlets', 'Guards, if sold', 'Finished, each run', 'Coil label: colour and gauge'],
+  Windows: ['Each old window, inside and out', 'Opening after removal', 'Sill pan and flashing tape', 'Foam around the frame', 'Outside trim and capping', 'Finished, inside and out', 'Label on the new window']
+};
+function slug(x){ return String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function shotsFor(p){
+  var t = p ? ck(p).trades : null, out = [];
+  (Array.isArray(t) ? t : []).forEach(function(tr){ (SHOTS[tr] || []).forEach(function(label){ out.push({ key: slug(tr) + '.' + slug(label), label: label, trade: tr }); }); });
+  return out;
+}
+function tradesWaiting(p){ var t = p ? ck(p).trades : null; return (Array.isArray(t) ? t : []).filter(function(tr){ return !SHOTS[tr]; }); }
 var S = { user: null, clients: [], q: '', sort: 'recent', stage: '', view: 'list', pid: null, photos: [], total: 0,
-          evidence: {}, meta: {}, appts: [], filt: 'all', here: null, recents: null, soon: '' };
+          evidence: {}, meta: {}, appts: [], filt: 'all', here: null, recents: null, soon: '', gmode: 'day', shot: null, shotRows: [] };
 var app = document.getElementById('app');
 
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
@@ -301,12 +327,13 @@ async function loadClients(){
     if(!d.error) (d.data || []).forEach(function(x){ if(x.project_id && S.evidence[x.project_id] && isInspTitle(x.title)) S.evidence[x.project_id].inspected = true; });
   }catch(e){}
   try{
-    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source').order('created_at', { ascending: false }).limit(5000);
+    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key').order('created_at', { ascending: false }).limit(5000);
     var today = new Date().toDateString();
     if(!c2.error) (c2.data || []).forEach(function(x){
       var ev = S.evidence[x.project_id]; if(!ev) return;
-      var m = S.meta[x.project_id] || (S.meta[x.project_id] = { n: 0, last: x.created_at, who: whoOf(x), today: 0 });
+      var m = S.meta[x.project_id] || (S.meta[x.project_id] = { n: 0, last: x.created_at, who: whoOf(x), today: 0, shots: {} });
       m.n++;
+      if(x.shot_key) m.shots[x.shot_key] = 1;
       if(new Date(x.created_at).toDateString() === today) m.today++;
       if(x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5) ev.crewStarted = true;
     });
@@ -352,8 +379,17 @@ async function loadPhotos(pid, before){
      takes over when the crew link ships) */
   var ev = S.evidence[pid] || (S.evidence[pid] = {});
   ev.crewStarted = ev.crewStarted || S.photos.some(function(x){ return x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5; });
-  var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0 }); m.n = S.total;
+  var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.n = S.total;
 }
+/* every photo of this job that answers a shot, whatever page of the album it is on */
+async function loadShots(pid){
+  var r = await sb.from('project_photos').select(PCOLS).eq('project_id', pid).not('shot_key', 'is', null).order('created_at', { ascending: false }).limit(500);
+  if(r.error) throw r.error;
+  S.shotRows = await sign(r.data || []);
+  var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.shots = {};
+  S.shotRows.forEach(function(x){ m.shots[x.shot_key] = 1; });
+}
+function shotCount(p){ var need = shotsFor(p), have = (S.meta[p.id] || {}).shots || {}; return { need: need.length, got: need.filter(function(x){ return have[x.key]; }).length }; }
 async function loadRecents(){
   var r = await sb.from('project_photos').select(PCOLS).order('created_at', { ascending: false }).limit(160);
   if(r.error) throw r.error;
@@ -378,8 +414,8 @@ function tabbar(){
     '<button class="tab" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
     '<button class="tab" id="menuBtn" aria-haspopup="dialog">' + ICON.menu + 'Menu</button></nav>';
 }
-function markWord(){ return (S.view === 'profile' || S.view === 'gallery') && MARKS[S.filt] ? MARKS[S.filt] : ''; }
-function closeOver(){ ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); }
+function markWord(){ return (S.view === 'profile' || (S.view === 'gallery' && S.gmode === 'day')) && MARKS[S.filt] ? MARKS[S.filt] : ''; }
+function closeOver(keepShot){ if(!keepShot) S.shot = null; ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); }
 function scrim(){ var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim'; s.onclick = closeOver; document.body.appendChild(s); }
 function openMenu(){
   closeOver(); scrim();
@@ -435,8 +471,13 @@ function cardHtml(p, line){
     '<span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
     '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
     '<span class="sub">' + esc(place(p) || 'No address yet') + '</span>' +
-    '<span class="meta">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span></span>' +
+    '<span class="meta">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + needPill(p, i, off) + '</span>' +
     '<button class="cardcam" data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button></div>';
+}
+function needPill(p, i, off){
+  if(off || i < 4) return '';
+  var c = shotCount(p), miss = c.need - c.got;
+  return miss > 0 ? '<span class="pill">' + miss + (miss === 1 ? ' shot missing' : ' shots missing') + '</span>' : '';
 }
 function todayHtml(){
   var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
@@ -529,8 +570,27 @@ function renderProfile(){
     '</div>' +
     '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
       '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button><button id="jobBtn">' + ICON.info + 'Job details</button></div></section>' +
+    shotBar(p) +
     '<div class="ghead"><h2>Photos <span>' + S.total + '</span></h2><button data-go="gallery">Gallery ' + '›</button></div>' +
     filtChips() + '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
+}
+function shotBar(p){
+  var c = shotCount(p); if(!c.need) return '';
+  return '<button class="card clbar" data-go="shots" aria-label="Shot list, ' + c.got + ' of ' + c.need + ' done">' + ICON.list + 'Shot list<span class="pill' + (c.got === c.need ? ' all' : '') + '">' + c.got + ' of ' + c.need + ' done</span>' + ICON.chev + '</button>';
+}
+function byShotHtml(p){
+  var need = shotsFor(p), wait = tradesWaiting(p);
+  if(!need.length) return '<div class="empty">' + (wait.length ? 'The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.' : 'This job has no trade set in the Cardinal app, so it has no shot list.') + '</div>';
+  var by = {}; S.shotRows.forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
+  var html = '', last = '', many = {}; need.forEach(function(x){ many[x.trade] = 1; });
+  need.forEach(function(x){
+    if(Object.keys(many).length > 1 && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
+    var rows = by[x.key] || [];
+    html += '<p class="day">' + esc(x.label) + ' \u00b7 ' + (rows.length || 'missing') + '</p><div class="grid">' +
+      (rows.length ? rows.map(tile).join('') : '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Take it: ' + esc(x.label) + '">' + ICON.cam + 'Take it</button>') + '</div>';
+  });
+  if(wait.length) html += '<div class="empty">The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.</div>';
+  return html;
 }
 function renderGallery(){
   S.view = 'gallery';
@@ -538,9 +598,9 @@ function renderGallery(){
   if(!p) return renderList();
   app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back to ' + esc(p.name || 'client') + '">' + ICON.back + '</button><h1>Photos</h1></div>' +
     '<span class="addr" style="min-height:24px">' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</span>' +
-    '<div class="gbar"><div class="seg" role="group" aria-label="Group photos"><button aria-pressed="true">By day</button><button class="soon" data-soon="By shot, with the shot lists" aria-disabled="true">By shot</button></div>' +
+    '<div class="gbar"><div class="seg" role="group" aria-label="Group photos"><button data-gmode="day" aria-pressed="' + (S.gmode === 'day') + '">By day</button><button data-gmode="shot" aria-pressed="' + (S.gmode === 'shot') + '">By shot</button></div>' +
     '<span class="count" style="color:var(--muted);font-weight:600;font-size:14px">' + (S.total > S.photos.length ? S.photos.length + ' of ' + S.total : S.total + (S.total === 1 ? ' photo' : ' photos')) + '</span></div>' +
-    filtChips() + '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
+    (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
 }
 function renderRecents(){
   S.view = 'recents';
@@ -567,7 +627,8 @@ function openJobSheet(){
   document.getElementById('jobClose').onclick = closeOver; document.getElementById('jobClose').focus();
 }
 function renderViewer(id){
-  var ph = S.photos.find(function(x){ return String(x.id) === String(id); }); if(!ph) return;
+  var ph = S.photos.find(function(x){ return String(x.id) === String(id); }) || S.shotRows.find(function(x){ return String(x.id) === String(id); }); if(!ph) return;
+  var shotLabel = ''; if(ph.shot_key){ var cl = S.clients.find(function(x){ return x.id === S.pid; }); (shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0] || {}).label && (shotLabel = shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0].label); }
   var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo');
   var lib = ph.source === 'library', when = ph.taken_at || ph.created_at;
   var lines = lib
@@ -575,9 +636,9 @@ function renderViewer(id){
     : '<b>' + ICON.lock + esc(new Date(when).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</b>' +
       (ph.lat != null ? esc(Math.abs(Number(ph.lat)).toFixed(4) + (ph.lat >= 0 ? ' N, ' : ' S, ') + Math.abs(Number(ph.lng)).toFixed(4) + (ph.lng >= 0 ? ' E' : ' W')) + (ph.place_accuracy_m ? ' · within ' + Math.round(ph.place_accuracy_m) + ' m' : '') + '<br>' : '') +
       (ph.received_at ? 'received ' + esc(new Date(ph.received_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + ' · ' : '') + esc(whoOf(ph));
-  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button><b>' + (S.photos.indexOf(ph) + 1) + ' of ' + S.total + '</b><span style="width:44px"></span></div>' +
+  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button><b>' + (S.photos.indexOf(ph) !== -1 ? (S.photos.indexOf(ph) + 1) + ' of ' + S.total : esc(shotLabel || 'Photo')) + '</b><span style="width:44px"></span></div>' +
     '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div></div>' +
-    '<div class="cap">' + esc(ph.caption || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>' +
+    '<div class="cap">' + esc(ph.caption || shotLabel || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>' +
     '<div class="vacts"><button class="vact" id="vShare">' + ICON.share + 'Share clean</button><button class="vact soon" data-soon="Add to a report" aria-disabled="true">' + ICON.doc + 'Report</button>' +
     '<button class="vact soon" data-soon="Showcase" aria-disabled="true">' + ICON.star + 'Showcase</button><button class="vact soon" data-soon="Send to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button></div>';
   document.body.appendChild(el);
@@ -627,7 +688,7 @@ async function addPhotos(files, source){
   var takenAt = source === 'camera' ? new Date().toISOString() : null;
   var here = source === 'camera' ? await whereAmI() : null;
   var who = (S.user && S.user.email) || null, name = who ? who.split('@')[0] : null;
-  var mark = MARKS[S.filt] ? S.filt : null;
+  var mark = MARKS[S.filt] ? S.filt : null, shot = S.shot; S.shot = null;
   var ok = 0, bad = [];
   for(var i = 0; i < files.length; i++){
     toast('Saving photo ' + (i + 1) + ' of ' + files.length + '…');
@@ -646,6 +707,7 @@ async function addPhotos(files, source){
         taken_at: takenAt, taken_by: name, source: source, original_path: orig, original_sha256: print,
         lat: here ? here.lat : null, lng: here ? here.lng : null, place_accuracy_m: here ? here.acc : null };
       if(mark) row.stage_mark = mark;
+      if(shot) row.shot_key = shot;
       var ins = await sb.from('project_photos').insert(row);
       if(ins.error){ try{ await sb.storage.from('photos').remove([orig, spath, thumbOf(spath)]); }catch(e2){} throw ins.error; }
       ok++;
@@ -653,20 +715,21 @@ async function addPhotos(files, source){
   }
   toast(bad.length ? ('Saved ' + ok + ' of ' + files.length + '. Not saved: ' + bad.join(' · ')) : ('Saved ' + ok + (ok === 1 ? ' photo' : ' photos') + (mark ? ', marked ' + MARKS[mark] : '') + (source === 'camera' && !here ? ' (no location: the phone did not share it)' : '')));
   S.recents = null;
-  if(S.pid === pid){ await loadPhotos(pid); if(S.view === 'gallery') renderGallery(); else renderProfile(); }
+  if(S.pid === pid){ await loadPhotos(pid); try{ await loadShots(pid); }catch(e3){} if(S.view === 'gallery') renderGallery(); else renderProfile(); }
 }
 function openPick(){
   if(S.view !== 'profile' && S.view !== 'gallery'){ toast('Tap the camera on a client’s card to take photos for that job.'); return; }
-  closeOver(); scrim();
+  closeOver(true); scrim();
   var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Add photos');
   var c = S.clients.find(function(x){ return x.id === S.pid; }) || {};
-  p.innerHTML = '<h3>Photos for ' + esc(c.name || 'this client') + '</h3><p>' + esc(place(c)) + (markWord() ? ' · marking as ' + markWord() : '') + '</p>' +
+  var sh = S.shot ? (shotsFor(c).filter(function(x){ return x.key === S.shot; })[0] || {}).label : '';
+  p.innerHTML = '<h3>' + (sh ? esc(sh) : 'Photos for ' + esc(c.name || 'this client')) + '</h3><p>' + (sh ? 'Shot for ' + esc(c.name || 'this client') + ' · ' : '') + esc(place(c)) + (markWord() ? ' · marking as ' + markWord() : '') + '</p>' +
     '<button class="big solid" id="pCam">' + ICON.cam + 'Take a photo</button>' +
     '<button class="big" id="pLib">Choose from my phone</button>' +
     '<p style="margin:0;font-size:14px">A photo taken here is stamped with the time and place. One chosen from the phone is marked "added from phone" and is not stamped.</p>';
   document.body.appendChild(p);
-  document.getElementById('pCam').onclick = function(){ closeOver(); document.getElementById('camIn').click(); };
-  document.getElementById('pLib').onclick = function(){ closeOver(); document.getElementById('libIn').click(); };
+  document.getElementById('pCam').onclick = function(){ closeOver(true); document.getElementById('camIn').click(); };
+  document.getElementById('pLib').onclick = function(){ closeOver(true); document.getElementById('libIn').click(); };
   document.getElementById('pCam').focus();
 }
 document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []); e.target.value = ''; addPhotos(f, 'camera'); });
@@ -674,16 +737,18 @@ document.getElementById('libIn').addEventListener('change', function(e){ var f =
 
 /* ---- wiring -------------------------------------------------------------------------------- */
 async function openClient(pid, thenCamera){
-  S.pid = pid; S.photos = []; S.total = 0; S.filt = 'all';
+  S.pid = pid; S.photos = []; S.total = 0; S.filt = 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = [];
   app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
   try{ await loadPhotos(pid); }catch(e){ toast('Could not load this client: ' + (e.message || e)); }
+  try{ await loadShots(pid); }catch(e){}
   renderProfile(); window.scrollTo(0, 0);
   if(thenCamera) openPick();
 }
 async function go(where, what){
   if(where === 'list'){ S.pid = null; renderList(); window.scrollTo(0, 0); }
   else if(where === 'profile'){ renderProfile(); }
-  else if(where === 'gallery'){ renderGallery(); window.scrollTo(0, 0); }
+  else if(where === 'gallery'){ S.gmode = 'day'; renderGallery(); window.scrollTo(0, 0); }
+  else if(where === 'shots'){ S.gmode = 'shot'; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'soon'){ S.soon = what || 'Map'; renderSoon(); }
   else if(where === 'recents'){ renderRecents(); window.scrollTo(0, 0);
     if(S.recents == null){ try{ await loadRecents(); }catch(e){ S.recents = []; toast('Could not load Recents.'); } if(S.view === 'recents') renderRecents(); } }
@@ -697,9 +762,11 @@ function nearby(){
     function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
 }
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
-  if(t.id === 'shoot') return openPick();
+  if(t.id === 'shoot'){ S.shot = null; return openPick(); }
+  if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
+  if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
   if(t.id === 'menuBtn') return openMenu();
   if(t.id === 'stageChip') return openStageSheet();
   if(t.id === 'jobBtn') return openJobSheet();

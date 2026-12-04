@@ -38912,3 +38912,13 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - **New behaviour:** with Before, Build or After switched on, the camera says "Marking as ..." and the photo is saved with `stage_mark`. Insp. shows the photos in `checklist.insp_photos`. Trade comes from `checklist.trades`; distance from `checklist.geo` (few jobs have it, so Nearby says so when none do). Share clean shares the display copy, which carries no location inside the file.
 - gate_perch1.mjs 57/57 in headless Chromium. Not run: a real phone.
 
+## perch 3 (4 Dec 2026) - shot lists in Perch
+
+- **`perch/index.html` only**, on top of perch 2. `index.html` stays at 1510.
+- **Four lists, seven shots each**, approved by Theo on 4 Dec: Roofing, Siding, Gutters, Windows. They live in `SHOTS`, keyed by the trade names in `checklist.trades`; a job with two trades gets both. Editing them in Settings is a later slice.
+- **By shot** in the Gallery is live: one heading per shot, its photos under it, and a dashed **Take it** tile where a shot is missing. Take it opens the photo sheet named for that shot and the photo is saved with `shot_key` (`<trade>.<shot>`).
+- **The profile has a Shot list bar** ("3 of 7 done") that opens By shot. **A client card shows "N shots missing"** only once the job is In progress or Complete, so a lead is never nagged.
+- A trade with no list, or a job with no trade set, says so and guesses nothing. The missing-shot check never blocks anything (Theo, 3 Dec).
+- Not in this slice: the crew's "Before you leave" screen with reasons, and the office flag. Those ride with the crew link.
+- gate_perch1.mjs 66/66 in headless Chromium. Not run: a real phone.
+
