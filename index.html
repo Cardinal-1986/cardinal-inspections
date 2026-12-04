@@ -4522,7 +4522,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1513<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1514<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -47692,6 +47692,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1514, d:'2026-12-04', t:'Measure sheet: Print / PDF', s:'On the <b>Window measure sheet</b>, the button now says <b>Print / PDF</b> and goes straight to the print screen, where you can pick a printer or <b>Save as PDF</b>. The sheet is still kept on the job; <b>Open the saved copy to share</b> opens it for a share link or an email.' },
   { b: 1513, d:'2026-12-04', t:'Window measure sheet, in the app', s:'On a client\u2019s job, under <b>Contracts</b>, there is a new <b>Window measure sheet</b> button beside + New contract. Add each window in order (1st floor from the front-left, clockwise, then the 2nd floor, basement last) and the app numbers them 1-01, 1-02, 2-01. Each window has its room, side of the house, what is there now, what is going in, material, colors, width and height in inches, glass and notes. It saves as you go, also with no signal. <b>Print / share the sheet</b> makes a clean one-page list for the installer and keeps it on the job.' },
   { b: 1512, d:'2026-12-04', t:'ProVia window contract and a measure sheet', s:'Two new files under <b>Company Documents \u2192 Windows</b>. The <b>ProVia Window Construction Agreement</b> is the window contract with ProVia lines, colors, glass and grids in place of the Andersen ones; the terms and both 3-day cancellation notices are the same pages. The <b>Window Measure Sheet</b> is a paper form for the rep: one box per window, numbered from the front-left of the first floor going clockwise. The contract that was already there is now named <b>Andersen</b> so the two are easy to tell apart. Also: tapping a Job Menu box such as Estimates now brings what it opened into view, and a client with a draft estimate no longer shows "No estimates yet" under it.' },
   { b: 1510, d:'2026-12-04', t:'Perch, the job-photo app, has a door', s:'Perch is Cardinal\u2019s own app for job photos. It is a separate app with its own home-screen icon, and it uses your Cardinal sign-in. Two ways in from here: <b>Perch \u00b7 job photos</b> in the menu, and <b>Open in Perch</b> on any client\u2019s Photo Album, which opens that same client there. A photo taken in Perch is stamped with the time and place and shows up in the Photo Album here.' },
@@ -106226,8 +106227,8 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
     html += '<div class="wms-acts">' + FLOORS.map(function(f){ return '<button type="button" class="wms-btn' + (f[0] === '1' ? ' pri' : '') + '" data-wadd="' + f[0] + '">+ ' + f[1] + ' window</button>'; }).join('') + '</div>' +
       '<label class="wms-l" for="wms-notes">Special notes for the installer</label><textarea id="wms-notes" data-ht="notes" placeholder="Glass, access, ladders, trim, anything else">' + h(d.notes) + '</textarea>' +
       (incomplete ? '<p class="wms-warn" id="wms-warn">' + incomplete + (incomplete === 1 ? ' window is' : ' windows are') + ' missing a size or a type.</p>' : '') +
-      '<div class="wms-acts"><button type="button" class="wms-btn pri" data-wact="print"' + (d.windows.length && !S.busy ? '' : ' disabled') + '>' + (S.busy ? 'Making the sheet…' : 'Print / share the sheet') + '</button>' +
-      (d.doc_id ? '<button type="button" class="wms-btn" data-wact="opendoc">Open the last printed copy</button>' : '') +
+      '<div class="wms-acts"><button type="button" class="wms-btn pri" data-wact="print"' + (d.windows.length && !S.busy ? '' : ' disabled') + '>' + (S.busy ? 'Making the sheet…' : 'Print / PDF') + '</button>' +
+      (d.doc_id ? '<button type="button" class="wms-btn" data-wact="opendoc">Open the saved copy to share</button>' : '') +
       '<button type="button" class="wms-btn" data-wact="close">Close</button></div>';
     m.innerHTML = html; wmsLabel();
   }
@@ -106342,8 +106343,16 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
       if(id){ try{ await window.db.update(id, { html: html, title: title }); }catch(e){ id = null; } }
       if(!id){ id = await window.db.create(title, html, p.name, p.id); d.doc_id = id; await save(); }
       try{ if(typeof window.reload === 'function') await window.reload(); }catch(e){}
-      if(window.crToastOk) window.crToastOk('Measure sheet saved to this job. Print or share it from here.');
-      if(typeof window.openEditor === 'function') await window.openEditor(id);
+      /* 1514: straight to the phone's own print screen (Save as PDF lives there), through the app's
+         one print path. The saved copy on the job is one tap away for a share link or an email. */
+      if(window.CardinalPrint && typeof window.CardinalPrint.frame === 'function'){
+        var fr = document.createElement('iframe');
+        fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+        fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:816px;height:1056px;border:0;visibility:hidden';
+        fr.onload = function(){ try{ window.CardinalPrint.frame(fr); }catch(_p){} setTimeout(function(){ try{ fr.remove(); }catch(_r){} }, 60000); };
+        fr.srcdoc = html; document.body.appendChild(fr);
+        if(window.crToastOk) window.crToastOk('Saved to this job. On the print screen, choose Save as PDF or pick a printer.');
+      }else if(typeof window.openEditor === 'function'){ await window.openEditor(id); }
     }catch(e){
       setState('Could not make the printed sheet: ' + ((e && e.message) || e) + '. Your entries are still saved.', true);
     }finally{ S.busy = false; if(S.open) render(); }

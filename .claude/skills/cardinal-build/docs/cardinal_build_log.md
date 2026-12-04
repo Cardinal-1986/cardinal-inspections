@@ -38911,3 +38911,9 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - **Deliberately not added:** no overlay, no scroll-lock writer, no body observer; `renderProjectDocs()` calls `sync()` so a different client closes an open sheet. No money and no signature on it.
 - **Not done:** the Andersen and ProVia window agreements under + New contract (asked for the same day; the measure sheet was put first). Not run on a real phone.
 - **Also in 1513:** `docs/Cardinal_ProVia_Window_Contract.pdf` replaced. One sentence on page 3 (lead times) now reads 6-8 weeks, from Theo's own figure; the other five pages, the T&C and both cancellation notices have identical text (diffed page by page against the 1512 file).
+
+## Build 1514 (4 Dec 2026) - measure sheet: Print / PDF
+
+- Theo: "The measure sheet make a printable pdf version". The sheet's button is now **Print / PDF** and prints the generated Letter sheet directly through `CardinalPrint.frame()` (a hidden srcdoc iframe), instead of opening the document editor first. The document is still filed on the job (one per job, updated in place); "Open the saved copy to share" opens it in the editor.
+- No PDF library was added: a PDF is the print screen's Save as PDF, the same as every other document in the app.
+- gate_1514.mjs. Not run: a real phone's print screen.
