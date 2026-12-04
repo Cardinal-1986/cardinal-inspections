@@ -38901,4 +38901,4 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Not in this build: the in-app measure sheet on the job (Theo's field list is recorded with the Mac's hand-off).
 - gate_1512.mjs; check_build green.
 - **Also in 1512 (same day):** a client's one draft estimate "would not open". The row and the editor were fine (opened in real Chrome). Two things on the page were wrong: on a wide screen a Job Menu tile opened its pane above the scrolled screen, so the tap looked dead (`crJmReveal()` now scrolls it into view, only when its top is off screen); and the published list printed "No estimates yet." directly under the draft (hidden by `cr-estempty-styles` when a saved row is listed). Both proved in real Chrome on the live page; not seen on a phone.
-
+- **Also in 1512:** `docs/Cardinal_Gutter_Contract_Fillable.pdf` added. Company Documents had listed it since July with no file behind it (404 live). Taken from the master folder whose print copy is byte-identical to the live print master; blank form, no fields filled. gate_1512 now requires every listed file to exist.

@@ -20,9 +20,9 @@ const win = rows.filter(r => r.trade === 'Windows');
 ok(win.map(r => r.name).join('|') === 'Andersen Window Construction Agreement (Master)|ProVia Window Construction Agreement (Master)|Window Measure Sheet', 'Windows holds the Andersen master, the ProVia master and the measure sheet, in that order');
 ok(win.length === 3 && win[0].file === 'docs/Cardinal_Window_Contract.pdf', 'the Andersen row still points at the same file');
 ok(new Set(rows.map(r => r.file)).size === rows.length, 'no two rows point at one file');
-// the Windows rows only: the fillable gutter PDF has been listed without a file since before this build
-const missing = win.filter(r => !fs.existsSync(path.join(ROOT, r.file)));
-ok(missing.length === 0, 'every Windows file exists in the repo' + (missing.length ? ' (missing: ' + missing.map(r => r.file).join(', ') + ')' : ''));
+// every row: the fillable gutter PDF was listed without a file from July until this build
+const missing = rows.filter(r => !fs.existsSync(path.join(ROOT, r.file)));
+ok(missing.length === 0, 'every listed file exists in the repo' + (missing.length ? ' (missing: ' + missing.map(r => r.file).join(', ') + ')' : ''));
 for (const f of ['docs/Cardinal_ProVia_Window_Contract.pdf', 'docs/Cardinal_Window_Measure_Sheet.pdf']) {
   const p = path.join(ROOT, f);
   const head = fs.existsSync(p) ? fs.readFileSync(p).subarray(0, 5).toString('latin1') : '';
