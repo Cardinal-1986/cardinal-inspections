@@ -38961,3 +38961,9 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Theo, relayed from the Mac chat: "1 - 2 yes if homescreen is what we discussed like company cam" (2 = add the star for favourite clients). Each Home card has a star beside it (a sibling button, 44px, not inside the card button). Tap lights it, the client leads the swipe cards under any chip, tap again takes it off.
 - **Per signed-in user, on this device** (`localStorage` `perch.fav.<email>`). A favourite does not follow the user to another phone: that needs a table, and SQL waits for Theo's go.
 - gate_perch1.mjs grows by 8 checks. Not run: a real phone.
+
+## Build 1516 (4 Dec 2026) - the Labor Rate Schedule and the contract screen print a blank page
+
+- Two print rules each hid every top-level element but their own view (`body>*:not(#cr-ce-view)`, `body > *:not(#cr-lrs-view)`), unconditionally, so each hid the other's view and both printed blank. Each is now scoped to a body class (`cr-ce-printing` / `cr-lrs-printing`) set by `window.crPrintScope()` from the two Print buttons and on `beforeprint`, cleared on `afterprint`. Edited in place, no override layer. `#cr-lrs-view{display:block}` in print is scoped too, or the sheet would have joined every other print.
+- `gate_1516_probe.mjs` (Chromium, print media): 1514 shows nothing for either view, 1516 shows exactly the one view; gate_1514 6/6; check_build green. Not run: a real printer, a real phone. Numbered 1516 because 1515 (window agreements) is built on a branch and not yet published.
+

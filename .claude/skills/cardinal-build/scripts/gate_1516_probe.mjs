@@ -1,0 +1,25 @@
+import { readFileSync } from 'fs'; import { createRequire } from 'module';
+const require = createRequire(import.meta.url); const { chromium } = require(process.env.PW_CORE);
+const S = process.argv[3]; const HTML = readFileSync(process.argv[2], 'utf8');
+const SETUP = readFileSync(S + '/sentinel_setup_cardinal.js', 'utf8') + '\n;\n' + readFileSync(S + '/e2e_mock_supa.js', 'utf8');
+const b = await chromium.launch({ executablePath: process.env.PW_CHROMIUM }); const p = await (await b.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+p.on('dialog', d => d.dismiss());
+await p.route('**/*', r => r.request().url().startsWith('https://cardinal.test/') ? r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: HTML }) : r.fulfill({ status: 200, contentType: 'text/plain', body: '' }));
+await p.addInitScript(SETUP); await p.addInitScript(() => { window.print = function () { window.__P = (window.__P || 0) + 1; window.__CLS = document.body.className; }; });
+await p.goto('https://cardinal.test/?as=theo', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3800);
+const vis = () => p.evaluate(() => [...document.body.children].filter(e => getComputedStyle(e).display !== 'none' && !/^(SCRIPT|STYLE|LINK)$/.test(e.tagName)).map(e => e.id || e.tagName));
+await p.evaluate(() => window.CardinalLRS.open()); await p.waitForTimeout(1200);
+const crews = await p.evaluate(() => document.querySelectorAll('[data-lrs-crew]').length);
+if (crews) { await p.evaluate(() => document.querySelector('[data-lrs-crew]').click()); await p.waitForTimeout(1000); }
+else await p.evaluate(() => { const v = document.getElementById('cr-lrs-view'); v.style.display = 'block'; });
+await p.evaluate(() => { const x = document.getElementById('lrs-print'); x.style.display = ''; x.click(); });
+const cls = await p.evaluate(() => window.__CLS); console.log('crews', crews, 'print calls', await p.evaluate(() => window.__P), 'class at print:', JSON.stringify(cls));
+if (!crews) await p.evaluate(() => document.body.classList.add('cr-lrs-printing'));
+else await p.evaluate(() => window.crPrintScope && window.crPrintScope());
+await p.emulateMedia({ media: 'print' }); console.log('LRS print shows:', JSON.stringify(await vis()));
+await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => document.body.classList.remove('cr-lrs-printing', 'cr-ce-printing'));
+await p.evaluate(() => { const v = document.getElementById('cr-lrs-view'); v.style.display = 'none'; let c = document.getElementById('cr-ce-view'); if (!c) { c = document.createElement('div'); c.id = 'cr-ce-view'; document.body.appendChild(c); } c.classList.add('open'); c.textContent = 'CONTRACT'; window.crPrintScope && window.crPrintScope(); });
+await p.emulateMedia({ media: 'print' }); console.log('CE print shows:', JSON.stringify(await vis()));
+await p.evaluate(() => { document.body.classList.remove('cr-ce-printing'); document.getElementById('cr-ce-view').classList.remove('open'); });
+console.log('plain print shows lrs?', (await vis()).includes('cr-lrs-view'));
+await b.close();
