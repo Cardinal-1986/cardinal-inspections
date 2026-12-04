@@ -138,7 +138,8 @@ await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getE
 await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
-ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
+ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Cardinal app|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
+{ const l = page.locator('#drawer a#toCrm'); const bb = await l.boundingBox(); ok(await l.getAttribute('href') === '/' && bb && bb.height >= 44, 'the menu has a link back to the Cardinal app, a full-size target'); }
 await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');
 ok(/Rep added \d+ photos/.test(await page.locator('#rec').innerText()) && /Test Alder/.test(await page.locator('#rec').innerText()), 'Recents groups the newest photos by who and client');
 await page.click('.tabbar [data-go="home"]'); await page.click('#seeAll'); await page.waitForSelector('.client');

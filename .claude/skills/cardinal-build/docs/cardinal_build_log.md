@@ -38972,3 +38972,8 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - **Style counts fill from the job's measure sheet** (`fillWindowCounts`, `WIN_COUNT_ROWS`): one per window by what is going in. A type with no row on that brand's form (Other, Garden on Andersen, a pre-1515 plain "Slider", no type) is never guessed; a staff-only line under the table lists it to add by hand. The measure sheet's type list now has Slider (2-lite) and Slider (3-lite) in place of Slider.
 - `patch_1515.py`, `gate_1515.mjs` 26/26 (RED 4/22 on 1514 with 1514's api files), gate_1427 54/54, gate_1513 15/15, gate_1514 6/6, check_build green, gate_dupes unchanged from 1514. Not run: a real phone, a real share link, a real signed-copy email.
 - **Also in 1515:** both window masters in `docs/` replaced (rebuilt on the Mac from the live files). Page 2's right-to-cancel line now reads as the in-app faces do; diffed page by page, nothing else differs, and the T&C and both notices are untouched.
+
+## perch 7 (4 Dec 2026) - a way back to the Cardinal app
+
+- Theo: "Theres no way to go from perch back to CRM either". The Perch menu drawer gains **Cardinal app**, a plain link to `/` above Sign out (`window.PERCH_CRM_URL` overrides it if Perch ever moves to its own domain). It opens the app's home, not the same client: the app has no link that opens a client by id.
+- gate_perch1.mjs +1 check. Not run: a real phone, the installed home-screen icon.
