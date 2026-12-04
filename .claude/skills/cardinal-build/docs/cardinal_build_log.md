@@ -38902,3 +38902,13 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - gate_1512.mjs; check_build green.
 - **Also in 1512 (same day):** a client's one draft estimate "would not open". The row and the editor were fine (opened in real Chrome). Two things on the page were wrong: on a wide screen a Job Menu tile opened its pane above the scrolled screen, so the tap looked dead (`crJmReveal()` now scrolls it into view, only when its top is off screen); and the published list printed "No estimates yet." directly under the draft (hidden by `cr-estempty-styles` when a saved row is listed). Both proved in real Chrome on the live page; not seen on a phone.
 - **Also in 1512:** `docs/Cardinal_Gutter_Contract_Fillable.pdf` added. Company Documents had listed it since July with no file behind it (404 live). Taken from the master folder whose print copy is byte-identical to the live print master; blank form, no fields filled. gate_1512 now requires every listed file to exist.
+
+## Build 1511 / perch 2 (4 Dec 2026) - Perch redrawn to the approved mockup
+
+- **`perch/index.html` only.** `index.html` stays at 1510; Perch carries its own stamp (`PERCH_BUILD`, "perch 2").
+- **Why:** perch 1 was built from the build order without the final mockup open. Theo, on first sight: "It looks nothing like what we had planned." This build redraws the screens to the mockup deck's pages 1-4 and 11.
+- **What changed on screen:** the five-button bar (Clients, Map, camera, To OK, Menu); the slide-in menu (Clients, Recents, Map, Checklists, To OK, Showcase, Sign out); client cards with a camera button and a line for distance, trade and photo count; chips Today / Nearby / Recent / Stage / A-Z with Stage as a sheet; admin and production open on **Today** (crew on site, today's appointments from `appointments`), reps on their own list; the profile with Call / Text / Send / Directions, the status card with Report / Estimate / Job details, a Photos header with a Gallery door and the All / Before / Build / After / Insp. filters; the full-screen Gallery; Recents; the viewer with the stamp chip and Share clean.
+- **A control whose feature is not built is drawn dimmed with a "Soon" tag** and only says so when tapped: Text, Send, Report, Estimate, By shot, Map, To OK, Checklists, Showcase.
+- **New behaviour:** with Before, Build or After switched on, the camera says "Marking as ..." and the photo is saved with `stage_mark`. Insp. shows the photos in `checklist.insp_photos`. Trade comes from `checklist.trades`; distance from `checklist.geo` (few jobs have it, so Nearby says so when none do). Share clean shares the display copy, which carries no location inside the file.
+- gate_perch1.mjs 57/57 in headless Chromium. Not run: a real phone.
+

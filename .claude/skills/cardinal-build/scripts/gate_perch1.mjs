@@ -15,7 +15,7 @@ const FAKE = () => {
   const now = Date.now();
   const iso = (d) => new Date(now - d * 864e5).toISOString();
   const projects = [
-    { id: 'a1', name: 'Test Alder', address: '1 Alder Way, Dayton, OH', street: '1 Alder Way', city: 'Dayton', phone: '(937) 555-0101', stage: 'Prospect', checklist: '{}', updated_at: iso(1) },
+    { id: 'a1', name: 'Test Alder', address: '1 Alder Way, Dayton, OH', street: '1 Alder Way', city: 'Dayton', phone: '(937) 555-0101', stage: 'Prospect', checklist: JSON.stringify({ trades: ['Roofing', 'Gutters'] }), updated_at: iso(1) },
     { id: 'b2', name: 'Test Birch', address: '2 Birch Rd, Kettering, OH', street: '2 Birch Rd', city: 'Kettering', phone: '', stage: 'Lead', checklist: JSON.stringify({ insp_photos: ['x'] }), updated_at: iso(2) },
     { id: 'c3', name: 'Test Cedar', address: '3 Cedar Ct, Vandalia, OH', street: '3 Cedar Ct', city: 'Vandalia', phone: '', stage: 'Scheduled', checklist: '{}', updated_at: iso(3) },
     { id: 'd4', name: 'Test Dogwood', address: '4 Dogwood Dr, Troy, OH', street: '4 Dogwood Dr', city: 'Troy', phone: '', stage: 'Invoiced', checklist: '{}', updated_at: iso(4) },
@@ -39,7 +39,7 @@ const FAKE = () => {
       limit(n) { st.lim = n; return q; },
       insert(row) { calls.inserts.push({ table: name, row }); if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
       then(res) {
-        let rows = name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.slice() : name === 'inspection_reports' ? reports.slice() : [];
+        let rows = name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.slice() : name === 'inspection_reports' ? reports.slice() : name === 'appointments' ? [{ project_id: 'b2', appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: '2:00 PM', kind: 'Inspection', created_by: 'rep@cardinal.test' }] : [];
         st.filters.forEach(([k, v]) => { rows = rows.filter(r => r[k] === v); });
         const total = rows.length;
         if (st.lte) rows = rows.filter(r => r[st.lte[0]] <= st.lte[1]);
@@ -54,7 +54,7 @@ const FAKE = () => {
   window.__calls = calls;
   window.PERCH_TEST_CLIENT = {
     auth: {
-      getSession: () => Promise.resolve({ data: { session: window.__signedOut ? null : { user: { email: 'rep@cardinal.test' } } } }),
+      getSession: () => Promise.resolve({ data: { session: window.__signedOut ? null : { user: { email: location.search.indexOf('wide') !== -1 ? 'theo@cardinalrenovations.net' : 'rep@cardinal.test' } } } }),
       signInWithPassword: () => Promise.resolve({ error: { message: 'no' } }),
       signOut: () => { window.__signedOut = true; return Promise.resolve({}); }
     },
@@ -90,18 +90,36 @@ ok(!/Claim filed/i.test(src), 'no claim step in the file');
 await page.fill('#q', 'kettering');
 ok(await page.locator('.client').count() === 1, 'search narrows by city');
 await page.fill('#q', '');
-await page.click('[data-stage="Approved"]');
-ok(await page.locator('.client').count() === 1 && /Test Fir/.test(await page.locator('#rows').innerText()), 'the Approved filter shows only the approved job');
-await page.click('[data-stage="Approved"]');
+await page.click('#stageChip'); await page.click('#pick [data-stage="Approved"]');
+ok(await page.locator('.client').count() === 1 && /Test Fir/.test(await page.locator('#rows').innerText()), 'the Stage sheet shows only the approved job');
+await page.click('#stageChip'); await page.click('#pick [data-stage=""]');
+ok(await page.locator('.client').count() === 7, 'All stages brings the list back');
+ok((await page.locator('.tabbar .tab').allInnerTexts()).join('|') === 'Clients|Map|To OK|Menu' && await page.locator('.tabbar #shoot').count() === 1, 'the bar is Clients, Map, camera, To OK, Menu');
+ok(await page.locator('[data-sort="today"]').count() === 0, 'a rep has no Today chip');
+ok(await page.locator('.client .cardcam').count() === 7 && /Roof \+ gutters/.test(await page.locator('[data-card="a1"] .meta').innerText()) && /130/.test(await page.locator('[data-card="a1"] .meta').innerText()), 'each card has a camera button and a line with the trade and photo count');
 await page.click('#shoot');
-ok(/Open a client first/.test(await page.locator('#toast').innerText()), 'the camera on the list asks for a client first');
+ok(/camera on a client/.test(await page.locator('#toast').innerText()), 'the middle camera on the list points to the card cameras');
+await page.click('#menuBtn');
+ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
+await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');
+ok(/Rep added \d+ photos/.test(await page.locator('#rec').innerText()) && /Test Alder/.test(await page.locator('#rec').innerText()), 'Recents groups the newest photos by who and client');
+await page.click('.tabbar [data-go="list"]');
+await page.click('[data-cam="f6"]'); await page.waitForSelector('#pick #pCam');
+ok(/Test Fir/.test(await page.locator('#pick h3').innerText()), 'a card camera opens that client with the photo sheet up');
+await page.click('#scrim'); await page.click('.top [data-go="list"]');
 
 await page.click('[data-pid="a1"]');
 await page.waitForSelector('.bar');
 ok(await page.locator('.step').count() === 6, 'the bar has six steps');
 ok((await page.locator('.step').allInnerTexts()).join('|') === 'Lead|Inspected|Approved|Scheduled|In progress|Complete', 'the six steps are the settled ones, in order');
 ok(await page.locator('.ph').count() === 50, 'the gallery opens on 50 photos');
-ok(/50 of 130/.test(await page.locator('.ghead').innerText()), 'the header says 50 of 130');
+ok(/Photos\s*130/.test(await page.locator('.ghead').innerText()) && /Gallery/.test(await page.locator('.ghead').innerText()), 'the Photos header shows 130 and a Gallery door');
+ok((await page.locator('.acts .act4').allInnerTexts()).map(t => t.trim()).join('|') === 'Call|Text|Send|Directions', 'under the name: Call, Text, Send, Directions');
+ok((await page.locator('.trio button').allInnerTexts()).map(t => t.trim()).join('|') === 'Report|Estimate|Job details', 'the status card has Report, Estimate, Job details');
+ok((await page.locator('[data-filt]').allInnerTexts()).join('|') === 'All 130|Before|Build|After|Insp.', 'the photo filters are All, Before, Build, After, Insp.');
+await page.click('.trio .soon >> nth=0', { force: true });
+ok(/later update/.test(await page.locator('#toast').innerText()), 'a not-yet-built button says so and does nothing else');
+await page.click('#jobBtn'); ok(/Job details/.test(await page.locator('#pick h3').innerText()) && /Roof \+ gutters/.test(await page.locator('#pick').innerText()), 'Job details opens a sheet with the work'); await page.click('#jobClose');
 await page.click('#earlier'); await page.waitForFunction(() => document.querySelectorAll('.ph').length === 100);
 ok(true, 'Show earlier loads the next 50');
 await page.click('#earlier'); await page.waitForFunction(() => document.querySelectorAll('.ph').length === 130);
@@ -109,7 +127,8 @@ ok(await page.locator('#earlier').count() === 0, 'at 130 of 130 the button is go
 ok(await page.locator('.ph em').count() === 1, 'one photo is marked From phone');
 await page.click('[data-ph="p1"]');
 const st = await page.locator('#viewer .stamp').innerText();
-ok(/39\.8800, -84\.2000/.test(st) && /within 6 m/.test(st) && /received/.test(st), 'a camera photo shows time, place, accuracy and time received');
+ok(/39\.8800 N, 84\.2000 W/.test(st) && /within 6 m/.test(st) && /received/.test(st) && /Rep/.test(st), 'a camera photo shows time, place, accuracy, time received and who');
+ok((await page.locator('#viewer .vact').allInnerTexts()).map(t => t.trim()).join('|') === 'Share clean|Report|Showcase|Send', 'the viewer has Share clean, Report, Showcase, Send');
 await page.click('#vClose');
 await page.click('[data-ph="p0"]');
 ok(/not stamped/.test(await page.locator('#viewer .stamp').innerText()), 'a phone-library photo says it is not stamped');
@@ -128,16 +147,27 @@ ok(c1.uploads[0].size === Buffer.from(jpg, 'base64').length, 'the original goes 
 ok(row.source === 'camera' && !!row.taken_at && /^[0-9a-f]{64}$/.test(row.original_sha256) && row.original_path === c1.uploads[0].path, 'the row carries camera, time taken, the fingerprint and the original path');
 ok(Math.abs(row.lat - 39.8876) < 1e-6 && row.place_accuracy_m === 7, 'the row carries the place and its accuracy');
 ok(row.project_id === 'a1' && row.storage_path === c1.uploads[1].path && !('received_at' in row), 'it is a project_photos row the album reads; time received is left to the server');
+ok(!('stage_mark' in row), 'with no filter on, a photo carries no mark');
 ok(Object.keys(row).every(k => ['project_id', 'data', 'storage_path', 'created_by', 'taken_at', 'taken_by', 'source', 'original_path', 'original_sha256', 'lat', 'lng', 'place_accuracy_m'].includes(k)), 'no unexpected column is written');
 await page.setInputFiles('#libIn', { name: 'old.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
 await page.waitForFunction(() => window.__calls.inserts.length === 2);
 const row2 = (await page.evaluate(() => window.__calls)).inserts[1].row;
 ok(row2.source === 'library' && row2.taken_at === null && row2.lat === null, 'a phone-library photo gets no time taken and no place');
 
-await page.click('[data-go="list"]');
+await page.click('[data-filt="before"]');
+ok(/Marking as Before/.test(await page.locator('#marking').innerText()), 'with Before on, the camera says Marking as Before');
+await page.setInputFiles('#camIn', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.waitForFunction(() => window.__calls.inserts.length === 3);
+ok((await page.evaluate(() => window.__calls)).inserts[2].row.stage_mark === 'before', 'that photo is saved marked before');
+await page.waitForFunction(() => document.querySelectorAll('.ph').length === 1);
+ok(true, 'the Before filter shows only the marked photo');
+await page.click('[data-go="gallery"]'); await page.waitForSelector('.seg');
+ok(/Photos/.test(await page.locator('h1').innerText()) && /Test Alder/.test(await page.locator('.addr').innerText()) && /By day/.test(await page.locator('.seg').innerText()), 'Gallery opens full screen with By day / By shot');
+await page.click('.top [data-go="profile"]'); await page.waitForSelector('.status');
+await page.click('.top [data-go="list"]');
 await page.click('[data-pid="c3"]'); await page.waitForSelector('.bar');
 ok(/In progress/.test(await page.locator('.status .row b').innerText()), 'Scheduled with a fresh camera photo reads In progress');
-await page.click('[data-go="list"]');
+await page.click('.top [data-go="list"]');
 await page.click('[data-pid="e5"]'); await page.waitForSelector('.bar');
 ok(await page.locator('.bar.off').count() === 1 && /Lost/.test(await page.locator('.offnote').innerText()), 'a Lost job greys the bar and says Lost');
 
@@ -147,7 +177,11 @@ await page.goto(pathToFileURL(file).href + '?p=nope'); await page.waitForSelecto
 ok(true, 'an unknown ?p= lands on the list');
 const small = await page.evaluate(() => [...document.querySelectorAll('button,a.act,input[type=search]')].filter(e => e.offsetParent && (e.getBoundingClientRect().height < 44)).map(e => e.className || e.id));
 ok(small.length === 0, 'every control on the list is at least 44px tall' + (small.length ? ' — small: ' + small.join(',') : ''));
-await page.click('[data-go="signout"]'); await page.waitForSelector('#si');
+await page.goto(pathToFileURL(file).href + '?wide=1'); await page.waitForSelector('.client');
+const tdy = await page.locator('#rows').innerText();
+ok(await page.locator('[data-sort="today"][aria-pressed="true"]').count() === 1, 'admin and production open on Today');
+ok(/Crew on site/.test(tdy) && /Test Cedar/.test(tdy) && /Appointments today \u00b7 1/.test(tdy) && /Test Birch/.test(tdy) && /2:00 PM/.test(tdy), 'Today shows crew on site and today\u2019s appointments');
+await page.click('#menuBtn'); await page.click('#drawer [data-go="signout"]'); await page.waitForSelector('#si');
 ok(await page.locator('#siPass').getAttribute('type') === 'password', 'signing out returns to the sign-in screen');
 ok(!/service_role|sb_secret|eyJhbGciOi/.test(src) && /sb_publishable_/.test(src), 'the file carries the publishable key and no other secret');
 ok(!/cr-pwaNav|CardinalHeader|hideAllViews/.test(src), 'no CRM code in the file');
