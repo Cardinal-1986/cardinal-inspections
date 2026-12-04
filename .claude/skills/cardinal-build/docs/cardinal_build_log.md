@@ -38917,3 +38917,14 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Theo: "The measure sheet make a printable pdf version". The sheet's button is now **Print / PDF** and prints the generated Letter sheet directly through `CardinalPrint.frame()` (a hidden srcdoc iframe), instead of opening the document editor first. The document is still filed on the job (one per job, updated in place); "Open the saved copy to share" opens it in the editor.
 - No PDF library was added: a PDF is the print screen's Save as PDF, the same as every other document in the app.
 - gate_1514.mjs. Not run: a real phone's print screen.
+
+## Build 1515 (4 Dec 2026) - the Andersen and ProVia window agreements under + New contract
+
+- Theo: "make contracts". `+ New contract` on a job gains **Andersen window agreement** and **ProVia window agreement** (`CONTRACT_TYPES.andersen` / `.provia`, templates `WINDOW_ANDERSEN_AGREEMENT` / `WINDOW_PROVIA_AGREEMENT`). Documents are titled `Contract - Andersen Window - <client>` / `Contract - ProVia Window - <client>`, so they file under Contracts.
+- **Transcribed from the faces (pages 1-2) of the print masters**, `docs/Cardinal_Window_Contract.pdf` and `docs/Cardinal_ProVia_Window_Contract.pdf`, the way 730 did siding and gutters. Every tick-box label was checked by script against the masters' own text. The right-to-cancel sentence is the masters' ("The buyer has the right to cancel this transaction..."), which is NOT the sentence the roofing, siding and gutter faces carry ("You, the buyer, may cancel..."). It was not harmonised: nobody in this loop is a lawyer. Flagged to Theo.
+- **Terms and Conditions and both Notice of Cancellation copies are not retyped.** The printed-master block in `api/share.js`, `api/clientsign.js` and `api/senddoc.js` (kept byte-identical) gains `andersen` and `provia` (pages 3-6 of each master), `masterFor()` recognises the two headings, `MENU_RX` accepts the Windows menu path, and `cancelLine()` quotes either cancel sentence as written.
+- The estimate-to-contract chooser (`pickAgreement`) offers both too. `TRADE_RE` has no window key, so a window estimate asks which agreement rather than guessing a brand.
+- Layout: one small table per option group and a nowrap span round each short box+label, because the first render left a tick box stranded at a line end and pushed a whole options table to page 2. The signing block is wrapped so it cannot split across pages.
+- Not built: filling the style quantities from the job's measure sheet (the sheet's "Slider" does not say 2-lite or 3-lite, so a prefill would guess).
+- `patch_1515.py`, `gate_1515.mjs` 21/21 (RED 4/17 on 1514 with 1514's api files), gate_1427 54/54, gate_1513 15/15, gate_1514 6/6, check_build green, gate_dupes unchanged from 1514. Not run: a real phone, a real share link, a real signed-copy email.
+

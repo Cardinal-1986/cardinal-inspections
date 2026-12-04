@@ -4522,7 +4522,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1514<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1515<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -5038,6 +5038,8 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
             <button class="estopt" data-ctpl="roof">Roofing agreement</button>
             <button class="estopt" data-ctpl="siding">Siding agreement</button>
             <button class="estopt" data-ctpl="gutters">Gutter agreement</button>
+            <button class="estopt" data-ctpl="andersen">Andersen window agreement</button>
+            <button class="estopt" data-ctpl="provia">ProVia window agreement</button>
           </div>
         </span>
         <button class="chipbtn" id="pUploadContractBtn" type="button">Upload signed contract</button>
@@ -11327,6 +11329,229 @@ retyped here.</p>
 </table>
 `;
 var GUTTER_AGREEMENT = buildEstimate('GUTTER CONSTRUCTION <span>AGREEMENT</span>', GUTTER_AGREEMENT_BODY, GUTTER_AGREEMENT_TERMS);
+/* 1515: the two window agreements. Both bodies are transcribed from the faces (pages 1-2) of the print
+   masters, docs/Cardinal_Window_Contract.pdf and docs/Cardinal_ProVia_Window_Contract.pdf; nothing here is
+   invented, and the right-to-cancel sentence is the masters' own. Their Terms and Conditions and both
+   Notice of Cancellation copies are NOT retyped: api/share.js, api/clientsign.js and api/senddoc.js hand
+   the buyer the master's pages 3-6, found by the est-title below. Change a title, change MASTERS there. */
+var WINDOW_ANDERSEN_AGREEMENT_TERMS = `<li><b>The Terms and Conditions and both Notice of Cancellation copies are the printed master.</b> They are reproduced verbatim in <b>&#9776; Menu &#8594; Company Documents &#8594; Windows &#8594; Andersen Window Construction Agreement (Master)</b> and are deliberately not retyped here &#8212; the cancellation notice is statutory text under ORC 1345.23.</li>\n<li>This Agreement, the accompanying Terms and Conditions, and any specification sheet(s) together form the entire agreement between Buyer and Contractor.</li>`;
+var WINDOW_ANDERSEN_AGREEMENT_BODY = `
+<h2 class="sec">Customer Information</h2>
+<table class="meta">
+<tr><td class="k">Date</td><td><span class="ph">[Date]</span></td></tr>
+<tr><td class="k">Buyer</td><td><span class="ph">[BUYER]</span></td></tr>
+<tr><td class="k">Co-buyer</td><td><span class="ph">[CO-BUYER]</span></td></tr>
+<tr><td class="k">Email</td><td><span class="ph">[EMAIL]</span></td></tr>
+<tr><td class="k">Phone</td><td><span class="ph">[PHONE NUMBER]</span></td></tr>
+<tr><td class="k">Street</td><td><span class="ph">[STREET]</span></td></tr>
+<tr><td class="k">City / State / ZIP</td><td><span class="ph">[CITY]</span> &nbsp; <span class="ph">[STATE]</span> &nbsp; <span class="ph">[ZIP]</span></td></tr>
+</table>
+
+<h2 class="sec">Options &amp; Upgrades &#8212; Andersen Windows &amp; Doors</h2>
+<p class="items-hint no-print">Tap a box to check it &#8212; it prints checked.</p>
+<table class="meta">
+<tr><td class="k">Replacement</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="warep">&#9744;</span> <b>Yes</b></span> &nbsp;&nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="warep">&#9744;</span> <b>No</b></span></td></tr>
+<tr><td class="k">New construction</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wanew">&#9744;</span> <b>Yes</b></span> &nbsp;&nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wanew">&#9744;</span> <b>No</b></span></td></tr>
+</table>
+<table class="meta">
+<tr><td class="k">Andersen series</td><td><span class="cbx">&#9744;</span> <b>100 Series</b> &#8212; Fibrex&#174; composite<br><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> <b>200 Series</b> &#8212; Wood / vinyl-clad</span><br><span class="cbx">&#9744;</span> <b>400 Series</b> &#8212; Wood / vinyl-clad, most popular<br><span class="cbx">&#9744;</span> <b>A-Series</b> &#8212; Architectural, Fibrex exterior<br><span class="cbx">&#9744;</span> <b>E-Series</b> &#8212; Aluminum-clad wood, custom</td></tr>
+</table>
+<table class="meta">
+<tr><td class="k">Exterior color</td><td><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> White</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sandtone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Canvas</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Terratone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Cocoa Bean</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Dark Bronze</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Black</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Forest Green</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Red Rock</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Prairie Grass</span><br><span style="font-size:9pt;color:#666;">Availability varies by series. Specialty exterior colors may add 3&#8211;6 week lead time.</span></td></tr>
+</table>
+<table class="meta">
+<tr><td class="k">Interior finish</td><td><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> White</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sandtone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Canvas</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Terratone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Dark Bronze</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Black</span><br><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Pine (unfinished)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Primed (paint-ready)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Maple</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Oak</span><br><span style="font-size:9pt;color:#666;">Vinyl interiors (top row) available on 100/200/400 Series. Wood interiors (bottom row) on 400/A/E-Series. White Oak available on Tan or Clay exterior vinyl and all factory-applied colors.</span></td></tr>
+</table>
+
+<h2 class="sec">Window Styles &amp; Quantities</h2>
+<table class="items">
+  <thead><tr><th>Style</th><th class="price">Qty</th><th>Style</th><th class="price">Qty</th></tr></thead>
+  <tbody>
+    <tr><td>Double-Hung</td><td class="price"><span class="ph">[qty]</span></td><td>Single-Hung</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Casement</td><td class="price"><span class="ph">[qty]</span></td><td>Awning</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Gliding (2-Lite)</td><td class="price"><span class="ph">[qty]</span></td><td>Gliding (3-Lite)</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Picture / Fixed</td><td class="price"><span class="ph">[qty]</span></td><td>Picture-Casement</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Bay</td><td class="price"><span class="ph">[qty]</span></td><td>Bow</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Specialty / Architectural</td><td class="price"><span class="ph">[qty]</span></td><td>Hopper</td><td class="price"><span class="ph">[qty]</span></td></tr>
+  </tbody>
+</table>
+
+<h2 class="sec">Andersen High-Performance Low-E4&#174; Glass Packages</h2>
+<table class="meta">
+<tr><td class="k">Glass package</td><td><span class="cbx">&#9744;</span> <b>Low-E4&#174;</b> &#8212; Standard. Energy-efficient, blocks 84% UV.<br><span class="cbx">&#9744;</span> <b>Low-E4&#174; SmartSun&#8482;</b> &#8212; Best year-round, blocks 95% UV.<br><span class="cbx">&#9744;</span> <b>Low-E4&#174; Sun</b> &#8212; Tinted, reduces solar heat gain.<br><span class="cbx">&#9744;</span> <b>Low-E4&#174; PassiveSun&#174;</b> &#8212; Maximizes solar heat gain in winter.<br><span class="cbx">&#9744;</span> <b>HeatLock&#174; Coating</b> &#8212; Reflects heat back into the room.<br><span class="cbx">&#9744;</span> <b>Triple-Pane Glass</b> &#8212; Maximum thermal &amp; sound performance.<br><span style="font-size:9pt;color:#666;">Argon-filled insulating glass standard on all packages.</span></td></tr>
+<tr><td class="k">Specialty glass</td><td>Obscure / Patterned: <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Cascade</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Reed</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Fern</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Glue Chip</span><br>Safety Glass: <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Tempered</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Laminated</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Impact-Resistant (Stormwatch&#174;)</span></td></tr>
+</table>
+
+<h2 class="sec">Grille Patterns &amp; Construction</h2>
+<table class="meta">
+<tr><td class="k">Pattern</td><td><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Colonial</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Prairie</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Modified Prairie</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Specified Equal Light</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Tall Fractional</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Short Fractional</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Diamond</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Top Row Only</span><br><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Custom:</span> <span class="ph">[custom]</span></td></tr>
+<tr><td class="k">Grille type</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wagt">&#9744;</span> Full Divided Light (FDL)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wagt">&#9744;</span> Simulated Divided Light (SDL)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wagt">&#9744;</span> Grilles-Between-the-Glass (GBG)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wagt">&#9744;</span> Removable Interior</span></td></tr>
+<tr><td class="k">Grille bar width</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wagw">&#9744;</span> 5/8&quot;</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wagw">&#9744;</span> 7/8&quot;</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wagw">&#9744;</span> 1-1/8&quot;</span></td></tr>
+<tr><td class="k">Grille color</td><td>Matches interior/exterior finish unless noted: <span class="ph">[color]</span></td></tr>
+</table>
+
+<h2 class="sec">Project Terms</h2>
+<p style="font-size:10pt;">Buyer(s) acknowledges that the contractor is due all monies received from any
+insurance company pursuant to an insurance claim &#8212; including overhead and profit, approved cost
+increases, and approved supplement claims. &nbsp;&nbsp; Initials <span class="ph">[__]</span></p>
+<p style="font-size:10.5pt;">HOA Approval Required: <span class="cbx" data-group="wahoa">&#9744;</span> <b>Yes</b> &nbsp;&nbsp; <span class="cbx" data-group="wahoa">&#9744;</span> <b>No</b><br>
+Buyer is required to obtain authorization from the HOA and local authorities. Contractor shall not be
+held liable for style and colors chosen if HOA authorization is not received. &nbsp;&nbsp;
+Initials <span class="ph">[__]</span></p>
+<table class="meta">
+<tr><td class="k">Anticipated start date</td><td><span class="ph">[start date]</span></td></tr>
+<tr><td class="k">Anticipated completion date</td><td><span class="ph">[completion date]</span></td></tr>
+</table>
+<p style="font-size:10.5pt;">The anticipated start date is <span class="ph">[n]</span> weeks from the date all HOA
+permissions, permits, and other necessary contingencies are received. The anticipated completion date is
+<span class="ph">[n]</span> weeks from the actual start date. Weather and other unforeseen factors may affect the
+actual start date. &nbsp;&nbsp; Initials <span class="ph">[__]</span></p>
+
+<h2 class="sec">Notes</h2>
+<div class="descbox"><span class="ph">[notes]</span></div>
+
+<h2 class="sec">Contract Price</h2>
+<table class="items">
+  <thead><tr><th>Payment</th><th>Due</th><th class="price">Amount</th></tr></thead>
+  <tbody>
+    <tr><td>Down payment</td><td>Upon signing this Agreement</td>
+        <td class="price"><span class="ph">[0.00]</span></td></tr>
+    <tr><td>Balance due on completion</td><td>Upon substantial completion</td>
+        <td class="price"><span class="ph">[0.00]</span></td></tr>
+  </tbody>
+  <tfoot><tr><td colspan="2" style="text-align:right;font-weight:800;">CONTRACT PRICE</td>
+    <td class="price" style="font-weight:800;" id="estTotal">
+      <span class="ph" data-cprice="1">[0.00]</span></td></tr></tfoot>
+</table>
+
+<div class="avoid-break" style="break-inside:avoid;page-break-inside:avoid;">
+<h2 class="sec">Right to Cancel</h2>
+<p style="font-size:10pt;"><b>The buyer has the right to cancel this transaction at any time prior to
+midnight of the third business day after the date of this transaction.</b> Refer to the 3-day notice of
+cancellation form for an explanation of this right. &nbsp;&nbsp; Initials <span class="ph">[__]</span></p>
+<p style="font-size:9.5pt;color:#666;">The Terms and Conditions and both Notice of Cancellation
+copies are the printed master &#8212; <b>&#9776; Menu &#8594; Company Documents &#8594; Windows
+&#8594; Andersen Window Construction Agreement (Master)</b>. They are reproduced there verbatim and are not
+retyped here.</p>
+
+<table class="meta" style="margin-top:14px;">
+<tr><td class="k">Buyer signature</td><td><span class="sigslot" data-sig="buyer"><span class="ph">[sign]</span></span> &nbsp;&nbsp; Date <span class="sigdate" data-sigdate="buyer"><span class="ph">[date]</span></span></td></tr>
+<tr><td class="k">Co-buyer signature</td><td><span class="sigslot" data-sig="cobuyer"><span class="ph">[sign]</span></span> &nbsp;&nbsp; Date <span class="sigdate" data-sigdate="cobuyer"><span class="ph">[date]</span></span></td></tr>
+<tr><td class="k">Contractor representative</td><td><span class="ph">[Rep name &amp; title]</span></td></tr>
+<tr><td class="k">Contractor signature</td><td><span class="sigslot" data-sig="contractor"><span class="ph">[sign]</span></span> &nbsp;&nbsp; Date <span class="sigdate" data-sigdate="contractor"><span class="ph">[date]</span></span></td></tr>
+</table>
+</div>
+`;
+var WINDOW_ANDERSEN_AGREEMENT = buildEstimate('ANDERSEN WINDOW CONSTRUCTION <span>AGREEMENT</span>', WINDOW_ANDERSEN_AGREEMENT_BODY, WINDOW_ANDERSEN_AGREEMENT_TERMS);
+var WINDOW_PROVIA_AGREEMENT_TERMS = `<li><b>The Terms and Conditions and both Notice of Cancellation copies are the printed master.</b> They are reproduced verbatim in <b>&#9776; Menu &#8594; Company Documents &#8594; Windows &#8594; ProVia Window Construction Agreement (Master)</b> and are deliberately not retyped here &#8212; the cancellation notice is statutory text under ORC 1345.23.</li>\n<li>This Agreement, the accompanying Terms and Conditions, and any specification sheet(s) together form the entire agreement between Buyer and Contractor.</li>`;
+var WINDOW_PROVIA_AGREEMENT_BODY = `
+<h2 class="sec">Customer Information</h2>
+<table class="meta">
+<tr><td class="k">Date</td><td><span class="ph">[Date]</span></td></tr>
+<tr><td class="k">Buyer</td><td><span class="ph">[BUYER]</span></td></tr>
+<tr><td class="k">Co-buyer</td><td><span class="ph">[CO-BUYER]</span></td></tr>
+<tr><td class="k">Email</td><td><span class="ph">[EMAIL]</span></td></tr>
+<tr><td class="k">Phone</td><td><span class="ph">[PHONE NUMBER]</span></td></tr>
+<tr><td class="k">Street</td><td><span class="ph">[STREET]</span></td></tr>
+<tr><td class="k">City / State / ZIP</td><td><span class="ph">[CITY]</span> &nbsp; <span class="ph">[STATE]</span> &nbsp; <span class="ph">[ZIP]</span></td></tr>
+</table>
+
+<h2 class="sec">Options &amp; Upgrades &#8212; ProVia&#174; Windows &amp; Doors</h2>
+<p class="items-hint no-print">Tap a box to check it &#8212; it prints checked.</p>
+<table class="meta">
+<tr><td class="k">Replacement</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wprep">&#9744;</span> <b>Yes</b></span> &nbsp;&nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wprep">&#9744;</span> <b>No</b></span></td></tr>
+<tr><td class="k">New construction</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wpnew">&#9744;</span> <b>Yes</b></span> &nbsp;&nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wpnew">&#9744;</span> <b>No</b></span></td></tr>
+</table>
+<table class="meta">
+<tr><td class="k">ProVia window line</td><td><span class="cbx">&#9744;</span> <b>Aspect&#8482;</b> &#8212; All-vinyl. White, Beige or Sandstone inside and out. ComforTech DLA glass standard.<br><span class="cbx">&#9744;</span> <b>Endure&#8482;</b> &#8212; Premium vinyl. Woodgrain laminate interiors, paint exteriors. DLA-UV glass standard.<br><span class="cbx">&#9744;</span> <b>Aeris&#8482;</b> &#8212; Wood-clad: vinyl exterior, real Oak, Cherry or Maple interior. DLA-UV glass standard.</td></tr>
+</table>
+<table class="meta">
+<tr><td class="k">Exterior color</td><td><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> White</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Beige</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sandstone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Classic Bronze</span><br>Painted exterior (Endure / Aeris): <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Snow Mist</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Eggshell</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Caf&#233; Cream</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Toasted Coconut</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sandpiper Beige</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Clay</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sandstone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Tudor Brown</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Rustic Bronze</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sterling Gray</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Nightfall</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Coal Black</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Textured Matte Coal Black</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Forest Green</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Evergreen</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Deep Waters</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Geneva Blue</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Enzian Blue</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Autumn Red</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Vallis Red</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Mountain Berry</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Custom match:</span> <span class="ph">[color]</span><br><span style="font-size:9pt;color:#666;">Confirm on ProVia samples. Colors vary by line and window style. Paint and custom colors add lead time.</span></td></tr>
+</table>
+<table class="meta">
+<tr><td class="k">Interior finish</td><td><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> White</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Beige</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Sandstone</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Black (all-black unit)</span><br>Endure woodgrain laminate: <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Classic Oak</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Dark Oak</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Amber Oak</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Provincial Oak</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> White Woodgrain</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Soft Walnut</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Vintage Pecan</span><br>Aeris real wood: <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Oak</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Cherry</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Maple</span> &nbsp; Stain: <span class="ph">[stain]</span> &nbsp; or Paint: <span class="ph">[paint]</span></td></tr>
+</table>
+
+<h2 class="sec">Window Styles &amp; Quantities</h2>
+<table class="items">
+  <thead><tr><th>Style</th><th class="price">Qty</th><th>Style</th><th class="price">Qty</th></tr></thead>
+  <tbody>
+    <tr><td>Double-Hung</td><td class="price"><span class="ph">[qty]</span></td><td>Single-Hung</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Casement</td><td class="price"><span class="ph">[qty]</span></td><td>Awning</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Slider (2-Lite)</td><td class="price"><span class="ph">[qty]</span></td><td>Slider (3-Lite)</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Picture / Fixed</td><td class="price"><span class="ph">[qty]</span></td><td>Hopper</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Bay</td><td class="price"><span class="ph">[qty]</span></td><td>Bow</td><td class="price"><span class="ph">[qty]</span></td></tr>
+    <tr><td>Garden</td><td class="price"><span class="ph">[qty]</span></td><td>Specialty / Shapes</td><td class="price"><span class="ph">[qty]</span></td></tr>
+  </tbody>
+</table>
+
+<h2 class="sec">ComforTech&#8482; Warm Edge Glass Package</h2>
+<table class="meta">
+<tr><td class="k">Glass package</td><td><span style="font-size:9pt;color:#666;">Super Spacer&#174;, argon-filled</span><br><span class="cbx">&#9744;</span> <b>DLA</b> &#8212; Double pane, Low-E, argon. Standard on Aspect.<br><span class="cbx">&#9744;</span> <b>DLA-UV</b> &#8212; Double pane, Low-E UV, argon. Standard on Endure and Aeris.<br><span class="cbx">&#9744;</span> <b>DLA-UV-HC</b> &#8212; Adds hardcoat Low-E on the second pane for more UV protection.<br><span class="cbx">&#9744;</span> <b>TLA-UV</b> &#8212; Triple pane, Low-E on two panes, both chambers argon.<br><span style="font-size:9pt;color:#666;">Triple-pane glass can look slightly green in some light. Pick the package that meets ENERGY STAR for our climate zone.</span></td></tr>
+<tr><td class="k">Specialty glass</td><td>Privacy glass: <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Frosted</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Obscure Pebble</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Gluechip</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Waterfall</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Taffeta</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Chinchilla</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Fluted</span><br>Tint / Safety: <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Gray</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Bronze</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Green</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Blue</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Tempered</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Internal blinds (in glass), color:</span> <span class="ph">[color]</span></td></tr>
+</table>
+
+<h2 class="sec">Grid Patterns &amp; Construction</h2>
+<table class="meta">
+<tr><td class="k">Pattern</td><td><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Colonial</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Modified Colonial</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Prairie</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Single Prairie</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Cottage (top sash only)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Vertical</span><br><span style="white-space:nowrap;"><span class="cbx">&#9744;</span> Custom:</span> <span class="ph">[custom]</span></td></tr>
+<tr><td class="k">Grid type</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wpgt">&#9744;</span> Internal Flat</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wpgt">&#9744;</span> Internal Contoured</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wpgt">&#9744;</span> Internal V-Groove</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wpgt">&#9744;</span> Simulated Divided Lite (SDL)</span></td></tr>
+<tr><td class="k">SDL material</td><td><span style="white-space:nowrap;"><span class="cbx" data-group="wpsd">&#9744;</span> Wood (stain or paint)</span> &nbsp; <span style="white-space:nowrap;"><span class="cbx" data-group="wpsd">&#9744;</span> Composite (paint)</span></td></tr>
+<tr><td class="k">Grid color</td><td>Matches interior/exterior finish unless noted: <span class="ph">[color]</span></td></tr>
+</table>
+
+<h2 class="sec">Project Terms</h2>
+<p style="font-size:10pt;">Buyer(s) acknowledges that the contractor is due all monies received from any
+insurance company pursuant to an insurance claim &#8212; including overhead and profit, approved cost
+increases, and approved supplement claims. &nbsp;&nbsp; Initials <span class="ph">[__]</span></p>
+<p style="font-size:10.5pt;">HOA Approval Required: <span class="cbx" data-group="wphoa">&#9744;</span> <b>Yes</b> &nbsp;&nbsp; <span class="cbx" data-group="wphoa">&#9744;</span> <b>No</b><br>
+Buyer is required to obtain authorization from the HOA and local authorities. Contractor shall not be
+held liable for style and colors chosen if HOA authorization is not received. &nbsp;&nbsp;
+Initials <span class="ph">[__]</span></p>
+<table class="meta">
+<tr><td class="k">Anticipated start date</td><td><span class="ph">[start date]</span></td></tr>
+<tr><td class="k">Anticipated completion date</td><td><span class="ph">[completion date]</span></td></tr>
+</table>
+<p style="font-size:10.5pt;">The anticipated start date is <span class="ph">[n]</span> weeks from the date all HOA
+permissions, permits, and other necessary contingencies are received. The anticipated completion date is
+<span class="ph">[n]</span> weeks from the actual start date. Weather and other unforeseen factors may affect the
+actual start date. &nbsp;&nbsp; Initials <span class="ph">[__]</span></p>
+
+<h2 class="sec">Notes</h2>
+<div class="descbox"><span class="ph">[notes]</span></div>
+
+<h2 class="sec">Contract Price</h2>
+<table class="items">
+  <thead><tr><th>Payment</th><th>Due</th><th class="price">Amount</th></tr></thead>
+  <tbody>
+    <tr><td>Down payment</td><td>Upon signing this Agreement</td>
+        <td class="price"><span class="ph">[0.00]</span></td></tr>
+    <tr><td>Balance due on completion</td><td>Upon substantial completion</td>
+        <td class="price"><span class="ph">[0.00]</span></td></tr>
+  </tbody>
+  <tfoot><tr><td colspan="2" style="text-align:right;font-weight:800;">CONTRACT PRICE</td>
+    <td class="price" style="font-weight:800;" id="estTotal">
+      <span class="ph" data-cprice="1">[0.00]</span></td></tr></tfoot>
+</table>
+
+<div class="avoid-break" style="break-inside:avoid;page-break-inside:avoid;">
+<h2 class="sec">Right to Cancel</h2>
+<p style="font-size:10pt;"><b>The buyer has the right to cancel this transaction at any time prior to
+midnight of the third business day after the date of this transaction.</b> Refer to the 3-day notice of
+cancellation form for an explanation of this right. &nbsp;&nbsp; Initials <span class="ph">[__]</span></p>
+<p style="font-size:9.5pt;color:#666;">The Terms and Conditions and both Notice of Cancellation
+copies are the printed master &#8212; <b>&#9776; Menu &#8594; Company Documents &#8594; Windows
+&#8594; ProVia Window Construction Agreement (Master)</b>. They are reproduced there verbatim and are not
+retyped here.</p>
+
+<table class="meta" style="margin-top:14px;">
+<tr><td class="k">Buyer signature</td><td><span class="sigslot" data-sig="buyer"><span class="ph">[sign]</span></span> &nbsp;&nbsp; Date <span class="sigdate" data-sigdate="buyer"><span class="ph">[date]</span></span></td></tr>
+<tr><td class="k">Co-buyer signature</td><td><span class="sigslot" data-sig="cobuyer"><span class="ph">[sign]</span></span> &nbsp;&nbsp; Date <span class="sigdate" data-sigdate="cobuyer"><span class="ph">[date]</span></span></td></tr>
+<tr><td class="k">Contractor representative</td><td><span class="ph">[Rep name &amp; title]</span></td></tr>
+<tr><td class="k">Contractor signature</td><td><span class="sigslot" data-sig="contractor"><span class="ph">[sign]</span></span> &nbsp;&nbsp; Date <span class="sigdate" data-sigdate="contractor"><span class="ph">[date]</span></span></td></tr>
+</table>
+</div>
+`;
+var WINDOW_PROVIA_AGREEMENT = buildEstimate('PROVIA WINDOW CONSTRUCTION <span>AGREEMENT</span>', WINDOW_PROVIA_AGREEMENT_BODY, WINDOW_PROVIA_AGREEMENT_TERMS);
 /* E (judge 5 polish): the invoice number moves into the Bill To table (buildEstimate's invoice branch), so
    the page no longer reads INVOICE / INVOICE with one line under the second. */
 var INVOICE_BODY =
@@ -25431,7 +25656,9 @@ async function rescheduleWorkOrder(woId, ymd){
 var CONTRACT_TYPES = {
   roof:    { label:'Roofing', tpl:function(){ return ROOF_AGREEMENT; } },
   siding:  { label:'Siding',  tpl:function(){ return SIDING_AGREEMENT; } },
-  gutters: { label:'Gutters', tpl:function(){ return GUTTER_AGREEMENT; } }
+  gutters: { label:'Gutters', tpl:function(){ return GUTTER_AGREEMENT; } },
+  andersen: { label:'Andersen Window', tpl:function(){ return WINDOW_ANDERSEN_AGREEMENT; } },
+  provia:  { label:'ProVia Window', tpl:function(){ return WINDOW_PROVIA_AGREEMENT; } }
 };
 async function createContractForCurrent(tradeKey){
   var pr = currentProject;
@@ -47692,6 +47919,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1515, d:'2026-12-04', t:'Window agreements under + New contract', s:'On a client\u2019s job, <b>+ New contract</b> now offers an <b>Andersen window agreement</b> and a <b>ProVia window agreement</b>, filled in with the client\u2019s name and address. Tap the boxes for the series or line, colors, glass and grids, type the window counts, and have the client sign in person or by share link. The Terms &amp; Conditions and both 3-day cancellation notices are the printed master\u2019s own pages: a share link and the signed-copy email carry them; signing in person, hand the client the printed master.' },
   { b: 1514, d:'2026-12-04', t:'Measure sheet: Print / PDF', s:'On the <b>Window measure sheet</b>, the button now says <b>Print / PDF</b> and goes straight to the print screen, where you can pick a printer or <b>Save as PDF</b>. The sheet is still kept on the job; <b>Open the saved copy to share</b> opens it for a share link or an email.' },
   { b: 1513, d:'2026-12-04', t:'Window measure sheet, in the app', s:'On a client\u2019s job, under <b>Contracts</b>, there is a new <b>Window measure sheet</b> button beside + New contract. Add each window in order (1st floor from the front-left, clockwise, then the 2nd floor, basement last) and the app numbers them 1-01, 1-02, 2-01. Each window has its room, side of the house, what is there now, what is going in, material, colors, width and height in inches, glass and notes. It saves as you go, also with no signal. <b>Print / share the sheet</b> makes a clean one-page list for the installer and keeps it on the job.' },
   { b: 1512, d:'2026-12-04', t:'ProVia window contract and a measure sheet', s:'Two new files under <b>Company Documents \u2192 Windows</b>. The <b>ProVia Window Construction Agreement</b> is the window contract with ProVia lines, colors, glass and grids in place of the Andersen ones; the terms and both 3-day cancellation notices are the same pages. The <b>Window Measure Sheet</b> is a paper form for the rep: one box per window, numbered from the front-left of the first floor going clockwise. The contract that was already there is now named <b>Andersen</b> so the two are easy to tell apart. Also: tapping a Job Menu box such as Estimates now brings what it opened into view, and a client with a draft estimate no longer shows "No estimates yet" under it.' },
@@ -57366,6 +57594,8 @@ var choice = await window.crAsk('Which agreement is this?\n\n' +
 { choices: [ { id:'roof', label:'Roofing Construction Agreement' },
              { id:'siding', label:'Siding Construction Agreement' },
              { id:'gutters', label:'Gutter Construction Agreement' },
+             { id:'andersen', label:'Andersen Window Construction Agreement' },
+             { id:'provia', label:'ProVia Window Construction Agreement' },
              { id:'service', label:'General service contract', hint:'No Notice of Cancellation \u2014 not for a sale made at the home' } ] });
 return (typeof choice === 'string' && (choice === 'service' || types[choice])) ? choice : null;
 }
