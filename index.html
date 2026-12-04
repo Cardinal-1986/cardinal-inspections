@@ -13568,6 +13568,16 @@ function renderAcxOverview(){
       var t = mount.querySelector('.ja-menu [data-jm="' + go + '"]'); if(t) /** @type {any} */ (t).click();
     });
   });
+  /* 1512: on a wide screen the Job Menu sits far down the page and the pane it opens is at the
+     top, so a tap looked like nothing happened (found on a client whose one draft estimate
+     "would not open"). Only scrolls when the pane's top is off the screen. */
+  function crJmReveal(act){
+    try{
+      var pane = document.getElementById('tab-' + act); if(!pane) return;
+      var r = pane.getBoundingClientRect();
+      if(r.top < 90 || r.top > window.innerHeight * 0.6) window.scrollTo(0, Math.max(0, window.scrollY + r.top - 110));
+    }catch(_e){}
+  }
   mount.querySelectorAll('[data-jm]').forEach(function(b){
     b.addEventListener('click', function(){
       var act = b.getAttribute('data-jm');
@@ -13591,7 +13601,7 @@ function renderAcxOverview(){
           window.CardinalShowcase.openForProject(pr);
         }
       }
-      else{ showTab(act); }
+      else{ showTab(act); crJmReveal(act); }
     });
   });
   var pRow = document.getElementById('dbPayRow');
@@ -15556,7 +15566,7 @@ function renderProjectDocs(){
     : '<div class="empty"><b>No inspection reports yet.</b><br>Create one above, or transfer gallery photos into a new report.</div>') +
     (bill.length ? '<h3 class="projsec" data-insp-bill="1" style="margin:18px 0 6px;">Invoices &amp; change orders</h3>' + docTable(bill) : '');
   document.getElementById('estDocsMount').innerHTML = ests.length ? docTable(ests)
-    : '<div class="empty"><b>No estimates yet.</b><br>Use <b>\uFF0B From a template</b> to start from a trade template, <b>Blank estimate</b> to add the lines yourself, or <b>Upload estimate</b> for one written on paper or in another program.</div>';
+    : '<div class="empty" data-est-empty="1"><b>No estimates yet.</b><br>Use <b>\uFF0B From a template</b> to start from a trade template, <b>Blank estimate</b> to add the lines yourself, or <b>Upload estimate</b> for one written on paper or in another program.</div>';
   /* 654 (CR-AUD-013): sent estimates living only in the estimates TABLE
      have no doc row to list here — say so instead of looking empty while
      the money panes price the job from them. */
@@ -47668,13 +47678,18 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 :root[data-cr-sun] #crAsk .askpick small{font-weight:700;--cr-stack:"Sun"}
 </style>
 
+<style id="cr-estempty-styles">
+/* 1512: the published-estimates list said "No estimates yet." directly under a draft estimate.
+   With a saved estimate listed above it, that box is hidden; the draft row is the list. */
+#tab-estimates:has(#cr-est-saved-slot .cr-est-saved-row) #estDocsMount [data-est-empty]{display:none;}
+</style>
 <style id="cr-cl-styles">.cr-cl-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9700;display:flex;align-items:center;justify-content:center;padding:20px}.cr-cl-box{background:#fff;border-radius:14px;max-width:480px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.4);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}.cr-cl-head{padding:16px 20px;background:#c8202e;color:#fff;border-radius:14px 14px 0 0}/* 684: was a gradient with near-black text on red - both against the settled rules; solid red + white measures 5.9:1 */.cr-cl-head h3{margin:0;font:800 15px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase}.cr-cl-body{padding:16px 20px;overflow-y:auto;flex:1}.cr-cl-entry{padding:10px 0;border-bottom:1px solid #eee}.cr-cl-entry:last-child{border-bottom:0}.cr-cl-build{font:800 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;letter-spacing:.16em;color:#8f1620;margin-bottom:3px}.cr-cl-desc{font:600 13px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#2c2c2c;line-height:1.45}.cr-cl-acts{padding:12px 20px;border-top:1px solid #eee;display:flex;justify-content:flex-end}.cr-cl-acts button{background:#c8202e;color:#fff;border:0;padding:8px 16px;border-radius:6px;cursor:pointer;font:800 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;font-family:inherit}.cr-cl-acts button:hover{background:#b8860b}</style>
 <script id="cr-cl-script">
 (function(){
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
-  { b: 1512, d:'2026-12-04', t:'ProVia window contract and a measure sheet', s:'Two new files under <b>Company Documents \u2192 Windows</b>. The <b>ProVia Window Construction Agreement</b> is the window contract with ProVia lines, colors, glass and grids in place of the Andersen ones; the terms and both 3-day cancellation notices are the same pages. The <b>Window Measure Sheet</b> is a paper form for the rep: one box per window, numbered from the front-left of the first floor going clockwise. The contract that was already there is now named <b>Andersen</b> so the two are easy to tell apart.' },
+  { b: 1512, d:'2026-12-04', t:'ProVia window contract and a measure sheet', s:'Two new files under <b>Company Documents \u2192 Windows</b>. The <b>ProVia Window Construction Agreement</b> is the window contract with ProVia lines, colors, glass and grids in place of the Andersen ones; the terms and both 3-day cancellation notices are the same pages. The <b>Window Measure Sheet</b> is a paper form for the rep: one box per window, numbered from the front-left of the first floor going clockwise. The contract that was already there is now named <b>Andersen</b> so the two are easy to tell apart. Also: tapping a Job Menu box such as Estimates now brings what it opened into view, and a client with a draft estimate no longer shows "No estimates yet" under it.' },
   { b: 1510, d:'2026-12-04', t:'Perch, the job-photo app, has a door', s:'Perch is Cardinal\u2019s own app for job photos. It is a separate app with its own home-screen icon, and it uses your Cardinal sign-in. Two ways in from here: <b>Perch \u00b7 job photos</b> in the menu, and <b>Open in Perch</b> on any client\u2019s Photo Album, which opens that same client there. A photo taken in Perch is stamped with the time and place and shows up in the Photo Album here.' },
   { b: 1509, d:'2026-12-04', t:'The Photo Album holds every photo', s:'An album used to stop at 50 photos. It has no limit now. It opens on the newest 50, and a button below them shows the 50 before those, as many times as you need. Adding from the phone, the camera or CompanyCam still takes 50 at a time. An album with 50 or fewer looks the same as before.' },
   { b: 1505, d:'2026-12-03', t:'Behind the scenes: the code check is green again', s:'No change you can see. The automatic code check had been failing on every update since build 1485. It was flagging page code that works, plus two harmless extra values passed to Team Chat\u2019s scroll-to-newest step. Those two are removed, so the check can catch a real mistake again.' },
