@@ -11198,3 +11198,10 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 
 Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, mount `#cr-wms`, module `cr-wms-script`, `window.CardinalWindowMeasure { sync, toggle, flush, order, sheetHtml, state }`). Data: `checklist.win_measure = { brand, job, rep, date, notes, doc_id, windows:[{ floor 1|2|B, room, side F|R|B|L, now, going, same, material, color_in, color_out, w, wf, h, hf, glass[], grids, notes }] }`. Numbers are computed by `order()` (floor rank, then entry order), never stored. The paper master is `docs/Cardinal_Window_Measure_Sheet.pdf` (1512); its lists (12 window types, Vinyl/Wood/Fibrex, Tempered/Obscure/Triple/Tint) are the form's lists. Gate: `gate_1513.mjs`.
 
+## Build 1515 - window agreements under + New contract
+
+| Feature | Where | Notes |
+|---|---|---|
+| Andersen window agreement | job > Contracts > `+ New contract` (`data-ctpl="andersen"`), `WINDOW_ANDERSEN_AGREEMENT` | face of `docs/Cardinal_Window_Contract.pdf`; T&C and both notices stay the master's pages 3-6, linked by `api/share.js` / `clientsign.js` / `senddoc.js` |
+| ProVia window agreement | same menu (`data-ctpl="provia"`), `WINDOW_PROVIA_AGREEMENT` | face of `docs/Cardinal_ProVia_Window_Contract.pdf`; same master hookup |
+
