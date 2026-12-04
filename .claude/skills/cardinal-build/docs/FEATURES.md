@@ -11186,3 +11186,11 @@ Theo: "Can you create a group chat? With several tabs, general group team chat, 
 | Drawer row "Perch - job photos" | `data-nav="perch"`, handler beside `desk` |
 | "Open in Perch" on the Photo Album | `#galPerchBtn`, passes `?p=<project id>` |
 
+## Build 1512 (4 Dec 2026) - two window documents
+
+| Thing | Where |
+|---|---|
+| ProVia Window Construction Agreement (Master) | `docs/Cardinal_ProVia_Window_Contract.pdf`, `COMPANY_DOCS` row, trade Windows |
+| Window Measure Sheet (paper form) | `docs/Cardinal_Window_Measure_Sheet.pdf`, `COMPANY_DOCS` row, trade Windows |
+| The existing window master is now named "Andersen Window Construction Agreement (Master)" | same file, `docs/Cardinal_Window_Contract.pdf` |
+

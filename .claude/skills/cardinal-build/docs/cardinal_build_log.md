@@ -38892,3 +38892,12 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - gate_perch1.mjs 37/37 in headless Chromium against a fake client (list, filters, the bar's six steps and its evidence rules, 130 photos paged twice, the stamp viewer, a real JPEG through the camera input: three uploads, the original byte for byte, the row's columns). gate_1510.mjs covers the two doors. check_build green.
 - Not run here: gate_types (no tsc on this PC), the sentinel, and a real phone. The camera, the location prompt and Add to Home Screen need Theo's phone.
 
+## Build 1512 (4 Dec 2026) - ProVia window contract and the window measure sheet
+
+- Two PDFs made on the Mac and added to `docs/`, each with a `COMPANY_DOCS` row under Windows. Both are public print masters like the other contracts and carry no client details (read page by page before adding).
+- The ProVia agreement is the window master with the Andersen selectors replaced; its Terms and both 3-Day Notice pages are the master's pages, not reworded.
+- The existing Windows row is renamed "Andersen ..." so the two can be told apart. The file and its link are unchanged.
+- Open for Theo, not blocking: section 5 lead times are the Andersen ones (not confirmed for ProVia), and which ProVia lines Cardinal sells.
+- Not in this build: the in-app measure sheet on the job (Theo's field list is recorded with the Mac's hand-off).
+- gate_1512.mjs; check_build green.
+

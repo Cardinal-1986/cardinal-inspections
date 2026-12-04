@@ -4522,7 +4522,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1510<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1512<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -23701,8 +23701,14 @@ var COMPANY_DOCS = [
     note:'Complete package &#8212; contract, Terms &amp; Conditions, and both 3-Day Notice of Cancellation copies &#8212; July 2026' },
   { trade:'Siding', name:'Siding Construction Agreement (Master)', file:'docs/Cardinal_Siding_Contract.pdf',
     note:'Complete package &#8212; contract, Terms &amp; Conditions, and both 3-Day Notice of Cancellation copies &#8212; July 2026' },
-  { trade:'Windows', name:'Window Construction Agreement (Master)', file:'docs/Cardinal_Window_Contract.pdf',
+  { trade:'Windows', name:'Andersen Window Construction Agreement (Master)', file:'docs/Cardinal_Window_Contract.pdf',
     note:'Andersen series selectors, EPA lead-safe, T&amp;C, and both 3-Day Notice copies &#8212; July 2026' },
+  /* 1512: the ProVia twin of the Andersen master. Pages 4-6 (Terms and both 3-Day Notices) are the
+     master's own pages, unchanged. The measure sheet is a paper form for the rep, not a contract. */
+  { trade:'Windows', name:'ProVia Window Construction Agreement (Master)', file:'docs/Cardinal_ProVia_Window_Contract.pdf',
+    note:'ProVia line, color, glass and grid selectors, T&amp;C, and both 3-Day Notice copies &#8212; Dec 2026' },
+  { trade:'Windows', name:'Window Measure Sheet', file:'docs/Cardinal_Window_Measure_Sheet.pdf',
+    note:'One box per window &#8212; numbered 1st floor front-left clockwise, then 2nd floor &#8212; print page 2 as needed' },
   { trade:'Gutters', name:'Gutter Construction Agreement (Master)', file:'docs/Cardinal_Gutter_Contract.pdf',
     note:'Print master &#8212; gutter, downspout and ShurFlo specs, Terms &amp; Conditions, and both 3-Day Notice of Cancellation copies &#8212; July 2026' },
   { trade:'Gutters', name:'Gutter Construction Agreement (Fillable)', file:'docs/Cardinal_Gutter_Contract_Fillable.pdf',
@@ -47668,6 +47674,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1512, d:'2026-12-04', t:'ProVia window contract and a measure sheet', s:'Two new files under <b>Company Documents \u2192 Windows</b>. The <b>ProVia Window Construction Agreement</b> is the window contract with ProVia lines, colors, glass and grids in place of the Andersen ones; the terms and both 3-day cancellation notices are the same pages. The <b>Window Measure Sheet</b> is a paper form for the rep: one box per window, numbered from the front-left of the first floor going clockwise. The contract that was already there is now named <b>Andersen</b> so the two are easy to tell apart.' },
   { b: 1510, d:'2026-12-04', t:'Perch, the job-photo app, has a door', s:'Perch is Cardinal\u2019s own app for job photos. It is a separate app with its own home-screen icon, and it uses your Cardinal sign-in. Two ways in from here: <b>Perch \u00b7 job photos</b> in the menu, and <b>Open in Perch</b> on any client\u2019s Photo Album, which opens that same client there. A photo taken in Perch is stamped with the time and place and shows up in the Photo Album here.' },
   { b: 1509, d:'2026-12-04', t:'The Photo Album holds every photo', s:'An album used to stop at 50 photos. It has no limit now. It opens on the newest 50, and a button below them shows the 50 before those, as many times as you need. Adding from the phone, the camera or CompanyCam still takes 50 at a time. An album with 50 or fewer looks the same as before.' },
   { b: 1505, d:'2026-12-03', t:'Behind the scenes: the code check is green again', s:'No change you can see. The automatic code check had been failing on every update since build 1485. It was flagging page code that works, plus two harmless extra values passed to Team Chat\u2019s scroll-to-newest step. Those two are removed, so the check can catch a real mistake again.' },
