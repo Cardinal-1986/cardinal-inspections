@@ -83,6 +83,25 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .takeit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:1.18;border:2px dashed #C9A227;background:#FFF8DC;color:var(--amber-ink);border-radius:8px;font-weight:700;font-size:13.5px}
 .takeit svg{width:20px;height:20px}
 .trade{margin:18px 0 0;font:800 17px var(--head)}
+.hello{display:flex;align-items:center;gap:6px;padding:calc(14px + env(safe-area-inset-top,0px)) 0 0}
+.hello h1{font-size:24px}
+.hdate{margin:-4px 0 12px 38px;color:var(--muted);font-size:14px}
+.quick{display:flex;gap:8px;margin:10px 0 2px}
+.quick button{flex:1;min-height:46px;border:1px solid var(--line);background:var(--card);border-radius:14px;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative}
+.quick svg{width:17px;height:17px}
+.hsec{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
+.hsec h2{font:700 16px var(--body);margin:0}
+.hsec button{min-height:44px;border:0;background:transparent;font-weight:600;font-size:13.5px;padding:0 0 0 12px}
+.reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+.reel::-webkit-scrollbar{display:none}
+.pcard{flex:none;width:72%;max-width:300px;aspect-ratio:1.38;border:0;padding:0;border-radius:16px;overflow:hidden;position:relative;background:var(--slate);color:#fff;text-align:left;scroll-snap-align:start}
+.pcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pcard .tag{position:absolute;left:10px;top:10px;background:#fff;color:var(--ink);border-radius:12px;padding:3px 9px;font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:6px}
+.pcard .tag i{width:8px;height:8px;border-radius:50%}
+.pcard .pcap{position:absolute;left:0;right:0;bottom:0;background:#0B0D0F;padding:9px 12px 11px}
+.pcard .pcap b{display:block;font:700 16px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .pcap small{display:block;font-size:13px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .ini{position:absolute;inset:0 0 56px 0;display:grid;place-items:center;font:800 36px var(--head);opacity:.3}
 .empty{padding:32px 8px;text-align:center;color:var(--muted)}
 .more{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600}
 /* profile */
@@ -205,7 +224,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 4 · 2026-12-04';
+var PERCH_BUILD = 'perch 5 · 2026-12-04';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -236,7 +255,7 @@ function shotsFor(p){
 }
 function tradesWaiting(p){ var t = p ? ck(p).trades : null; return (Array.isArray(t) ? t : []).filter(function(tr){ return !SHOTS[tr]; }); }
 var S = { user: null, clients: [], q: '', sort: 'recent', stage: '', view: 'list', pid: null, photos: [], total: 0,
-          evidence: {}, meta: {}, appts: [], filt: 'all', here: null, recents: null, soon: '', gmode: 'day', shot: null, shotRows: [] };
+          evidence: {}, meta: {}, appts: [], filt: 'all', here: null, recents: null, soon: '', gmode: 'day', shot: null, shotRows: [], hsort: 'recent', from: 'home', covers: {} };
 var app = document.getElementById('app');
 
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
@@ -327,12 +346,13 @@ async function loadClients(){
     if(!d.error) (d.data || []).forEach(function(x){ if(x.project_id && S.evidence[x.project_id] && isInspTitle(x.title)) S.evidence[x.project_id].inspected = true; });
   }catch(e){}
   try{
-    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key').order('created_at', { ascending: false }).limit(5000);
+    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key,storage_path').order('created_at', { ascending: false }).limit(5000);
     var today = new Date().toDateString();
     if(!c2.error) (c2.data || []).forEach(function(x){
       var ev = S.evidence[x.project_id]; if(!ev) return;
       var m = S.meta[x.project_id] || (S.meta[x.project_id] = { n: 0, last: x.created_at, who: whoOf(x), today: 0, shots: {} });
       m.n++;
+      if(!m.cover && x.storage_path) m.cover = x.storage_path;   /* rows come newest first */
       if(x.shot_key) m.shots[x.shot_key] = 1;
       if(new Date(x.created_at).toDateString() === today) m.today++;
       if(x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5) ev.crewStarted = true;
@@ -405,10 +425,10 @@ async function loadRecents(){
 
 /* ---- shared chrome ------------------------------------------------------------------------- */
 function tabbar(){
-  var on = function(v){ return S.view === v || (v === 'list' && (S.view === 'profile' || S.view === 'gallery')) ? ' aria-current="page"' : ''; };
+  var on = function(v){ return S.view === v || (v === 'list' && (S.view === 'home' || S.view === 'profile' || S.view === 'gallery')) ? ' aria-current="page"' : ''; };
   return (markWord() ? '<div class="marking" id="marking">Marking as ' + markWord() + '</div>' : '') +
     '<nav class="tabbar" aria-label="Perch">' +
-    '<button class="tab" data-go="list"' + on('list') + '>' + ICON.people + 'Clients</button>' +
+    '<button class="tab" data-go="home"' + on('list') + '>' + ICON.people + 'Clients</button>' +
     '<button class="tab" data-go="soon" data-what="Map"' + (S.view === 'soon' && S.soon === 'Map' ? ' aria-current="page"' : '') + '>' + ICON.map + 'Map</button>' +
     '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>' +
     '<button class="tab" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
@@ -498,6 +518,66 @@ function rowsHtml(){
   if(!r.length) return '<div class="empty">No clients match. Clear the search or the filter.</div>';
   return r.slice(0, 200).map(function(p){ return cardHtml(p); }).join('') + (r.length > 200 ? '<div class="empty">Showing the first 200. Search to narrow it down.</div>' : '');
 }
+/* HOME (Theo, 4 Dec: open like the photo app the crew already knows): a welcome line, search, quick
+   buttons, clients as big photo cards you swipe sideways, then who added what. The full list is
+   "See all". */
+function homeClients(){
+  var k = S.hsort, r = S.clients.filter(function(p){ return !offWord(p); });
+  var last = function(p){ var m = S.meta[p.id]; return (m && m.last) || ''; };
+  if(k === 'today') r = r.filter(function(p){ var m = S.meta[p.id]; return (m && m.today) || stepOf(p, S.evidence[p.id]) === 4; });
+  if(k === 'nearby' && S.here) r = r.filter(function(p){ return milesTo(p) != null; }).sort(function(a, b){ return milesTo(a) - milesTo(b); });
+  else r = r.slice().sort(function(a, b){ var x = last(a), y = last(b); return x === y ? 0 : (x < y ? 1 : -1); });
+  return r.slice(0, 12);
+}
+function reelHtml(){
+  var r = homeClients();
+  if(!r.length) return '<div class="empty" style="padding:22px 8px">' + (S.hsort === 'today' ? 'Nothing on site yet today.' : S.hsort === 'nearby' ? 'No client has a map location saved yet.' : 'No clients yet.') + '</div>';
+  return '<div class="reel" id="reel">' + r.map(function(p){
+    var i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, url = m.cover ? S.covers[m.cover] : '';
+    return '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '">' +
+      (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
+      '<span class="tag"><i style="background:' + stageDot(i) + '"></i>' + STEPS[i] + '</span>' +
+      '<span class="pcap"><b>' + esc(p.name || 'No name') + '</b><small>' + esc(place(p) || 'No address yet') + '</small></span></button>'; }).join('') + '</div>';
+}
+function updatesHtml(n){
+  var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
+  if(S.recents == null) return '<div class="empty" style="padding:22px 8px">Loading\u2026</div>';
+  if(!S.recents.length) return '<div class="empty" style="padding:22px 8px">No photos yet.</div>';
+  return S.recents.slice(0, n).map(function(g){ var p = byId[g.pid] || {};
+    return '<section class="card rec"><div class="l1"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><div><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, agoShort(g.at)].filter(Boolean).join(' \u00b7 ')) + '</small></div></div>' +
+      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc(p.name || 'client') + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy"></button>'; }).join('') + '</div></section>'; }).join('');
+}
+async function ensureCovers(){
+  var need = []; homeClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
+  if(!need.length) return;
+  try{
+    var res = await sb.storage.from('photos').createSignedUrls(need, 3600), by = {};
+    if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, i){ if(d && d.signedUrl && !d.error) by[d.path || need[i]] = d.signedUrl; });
+    Object.keys(S.covers).forEach(function(c){ if(!S.covers[c]) S.covers[c] = by[thumbOf(c)] || by[c] || ''; });
+    var box = document.getElementById('reelbox'); if(box && S.view === 'home') box.innerHTML = reelHtml();
+  }catch(e){}
+}
+function renderHome(){
+  S.view = 'home'; S.filt = 'all'; S.pid = null;
+  var name = (S.user && S.user.email ? S.user.email.split('@')[0] : ''); name = name.charAt(0).toUpperCase() + name.slice(1);
+  var chip = function(k, label){ return '<button class="chip" data-hsort="' + k + '" aria-pressed="' + (S.hsort === k) + '">' + label + '</button>'; };
+  app.innerHTML = '<main class="wrap" id="home"><div class="hello"><button class="iconbtn" data-menu="1" aria-label="Menu" aria-haspopup="dialog">' + ICON.menu + '</button><h1>Welcome' + (name ? ', ' + esc(name) : '') + '</h1></div>' +
+    '<p class="hdate">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' +
+    '<label class="search">' + ICON.search + '<input id="hq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label>' +
+    '<div class="quick"><button class="soon" data-soon="The map" aria-disabled="true">' + ICON.map + 'Map</button><button class="soon" data-soon="To OK" aria-disabled="true">' + ICON.ok + 'To OK</button><button class="soon" data-soon="Checklists" aria-disabled="true">' + ICON.list + 'Checklists</button></div>' +
+    '<div class="hsec"><h2>Clients</h2><button id="seeAll" data-go="list">See all ' + S.clients.length + ' \u203a</button></div>' +
+    '<div class="chips" role="group" aria-label="Which clients">' + chip('nearby', 'Nearby') + chip('recent', 'Recent') + chip('today', 'Today') + '</div>' +
+    '<div id="reelbox">' + reelHtml() + '</div>' +
+    '<div class="hsec"><h2>Updates</h2><button data-go="recents">All \u203a</button></div><div id="hupd">' + updatesHtml(5) + '</div></main>' + tabbar();
+  ensureCovers();
+}
+function hnearby(){
+  var done = function(){ if(!S.clients.some(function(p){ return milesTo(p) != null; })){ toast('No client has a map location saved yet, so Nearby has nothing to show.'); return; } S.hsort = 'nearby'; if(S.view === 'home') renderHome(); };
+  if(S.here) return done();
+  if(!navigator.geolocation){ toast('This phone did not share its location.'); return; }
+  toast('Finding where you are\u2026');
+  navigator.geolocation.getCurrentPosition(function(g){ S.here = { lat: g.coords.latitude, lng: g.coords.longitude }; done(); }, function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
+}
 function renderList(){
   S.view = 'list'; S.filt = 'all';
   var chip = function(k, label){ return '<button class="chip" data-sort="' + k + '" aria-pressed="' + (S.sort === k) + '">' + label + '</button>'; };
@@ -560,7 +640,7 @@ function renderProfile(){
   var p = S.clients.find(function(x){ return x.id === S.pid; });
   if(!p) return renderList();
   var ev = S.evidence[p.id] || {}, has = !!place(p);
-  app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="list" aria-label="Back to clients">' + ICON.back + '</button><h1>' + esc(p.name || 'No name') + '</h1></div>' +
+  app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button><h1>' + esc(p.name || 'No name') + '</h1></div>' +
     (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(street(p) || place(p)) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') +
     '<div class="acts">' +
       (p.phone ? '<button class="act4 solid" id="call"><span class="o">' + ICON.phone + '</span><span class="lbl">Call</span></button>' : '<span class="act4 solid" style="opacity:.35"><span class="o">' + ICON.phone + '</span>No phone</span>') +
@@ -734,7 +814,7 @@ function openChooser(){
     '<label class="search" style="margin-bottom:6px">' + ICON.search + '<input id="chq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label><div id="chrows">' + chooserRows('') + '</div>';
   document.body.appendChild(p);
   p.addEventListener('input', function(e){ if(e.target.id === 'chq') document.getElementById('chrows').innerHTML = chooserRows(e.target.value); });
-  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return; closeOver(); openClient(t.dataset.choose, true); });
+  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return; S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); openClient(t.dataset.choose, true); });
   if(!S.here && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
     S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
     var box = document.getElementById('chrows'), q = document.getElementById('chq');
@@ -769,7 +849,8 @@ async function openClient(pid, thenCamera){
   if(thenCamera) openPick();
 }
 async function go(where, what){
-  if(where === 'list'){ S.pid = null; renderList(); window.scrollTo(0, 0); }
+  if(where === 'home'){ renderHome(); window.scrollTo(0, 0); }
+  else if(where === 'list'){ S.pid = null; renderList(); window.scrollTo(0, 0); }
   else if(where === 'profile'){ renderProfile(); }
   else if(where === 'gallery'){ S.gmode = 'day'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'shots'){ S.gmode = 'shot'; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
@@ -786,12 +867,13 @@ function nearby(){
     function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
 }
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
   if(t.id === 'shoot'){ S.shot = null; return openPick(); }
   if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
   if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
-  if(t.id === 'menuBtn') return openMenu();
+  if(t.id === 'menuBtn' || t.dataset.menu) return openMenu();
+  if(t.dataset.hsort){ if(t.dataset.hsort === 'nearby') return hnearby(); S.hsort = t.dataset.hsort; return renderHome(); }
   if(t.id === 'stageChip') return openStageSheet();
   if(t.id === 'jobBtn') return openJobSheet();
   if(t.dataset.soon) return toast(t.dataset.soon + ' comes in a later update.');
@@ -802,14 +884,18 @@ app.addEventListener('click', async function(e){
   if(t.id === 'earlier'){ t.disabled = true; t.textContent = 'Loading earlier photos…';
     try{ await loadPhotos(S.pid, S.photos[S.photos.length - 1].created_at); }catch(err){ toast('Could not load earlier photos.'); }
     if(S.view === 'gallery') renderGallery(); else document.getElementById('gal').innerHTML = galleryHtml(); return; }
+  if(t.dataset.cam || t.dataset.pid) S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list';
   if(t.dataset.cam) return openClient(t.dataset.cam, true);
   if(t.dataset.ph) return renderViewer(t.dataset.ph);
   if(t.dataset.pid) return openClient(t.dataset.pid);
   if(t.dataset.filt){ S.filt = t.dataset.filt; var y = window.scrollY; if(S.view === 'gallery') renderGallery(); else renderProfile(); window.scrollTo(0, y); return; }
   if(t.dataset.sort){ if(t.dataset.sort === 'nearby') return nearby(); S.sort = t.dataset.sort; if(S.sort === 'today') S.stage = ''; return renderList(); }
-  if(t.dataset.go) return go(t.dataset.go, t.dataset.what);
+  if(t.dataset.go) return go(t.dataset.back && S.from !== 'list' ? S.from : t.dataset.go, t.dataset.what);
 });
-app.addEventListener('input', function(e){ if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('rows').innerHTML = rowsHtml(); } });
+app.addEventListener('input', function(e){
+  /* typing on Home carries the search into the full list */
+  if(e.target.id === 'hq'){ S.q = e.target.value; S.stage = ''; if(S.sort === 'today') S.sort = 'recent'; renderList(); var q = document.getElementById('q'); if(q){ q.focus(); try{ q.setSelectionRange(q.value.length, q.value.length); }catch(_e){} } return; }
+  if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('rows').innerHTML = rowsHtml(); } });
 async function boot(){
   var s = await sb.auth.getSession();
   S.user = s && s.data && s.data.session ? s.data.session.user : null;
@@ -821,12 +907,18 @@ async function boot(){
     S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
     if(S.sort === 'recent' && !S.q && !S.stage && S.clients.some(function(c){ return milesTo(c) != null; })){ S.sort = 'nearby'; if(S.view === 'list') renderList(); }
   }, function(){}, { timeout: 8000, maximumAge: 60000 });
+  if(navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
+    S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
+    if(S.hsort === 'recent' && S.clients.some(function(c){ return milesTo(c) != null; })){ S.hsort = 'nearby'; if(S.view === 'home') renderHome(); }
+  }, function(){}, { timeout: 8000, maximumAge: 60000 });
   /* the Cardinal app's "Open in Perch" passes the client's id as ?p= ; an id the signed-in
      person cannot see simply is not in the list, so it lands on the list */
   var want = null;
   try{ want = new URLSearchParams(location.search).get('p'); }catch(e){}
-  if(want && S.clients.some(function(x){ return x.id === want; })) return openClient(want);
-  renderList();
+  if(want && S.clients.some(function(x){ return x.id === want; })){ S.from = 'list'; return openClient(want); }
+  renderHome();
+  try{ await loadRecents(); }catch(e){ S.recents = []; }
+  var u = document.getElementById('hupd'); if(u && S.view === 'home') u.innerHTML = updatesHtml(5);
 }
 window.Perch = { boot: boot, state: S, stepOf: stepOf, build: PERCH_BUILD };
 boot();

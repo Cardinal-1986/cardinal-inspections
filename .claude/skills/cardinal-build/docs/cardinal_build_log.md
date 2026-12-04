@@ -38930,3 +38930,12 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Still not built on this screen: voice search, and the To OK count (To OK itself is a later slice).
 - gate_perch1.mjs in headless Chromium. Not run: a real phone.
 
+## perch 5 (4 Dec 2026) - Home
+
+- `perch/index.html` only. Perch opens on **Home**: "Welcome, <name>" and the date, search, quick buttons (Map, To OK, Checklists), **clients as big photo cards you swipe sideways** (Nearby / Recent / Today), then **Updates** (who added photos, to which client, when). The full client list is "See all N". Drawn from the Mac's new mockup page 1 (18-page deck).
+- The card's picture is the client's newest stored photo; a client with none shows their initials. Lost and on-hold jobs are not on the cards.
+- Nearby is the default only when the phone shares where it is and a client has a map location; otherwise Recent.
+- Typing in Home's search carries into the full list. Back from a client returns to where it was opened from (Home, the list or Recents). The Clients button in the bar is Home.
+- Map, To OK and Checklists are dimmed "Soon". No star on the cards and no voice search yet: neither is built, so neither is drawn.
+- gate_perch1.mjs in headless Chromium. Not run: a real phone.
+
