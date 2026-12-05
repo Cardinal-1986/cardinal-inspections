@@ -27,7 +27,7 @@ const FAKE = () => {
   photos.push({ id: 'c0', project_id: 'c3', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'crew@cardinal.test', created_at: iso(0.1), source: 'camera', taken_at: iso(0.1) });
   const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
-  const calls = { inserts: [], uploads: [], removed: [], updates: [] };
+  const calls = { inserts: [], uploads: [], removed: [], updates: [], selects: [] };
   const msgs = [
     { id: 'm1', project_id: 'a1', body: 'Flashing at the chimney looks <b>rough</b>', photo_id: null, created_by: 'crew@cardinal.test', created_at: iso(0.2), deleted: false },
     { id: 'm2', project_id: 'a1', body: 'See this one', photo_id: 'p0', created_by: 'rep@cardinal.test', created_at: iso(0.1), deleted: false },
@@ -36,7 +36,7 @@ const FAKE = () => {
   const table = (name) => {
     const st = { name, filters: [], lte: null, lim: null, count: false };
     const q = {
-      select(_c, o) { st.count = !!(o && o.count); return q; },
+      select(_c, o) { st.count = !!(o && o.count); calls.selects.push({ table: name, cols: _c }); return q; },
       eq(k, v) { st.filters.push([k, v]); return q; },
       lte(k, v) { st.lte = [k, v]; return q; },
       gte(k, v) { st.gte = [k, v]; return q; },
@@ -56,7 +56,8 @@ const FAKE = () => {
         if (st.notnull) rows = rows.filter(r => r[st.notnull] != null);
         if (name === 'project_photos') rows.sort((a, b) => a.created_at < b.created_at ? 1 : -1);
         if (st.lim) rows = rows.slice(0, st.lim);
-        return Promise.resolve({ data: rows, error: null, count: st.count ? total : null }).then(res);
+        const slow = name === 'project_photos' && window.__slow && st.filters.some(([k, v]) => k === 'project_id' && v === window.__slow);
+        return (slow ? new Promise(r => setTimeout(r, 500)) : Promise.resolve()).then(() => ({ data: rows, error: null, count: st.count ? total : null })).then(res);
       }
     };
     return q;
@@ -334,8 +335,8 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
   const d0 = await pg.locator('#chat').count();
   await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg');
-  const d1 = await pg.evaluate(() => { const c = document.getElementById('chat').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect(); return { cw: Math.round(c.width), right: Math.round(innerWidth - c.right), wrapClear: w.right <= c.left + 1, tabClear: t.right <= c.left + 1, row: document.querySelectorAll('.chatrow').length, n: document.querySelectorAll('#chat .cmsg').length, wide: document.documentElement.scrollWidth <= innerWidth }; });
-  ok(d0 === 0 && d1.cw === 400 && d1.right === 0 && d1.wrapClear && d1.tabClear && d1.row === 0 && d1.n === 2 && d1.wide, 'at a desk a client page has the chat as a panel on the right, and the page and tab bar stop short of it', { d0, d1 });
+  const d1 = await pg.evaluate(() => { const c = document.getElementById('chat').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(), t = document.querySelector('.dtop').getBoundingClientRect(); return { cw: Math.round(c.width), right: Math.round(innerWidth - c.right), wrapClear: w.right <= c.left + 1, tabClear: t.right <= c.left + 1, row: document.querySelectorAll('.chatrow').length, n: document.querySelectorAll('#chat .cmsg').length, wide: document.documentElement.scrollWidth <= innerWidth }; });
+  ok(d0 === 0 && d1.cw === 400 && d1.right === 0 && d1.wrapClear && d1.tabClear && d1.row === 0 && d1.n === 2 && d1.wide, 'at a desk a client page has the chat as a panel on the right, and the page and top bar stop short of it', { d0, d1 });
   await pg.fill('#chatmsg', 'From the desk'); await pg.press('#chatmsg', 'Enter'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 3);
   await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
   ok((await pg.locator('#chat .mtx').textContent()) === 'Other client', 'Enter sends at a desk, and opening another client swaps the panel to that client\'s notes');
@@ -345,22 +346,25 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
 /* perch 9: the desk layout */
 { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk: ' + String(e)));
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
-  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: getComputedStyle(document.getElementById('menuBtn')).display, scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow[data-dpid]').length }; });
+  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: document.getElementById('menuBtn') ? getComputedStyle(document.getElementById('menuBtn')).display : 'none', scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow[data-dpid]').length }; });
   ok(m.side[0] === 0 && m.side[1] === 340 && m.wrap[0] >= 340 && m.wrap[1] > 2800 && !m.scrim, 'at a desk the menu is a fixed side panel and the page takes the rest of the width', m);
   ok(m.menu === 'none' && m.rows === 7, 'the side panel lists every client and the Menu button is not needed', m);
   await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.status');
   ok(await pg.locator('#side').count() === 1 && await pg.locator('#side .drow[data-dpid="c3"][aria-current="true"]').count() === 1, 'opening a client keeps the panel, with that client marked');
+  const wv = await pg.evaluate(() => { const n = document.querySelector('.dname').getBoundingClientRect(), b = document.querySelector('.dacts').getBoundingClientRect(), t = document.querySelector('#gal .ph').getBoundingClientRect(); return { gap: Math.round(b.left - n.right), tile: Math.round(t.width) }; });
+  ok(wv.gap >= 0 && wv.gap <= 40 && wv.tile >= 280, 'on the wide monitor the buttons sit beside the name and the photos grow with the screen', wv);
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(250);
   ok(await pg.locator('#side').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-side'))), 'narrowed to a phone, the panel is gone');
+  ok(await pg.locator('.dtop').count() === 0 && await pg.locator('.tabbar #shoot').count() === 1 && await pg.locator('.chatrow').count() === 1, 'narrowed to a phone, the client page redraws in the phone layout: bottom bar, camera, chat row');
   await pg.close(); }
 /* perch 11: no take-photo buttons at a computer (wide + mouse); a phone and an iPad keep them */
 const CLICKS = () => { window.__clicked = []; const c = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { window.__clicked.push(this.id); if (this.type !== 'file') return c.call(this); }; };
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); await pg.addInitScript(CLICKS); pg.on('pageerror', e => errs.push('nocam: ' + String(e)));
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
-  const h = await pg.evaluate(() => ({ shoot: document.querySelectorAll('#shoot').length, cam: [...document.querySelectorAll('[data-cam]')].filter(e => e.offsetParent).length, tabs: document.querySelectorAll('.tabbar .tab').length }));
-  ok(h.shoot === 0 && h.cam === 0 && h.tabs >= 3, 'at a computer Home has no take-photo button, in the bar or on the client cards', h);
-  await pg.click('[data-go="list"]'); await pg.waitForSelector('.card.client');
-  ok(await pg.locator('#shoot').count() === 0 && await pg.locator('.card.client .cardcam').count() === 0, 'at a computer the Clients list has no camera on the client cards');
+  const h = await pg.evaluate(() => ({ shoot: document.querySelectorAll('#shoot').length, cam: [...document.querySelectorAll('[data-cam]')].filter(e => e.offsetParent).length, top: document.querySelectorAll('.dtop #dq').length, bar: document.querySelectorAll('.tabbar').length }));
+  ok(h.shoot === 0 && h.cam === 0 && h.top === 1 && h.bar === 0, 'at a computer Home has no take-photo button: no bottom bar, a search bar on top, no camera on the client cards', h);
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable');
+  ok(await pg.locator('#shoot').count() === 0 && await pg.locator('.cardcam').count() === 0, 'at a computer the Clients table has no camera buttons');
   await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('.status');
   ok(await pg.locator('#shoot').count() === 0 && await pg.locator('#upBtn').count() === 1, 'at a computer a client page has no camera button, and a small Upload button by Gallery');
   await pg.click('#upBtn'); await pg.waitForTimeout(200);
@@ -369,7 +373,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   await pg.click('[data-go="shots"]'); await pg.waitForSelector('.takeit');
   const t = await pg.evaluate(() => [...document.querySelectorAll('.takeit')].map(b => b.textContent.trim()));
   ok(t.length > 0 && t.every(x => x === 'Upload'), 'at a computer an empty shot reads Upload, not Take it', t.slice(0, 3));
-  await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.markers.length > 0);
+  await pg.click('#side [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.markers.length > 0);
   await pg.evaluate(() => window.__L.markers[0].fire('click')); await pg.waitForSelector('.mapcard');
   ok(await pg.locator('.mapcard [data-cam]').count() === 0 && await pg.locator('.mapcard .go').count() === 1, 'at a computer the map card has Open and no camera');
   await pg.close(); } catch (e) { ok(false, 'the computer camera checks could not run on this build: ' + String(e).slice(0, 140)); }
@@ -378,11 +382,89 @@ try { const c2 = await browser.newContext({ viewport: { width: 1194, height: 834
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
   const i = await pg.evaluate(() => ({ shoot: document.querySelectorAll('#shoot').length, coarse: matchMedia('(pointer:coarse)').matches }));
   ok(i.shoot === 1 && i.coarse, 'an iPad (touch, 1194 wide) keeps the camera button', i);
+  const ip = await pg.evaluate(() => ({ side: document.querySelectorAll('#side').length, top: document.querySelectorAll('.dtop').length, bar: document.querySelectorAll('.tabbar').length }));
+  ok(ip.side === 0 && ip.top === 0 && ip.bar === 1, 'an iPad keeps the phone layout: it is shown to homeowners, so no list of every client and no team chat', ip);
   await c2.close(); } catch (e) { ok(false, 'the iPad camera check could not run on this build: ' + String(e).slice(0, 140)); }
 { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
   const s1 = await pg.locator('#shoot').count(); await pg.click('[data-go="list"]'); await pg.waitForSelector('.card.client');
   ok(s1 === 1 && await pg.locator('#shoot').count() === 1 && await pg.locator('.card.client .cardcam').count() > 0, 'a phone keeps the camera button and the camera on each client card');
   await pg.close(); }
+/* perch 12: the computer layout is its own design (Theo, 4 Dec); the phone checks above are unchanged */
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk12: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  const h = await pg.evaluate(() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }; const m = r('#home .dmain'), c = r('#home .dcol'), t = r('.dtop');
+    return { bar: document.querySelectorAll('.tabbar').length, top: !!t && Math.round(t.top) === 0 && Math.round(t.left) === 340, cols: !!m && !!c && c.left >= m.right && Math.abs(c.top - m.top) < 40, today: (document.getElementById('dtoday') || {}).innerText || '', upd: !!document.querySelector('.dcol #hupd'), home: document.querySelectorAll('#side .mrow[data-go="home"][aria-current="page"]').length }; });
+  ok(h.bar === 0 && h.top && h.home === 1, 'at a computer there is no bottom bar: a search bar runs across the top, and Home is a row in the side menu', h);
+  ok(h.cols && h.upd && /Test Cedar/.test(h.today) && /Test Birch/.test(h.today), 'Home is columns: client cards on the left, Today (crew on site, appointments) and Updates on the right', h);
+  await pg.fill('#dq', 'birch'); await pg.waitForSelector('.ctable');
+  const s = await pg.evaluate(() => ({ rows: document.querySelectorAll('.ctable tbody tr').length, name: (document.querySelector('.ctable tbody tr') || {}).innerText || '', focus: document.activeElement && document.activeElement.id, view: window.Perch.state.view }));
+  ok(s.rows === 1 && /Test Birch/.test(s.name) && s.focus === 'dq' && s.view === 'list', 'typing in the top search opens Clients filtered, and the typing carries on', s);
+  await pg.fill('#dq', ''); await pg.waitForFunction(() => document.querySelectorAll('.ctable tbody tr').length === 7);
+  const heads = await pg.locator('.ctable thead th').allInnerTexts();
+  ok(heads.map(x => x.replace(/[\u2191\u2193]/g, '').trim()).join('|') === 'Client|Address|Stage|Work|Photos|Last photo|Last change', 'Clients is a table: Client, Address, Stage, Work, Photos, Last photo, Last change', heads);
+  await pg.click('[data-tsort="photos"]'); await pg.waitForSelector('th[aria-sort="descending"] [data-tsort="photos"]');
+  const first = await pg.locator('.ctable tbody tr >> nth=0').innerText();
+  await pg.click('[data-tsort="photos"]'); await pg.waitForSelector('th[aria-sort="ascending"] [data-tsort="photos"]');
+  const last = await pg.locator('.ctable tbody tr >> nth=-1').innerText();
+  ok(/Test Alder/.test(first) && /Test Alder/.test(last), 'clicking a column heading sorts by it; clicking again turns the order round', { first: first.slice(0, 30), last: last.slice(0, 30) });
+  await pg.click('#stageChip'); await pg.waitForSelector('#pick');
+  const pk = await pg.evaluate(() => { const r = document.getElementById('pick').getBoundingClientRect(); return { mid: Math.round(r.left + r.width / 2 - innerWidth / 2), top: Math.round(r.top), w: Math.round(r.width) }; });
+  await pg.keyboard.press('Escape');
+  ok(Math.abs(pk.mid) <= 2 && pk.top < 300 && pk.w <= 480 && await pg.locator('#pick').count() === 0, 'at a computer a sheet opens as a centred box, and Esc closes it', pk);
+  await pg.click('.ctable tbody tr:has-text("Test Alder") td:nth-child(2)'); await pg.waitForSelector('#chat .status');
+  const p = await pg.evaluate(() => ({ bar: document.querySelectorAll('.tabbar').length, row: document.querySelectorAll('.chatrow').length, job: document.querySelectorAll('#jobBtn').length, det: [...document.querySelectorAll('#chat .ddet dt')].map(e => e.textContent).join('|'), facts: (document.querySelector('.facts') || {}).innerText || '', tabs: [...document.querySelectorAll('.dtabs .dtab')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), call: document.querySelectorAll('.dacts #call').length, wide: document.documentElement.scrollWidth <= innerWidth }));
+  ok(p.bar === 0 && p.row === 0 && p.job === 0 && p.call === 1 && /Work\|Address\|Phone/.test(p.det) && /130/.test(p.facts) && /Shot list/.test(p.facts) && p.wide, 'a client page: name and buttons on top, a facts strip, and the status bar and job details laid out in the right column (no pop-up)', p);
+  ok(p.tabs.length === 2 && p.tabs[0] === 'Photos 130' && p.tabs[1] === 'By shot 0 of 14', 'the photos have tabs: Photos and By shot', p.tabs);
+  await pg.click('.dtabs [data-go="shots"]'); await pg.waitForSelector('.takeit');
+  const sh = await pg.evaluate(() => ({ view: window.Perch.state.view, sel: (document.querySelector('.dtab[aria-selected="true"]') || {}).textContent || '' }));
+  await pg.click('.dtabs [data-go="gallery"]'); await pg.waitForSelector('#gal .ph');
+  ok(sh.view === 'profile' && /By shot/.test(sh.sel), 'By shot opens in place, on the same page', sh);
+  ok(await pg.locator('#gal .ph .hov').count() > 0 && /^Rep \u00b7 /.test(await pg.locator('#gal .ph .hov >> nth=1').textContent()), 'pointing at a photo shows who took it and when');
+  await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside');
+  const v1 = await pg.evaluate(() => ({ head: document.querySelector('#viewer .shead b').textContent, side: document.querySelector('#viewer .vside').innerText, stamp: document.querySelectorAll('#viewer .stamp').length }));
+  await pg.keyboard.press('ArrowRight'); await pg.waitForFunction(() => /^2 of/.test((document.querySelector('#viewer .shead b') || {}).textContent || ''));
+  const v2 = await pg.evaluate(() => document.querySelector('#viewer .vside').innerText);
+  await pg.keyboard.press('Escape');
+  ok(v1.head === '1 of 130' && /Not stamped/.test(v1.side) && /See this one/.test(v1.side) && v1.stamp === 0, 'a photo opens large with a details panel: proof, who, and the team notes on that photo', v1);
+  ok(/Proof-stamped/.test(v2) && /39\.88/.test(v2) && await pg.locator('#viewer').count() === 0, 'the arrow keys move to the next photo (with its place); Esc closes', v2.slice(0, 140));
+  const dz = await pg.evaluate(() => {
+    const b = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0));
+    const dt = new DataTransfer(); dt.items.add(new File([b], 'roof.gif', { type: 'image/gif' }));
+    document.body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    const shown = !!document.getElementById('dropz');
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    return { shown, gone: !document.getElementById('dropz') }; });
+  await pg.waitForFunction(() => window.__calls.inserts.some(i => i.table === 'project_photos'), null, { timeout: 8000 });
+  const ins = await pg.evaluate(() => window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => ({ pid: i.row.project_id, src: i.row.source, taken: i.row.taken_at })));
+  ok(dz.shown && dz.gone && ins.length === 1 && ins[0].pid === 'a1' && ins[0].src === 'library' && ins[0].taken === null, 'dropping a photo on a client page adds it to that client, marked not stamped', { dz, ins });
+  await pg.close(); } catch (e) { ok(false, 'the perch 12 computer-layout checks could not run on this build: ' + String(e).slice(0, 160)); }
+/* perch 12, second part: what the 20-judge audit found */
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('race: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  const order = await pg.evaluate(() => { const m = document.querySelector('#side .mrow[data-go="map"]'), d = document.querySelector('#side .drow[data-dpid]'), o = [...document.querySelectorAll('#side .mrow')].find(x => /Sign out/.test(x.textContent)); return { mapFirst: !!m && !!d && m.getBoundingClientRect().top < d.getBoundingClientRect().top, out: !!o && o.getBoundingClientRect().bottom <= innerHeight }; });
+  ok(order.mapFirst && order.out, 'the side panel puts Home, Clients, Recents and Map above the client list, and Sign out stays on screen', order);
+  await pg.evaluate(() => { window.__slow = 'a1'; }); await pg.click('#side .drow[data-dpid="a1"]'); await pg.click('#side .drow[data-dpid="c3"]');
+  await pg.waitForSelector('#chat .status'); await pg.waitForTimeout(900);
+  const r = await pg.evaluate(() => ({ pid: window.Perch.state.pid, h1: (document.querySelector('.dname h1') || {}).textContent, photos: window.Perch.state.photos.map(x => x.project_id).filter((v, i, a) => a.indexOf(v) === i), tiles: document.querySelectorAll('#gal .ph').length }));
+  ok(r.pid === 'c3' && r.h1 === 'Test Cedar' && r.photos.join() === 'c3' && r.tiles === 1, 'clicking a second client before the first has loaded never shows the first family\'s photos under the second name', r);
+  await pg.close(); } catch (e) { ok(false, 'the quick-click check could not run on this build: ' + String(e).slice(0, 160)); }
+{ const sel = await page.evaluate(() => window.__calls.selects.filter(x => x.table === 'project_photos').map(x => x.cols));
+  const bad = sel.filter(c => !/shot_key/.test(String(c)));
+  const full = sel.some(c => /stage_mark/.test(String(c)));
+  ok(sel.length >= 2 && full && bad.length === 0, 'every photo read asks which shot a photo answers, so the shot list can count' + (bad.length || !full ? ' [' + sel.length + ' reads; missing: ' + [...new Set(bad.map(String))].join(' | ').slice(0, 200) + ']' : '')); }
+try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('lock: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph');
+  await pg.click('#gal .ph[data-ph="p2"]'); await pg.waitForSelector('#viewer .stamp'); const old = await pg.locator('#viewer .stamp b svg').count(); await pg.click('#vClose');
+  await pg.click('#gal .ph[data-ph="p1"]'); await pg.waitForSelector('#viewer .stamp'); const cam = await pg.locator('#viewer .stamp b svg').count(); await pg.click('#vClose');
+  const dot = await pg.evaluate(() => getComputedStyle(document.querySelector('.step'), '::after').zIndex);
+  ok(old === 0 && cam === 1, 'the proof lock shows only on a photo Perch\'s camera stamped, not on an old Cardinal-app photo', { old, cam });
+  ok(dot === '1', 'the status bar draws each dot above the line', dot);
+  await pg.close(); } catch (e) { ok(false, 'the lock checks could not run on this build: ' + String(e).slice(0, 160)); }
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('admin list: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href + '?wide'); await pg.waitForSelector('#side .drow');
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable', { timeout: 5000 });
+  ok(await pg.locator('.ctable tbody tr').count() >= 5, 'at a computer an admin\'s Clients row opens the client table, not the Today cards');
+  await pg.close(); } catch (e) { ok(false, 'at a computer an admin\'s Clients row opens the client table (could not: ' + String(e).slice(0, 120) + ')'); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);
