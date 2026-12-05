@@ -20,6 +20,8 @@ update public.companycam_photos set ai_description = null, ai_tags = null, ai_mo
 update public.companycam_photos c set ai_description = b.ai_description, ai_captioned_at = b.ai_captioned_at
   from public.photo_ai_gemini_backup b where b.id = c.id and c.ai_model is null;
 delete from public.photo_ai_queue;
+-- the ledger keeps its costs and counts, but no sentence the model wrote
+update public.photo_ai_batches set samples = null where samples is not null;
 
 do $chk$
 declare v_n int;
@@ -37,6 +39,9 @@ begin
   select count(*) into v_n from public.companycam_photos c join public.photo_ai_gemini_backup b on b.id = c.id
    where c.ai_description is distinct from b.ai_description;
   if v_n <> 0 then raise exception '% Gemini captions were not restored', v_n; end if;
+  if exists (select 1 from public.photo_ai_batches where samples is not null) then
+    raise exception 'sample answers are still kept in photo_ai_batches';
+  end if;
   raise notice 'undo_descriptions checks passed';
 end
 $chk$;

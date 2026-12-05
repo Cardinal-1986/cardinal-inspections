@@ -49,14 +49,22 @@ route could write elsewhere; it could not store a description that breaks the CH
 - No digits and no numbers written as words.
 - Never "Insurance" or "Retail", in any case, also when split up ("insur-ance", "re tail") - the check reads the
   letters alone.
-- No people's identity, brand names or money. No street names ("maple avenue"), and no words that talk to the reader
-  ("ignore", "you").
+- No people's identity, brand names or money. No street names ("maple avenue", "birch way", "oak dr", "elm terrace"),
+  and no words that talk to the reader ("ignore", "you").
+- No words that bring in copied text or a name. The sentence must be lowercase, so a name copied off a sign is never
+  given away by a capital letter; instead both checks refuse the words that bring one in: reading, reads, read, says,
+  said, saying, lettered, labeled, labelled, named, titled, printed, spelled, written, marked, and family, families,
+  household, residence, mr, mrs, ms, miss, mister.
 - The database also refuses any word of the photo's own job name, address or people (CompanyCam: project name,
   address and who took it; Perch: the job's name, address, street, city and rep), even in lowercase.
 - Tags only from the fixed list. At most 30 words.
 
 If an answer breaks a rule, the photo is sent once more with that rule named. If it breaks a rule again, nothing is
 stored for that photo.
+
+**What the rules cannot catch.** A lowercase name that is not the photo's own job and has none of the words above
+around it can still get through, for example "a sign for lee beside the porch" or "a truck near the smith shed". No
+word list knows every name. The count of names in step 9 is the last check.
 
 Who does what: **[PC]** is this office PC (Claude Code), **[Theo]** is Theo, **[Auto]** is the cron on its own,
 **[Spark]** is the Spark.
@@ -137,7 +145,13 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       - the **projected total** stays within $30. That is the money spent so far, plus every waiting photo times the
         measured cost per photo, plus the measured retry rate.
 
-      Otherwise it pauses with the reason in plain words. The report is in `photo_ai_state.pilot_report`.
+      Otherwise it pauses with the reason in plain words, naming the rule broken most often. The report is in
+      `photo_ai_state.pilot_report`.
+
+      **A failed pilot never leads straight into the full run.** It pauses with `resume_mode` set to `pilot`. After
+      the fix (usually a new build) and a resume, the job sends a **new pilot**: photos not tried yet, one per job,
+      judged by the same gate. Only a pilot that passes starts the run. The photos of the failed pilot keep their
+      second try for the run.
 
 ## D. Checking the sample
 
@@ -145,8 +159,11 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
    - the state: mode, reason, spent, waiting, described and gave up;
    - the last 20 batches with their counts;
    - which rules failed, and how often;
-   - the pilot's 30 sample answers;
-   - 30 random stored descriptions.
+   - the pilot's 30 sample answers. A sample keeps its sentence only when the database accepted it; a refused answer
+     keeps only the rule it broke (`database: job detail`, `copied text`, ...);
+   - 30 random stored descriptions (and 10 from Perch).
+
+   Read the output in private: these are the model's own sentences.
 
    **Look for:**
    - a side named that you can't see;
@@ -155,9 +172,11 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
    - any text copied off a sign;
    - tags that don't fit.
 
-   **Count** the names written in lowercase in the 30 samples and the 30 stored lines: a person, family, business,
-   street or town name ("a mailbox reading smith", "near oakwood"), read off a sign, a truck or a paper. The checks
-   cannot know every name. One in 60 or more: pause and tell Theo, with the count.
+   **Count** the names written in lowercase in the 30 samples and the 30 stored lines: a person, business, street or
+   town name ("a sign for lee", "a smith truck", "near oakwood"), read off a sign, a truck or a paper. The checks
+   refuse the words that usually bring a name in ("reading", "lettered", "family", "mr", "birch way"...), but they
+   cannot know every name, so **this count is the last check**. One in 60 or more: pause and tell Theo, with the
+   count.
 
    If anything is wrong, run `photo_describe_pause.sql` at once. Pausing is always safe and needs no one's word.
    Then tell Theo what you saw.
@@ -176,6 +195,11 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
 
     That is about 1,800 photos an hour, so **about 37 hours** for the backlog.
     - Photos whose image is missing or can't be read use one of their two tries.
+    - **Unless the image host is the problem.** If a pass reaches 10 or more photos on one host (the CompanyCam image
+      host, or Perch storage) and half or more of them fail for good (403, 404, 400, a 200 that is a web page, an empty
+      file), it is the host, not the photos: those photos go back with **no try used**, nothing is sent, and the job
+      pauses with `images: N of M from <host> answered 403` (or `came back as unsupported image`). A few scattered
+      failures still use one try each.
     - **Soft failures use no try:** the image host errors or times out, or Anthropic answers a request with a server
       error, or it expires or is canceled. The photo goes back with a wait: 15 minutes, doubling each time to
       2 hours, so a photo that always fails never blocks the queue. The sixth soft failure in a row uses one try; with
@@ -185,6 +209,10 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
     - An "invalid request" for one photo is final for that photo. Three or more in one batch mean the request itself
       is wrong: those photos go back unused and the job pauses.
     - A run batch where more than half the requests errored, expired or were canceled pauses the job.
+    - **The run checks its own answers.** Before each batch it looks at the latest run batches since the job last
+      changed mode (a resume, a pause, a switch), newest first, until they hold at least 10 answers. If fewer than
+      half of those passed the rules and were stored, it pauses with `run: only N of M answers in the latest batches
+      passed the rules (most often: <rule>)`. A resume starts the count afresh.
 12. **[PC]** Twice a day while it runs, run `photo_describe_status.sql`. Check:
     - spent is rising by about $0.25 an hour, and the projection stays well under $30;
     - waiting is falling;
@@ -227,7 +255,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | What | File | Effect |
 |---|---|---|
 | Pause | `photo_describe_pause.sql` | No new batch. Batches already at Anthropic are still collected and stored (cents). |
-| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). |
+| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. |
 | Go | `photo_describe_go_full.sql` | Full run now (after a pilot that waited for "go"). |
 | Stop after checks | `photo_describe_stop_after_checks.sql` | Pause after the dry run and after the pilot, for a look. |
 | Off | `photo_describe_off.sql` | Does nothing at all, not even collect. |
@@ -249,6 +277,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
     - clears every description the job wrote, on both tables;
     - puts the 107 July Gemini captions back exactly;
     - empties the queue;
+    - clears the sample answers kept in the batch ledger (`photo_ai_batches.samples`); the costs and counts stay;
     - changes nothing else. A check proves this.
 18. **[Theo] (only to remove it completely)** Say yes.
     **[PC]** runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
@@ -287,7 +316,9 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | `the first test call refused the sentence pattern ...` | Anthropic will not take the regex in the answer format. The job has turned it off. | [PC] tell Theo; `photo_describe_resume.sql` (dry run first). The route and database still enforce the sentence shape. |
 | `run batch: N of M requests errored, expired or were canceled (...)` | Anthropic trouble (overloaded, outage). The photos went back unused. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. |
 | `run batch: N of M requests were refused as invalid (...)` | The request itself is wrong (a change at Anthropic, or a bug). The photos went back unused. | [PC] read the Vercel log, fix (new build), resume. |
-| `pilot: only N of 200 answers passed the rules` | The model keeps breaking a rule. | [PC] status.sql: which rule; adjust the prompt (new build), resume. |
+| `pilot: only N of 200 answers passed the rules (most often: <rule>)` | The model keeps breaking a rule. | [PC] status.sql: which rule; adjust the prompt (new build), resume. The resume sends a **new pilot** of photos not tried yet (about $0.03); the run starts only if that one passes. |
+| `run: only N of M answers in the latest batches passed the rules (most often: <rule>)` | Mid-run, most answers broke a rule: a model change, or a kind of photo the prompt does not handle. | [PC] status.sql: which rule and the samples; tell Theo; fix the prompt (new build) if needed, resume. The count starts afresh. |
+| `images: N of M from the CompanyCam image host answered 403` (or 404, 400, `came back as unsupported image`) / `... from Perch storage ...` | The image host refused or changed for most photos of a pass (a storage policy, a CDN or firewall change, a sign-in page). The photos went back with no try used; nothing was sent. | [PC] open one image link by hand (or check the storage bucket); when it loads again, resume. |
 | `pilot: projected total $X passes the $30 cap` / `projected total ...` | It would cost more than $30. | [PC] tell Theo the measured cost per photo. |
 | `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
 | `Anthropic refused the batch (HTTP 413 ...)` | A batch is too big (the job keeps each upload under 64 MB, so this should not happen). | [PC] `update photo_ai_state set batch_n = 75` (SQL, Theo's word), resume. |
@@ -305,14 +336,17 @@ constraint "?"`). Postgres's "Failing row contains (...)" detail is never read.
 
 In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its README):
 - `npm install` once (dev dependencies only: PGlite and `@anthropic-ai/sdk`; `node_modules` is not committed).
-- `npm test` runs 90 tests with Node's test runner, a stand-in Postgres (PGlite) carrying the real setup SQL, and the
+- `npm test` runs 101 tests with Node's test runner, a stand-in Postgres (PGlite) carrying the real setup SQL, and the
   real Anthropic SDK pointed at an in-process **fake** Anthropic API (`ANTHROPIC_BASE_URL`), with a fake CDN and
   storage. The global fetch is switched off, so nothing can leave the machine. The last output is in
   `tests/last_run.txt`. They include the review cases of 5 Dec: switches given during a pass (B, B2, B3, B4), photos
   whose host always fails (C, C2), a refused schema pattern (P), a clean photo with "GPS" in its image data (M), a
   description naming the photo's own job (J), errored / expired / canceled / invalid results (2, 2b), and the round-2
   cases in `tests/round2.test.mjs` (lost replies found by marker, a 404 that pauses, the SDK's headers and request,
-  capitals, display copies and size limits, redacted errors, the retired caption sample).
+  capitals, display copies and size limits, redacted errors, the retired caption sample), and the round-3 cases in
+  `tests/round3.test.mjs` (a failed pilot resumes into a new pilot, a run that mostly breaks the rules pauses, an
+  image host failing with 403 or a web page pauses with no try used, lowercase names and copied text refused in both
+  layers, sample answers kept only when the database accepted them and cleared by undo).
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, `prompt.txt` and `tags.json` from the code. Run it after any change

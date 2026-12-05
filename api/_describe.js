@@ -35,13 +35,22 @@
 //   require the same plain shape - a capital, then only a-z, spaces, commas, apostrophes and hyphens, one
 //   full stop - so no digit or look-alike letter in any script can pass either one, and both look for
 //   Insurance / Retail in the letters alone (so spaces, hyphens or invisible characters inside the word
-//   do not hide it). A failed answer is sent once more naming the rule it broke; a second failure stores
-//   nothing.
+//   do not hide it). The shape forces lowercase, so a name copied off a sign, a truck or a paper is never
+//   given away by a capital: both layers refuse the words that bring one in (reading, says, lettered, named,
+//   family, mr, ...) and street types after a word that is not a plain one ("birch way", "oak dr"). A
+//   lowercase name with none of those around it can still get through: the pilot sample count is the last
+//   check (RUNBOOK step 9). A failed answer is sent once more naming the rule it broke; a second failure
+//   stores nothing.
+// - The job checks its own results: a pilot that fails its gate pauses for a NEW pilot (resume tests the change
+//   on photos not tried yet, never the full run); in the run, when fewer than half of the latest answers (at least
+//   ten, since the job last switched into run) passed the rules, it pauses naming the most common rule.
 // - Soft failures use no try: an image host that errors or times out, or a batch result that errored on
 //   Anthropic's side, expired or was canceled, puts the photo back with a growing wait (15 minutes doubling
 //   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
 //   Anthropic calls invalid is final for that photo, unless many in one batch are (then it is the request,
-//   not the photo: they go back unused and the job pauses).
+//   not the photo: they go back unused and the job pauses). An image host that fails for good (403, 404, an
+//   HTML page) on half or more of the ten or more photos a pass reached there is the host, not the photos:
+//   they go back with no try used and the job pauses naming the host and the answer.
 // - Every batch is found again. Each request's custom_id carries its ledger row's id (-l<id>), so a batch
 //   whose POST reply was lost (no answer, a timeout, a 5xx or 529) is matched to its row by the custom_ids in
 //   its results, never by its size; its photos stay with it until the list at Anthropic shows that no such
@@ -100,7 +109,13 @@ export const CFG = {
                              // it) means the request is wrong, not the photos: those photos go back unused and the job
                              // pauses. A single one is that photo's own problem: final for it, the job carries on
   runErrorMax: 0.5,          // a run batch where more than half came back errored / expired / canceled pauses the job
-  runErrorMinN: 10           // ... when the batch had at least this many requests
+  runErrorMinN: 10,          // ... when the batch had at least this many requests
+  runPassMin: 0.5,           // the latest run batches since the job last switched into run, newest first until they hold at
+                             // least runErrorMinN answers: fewer than this share stored -> the job pauses (a prompt or a
+                             // model that keeps breaking the rules spends money and gives photos up; nothing else stops it)
+  hostFailMinN: 10,          // a pass that reached at least this many photos on one image host ...
+  hostFailShare: 0.5         // ... and failed for good on at least this share of them (403, 404, an HTML page, ...): the
+                             // host is the problem, not the photos - they go back with no try used and the job pauses
 };
 
 // The JSON-schema pattern sent while use_pattern is on (the full stop may be left off; the filter adds it).
@@ -133,6 +148,8 @@ export const RULE_WORDS = {
   'street name': 'never write a street name or any other name; say the street or the road',
   'instruction': 'describe only what the photo shows and never speak to the reader',
   'job detail': 'never write a name, a street, or any words from signs, papers or labels',
+  'copied text': 'never say what a sign, truck, paper or label reads, says or is named; just name the thing',
+  'name': 'never write a family, household or residence, or a title such as mister; say the house',
   'too many tags': 'use at most twelve tags'
 };
 
@@ -143,13 +160,23 @@ const NUMBER_WORDS = new RegExp('\\b(zero|one|two|three|four|five|six|seven|eigh
   'nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredths?|' +
   'thousandths?|millionths?|twice|thrice)\\b', 'i');
 
-// ---- word lists, shared with the database (build/sql/gen.mjs writes them into photo_ai_words()) ----
+// ---- word lists, shared with the database (sql/gen.mjs writes them into photo_ai_words()) ----
 // Street-type words: one that follows a word outside STREET_OK (the tag words, small linking words and a few
-// plain adjectives) reads as a street name ("maple avenue", "oak st") and is refused. Words with common other
-// meanings in a photo (way, place, circle, terrace, crossing, route, alley, trail) are left out on purpose: a
-// photo's OWN street is caught whatever its type by the job-detail check in the database.
+// plain adjectives) reads as a street name ("maple avenue", "oak st", "birch way") and is refused. The sentence
+// shape forces lowercase, so a capital never gives a copied name away; and the job-detail check in the database
+// knows only the photo's own job, not the street on a sign two doors down. So way, place, circle, terrace and trail
+// are street words too: "the way", "in place", "a long way", "a stone terrace" and "a chalk circle" still pass,
+// because the word before them is in STREET_OK.
 export const STREET_WORDS = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike',
-  'highway', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy'];
+  'highway', 'way', 'place', 'circle', 'terrace', 'trail', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy', 'dr', 'ct',
+  'pl', 'cir', 'trl', 'ter'];
+// Words that introduce text copied off a sign, a truck, a paper or a label ("a sign reading ...", "a truck lettered
+// ...", "a paper that says ..."): the copied words themselves are lowercase and may be any name at all, so the
+// words that bring them in are refused instead, in both layers.
+export const COPY_WORDS = ['read', 'reading', 'reads', 'said', 'says', 'saying', 'lettered', 'labeled', 'labelled',
+  'named', 'titled', 'printed', 'spelled', 'written', 'marked'];
+// Words that bring in a person's or a family's name ("the ... family", "mr ...", "the ... residence"), in both layers.
+export const NAME_WORDS = ['family', 'families', 'household', 'residence', 'mr', 'mrs', 'ms', 'miss', 'mister'];
 const LINK_WORDS = ['a', 'an', 'the', 'this', 'that', 'these', 'those', 'its', 'their', 'of', 'on', 'in', 'at', 'by',
   'to', 'from', 'near', 'along', 'across', 'over', 'under', 'beside', 'behind', 'toward', 'towards', 'down', 'up',
   'into', 'onto', 'past', 'and', 'or', 'with', 'without', 'for', 'above', 'below', 'around', 'through', 'between',
@@ -161,7 +188,10 @@ const STREET_ADJ = ['paved', 'gravel', 'dirt', 'concrete', 'asphalt', 'private',
   'busy', 'wet', 'dry', 'snowy', 'icy', 'narrow', 'wide', 'long', 'short', 'curved', 'steep', 'sloped', 'empty',
   'shared', 'nearby', 'neighboring', 'neighbouring', 'adjacent', 'circular', 'round', 'half', 'wooden', 'muddy',
   'cobblestone', 'winding', 'country', 'rural', 'city', 'town', 'dead', 'basketball', 'tennis', 'hard', 'gravelled',
-  'brick', 'stone', 'cracked', 'new', 'old', 'sloping', 'uphill', 'downhill', 'side', 'back', 'front'];
+  'brick', 'stone', 'cracked', 'new', 'old', 'sloping', 'uphill', 'downhill', 'side', 'back', 'front',
+  // before way, place, circle, terrace, trail: "a chalk circle", "a small circle", "part way", "a rooftop terrace",
+  // "an upper terrace", "a rust trail", "a mud trail"
+  'chalk', 'small', 'large', 'little', 'big', 'part', 'rooftop', 'upper', 'lower', 'rust', 'mud'];
 // Words a plain description uses that may also be part of a job's name or address. A word of four letters or
 // more from the photo's own job name, address or people that is NOT in this list may not appear in its
 // description (checked in the database, which alone knows the job).
@@ -192,6 +222,7 @@ export const INSTRUCTION_WORDS = ['you', 'your', 'yours', 'yourself', 'yourselve
 export const PLAIN_WORDS = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ, STREET_WORDS, PLAIN_EXTRA))
   .filter(w => w.length >= 4).sort();
 const STREET_SET = new Set(STREET_WORDS), STREET_OK_SET = new Set(STREET_OK), INSTR_SET = new Set(INSTRUCTION_WORDS);
+const COPY_SET = new Set(COPY_WORDS), NAME_SET = new Set(NAME_WORDS);
 
 // the words of a text, lowercase a-z only, in order (the database's photo_ai_split() does the same)
 export function wordsOf(text) {
@@ -252,6 +283,8 @@ export function filterAnswer(ans) {
   const ws = wordsOf(d);
   if (ws.some(w => INSTR_SET.has(w))) return { ok: false, rule: 'instruction' };
   if (streetNameIn(ws)) return { ok: false, rule: 'street name' };
+  if (ws.some(w => COPY_SET.has(w))) return { ok: false, rule: 'copied text' };
+  if (ws.some(w => NAME_SET.has(w))) return { ok: false, rule: 'name' };
   const words = body.split(' ').filter(Boolean).length;
   if (words < 3) return { ok: false, rule: 'too short' };
   if (words > 30 || d.length > 220) return { ok: false, rule: 'too long' };
@@ -645,8 +678,8 @@ async function fetchBytes(ctx, url, headers) {
   } catch (e) {
     return { ok: false, transient: true, rule: 'image fetch error' };
   }
-  if (r.status === 429 || r.status >= 500) return { ok: false, transient: true, rule: 'image fetch error' };
-  if (r.status !== 200) return { ok: false, transient: false, rule: 'image not found' };
+  if (r.status === 429 || r.status >= 500) return { ok: false, transient: true, rule: 'image fetch error', status: r.status };
+  if (r.status !== 200) return { ok: false, transient: false, rule: 'image not found', status: r.status };
   const len = Number(r.headers && r.headers.get && r.headers.get('content-length'));
   if (len && len > CFG.maxImageBytes) return { ok: false, transient: false, rule: 'image too big' };
   let buf;
@@ -655,36 +688,43 @@ async function fetchBytes(ctx, url, headers) {
   return { ok: true, buf };
 }
 
-// item: {source, id, kind: cdn|storage|inline|url, src}
+// The image hosts, by a label only (never a URL or a path): it is what a pause reason names.
+export const HOST_LABEL = { companycam: 'the CompanyCam image host', storage: 'Perch storage' };
+
+// item: {source, id, kind: cdn|storage|inline|url, src}. The result carries host ('companycam' | 'storage', or null
+// for an inline image or a source that is not allowed) and, on a failure, status: the HTTP status, or the rule when
+// the host answered 200 with something that is not a usable picture (an HTML page, an empty body, ...).
 export async function loadImage(ctx, item) {
   const sb = ctx.supabaseUrl;
-  let got;
+  let got, host = null;
   let kind = item.kind, src = item.src;
   if (kind === 'url') {
     if (cdnUrl(src)) kind = 'cdn';
-    else { const p = ownStoragePath(src, sb); if (p) { kind = 'storage'; src = p; } else return { ok: false, transient: false, rule: 'unsupported source' }; }
+    else { const p = ownStoragePath(src, sb); if (p) { kind = 'storage'; src = p; } else return { ok: false, transient: false, rule: 'unsupported source', host }; }
   }
   if (kind === 'cdn') {
     const u = cdnUrl(src);
-    if (!u) return { ok: false, transient: false, rule: 'unsupported source' };
+    if (!u) return { ok: false, transient: false, rule: 'unsupported source', host };
+    host = 'companycam';
     got = await fetchBytes(ctx, u, {});
   } else if (kind === 'storage') {
     src = displayPath(src);
-    if (!STORAGE_PATH.test(String(src || '')) || String(src).includes('..')) return { ok: false, transient: false, rule: 'unsupported source' };
+    if (!STORAGE_PATH.test(String(src || '')) || String(src).includes('..')) return { ok: false, transient: false, rule: 'unsupported source', host };
+    host = 'storage';
     const path = String(src).split('/').map(encodeURIComponent).join('/');
     got = await fetchBytes(ctx, sb + '/storage/v1/object/authenticated/photos/' + path,
                            { apikey: ctx.serviceKey, Authorization: 'Bearer ' + ctx.serviceKey });
   } else if (kind === 'inline') {
     const m = /^data:image\/(jpeg|jpg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(src || ''));
-    if (!m) return { ok: false, transient: false, rule: 'unsupported source' };
+    if (!m) return { ok: false, transient: false, rule: 'unsupported source', host };
     const buf = Buffer.from(m[2], 'base64');
     got = buf.length > CFG.maxImageBytes ? { ok: false, transient: false, rule: 'image too big' } : { ok: true, buf };
   } else {
-    return { ok: false, transient: false, rule: 'unsupported source' };
+    return { ok: false, transient: false, rule: 'unsupported source', host };
   }
-  if (!got.ok) return got;
+  if (!got.ok) return Object.assign({}, got, { host, status: got.status || got.rule });
   const img = prepareImage(got.buf);
-  return img.ok ? img : Object.assign({ transient: false }, img);
+  return img.ok ? Object.assign(img, { host }) : Object.assign({ transient: false }, img, { host, status: img.rule });
 }
 
 // Loads images with a few in parallel until the window closes. Returns {ready, failed, unreached}.
@@ -703,13 +743,36 @@ export async function loadAll(ctx, items, until) {
       const it = items[i];
       const img = await loadImage(ctx, it);
       done++;
-      if (img.ok) ready.push({ item: it, img });
-      else { if (img.transient) transient++; failed.push({ item: it, rule: img.rule, transient: !!img.transient }); }
+      if (img.ok) ready.push({ item: it, img, host: img.host || null });
+      else {
+        if (img.transient) transient++;
+        failed.push({ item: it, rule: img.rule, transient: !!img.transient, host: img.host || null, status: img.status == null ? null : img.status });
+      }
     }
   }
   await Promise.all(Array.from({ length: conc }, worker));
   for (let i = Math.min(next, items.length); i < items.length; i++) unreached.push(items[i]);
   return { ready, failed, unreached, transient, outage: outage() };
+}
+
+// The image hosts that failed for good on most of this pass: at least hostFailMinN photos reached there and at least
+// hostFailShare of them a hard failure (not a 429 / 5xx / timeout, which are soft already). Then it is the host -
+// a storage policy or bucket change, a CDN or firewall answering with an error or sign-in page - not those photos.
+// Returns [{host, label, reached, failed, top}] (top: the most common answer, e.g. '403' or 'unsupported image').
+export function hostsDown(loaded) {
+  const by = {};
+  const at = h => (by[h] = by[h] || { host: h, reached: 0, failed: 0, answers: {} });
+  for (const r of loaded.ready) if (r.host) at(r.host).reached++;
+  for (const f of loaded.failed) {
+    if (!f.host) continue;
+    const h = at(f.host);
+    h.reached++;
+    if (!f.transient) { h.failed++; const k = String(f.status == null ? f.rule : f.status); h.answers[k] = (h.answers[k] || 0) + 1; }
+  }
+  return Object.values(by)
+    .filter(h => h.reached >= CFG.hostFailMinN && h.failed >= CFG.hostFailShare * h.reached)
+    .map(h => ({ host: h.host, label: HOST_LABEL[h.host] || 'an image host', reached: h.reached, failed: h.failed,
+                 top: Object.entries(h.answers).sort((a, b) => b[1] - a[1])[0][0] }));
 }
 
 // ---------------------------------------------------------------- requests -------------------------
@@ -1186,12 +1249,27 @@ async function submit(ctx, S, deadline, spec) {
   const items = claim.items || [];
   if (!items.length) return { idle: true, held: !!claim.held };
   const loaded = await loadAll(ctx, items, fetchUntil);
+  const down = hostsDown(loaded);
+  const downHosts = new Set(down.map(h => h.host));
   const back = [];
   for (const it of loaded.unreached) back.push({ source: it.source, id: it.id, outcome: 'release' });
   for (const f of loaded.failed) {
     // a host error or timeout: back with a growing wait and counted (no try until the sixth in a row);
-    // an image that is missing or cannot be read: one try used
-    back.push({ source: f.item.source, id: f.item.id, outcome: f.transient ? 'transient' : 'fetch_failed', rule: f.rule });
+    // an image that is missing or cannot be read: one try used - unless its host failed for most of this pass
+    // (hostsDown): then it is the host, and the photo goes back with no try used
+    const hostDown = !f.transient && f.host && downHosts.has(f.host);
+    back.push({ source: f.item.source, id: f.item.id, outcome: hostDown ? 'release' : f.transient ? 'transient' : 'fetch_failed', rule: f.rule });
+  }
+  if (down.length) {
+    // nothing is sent while an image host is failing: the photos that did load go back too, and the job pauses
+    for (const r of loaded.ready) back.push({ source: r.item.source, id: r.item.id, outcome: 'release' });
+    await unclaim(ctx, back);
+    const what = down.map(h => h.failed + ' of ' + h.reached + ' from ' + h.label + ' ' +
+      (/^[0-9]{3}$/.test(h.top) ? 'answered ' + h.top : 'came back as ' + h.top)).join('; ');
+    await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
+      reason: 'images: ' + what + '; they went back with no try used. Check the image host, then resume' });
+    return { claimed: items.length, read_ok: loaded.ready.length, image_failed: loaded.failed.length,
+             not_reached: loaded.unreached.length, host_failed: down.reduce((s, h) => s + h.failed, 0), stopped: 'image host' };
   }
   // one POST stays at or under CFG.maxPostBytes (counted as sent, custom_id at its longest): the photos past it go
   // back with no try used and lead the next pass. A photo whose id cannot make a valid custom_id uses a try.
@@ -1343,6 +1421,38 @@ async function dryRunMode(ctx, S, deadline) {
   return report;
 }
 
+// The rule that refused the most ANSWERS in a batch's counts (the route's rules, plus database_rules, which
+// photo_ai_batch_collect writes as 'database: <rule>'). Results that are not answers (an error at Anthropic, an
+// expired or canceled request, a missing result line) do not count. Ties go to the first name in order.
+const NOT_ANSWER = new Set(['server error', 'request error', 'expired', 'canceled', 'no result', 'unknown']);
+export function addRules(into, counts) {
+  for (const part of [counts && counts.rules, counts && counts.database_rules]) {
+    for (const [k, v] of Object.entries(part || {})) if (!NOT_ANSWER.has(k)) into[k] = (into[k] || 0) + Number(v || 0);
+  }
+  return into;
+}
+export function topRule(rules) {
+  const e = Object.entries(rules || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return e.length ? e[0][0] : null;
+}
+
+// The run checks its own results: the latest run batches collected since the job last changed state (a resume, a
+// switch, a pause - photo_ai_state.recent_runs, newest first), taken until they hold at least runErrorMinN answers.
+// Fewer than runPassMin of those stored -> {answered, stored, top}; otherwise null. A model or a prompt that keeps
+// breaking the rules would otherwise spend money and give every photo up, one batch after another.
+export function runPassCheck(S) {
+  let answered = 0, stored = 0;
+  const rules = {};
+  for (const b of Array.isArray(S.recent_runs) ? S.recent_runs : []) {
+    answered += Number(b.answered || 0);
+    stored += Number(b.stored || 0);
+    addRules(rules, b);
+    if (answered >= CFG.runErrorMinN) break;
+  }
+  if (answered < CFG.runErrorMinN || stored >= CFG.runPassMin * answered) return null;
+  return { answered, stored, top: topRule(rules) };
+}
+
 async function pilotGate(ctx, S, P) {
   const c = P.counts || {};
   const n = Number(c.n || P.n || 0);
@@ -1361,16 +1471,20 @@ async function pilotGate(ctx, S, P) {
     error_rate: Number(errRate.toFixed(3)), cost_usd: Number(cost.toFixed(4)),
     per_photo_usd: perPhoto == null ? null : Number(perPhoto.toFixed(7)),
     waiting, projected_usd: projected == null ? null : Number(projected.toFixed(2)), cap_usd: Number(S.cap_usd),
-    rules: c.rules || {}
+    rules: c.rules || {}, database_rules: c.database_rules || {}
   };
   const problems = [];
   if (!answered) problems.push('no answers came back');
   if (projected != null && projected > Number(S.cap_usd)) problems.push('projected total ' + money(projected) + ' passes the ' + money(S.cap_usd) + ' cap');
-  if (passRate < CFG.passMin) problems.push('only ' + stored + ' of ' + n + ' answers passed the rules');
+  const top = topRule(addRules({}, c));
+  if (passRate < CFG.passMin) problems.push('only ' + stored + ' of ' + n + ' answers passed the rules' + (top ? ' (most often: ' + top + ')' : ''));
   if (errRate > CFG.errorMax) problems.push(Number(c.errored || 0) + ' of ' + n + ' requests errored');
   const patch = { expect_mode: 'pilot', pilot_report: report };
   if (perPhoto != null) patch.per_photo_usd = Number(perPhoto.toFixed(10));
-  if (problems.length) Object.assign(patch, { mode: 'paused', resume_mode: 'run', reason: 'pilot: ' + problems.join('; ') });
+  // a failed pilot is fixed (a new build, a new prompt) and then tested again on a NEW pilot sample - resume_mode
+  // 'pilot', never 'run': pilotMode sends a fresh pilot once this one is judged, and photo_ai_claim's pilot spread
+  // takes photos not tried yet first. Only a pilot that passes moves on to the run.
+  if (problems.length) Object.assign(patch, { mode: 'paused', resume_mode: 'pilot', reason: 'pilot: ' + problems.join('; ') });
   else Object.assign(patch, { advance_to: 'run', hold_reason: 'pilot passed; waiting for go' });
   const after = await setState(ctx, patch);
   const next = after && after.ok === false ? 'unchanged (' + String(after.mode) + ')' : after && after.mode;
@@ -1388,6 +1502,13 @@ async function pilotMode(ctx, S, deadline) {
 }
 
 async function runMode(ctx, S, deadline) {
+  const pass = runPassCheck(S);
+  if (pass) {
+    await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
+      reason: 'run: only ' + pass.stored + ' of ' + pass.answered + ' answers in the latest batches passed the rules' +
+              (pass.top ? ' (most often: ' + pass.top + ')' : '') + '; check the samples, fix the build if needed, then resume' });
+    return { stopped: 'pass rate', answered: pass.answered, stored: pass.stored, rule: pass.top };
+  }
   const proj = projection(S);
   if (proj != null && proj > Number(S.cap_usd)) {
     await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',

@@ -151,7 +151,8 @@ test('judgeLine: invalid request is final; any other error, expired and canceled
 
 test('the word lists the database also gets are plain a-z words with no banned word', () => {
   for (const [name, list] of Object.entries({ STREET_WORDS: E.STREET_WORDS, STREET_OK: E.STREET_OK,
-                                               INSTRUCTION_WORDS: E.INSTRUCTION_WORDS, PLAIN_WORDS: E.PLAIN_WORDS })) {
+                                               INSTRUCTION_WORDS: E.INSTRUCTION_WORDS, PLAIN_WORDS: E.PLAIN_WORDS,
+                                               COPY_WORDS: E.COPY_WORDS, NAME_WORDS: E.NAME_WORDS })) {
     assert.ok(list.length > 0, name);
     for (const w of list) assert.match(w, /^[a-z]+$/, name + ' ' + w);
     assert.ok(!list.some(w => /insurance|retail/.test(w)), name);
@@ -164,7 +165,7 @@ test('the word lists the database also gets are plain a-z words with no banned w
 test('every rule the filter can name has plain words for the one retry, and none of them says a banned word or a digit', () => {
   const rules = ['bad answer', 'bad side', 'bad stage', 'unknown tag', 'digits', 'number word', 'banned word', 'person',
                  'money', 'quoted text', 'capital letter', 'too short', 'too long', 'more than one sentence', 'side named', 'cut off',
-                 'odd character', 'street name', 'instruction', 'job detail', 'too many tags'];
+                 'odd character', 'street name', 'instruction', 'job detail', 'copied text', 'name', 'too many tags'];
   for (const r of rules) {
     assert.ok(RULE_WORDS[r], 'no words for ' + r);
     assert.doesNotMatch(RULE_WORDS[r], /insurance|retail|\d/i);

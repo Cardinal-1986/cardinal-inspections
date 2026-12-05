@@ -543,7 +543,7 @@ test('J. a description that repeats the photo job name is refused by the databas
   const w = await world({ seed: { cc: 0, pp: 3, gemini: 0, inline: 0, cdnPP: 0 } });
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   const X = w.ids.pp[0];
-  w.anthropic.opts.script = { [key('pp', X)]: [ok(Object.assign({}, GOOD, { description: 'A mailbox reading quimby beside a black roof.' })), ok()] };
+  w.anthropic.opts.script = { [key('pp', X)]: [ok(Object.assign({}, GOOD, { description: 'A quimby mailbox beside a black roof.' })), ok()] };
   await w.runUntilQuiet();
   const r = (await w.sql(`select ai_description from public.project_photos where id = $1`, [X]))[0];
   assert.equal(r.ai_description, GOOD.description);

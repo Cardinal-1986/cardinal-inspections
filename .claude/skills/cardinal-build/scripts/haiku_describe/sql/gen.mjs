@@ -52,7 +52,8 @@ function wordList(name, words) {
   return out.join(',\n      ');
 }
 const WORD_LISTS = { W_STREET: engine.STREET_WORDS, W_STREET_OK: engine.STREET_OK,
-                     W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_PLAIN: engine.PLAIN_WORDS };
+                     W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_PLAIN: engine.PLAIN_WORDS,
+                     W_COPY: engine.COPY_WORDS, W_NAME: engine.NAME_WORDS };
 
 let setup = read('setup').replace('--@@VOCAB@@', vocab).split('--@@VOCAB_COUNT@@').join(String(rows.length));
 for (const [k, words] of Object.entries(WORD_LISTS)) {

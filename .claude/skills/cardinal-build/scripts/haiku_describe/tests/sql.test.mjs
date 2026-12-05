@@ -153,7 +153,7 @@ test('job details of the photo itself: a name, a street or a person from its job
   const cc = f.items.filter(i => i.source === 'cc'), pp = f.items.filter(i => i.source === 'pp');
   assert.equal(cc.length, 3); assert.equal(pp.length, 3);
   const r = await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 0, outcomes: [
-    { source: 'pp', id: pp[0].id, ok: true, text: 'A mailbox reading quimby beside a grey roof.', tags: ['roof'] },
+    { source: 'pp', id: pp[0].id, ok: true, text: 'A quimby mailbox beside a grey roof.', tags: ['roof'] },
     { source: 'pp', id: pp[1].id, ok: true, text: 'A grey roof on a house with a valley view.', tags: ['roof'] },
     { source: 'pp', id: pp[2].id, ok: true, text: 'A grey roof with a ladder at the eave.', tags: ['roof'] },
     { source: 'cc', id: cc[0].id, ok: true, text: 'A crew member on a grey roof.', tags: ['roof'] },

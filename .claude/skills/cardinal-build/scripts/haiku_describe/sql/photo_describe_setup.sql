@@ -283,7 +283,7 @@ revoke all on public.photo_ai_work from public, anon, authenticated;
 -- 8. functions. Each RPC takes one jsonb argument (p) and returns jsonb.
 
 -- the word lists the text rules use, generated from api/_describe.js (STREET_WORDS, STREET_OK,
--- INSTRUCTION_WORDS, PLAIN_WORDS) so the route and the database apply the same lists
+-- INSTRUCTION_WORDS, PLAIN_WORDS, COPY_WORDS, NAME_WORDS) so the route and the database apply the same lists
 create or replace function public.photo_ai_words(p_kind text)
 returns text[]
 language sql
@@ -293,36 +293,38 @@ as $fn$
   select case p_kind
     when 'street' then array[
       'street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike', 'highway',
-      'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy'
+      'way', 'place', 'circle', 'terrace', 'trail', 'st', 'ave', 'rd', 'ln', 'blvd',
+      'pkwy', 'hwy', 'dr', 'ct', 'pl', 'cir', 'trl', 'ter'
     ]::text[]
     when 'street_ok' then array[
       'a', 'about', 'above', 'across', 'adjacent', 'aerial', 'after', 'against', 'along', 'also',
       'aluminum', 'an', 'and', 'another', 'are', 'around', 'as', 'asphalt', 'at', 'attic',
       'back', 'basketball', 'be', 'been', 'before', 'behind', 'being', 'below', 'beneath', 'beside',
-      'between', 'beyond', 'black', 'blue', 'board', 'boot', 'both', 'brick', 'brown', 'busy',
-      'by', 'cap', 'ceiling', 'cement', 'chimney', 'circular', 'city', 'close', 'cobblestone', 'concrete',
-      'contact', 'country', 'cracked', 'curved', 'dam', 'damage', 'dead', 'debris', 'deck', 'decking',
-      'deterioration', 'dirt', 'document', 'door', 'down', 'downhill', 'downspout', 'drip', 'dry', 'dumpster',
-      'during', 'each', 'edge', 'electrical', 'empty', 'exposed', 'exterior', 'failed', 'failure', 'fascia',
-      'fastener', 'few', 'fiber', 'flashing', 'flat', 'for', 'foundation', 'frame', 'from', 'front',
-      'fully', 'garage', 'glass', 'granule', 'gravel', 'gravelled', 'green', 'grey', 'guard', 'gutter',
-      'hail', 'half', 'hard', 'hardware', 'harness', 'has', 'have', 'hazard', 'hip', 'house',
-      'ice', 'icy', 'impact', 'in', 'inside', 'insulation', 'interior', 'into', 'is', 'it',
-      'its', 'jacks', 'just', 'label', 'ladder', 'lifted', 'long', 'loose', 'loss', 'masonry',
-      'material', 'membrane', 'metal', 'missing', 'more', 'most', 'mostly', 'muddy', 'nail', 'narrow',
-      'near', 'nearby', 'neighboring', 'neighbouring', 'new', 'no', 'not', 'of', 'off', 'old',
-      'on', 'only', 'onto', 'or', 'osb', 'other', 'out', 'outside', 'over', 'paint',
-      'partially', 'partly', 'past', 'paved', 'penetration', 'pipe', 'plywood', 'ponding', 'pop', 'porch',
-      'private', 'public', 'quiet', 'rafters', 'red', 'residential', 'ridge', 'roof', 'round', 'rural',
-      'sag', 'same', 'sample', 'scaffold', 'screenshot', 'seal', 'several', 'shared', 'shed', 'shingle',
-      'shingles', 'short', 'shutter', 'side', 'siding', 'skylight', 'slate', 'sloped', 'sloping', 'snowy',
+      'between', 'beyond', 'big', 'black', 'blue', 'board', 'boot', 'both', 'brick', 'brown',
+      'busy', 'by', 'cap', 'ceiling', 'cement', 'chalk', 'chimney', 'circular', 'city', 'close',
+      'cobblestone', 'concrete', 'contact', 'country', 'cracked', 'curved', 'dam', 'damage', 'dead', 'debris',
+      'deck', 'decking', 'deterioration', 'dirt', 'document', 'door', 'down', 'downhill', 'downspout', 'drip',
+      'dry', 'dumpster', 'during', 'each', 'edge', 'electrical', 'empty', 'exposed', 'exterior', 'failed',
+      'failure', 'fascia', 'fastener', 'few', 'fiber', 'flashing', 'flat', 'for', 'foundation', 'frame',
+      'from', 'front', 'fully', 'garage', 'glass', 'granule', 'gravel', 'gravelled', 'green', 'grey',
+      'guard', 'gutter', 'hail', 'half', 'hard', 'hardware', 'harness', 'has', 'have', 'hazard',
+      'hip', 'house', 'ice', 'icy', 'impact', 'in', 'inside', 'insulation', 'interior', 'into',
+      'is', 'it', 'its', 'jacks', 'just', 'label', 'ladder', 'large', 'lifted', 'little',
+      'long', 'loose', 'loss', 'lower', 'masonry', 'material', 'membrane', 'metal', 'missing', 'more',
+      'most', 'mostly', 'mud', 'muddy', 'nail', 'narrow', 'near', 'nearby', 'neighboring', 'neighbouring',
+      'new', 'no', 'not', 'of', 'off', 'old', 'on', 'only', 'onto', 'or',
+      'osb', 'other', 'out', 'outside', 'over', 'paint', 'part', 'partially', 'partly', 'past',
+      'paved', 'penetration', 'pipe', 'plywood', 'ponding', 'pop', 'porch', 'private', 'public', 'quiet',
+      'rafters', 'red', 'residential', 'ridge', 'roof', 'rooftop', 'round', 'rural', 'rust', 'sag',
+      'same', 'sample', 'scaffold', 'screenshot', 'seal', 'several', 'shared', 'shed', 'shingle', 'shingles',
+      'short', 'shutter', 'side', 'siding', 'skylight', 'slate', 'sloped', 'sloping', 'small', 'snowy',
       'so', 'soffit', 'some', 'split', 'stage', 'steep', 'still', 'stone', 'stucco', 'tan',
       'tarp', 'tennis', 'than', 'that', 'the', 'their', 'then', 'there', 'these', 'this',
       'those', 'through', 'tile', 'to', 'tools', 'toward', 'towards', 'town', 'trim', 'under',
-      'underlayment', 'unknown', 'up', 'uphill', 'upon', 'valley', 'vegetation', 'vehicle', 'vent', 'very',
-      'vinyl', 'wall', 'was', 'water', 'wet', 'what', 'when', 'where', 'which', 'while',
-      'white', 'wide', 'wind', 'winding', 'window', 'with', 'without', 'wood', 'wooden', 'worker',
-      'yard'
+      'underlayment', 'unknown', 'up', 'uphill', 'upon', 'upper', 'valley', 'vegetation', 'vehicle', 'vent',
+      'very', 'vinyl', 'wall', 'was', 'water', 'wet', 'what', 'when', 'where', 'which',
+      'while', 'white', 'wide', 'wind', 'winding', 'window', 'with', 'without', 'wood', 'wooden',
+      'worker', 'yard'
     ]::text[]
     when 'instruction' then array[
       'you', 'your', 'yours', 'yourself', 'yourselves', 'ignore', 'ignored', 'ignoring', 'disregard', 'instruction',
@@ -335,44 +337,51 @@ as $fn$
       'beneath', 'beside', 'between', 'beyond', 'black', 'blue', 'blvd', 'board', 'boards', 'boot',
       'both', 'boulevard', 'branch', 'branches', 'brick', 'bright', 'broken', 'brown', 'building', 'buildings',
       'bundle', 'bundles', 'bush', 'bushes', 'busy', 'cable', 'cables', 'carport', 'ceiling', 'cement',
-      'charcoal', 'chimney', 'circular', 'city', 'clean', 'close', 'closed', 'cloud', 'clouds', 'cloudy',
-      'cobblestone', 'color', 'colors', 'colour', 'colours', 'column', 'columns', 'concrete', 'contact', 'copper',
-      'corner', 'corners', 'country', 'court', 'covered', 'crack', 'cracked', 'cracks', 'cream', 'crew',
-      'curved', 'damage', 'damaged', 'dark', 'dead', 'debris', 'deck', 'decking', 'desk', 'deterioration',
-      'dirt', 'dirty', 'document', 'door', 'doors', 'dormer', 'dormers', 'down', 'downhill', 'downspout',
-      'downspouts', 'drip', 'drive', 'driveway', 'dumpster', 'during', 'each', 'east', 'eave', 'eaves',
-      'edge', 'edges', 'electrical', 'empty', 'evening', 'exposed', 'exterior', 'faded', 'failed', 'failure',
-      'fascia', 'fastener', 'fence', 'fiber', 'field', 'finished', 'fireplace', 'flashing', 'flat', 'floor',
-      'floors', 'form', 'forms', 'foundation', 'frame', 'frames', 'from', 'front', 'fully', 'gable',
-      'gables', 'garage', 'garden', 'gate', 'glass', 'gold', 'granule', 'grass', 'gravel', 'gravelled',
-      'gray', 'green', 'grey', 'guard', 'gutter', 'gutters', 'hail', 'half', 'hard', 'hardware',
-      'harness', 'have', 'hazard', 'hedge', 'high', 'highway', 'hill', 'hills', 'hole', 'holes',
-      'home', 'homes', 'house', 'impact', 'inside', 'inspection', 'install', 'installation', 'installed', 'insulation',
-      'interior', 'into', 'iron', 'jacks', 'jobsite', 'just', 'kitchen', 'label', 'labels', 'ladder',
-      'lake', 'lane', 'laptop', 'large', 'lawn', 'leaves', 'left', 'lichen', 'lifted', 'light',
-      'lights', 'line', 'lines', 'little', 'long', 'loose', 'loss', 'lower', 'mailbox', 'masonry',
-      'material', 'membrane', 'metal', 'missing', 'mold', 'more', 'morning', 'moss', 'most', 'mostly',
-      'muddy', 'nail', 'nails', 'narrow', 'near', 'nearby', 'neighboring', 'neighbouring', 'north', 'only',
-      'onto', 'open', 'orange', 'other', 'outside', 'over', 'paint', 'pair', 'pale', 'pallet',
-      'panel', 'panels', 'paper', 'papers', 'paperwork', 'park', 'parked', 'parkway', 'part', 'partially',
-      'partly', 'parts', 'past', 'patch', 'patches', 'path', 'patio', 'paved', 'peak', 'penetration',
-      'phone', 'photo', 'picture', 'piece', 'pieces', 'pike', 'pipe', 'pipes', 'pitch', 'pkwy',
-      'plastic', 'plywood', 'pond', 'ponding', 'porch', 'post', 'posts', 'private', 'public', 'quiet',
-      'rafters', 'rail', 'railing', 'rain', 'repair', 'repairs', 'replacement', 'residential', 'ridge', 'ridges',
-      'right', 'road', 'roof', 'roofing', 'roofline', 'roofs', 'room', 'round', 'rubber', 'rural',
-      'rust', 'rusted', 'rusty', 'same', 'sample', 'samples', 'scaffold', 'screen', 'screenshot', 'seal',
-      'section', 'sections', 'several', 'shared', 'shed', 'sheet', 'sheets', 'shingle', 'shingles', 'short',
-      'shrub', 'shrubs', 'shutter', 'shutters', 'side', 'sides', 'sidewalk', 'siding', 'sign', 'sill',
-      'silver', 'site', 'skylight', 'slate', 'slope', 'sloped', 'slopes', 'sloping', 'small', 'snow',
-      'snowy', 'soffit', 'some', 'south', 'split', 'stage', 'stain', 'stained', 'stairs', 'steel',
-      'steep', 'steps', 'still', 'stone', 'street', 'stucco', 'sunny', 'table', 'tall', 'tarp',
-      'tennis', 'than', 'that', 'their', 'then', 'there', 'these', 'this', 'those', 'through',
-      'tile', 'tools', 'toward', 'towards', 'town', 'trailer', 'tree', 'trees', 'trim', 'truck',
-      'under', 'underlayment', 'unknown', 'uphill', 'upon', 'upper', 'valley', 'valleys', 'vegetation', 'vehicle',
-      'vent', 'vents', 'very', 'view', 'vinyl', 'walkway', 'wall', 'walls', 'water', 'west',
-      'what', 'when', 'where', 'which', 'while', 'white', 'wide', 'wind', 'winding', 'window',
-      'windows', 'wire', 'wires', 'with', 'without', 'wood', 'wooden', 'woods', 'work', 'worker',
-      'workers', 'worn', 'yard', 'yellow'
+      'chalk', 'charcoal', 'chimney', 'circle', 'circular', 'city', 'clean', 'close', 'closed', 'cloud',
+      'clouds', 'cloudy', 'cobblestone', 'color', 'colors', 'colour', 'colours', 'column', 'columns', 'concrete',
+      'contact', 'copper', 'corner', 'corners', 'country', 'court', 'covered', 'crack', 'cracked', 'cracks',
+      'cream', 'crew', 'curved', 'damage', 'damaged', 'dark', 'dead', 'debris', 'deck', 'decking',
+      'desk', 'deterioration', 'dirt', 'dirty', 'document', 'door', 'doors', 'dormer', 'dormers', 'down',
+      'downhill', 'downspout', 'downspouts', 'drip', 'drive', 'driveway', 'dumpster', 'during', 'each', 'east',
+      'eave', 'eaves', 'edge', 'edges', 'electrical', 'empty', 'evening', 'exposed', 'exterior', 'faded',
+      'failed', 'failure', 'fascia', 'fastener', 'fence', 'fiber', 'field', 'finished', 'fireplace', 'flashing',
+      'flat', 'floor', 'floors', 'form', 'forms', 'foundation', 'frame', 'frames', 'from', 'front',
+      'fully', 'gable', 'gables', 'garage', 'garden', 'gate', 'glass', 'gold', 'granule', 'grass',
+      'gravel', 'gravelled', 'gray', 'green', 'grey', 'guard', 'gutter', 'gutters', 'hail', 'half',
+      'hard', 'hardware', 'harness', 'have', 'hazard', 'hedge', 'high', 'highway', 'hill', 'hills',
+      'hole', 'holes', 'home', 'homes', 'house', 'impact', 'inside', 'inspection', 'install', 'installation',
+      'installed', 'insulation', 'interior', 'into', 'iron', 'jacks', 'jobsite', 'just', 'kitchen', 'label',
+      'labels', 'ladder', 'lake', 'lane', 'laptop', 'large', 'lawn', 'leaves', 'left', 'lichen',
+      'lifted', 'light', 'lights', 'line', 'lines', 'little', 'long', 'loose', 'loss', 'lower',
+      'mailbox', 'masonry', 'material', 'membrane', 'metal', 'missing', 'mold', 'more', 'morning', 'moss',
+      'most', 'mostly', 'muddy', 'nail', 'nails', 'narrow', 'near', 'nearby', 'neighboring', 'neighbouring',
+      'north', 'only', 'onto', 'open', 'orange', 'other', 'outside', 'over', 'paint', 'pair',
+      'pale', 'pallet', 'panel', 'panels', 'paper', 'papers', 'paperwork', 'park', 'parked', 'parkway',
+      'part', 'partially', 'partly', 'parts', 'past', 'patch', 'patches', 'path', 'patio', 'paved',
+      'peak', 'penetration', 'phone', 'photo', 'picture', 'piece', 'pieces', 'pike', 'pipe', 'pipes',
+      'pitch', 'pkwy', 'place', 'plastic', 'plywood', 'pond', 'ponding', 'porch', 'post', 'posts',
+      'private', 'public', 'quiet', 'rafters', 'rail', 'railing', 'rain', 'repair', 'repairs', 'replacement',
+      'residential', 'ridge', 'ridges', 'right', 'road', 'roof', 'roofing', 'roofline', 'roofs', 'rooftop',
+      'room', 'round', 'rubber', 'rural', 'rust', 'rusted', 'rusty', 'same', 'sample', 'samples',
+      'scaffold', 'screen', 'screenshot', 'seal', 'section', 'sections', 'several', 'shared', 'shed', 'sheet',
+      'sheets', 'shingle', 'shingles', 'short', 'shrub', 'shrubs', 'shutter', 'shutters', 'side', 'sides',
+      'sidewalk', 'siding', 'sign', 'sill', 'silver', 'site', 'skylight', 'slate', 'slope', 'sloped',
+      'slopes', 'sloping', 'small', 'snow', 'snowy', 'soffit', 'some', 'south', 'split', 'stage',
+      'stain', 'stained', 'stairs', 'steel', 'steep', 'steps', 'still', 'stone', 'street', 'stucco',
+      'sunny', 'table', 'tall', 'tarp', 'tennis', 'terrace', 'than', 'that', 'their', 'then',
+      'there', 'these', 'this', 'those', 'through', 'tile', 'tools', 'toward', 'towards', 'town',
+      'trail', 'trailer', 'tree', 'trees', 'trim', 'truck', 'under', 'underlayment', 'unknown', 'uphill',
+      'upon', 'upper', 'valley', 'valleys', 'vegetation', 'vehicle', 'vent', 'vents', 'very', 'view',
+      'vinyl', 'walkway', 'wall', 'walls', 'water', 'west', 'what', 'when', 'where', 'which',
+      'while', 'white', 'wide', 'wind', 'winding', 'window', 'windows', 'wire', 'wires', 'with',
+      'without', 'wood', 'wooden', 'woods', 'work', 'worker', 'workers', 'worn', 'yard', 'yellow'
+    ]::text[]
+    when 'copy' then array[
+      'read', 'reading', 'reads', 'said', 'says', 'saying', 'lettered', 'labeled', 'labelled', 'named',
+      'titled', 'printed', 'spelled', 'written', 'marked'
+    ]::text[]
+    when 'name' then array[
+      'family', 'families', 'household', 'residence', 'mr', 'mrs', 'ms', 'miss', 'mister'
     ]::text[]
     else '{}'::text[]
   end
@@ -463,7 +472,8 @@ $fn$;
 -- the rules, checked again before any write. Returns null when the text and tags pass. The same rules as the
 -- route's filterAnswer() for everything that matters most: ASCII digits, the two words in the letters alone,
 -- the one plain-sentence shape (which alone keeps out every other script, numeral and invisible character),
--- length, words that talk to the reader, and street names.
+-- length, words that talk to the reader, street names, and the words that bring in copied text or a name
+-- (the shape forces lowercase, so a copied name is never given away by a capital).
 create or replace function public.photo_ai_text_rule(p_text text, p_tags text[])
 returns text
 language plpgsql
@@ -487,6 +497,8 @@ begin
                 and not (w[i - 1] = any(public.photo_ai_words('street_ok')))) then
     return 'street name';
   end if;
+  if w && public.photo_ai_words('copy') then return 'copied text'; end if;
+  if w && public.photo_ai_words('name') then return 'name'; end if;
   if p_tags is not null then
     if cardinality(p_tags) > 12 then return 'too many tags'; end if;
     -- stored tags are lowercase: photo_ai_batch_collect lowercases each answer's tags before it calls this, and the
@@ -533,7 +545,18 @@ begin
     'backing_off', (select count(*) from public.photo_ai_queue
                      where status in ('waiting', 'failed') and attempts < 2 and not_before > now()),
     'pilot', (select jsonb_build_object('ledger_id', id, 'status', status, 'n', n, 'cost_usd', cost_usd, 'counts', counts)
-                from public.photo_ai_batches where kind = 'pilot' order by id desc limit 1));
+                from public.photo_ai_batches where kind = 'pilot' order by id desc limit 1),
+    -- the run batches collected since the job last changed state (a resume, a switch, a pause), newest first:
+    -- the route pauses the run when too few of their answers passed the rules (runPassCheck)
+    'recent_runs', coalesce((select jsonb_agg(jsonb_build_object(
+                     'ledger_id', r.id,
+                     'answered', coalesce((r.counts->>'succeeded')::int, 0),
+                     'stored', coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0),
+                     'rules', coalesce(r.counts->'rules', '{}'::jsonb),
+                     'database_rules', coalesce(r.counts->'database_rules', '{}'::jsonb)) order by r.id desc)
+                       from (select id, counts from public.photo_ai_batches
+                              where kind = 'run' and status = 'collected' and created_at >= s.updated_at
+                              order by id desc limit 20) r), '[]'::jsonb));
 end
 $fn$;
 
@@ -586,7 +609,8 @@ end
 $fn$;
 
 -- claim: hands each photo to one batch only. pilot = a spread (up to 30 Perch photos, one per job;
--- the rest CompanyCam, one per project, md5 order); otherwise Perch first, then CompanyCam newest first.
+-- the rest CompanyCam, one per project, md5 order; photos not tried yet first, so a pilot after a failed one is a
+-- NEW sample, not the same photos again); otherwise Perch first, then CompanyCam newest first.
 -- peek = choose but claim nothing (the dry run). min_n / max_wait_minutes = once the backlog is done,
 -- wait for a fuller batch unless the oldest waiting photo has waited that long.
 create or replace function public.photo_ai_claim(p jsonb)
@@ -619,17 +643,17 @@ begin
 
   if v_pilot then
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
-                    'last_rule', y.last_rule) order by y.h), '[]'::jsonb) into v_pp
+                    'last_rule', y.last_rule) order by y.attempts, y.h), '[]'::jsonb) into v_pp
       from (select z.* from (select distinct on (w.project_key) w.*, md5(w.photo_id) as h
                                from public.photo_ai_work w where w.source = 'pp'
-                              order by w.project_key, md5(w.photo_id)) z
-             order by z.h limit least(30, v_n)) y;
+                              order by w.project_key, w.attempts, md5(w.photo_id)) z
+             order by z.attempts, z.h limit least(30, v_n)) y;
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
-                    'last_rule', y.last_rule) order by y.h), '[]'::jsonb) into v_cc
+                    'last_rule', y.last_rule) order by y.attempts, y.h), '[]'::jsonb) into v_cc
       from (select z.* from (select distinct on (w.project_key) w.*, md5(w.photo_id) as h
                                from public.photo_ai_work w where w.source = 'cc'
-                              order by w.project_key, md5(w.photo_id)) z
-             order by z.h limit greatest(v_n - jsonb_array_length(v_pp), 0)) y;
+                              order by w.project_key, w.attempts, md5(w.photo_id)) z
+             order by z.attempts, z.h limit greatest(v_n - jsonb_array_length(v_pp), 0)) y;
   else
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.order_at desc), '[]'::jsonb) into v_pp
@@ -978,6 +1002,10 @@ declare
   v_st      text;
   v_written int := 0; v_already int := 0; v_failed int := 0; v_gave_up int := 0; v_db int := 0; v_skip int := 0; v_lost int := 0;
   v_rel     int := 0;
+  v_ok      text[] := '{}';         -- '<source> <id>' of each photo whose answer the database accepted
+  v_dbr     jsonb := '{}'::jsonb;   -- '<source> <id>' -> the database rule that refused its answer
+  v_dbrules jsonb := '{}'::jsonb;   -- 'database: <rule>' -> how many answers it refused
+  v_samples jsonb;
 begin
   select * into b from public.photo_ai_batches where id = v_id for update;
   if not found then return jsonb_build_object('ok', false, 'error', 'no such batch'); end if;
@@ -1024,9 +1052,12 @@ begin
                soft_fails = 0, soft_rule = null, not_before = null, updated_at = now()
          where source = o.source and photo_id = o.id;
         if v_rows = 1 then v_written := v_written + 1; else v_already := v_already + 1; end if;
+        v_ok := v_ok || (o.source || ' ' || o.id);
         continue;
       end if;
       v_rule := 'database: ' || v_rule; v_retry := true; v_db := v_db + 1;
+      v_dbr := v_dbr || jsonb_build_object(o.source || ' ' || o.id, v_rule);
+      v_dbrules := v_dbrules || jsonb_build_object(v_rule, coalesce((v_dbrules->>v_rule)::int, 0) + 1);
     else
       v_rule := coalesce(o.rule, 'unknown');
     end if;
@@ -1047,12 +1078,31 @@ begin
    where ledger_id = v_id;
   get diagnostics v_lost = row_count;
 
+  -- the samples kept for the read-only check are judged AFTER the database's own rules: the route builds them
+  -- before this verdict, so an answer this function refused (or did not use: a photo no longer with this batch)
+  -- keeps only its rule, never its words. A sample the route refused keeps only its rule too.
+  select coalesce(jsonb_agg(case
+           when e.v ? 'description' then
+             case when (it.v->>'s') || ' ' || (it.v->>'id') = any(v_ok)
+                    then jsonb_build_object('c', e.v->'c', 'description', e.v->'description', 'tags', coalesce(e.v->'tags', '[]'::jsonb))
+                  when v_dbr ? ((it.v->>'s') || ' ' || (it.v->>'id'))
+                    then jsonb_build_object('c', e.v->'c', 'rule', v_dbr->((it.v->>'s') || ' ' || (it.v->>'id')))
+                  else jsonb_build_object('c', e.v->'c', 'rule', 'not used') end
+           else jsonb_build_object('c', e.v->'c', 'rule', left(coalesce(e.v->>'rule', 'unknown'), 80)) end
+         order by e.o), '[]'::jsonb)
+    into v_samples
+    from jsonb_array_elements(case when jsonb_typeof(p->'samples') = 'array' then p->'samples' else '[]'::jsonb end)
+           with ordinality as e(v, o)
+    left join lateral (select x.v from jsonb_array_elements(b.items) as x(v) where x.v->>'c' = e.v->>'c' limit 1) it on true
+   where jsonb_typeof(e.v) = 'object' and jsonb_typeof(e.v->'c') = 'string';
+
   update public.photo_ai_batches
      set status = 'collected', collected_at = now(), lease_until = null, model = v_model,
-         cost_usd = v_cost, usage = p->'usage', samples = p->'samples',
+         cost_usd = v_cost, usage = p->'usage', samples = case when p ? 'samples' then v_samples end,
          counts = coalesce(p->'counts', '{}'::jsonb) || jsonb_build_object('written', v_written, 'already', v_already,
                     'retry_later', v_failed, 'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip,
-                    'no_result', v_lost, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost)
+                    'no_result', v_lost, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost,
+                    'database_rules', v_dbrules)
    where id = v_id;
   return jsonb_build_object('ok', true, 'written', v_written, 'already', v_already, 'retry_later', v_failed,
                             'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip, 'no_result', v_lost,
