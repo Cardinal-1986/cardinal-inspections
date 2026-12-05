@@ -43,12 +43,19 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--page);color:var(--ink);font:16px/1.4 var(--body)}
 button,input,textarea{font:inherit;color:inherit}
+/* perch 16, from perch 10a (Theo's iPhone, 5 Dec): iOS zooms the page in when a form control under 16px is tapped and
+   leaves it zoomed, so every screen after it was too big and slid sideways. Every control is 16px; double-tap zoom is
+   off (pinch zoom still works); html and body clip sideways overflow (clip, not hidden, so sticky still works) */
+input,select,textarea{font-size:16px}
+html,body{overflow-x:clip}
+/* touch-action on everything: WebKit starts it afresh inside each scroller (the card reel, the chips, the menu, the sheets) */
+*{touch-action:manipulation}
 button{cursor:pointer}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
 svg{flex:none}
 .wrap{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px)) 118px max(16px,env(safe-area-inset-right,0px))}
-h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
+h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
 .top{display:flex;align-items:baseline;gap:8px;padding:calc(16px + env(safe-area-inset-top,0px)) 0 12px}
 .top.back{align-items:center;gap:2px;padding-bottom:6px}
 .top .count{color:var(--muted);font-weight:600;font-size:15px}
@@ -95,7 +102,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .hsec{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
 .hsec h2{font:700 16px var(--body);margin:0}
 .hsec button{min-height:44px;min-width:44px;border:0;background:transparent;font-weight:600;font-size:13.5px;padding:0 0 0 12px}
-.reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+/* perch 16, from perch 10a: the snap point is 16px in, where the cards start, so on load the first card lines up with
+   the heading (it snapped to the screen edge, 16px left of everything else on Home) */
+.reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none;scroll-padding:0 16px}
 .reel::-webkit-scrollbar{display:none}
 .pslot{flex:none;width:72%;max-width:300px;position:relative;scroll-snap-align:start}
 .pcard{display:block;width:100%;aspect-ratio:1.38;border:0;padding:0;border-radius:8px;overflow:hidden;position:relative;background:var(--slate);color:#fff;text-align:left}
@@ -113,7 +122,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .empty{padding:32px 8px;text-align:center;color:var(--muted)}
 .more{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:600}
 /* profile */
-.addr{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px 0 0 32px;color:var(--ink);font-weight:500;font-size:14.5px;text-decoration:none}
+/* perch 16, from perch 10a: a long address, crew name or detail with no spaces wraps inside its box instead of running
+   off the screen */
+.addr{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px 0 0 32px;color:var(--ink);font-weight:500;font-size:14.5px;text-decoration:none;overflow-wrap:anywhere}
 .addr svg{width:14px;height:14px}
 .acts{display:flex;justify-content:space-around;margin:6px 0 14px}
 .act4{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:transparent;min-width:64px;min-height:72px;font-weight:600;font-size:13px;color:var(--ink);text-decoration:none;position:relative}
@@ -167,7 +178,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .rec .l1{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .rec .l1 .av{width:38px;height:38px;font-size:12.5px}
 .rec .l1 div{flex:1;min-width:0}
-.rec .l1 b{display:block;font-weight:700;font-size:15px}
+.rec .l1 b{display:block;font-weight:700;font-size:15px;overflow-wrap:anywhere}
 .rec .l1 small{display:block;color:var(--ink);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rec .l1 time{font-weight:600;font-size:13px;color:var(--muted)}
 .rec .grid{grid-template-columns:repeat(4,1fr)}
@@ -180,8 +191,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .shoot svg{width:26px;height:26px}
 /* menu drawer */
 .scrim{position:fixed;inset:0;background:rgba(20,35,52,.45);z-index:14}
-.drawer{position:fixed;top:0;bottom:0;left:0;width:min(82vw,330px);background:var(--page);z-index:15;display:flex;flex-direction:column;padding:calc(22px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));box-shadow:8px 0 30px rgba(20,35,52,.2)}
-.drawer{overflow-y:auto;overscroll-behavior:contain;width:min(88vw,360px)}
+.drawer{position:fixed;top:0;bottom:0;left:0;background:var(--page);z-index:15;display:flex;flex-direction:column;padding:calc(22px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));box-shadow:8px 0 30px rgba(20,35,52,.2)}
+/* perch 16, from perch 10a: at most 300px and 78% of the screen, so a strip of the page shows to tap and close it */
+.drawer{overflow-y:auto;overscroll-behavior:contain;width:min(78vw,calc(300px + env(safe-area-inset-left,0px)));padding-left:env(safe-area-inset-left,0px)}
 .drawer .who{padding:0 20px 16px}
 @media (min-width:1100px){
   body.has-side{padding-left:340px}
@@ -189,22 +201,14 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
   .drawer.side{width:340px;z-index:5;box-shadow:none;border-right:1px solid var(--line)}
   body.has-side .grid{grid-template-columns:repeat(auto-fill,minmax(clamp(180px,11vw,300px),1fr));gap:6px}
   body.has-side .ph{border-radius:8px}
-  body.has-side .reel{margin:0;padding:2px 0 8px;overflow-x:auto}
+  body.has-side .reel{margin:0;padding:2px 0 8px;overflow-x:auto;scroll-padding:0}
   body.has-side .pslot{width:300px}
   body.has-side [data-menu]{display:none}
   body.has-side .search{max-width:720px}
   body.has-side .rec .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-.drawer .dchips{display:flex;gap:6px;padding:2px 14px 8px;flex-wrap:wrap}
-.drawer .dchips .chip{min-height:44px;padding:0 12px;font-size:13.5px}
-.drawer .dchips select{min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:inherit;font:600 13.5px inherit;padding:0 10px;max-width:132px}
-.drow{display:flex;align-items:center;gap:12px;width:calc(100% - 16px);margin:0 8px;min-height:52px;padding:6px 12px;border:0;background:transparent;border-radius:8px;text-align:left}
-.drow i{flex:none;width:10px;height:10px;border-radius:50%}
-.drow b{display:block;font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.drow small{display:block;color:var(--detail,var(--muted));font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.drow > span{min-width:0;flex:1}
-.drow[aria-current="true"]{background:var(--bg)}
-.drawer .dnone{padding:8px 20px 10px;color:var(--muted);font-size:13.5px}
+/* perch 16, from perch 10b: the menu has no client list on any screen, so the styles for its rows, sort chips and stage
+   picker went with it */
 .drawer .who .av{width:48px;height:48px;font-size:15px;margin-bottom:14px}
 .drawer .who b{display:block;font:800 21px var(--head)}
 .drawer .who small{color:var(--muted);font-size:13.5px}
@@ -297,7 +301,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .pick{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-radius:12px 12px 0 0;border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));box-shadow:0 -8px 30px rgba(20,35,52,.2);max-height:86vh;overflow:auto}
 .pick:before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--wait);margin:0 auto 12px}
-.pick h3{font:800 19px var(--head);margin:0 0 4px}
+.pick h3{font:800 19px var(--head);margin:0 0 4px;overflow-wrap:anywhere}
 .pick p{margin:0 0 12px;color:var(--muted)}
 .pick .big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:700}
 .pick .big.solid{background:var(--slate);color:#fff;border-color:var(--slate)}
@@ -305,9 +309,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .pick .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;border:0;border-bottom:1px solid var(--line);background:transparent;font-weight:600;text-align:left}
 .pick .opt i{width:10px;height:10px;border-radius:50%}
 .pick .opt span{margin-left:auto;color:var(--muted);font-weight:600}
-.pick dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:15px}
+.pick dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:15px}
 .pick dt{color:var(--muted)}
-.pick dd{margin:0;font-weight:600}
+.pick dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 /* ---- perch 12: the computer layout (Theo, 4 Dec 2026: "Mobile should be different than desktop") ----
    From 1100px wide: no bottom bar. The menu is the side panel, one search bar runs across the top, Home
    is columns, Clients is a table, a client page is photos on the left with the status, job details and
@@ -390,8 +394,7 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .ddet dt{color:var(--muted)}
 .ddet dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 #chat .chatlist{min-height:120px}
-.drawer.side{overflow:hidden}
-.drawer.side #dclients{flex:1 1 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain}
+.drawer.side{overflow-y:auto}
 .drawer.side .bot{flex:none;border-top:1px solid var(--line);padding-top:6px}
 /* pointing at a photo shows who took it and when */
 .ph .hov{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;background:linear-gradient(rgba(13,27,42,0),rgba(13,27,42,.8));color:#fff;font:600 12px var(--body);text-align:left;opacity:0;transition:opacity .12s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -613,14 +616,10 @@ a.addr,.hsec button,.ghead .gbtns button{color:var(--primary)}
 .chathead b svg{width:20px;height:20px}
 .drawer{background:var(--navy);color:#fff}
 .drawer.side{border-right-color:var(--navy)}
-.drawer .who small,.drawer .lab,.drawer .dnone,.drawer .drow small,.drawer .mrow .n,.drawer .soon{color:#B4C0CD}
+.drawer .who small,.drawer .lab,.drawer .mrow .n,.drawer .soon{color:#B4C0CD}
 .drawer .who .av{background:rgba(255,255,255,.14);color:#fff}
-.drawer .drow[aria-current="true"],.drawer .mrow[aria-current="page"]{background:var(--tealtint);box-shadow:inset 3px 0 0 #0CE8D6}
-@media (hover:hover){ .drawer .drow:not([aria-current]):hover,.drawer .mrow:not([aria-current]):hover{background:rgba(255,255,255,.07)} }
-.drawer .chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.3)}
-.drawer .chip[aria-pressed="true"]{background:var(--bg);color:var(--navy);border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
-.drawer .dchips select{background:transparent;color:#fff;border-color:rgba(255,255,255,.3)}
-.drawer .dchips select option{background:#fff;color:#142334}
+.drawer .mrow[aria-current="page"]{background:var(--tealtint);box-shadow:inset 3px 0 0 #0CE8D6}
+@media (hover:hover){ .drawer .mrow:not([aria-current]):hover{background:rgba(255,255,255,.07)} }
 .drawer.side .bot{border-top-color:rgba(255,255,255,.14)}
 .drawer :focus-visible{outline-color:#0CE8D6}
 .signin .msg{color:var(--red-ink)}
@@ -674,6 +673,43 @@ body.scs-on #qstrip{display:none}
 @media (max-width:599px){ .qn-long,.qnet.qn-row{display:none} .qn-short,.qoff{display:inline} }
 @media (min-width:1100px){ body.has-side #qstrip{left:340px} body.has-side.has-q .wrap{padding-bottom:calc(48px + var(--qh))} body.has-chat #qstrip{right:400px} }
 @media (min-width:1100px) and (hover:hover) and (pointer:fine){ body.has-q .toast{bottom:calc(28px + var(--qh))} }
+/* ---- perch 16 (5 Dec 2026): a new job from the camera. The form sits in the chooser's sheet ---- */
+.pick .njhead{display:flex;align-items:center;gap:4px;margin:0 0 2px}
+.pick .njhead h3{flex:1;min-width:0;margin:0}
+.pick .njhead .iconbtn{flex:none;margin-left:-10px}
+.pick .njopt{font-weight:500;font-size:13px;color:var(--muted);margin-left:4px}
+.njwhere{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin:-4px 0 12px}
+.njwhere > span{flex:1 1 150px;min-width:0;color:var(--muted);font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.njwhere .dbtn{flex:none}
+.njset{border:0;margin:0 0 14px;padding:0;min-width:0}
+.njset legend{padding:0;margin:0 0 8px;font-weight:600;font-size:14.5px}
+.njchips{display:flex;flex-wrap:wrap;gap:8px}
+.njchips .chip{flex:0 1 auto;max-width:100%;white-space:normal;text-align:left}
+.njdup{margin:0 0 14px;padding:10px 12px;border-radius:8px;background:var(--amber-bg);color:var(--ink)}
+.njdup.on{box-shadow:0 0 0 2px var(--ink)}
+.njdup > b{display:block;margin:0 0 4px;font-size:15px}
+.njdup small{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+.njdrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:4px 0}
+.njdrow > span{flex:1 1 160px;min-width:0;font-size:14.5px;overflow-wrap:anywhere}
+.njdrow .dbtn{flex:none}
+/* after the review: the form's errors are red, as .msg is everywhere else (.pick p, muted, outranked it); the line under
+   the address is red only while it holds the "type the address" error */
+.pick #njErr,.pick #nmErr{min-height:0;margin:0 0 10px;color:var(--red-ink)}
+.njwhere > span.bad{color:var(--red-ink)}
+/* a job made on this phone and not sent yet: "Waiting to send", "Sending…", "Couldn't send" */
+.jtag{display:inline-block;margin-top:5px;background:var(--amber-bg);color:var(--amber-ink);font-weight:700;font-size:12px;border-radius:8px;padding:2px 8px;white-space:nowrap}
+.jtag.bad{background:#FDE8E8;color:var(--red-ink)}
+.jw{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}
+.pcard .pcap .jw{margin-top:4px}
+.pcard .pcap .jtag,.pmeta .jtag,.ctable .tname .jtag{margin:0}
+.ctable .tname .jw{margin:0 0 0 4px}
+/* the new client's page: the lead source small under the name, and Add name while it has none */
+.pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:-4px 0 2px 32px}
+.pmeta .lsrc{font-size:13.5px;font-weight:600;color:var(--muted)}
+.dname .pmeta{margin:4px 0 2px}
+.addname{min-height:44px;padding:0 12px;border:1px solid var(--primary);border-radius:8px;background:var(--card);color:var(--primary);font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.addname svg{width:17px;height:17px}
+.top .njdesk{margin-left:auto;align-self:center}
 </style>
 </head>
 <body>
@@ -683,7 +719,7 @@ body.scs-on #qstrip{display:none}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 15 · never lose a photo · 2026-12-05';
+var PERCH_BUILD = 'perch 16 · new job from the camera · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -788,7 +824,8 @@ var ICON = {
   cmp: svg('<path d="M12 4v16"/><path d="M8 8.5 4.5 12 8 15.5M16 8.5l3.5 3.5-3.5 3.5"/>'),
   tick: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   retry: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
-  save: svg('<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>')
+  save: svg('<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>'),
+  plus: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/>')
 };
 
 /* ---- the status bar: one rule for every job --------------------------------------------- */
@@ -836,9 +873,10 @@ function soonSay(x){ x = String(x || '').trim(); return 'Coming soon: ' + x.char
 /* ---- data --------------------------------------------------------------------------------- */
 async function loadClients(){
   var g0 = QG;
-  var r = await sb.from('projects').select('id,name,address,street,city,phone,stage,checklist,updated_at,created_at').order('updated_at', { ascending: false }).limit(1000);
+  var r = await sb.from('projects').select('id,name,address,street,city,state,zip,phone,stage,checklist,updated_at,created_at').order('updated_at', { ascending: false }).limit(1000);
   if(r.error) throw r.error;
   S.clients = r.data || [];
+  qJobsMerge();   /* perch 16: new jobs made on this phone and still waiting to send */
   /* evidence for the bar and the card lines, for the whole list in three small reads (a failure
      leaves the bar on what the stage alone says, never an error) */
   S.evidence = {}; S.meta = {}; S.appts = [];
@@ -970,7 +1008,7 @@ function deskTop(){
     '<span class="dday">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</span>' +
     '</header>';
 }
-function closeOver(keepShot){ if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
+function closeOver(keepShot){ njHistOff(); if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
 /* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
    The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
    (at a computer the Team-only chat). Only the sheet's X and Esc close it. Every other sheet still closes on a tap
@@ -990,39 +1028,14 @@ window.addEventListener('popstate', function(){
   var open = !!document.querySelector('#pick.scs') || document.body.classList.contains('scs-on');
   if(SCGUARD && open){ try{ history.pushState({ perchShow: 1, pid: SCPID }, ''); }catch(e){} return; }
   SCGUARD = false; try{ if(!open && history.state && history.state.perchShow) history.replaceState(null, ''); }catch(e){} });
-/* perch 8: the drawer's client rows use the list's own sorter and stage filter (S.sort, S.stage), never
-   its search box, so the drawer and the Clients list always agree. */
-var DRAWER_MAX = 8, DESK_MAX = 60;
-function drawerClientsHtml(){
-  var q = S.q; S.q = ''; var r; try{ r = shownClients(); }finally{ S.q = q; }
-  if(!r.length) return '<div class="dnone">No clients at this stage.</div>';
-  var max = (typeof isDesk === 'function' && isDesk()) ? DESK_MAX : DRAWER_MAX;
-  return r.slice(0, max).map(function(p){
-    var mi = milesTo(p), bits = [place(p) || 'No address yet', stepName(p)]; if(S.sort === 'nearby' && mi != null) bits.unshift(mi < 10 ? mi.toFixed(1) + ' mi' : Math.round(mi) + ' mi');
-    return '<button class="drow" data-dpid="' + esc(p.id) + '"><i style="background:' + stageDot(stepOf(p, S.evidence[p.id])) + '" aria-hidden="true"></i><span><b>' + esc(p.name || 'No name') + '</b><small>' + esc(bits.join(' \u00b7 ')) + '</small></span></button>'; }).join('') +
-    (r.length > max ? '<button class="drow" data-go="list"><span><small>See all ' + r.length + '</small></span></button>' : '');
-}
-function drawerClientsBlock(){
-  var cur = S.sort === 'nearby' && S.here ? 'nearby' : S.sort === 'az' ? 'az' : (S.sort === 'recent' || S.sort === 'today') ? 'recent' : '';
-  var chip = function(k, label){ return '<button class="chip" data-dsort="' + k + '" aria-pressed="' + (cur === k) + '">' + label + '</button>'; };
-  return '<div class="dchips" role="group" aria-label="Sort and filter clients">' + chip('nearby', 'Nearby') + chip('recent', 'Recent') + chip('az', 'A\u2013Z') +
-    '<select id="dStage" aria-label="Stage"><option value="">All stages</option>' + STEPS.concat(['On hold', 'Lost']).map(function(x){ return '<option' + (S.stage === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
-    '<div id="dlist">' + drawerClientsHtml() + '</div>';
-}
-function drawerRepaint(){ var b = document.getElementById('dclients'); if(b) b.innerHTML = drawerClientsBlock(); }
-function drawerNearby(){
-  var done = function(){ if(!S.clients.some(function(p){ return milesTo(p) != null; })){ toast('No client has a map location saved yet, so Nearby has nothing to sort.'); return; } S.sort = 'nearby'; drawerRepaint(); };
-  if(S.here) return done();
-  if(!navigator.geolocation){ toast('This phone did not share its location.'); return; }
-  toast('Finding where you are\u2026');
-  navigator.geolocation.getCurrentPosition(function(g){ S.here = { lat: g.coords.latitude, lng: g.coords.longitude }; done(); }, function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
-}
-/* perch 9: one menu, two homes - the slide-out drawer on a phone, a fixed side panel at a desk. */
+/* perch 9: one menu, two homes - the slide-out drawer on a phone, a fixed side panel at a desk.
+   perch 16, from perch 10a and 10b (Theo, 5 Dec: "there shouldn't be a list of clients on the menu bar", and at his
+   computer "No list of clients and addresses"): the menu is the menu on every screen; the full list, its sorting and
+   its stage filter live on the Clients page, one tap away on the Clients row. */
 function menuHtml(){
   var name = (S.user && S.user.email ? S.user.email.split('@')[0] : 'You'); name = name.charAt(0).toUpperCase() + name.slice(1);
   var row = function(icon, label, attrs, n, cur){ return '<button class="mrow' + (attrs.indexOf('data-soon') !== -1 ? ' soon' : '') + '" ' + attrs + (cur ? ' aria-current="page"' : '') + '>' + icon + label + (n != null ? '<span class="n' + (attrs.indexOf('data-go="took"') !== -1 ? ' alert' : '') + '">' + n + '</span>' : '') + '</button>'; };
   return '<div class="who"><div class="av" aria-hidden="true">' + esc(initials(name)) + '</div><b>' + esc(name) + '</b><small>Cardinal Roofing and Renovations</small></div>' +
-    (isDesk() ? '' : '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>') +
     '<div class="lab">Work</div>' +
     (isDesk() ? row(ICON.home, 'Home', 'data-go="home"', null, S.view === 'home') : '') +
     row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon' && S.view !== 'map' && S.view !== 'past' && S.view !== 'pastjob' && S.view !== 'took' && !(isDesk() && S.view === 'home')) +
@@ -1033,18 +1046,13 @@ function menuHtml(){
     /* perch 13g: Past jobs is a staff screen (every photo, also those not cleared for customers): under Work */
     row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, S.view === 'past' || S.view === 'pastjob') +
     '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="Showcase" aria-disabled="true"') +
-    (isDesk() ? '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>' : '') +
     '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || '/') + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Cardinal app</a>' +
       row(ICON.out, 'Sign out', 'data-go="signout"') + '<div class="lab" style="padding-top:8px">' + esc(PERCH_BUILD) + '</div></div>';
 }
 function wireMenu(d){
   d.addEventListener('click', function(e){
-    var c = e.target.closest('[data-dsort],[data-dpid]');
-    if(c && c.dataset.dsort){ if(c.dataset.dsort === 'nearby') return drawerNearby(); S.sort = c.dataset.dsort; S.sdir = 0; return drawerRepaint(); }
-    if(c && c.dataset.dpid){ var id = c.dataset.dpid; S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); return openClient(id); }
     var sn = e.target.closest('[data-soon]'); if(sn) return toast(soonSay(sn.dataset.soon));
     var t = e.target.closest('[data-go]'); if(!t) return; closeOver(); go(t.dataset.go, t.dataset.what); });
-  d.addEventListener('change', function(e){ if(e.target && e.target.id === 'dStage'){ S.stage = e.target.value; if(S.stage && S.sort === 'today') S.sort = 'recent'; drawerRepaint(); var n = document.getElementById('dStage'); if(n) n.focus(); } });
 }
 var DESK_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px) and (hover:hover) and (pointer:fine)') : null;   /* perch 12: a computer; an iPad keeps the phone layout */
 function isDesk(){ return !!(DESK_MQ && DESK_MQ.matches); }
@@ -1060,7 +1068,6 @@ function paintSide(){
     d.addEventListener('pointerenter', sidePast); d.addEventListener('focusin', sidePast); }   /* perch 13: the past-jobs count is read when the menu is first used */
   var y = d.scrollTop, f = document.activeElement && d.contains(document.activeElement) ? document.activeElement.id : '';
   d.innerHTML = menuHtml(); d.scrollTop = y;
-  var cur = d.querySelector('.drow[data-dpid="' + String(S.pid || '').replace(/"/g, '') + '"]'); if(cur && (S.view === 'profile' || S.view === 'gallery')) cur.setAttribute('aria-current', 'true');
   if(f){ var n = document.getElementById(f); if(n) n.focus(); }
 }
 function openMenu(){
@@ -1071,7 +1078,7 @@ function openMenu(){
   document.body.appendChild(d);
   wireMenu(d);
   if(S.past == null && !S.pastErr) pastSoon();   /* perch 13: the Past jobs count, read when the menu opens */
-  (d.querySelector('.drow') || d.querySelector('.mrow')).focus();
+  d.querySelector('.mrow').focus();
 }
 
 /* ---- screens ------------------------------------------------------------------------------- */
@@ -1130,7 +1137,7 @@ function cardHtml(p, line){
     '<span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
     '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
     '<span class="sub">' + esc(place(p) || 'No address yet') + '</span>' +
-    '<span class="meta">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + needPill(p, i, off) + '</span>' +
+    '<span class="meta">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + needPill(p, i, off) + jw(p) + '</span>' +
     (noCam() ? '' : '<button class="cardcam" data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button>') + '</div>';
 }
 function needPill(p, i, off){
@@ -1175,7 +1182,7 @@ function tableHtml(){
   return '<table class="ctable"><thead><tr>' + th('az', 'Client') + '<th scope="col">Address</th>' + th('stage', 'Stage') + '<th scope="col">Work</th>' + th('photos', 'Photos', 'num') + th('last', 'Last photo') + th('recent', 'Last change') + '</tr></thead><tbody>' +
     r.slice(0, 500).map(function(p){
       var off = offWord(p), i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, mi = milesTo(p);
-      return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span><span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + '</button></td>' +
+      return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span><span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + jw(p) + '</button></td>' +
         '<td>' + esc(place(p) || 'No address yet') + (mi != null ? '<span class="mut"> \u00b7 ' + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi</span>' : '') + '</td>' +
         '<td><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
         '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + mN(p.id) + '</td>' +
@@ -1204,7 +1211,9 @@ function toggleFav(id){
 }
 function homeClients(){
   var k = S.hsort, r = S.clients.filter(function(p){ return !offWord(p); });
-  var last = function(p){ var m = S.meta[p.id]; return (m && m.last) || ''; };
+  /* perch 16: a job made in Perch with no photos yet sorts by when it was made, so a new one is among the cards */
+  var lastOf = {}; r.forEach(function(p){ var m = S.meta[p.id]; lastOf[p.id] = (m && m.last) || (p._q || ck(p).created_in === 'perch' ? p.created_at || '' : ''); });
+  var last = function(p){ return lastOf[p.id] || ''; };
   if(k === 'today') r = r.filter(function(p){ var m = S.meta[p.id]; return (m && m.today) || stepOf(p, S.evidence[p.id]) === 4; });
   var byLast = function(a, b){ var x = last(a), y = last(b); return x === y ? 0 : (x < y ? 1 : -1); };
   var f = favs(), favFirst = function(a){ if(!f.length) return a; var on = [], off = []; a.forEach(function(p){ (f.indexOf(String(p.id)) !== -1 ? on : off).push(p); }); return on.concat(off); };
@@ -1236,7 +1245,7 @@ function reelHtml(){
       '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '">' +
       (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
       '<span class="tag"><i style="background:' + stageDot(i) + '"></i>' + STEPS[i] + '</span>' +
-      '<span class="pcap"><b>' + esc(p.name || 'No name') + '</b><small>' + esc(place(p) || 'No address yet') + '</small></span></button></div>'; }).join('') + '</div>';
+      '<span class="pcap"><b>' + esc(p.name || 'No name') + '</b><small>' + esc(place(p) || 'No address yet') + '</small>' + jw(p) + '</span></button></div>'; }).join('') + '</div>';
 }
 function updatesHtml(n){
   var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
@@ -1286,7 +1295,8 @@ function renderHomeDesk(name, chip){
 }
 function renderListDesk(){
   var chip = function(k, label, on){ return '<button class="chip" data-sort="' + k + '" aria-pressed="' + on + '">' + label + '</button>'; };
-  app.innerHTML = '<main class="wrap dlist"><div class="top"><h1>Clients</h1><span class="count" id="lcount">' + esc(listCount()) + '</span></div>' +
+  app.innerHTML = '<main class="wrap dlist"><div class="top"><h1>Clients</h1><span class="count" id="lcount">' + esc(listCount()) + '</span>' +
+    '<button class="dbtn solid njdesk" id="njDesk">' + ICON.plus + 'New job</button></div>' +   /* perch 16 */
     '<div class="chips" role="group" aria-label="Show">' + (isWide() ? chip('today', 'Today', S.sort === 'today') : '') + chip('recent', 'All clients', S.sort !== 'today' && S.sort !== 'nearby') + chip('nearby', 'Nearby', S.sort === 'nearby') +
       '<button class="chip" id="stageChip" aria-pressed="' + (!!S.stage) + '" aria-haspopup="dialog">' + esc(S.stage || 'Stage') + ICON.down + '</button></div>' +
     '<div id="rows">' + rowsHtml() + '</div></main>' + tabbar();
@@ -1412,9 +1422,9 @@ function renderProfile(){
   var p = S.clients.find(function(x){ return x.id === S.pid; });
   if(!p) return renderList();
   if(isDesk()) return renderProfileDesk(p);
-  var ev = S.evidence[p.id] || {}, has = !!place(p);
-  app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button><h1>' + esc(p.name || 'No name') + '</h1></div>' +
-    (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(street(p) || place(p)) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') +
+  var ev = S.evidence[p.id] || {}, has = !!place(p), later = laterOf(p);
+  app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button><h1>' + esc(titleOf(p)) + '</h1></div>' + pmetaHtml(p) +
+    (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(later ? cityLine(p) : (street(p) || place(p))) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') +
     '<div class="acts">' +
       (p.phone ? '<button class="act4 solid" id="call"><span class="o">' + ICON.phone + '</span><span class="lbl">Call</span></button>' : '<span class="act4 nophone"><span class="o">' + ICON.phone + '</span>No phone</span>') +
       '<button class="act4 solid soon" data-soon="Texting from the company number" aria-disabled="true"><span class="o">' + ICON.text + '</span>Text</button>' +
@@ -1439,7 +1449,7 @@ function renderProfileDesk(p){
   var fact = function(k, v){ return '<div class="fact"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; };
   var tab = function(k, label, n){ return '<button class="dtab" role="tab" data-go="' + (k === 'shot' ? 'shots' : 'gallery') + '" aria-selected="' + (S.gmode === k) + '">' + label + (n != null ? ' <span>' + n + '</span>' : '') + '</button>'; };
   app.innerHTML = '<main class="wrap dprof"><div class="dhead"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button>' +
-    '<div class="dname"><h1>' + esc(p.name || 'No name') + '</h1>' + (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(place(p)) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') + '</div>' +
+    '<div class="dname"><h1>' + esc(titleOf(p)) + '</h1>' + pmetaHtml(p) + (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(laterOf(p) ? cityLine(p) : place(p)) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') + '</div>' +
     '<div class="dacts">' + (p.phone ? '<button class="dbtn solid" id="call">' + ICON.phone + '<span class="lbl">Call</span></button>' : '') +
       '<button class="dbtn soon" data-soon="Texting from the company number" aria-disabled="true">' + ICON.text + 'Text</button>' +
       '<button class="dbtn soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button>' +
@@ -1756,15 +1766,18 @@ async function qLoad(){
   all.forEach(function(v){ ids[v.id] = 1; var nw = !QM[v.id], m = qMirror(v);
     /* after the review: taken for sent by another tab, yet the queue still holds it: it waits again */
     if(m._lgx){ delete m.lg; delete m._lgx; nw = true; }
-    if(nw && qMine(m)){ pids[m.pid] = 1; any = true; } });
+    if(nw && qMine(m)){ pids[m.pid] = 1; any = true; }
+    qJobSeen(m); });   /* perch 16, after the review */
   /* gone from the queue and not sent here: another tab of this phone sent it. Only after a read that worked: a read that
      failed changes nothing on the screen and is tried again */
   if(all.failed) qLater(10000 * qScale());
-  else Object.keys(QM).forEach(function(k){ var m = QM[k]; if(ids[k] || m.lg || m.gone || m._add > t0) return;
+  else Object.keys(QM).forEach(function(k){ var m = QM[k]; if(ids[k] || m.lg || m.gone || m._add > t0 || m._put) return;
     m.lg = ++QG; m._lgx = 1; if(qMine(m)){ pids[m.pid] = 1; any = true; qSync(m.pid); } });
   var ks = Object.keys(QM);
   for(var i = 0; i < ks.length; i++){ var m = QM[ks[i]]; if(qMine(m) && !m.lg && !m.gone && !QURL[qSpath(m)]){ var b = await qBlobSafe(m.id); if(b){ QURL[qSpath(m)] = URL.createObjectURL(b); any = true; pids[m.pid] = 1; } } }
   if(any) qRepaint(S.pid && pids[S.pid] ? S.pid : null);
+  /* perch 16: new jobs waiting in the queue are in the client list (also after a reload, or made in another tab) */
+  if(S.clients.length && qJobsMerge() && S.user && !scOpen() && ((S.view === 'home' && document.getElementById('home')) || (S.view === 'list' && document.getElementById('rows')))) rerender();
   qPaint(); qBadges();
 }
 
@@ -1774,6 +1787,7 @@ async function addPhotos(files, source, pk){
      even when the page changed while they were open */
   pk = pk && pk.pid ? pk : { pid: S.pid, mark: MARKS[S.filt] ? S.filt : null, shot: S.shot };
   var pid = pk.pid; if(!pid || !files.length || !S.user) return;
+  if(QJOBP[pid]){ try{ await QJOBP[pid]; }catch(e0){} }   /* perch 16: a new job is in the queue before its photos */
   var email = myEmail(), by = (S.user && S.user.email) || null, name = by ? by.split('@')[0] : null;
   var mark = pk.mark || null, shot = pk.shot || null; S.shot = null;
   var cam = source === 'camera', fix = cam ? geoFresh() : null, wait = cam && !fix && !!navigator.geolocation;
@@ -1783,7 +1797,7 @@ async function addPhotos(files, source, pk){
     try{ blob = new Blob([await f.arrayBuffer()], { type: f.type || 'image/jpeg' }); }catch(e){ bad++; continue; }
     var now = Date.now(), at = new Date(now).toISOString();
     var ext = (String(f.name || '').match(/\.([a-z0-9]{2,5})$/i) || [0, 'jpg'])[1].toLowerCase();
-    var it = { id: qId(), kind: 'photo', needs: [], seq: now * 100 + (QSEQ++ % 100), at: at, email: email, by: by, name: name, pid: pid, source: source,
+    var it = { id: qId(), kind: 'photo', needs: qJobNeeds(pid), seq: now * 100 + (QSEQ++ % 100), at: at, email: email, by: by, name: name, pid: pid, source: source,
       taken_at: cam ? at : null, place: fix, placeBy: wait ? now + placeMs() : 0, mark: mark, shot: shot, caption: null, type: blob.type, ext: ext,
       sha: await qSha(blob), tries: 0, err: '', next: 0, done: {} };
     var where = await qPut(it, blob);
@@ -1848,12 +1862,14 @@ async function qLoop(){
   for(;;){
     if(!S.user || QOUT || ep !== QEPOCH || myEmail() !== me || navigator.onLine === false) break;
     var all = await qsAll(), ids = {};
-    all.forEach(function(v){ ids[v.id] = 1; var m = qMirror(v); if(m._lgx){ delete m.lg; delete m._lgx; } });
-    var mine = all.filter(function(v){ return v.kind === 'photo' && String(v.email || '').toLowerCase() === me; }).sort(function(a, b){ return a.seq - b.seq; });
+    all.forEach(function(v){ ids[v.id] = 1; var m = qMirror(v); if(m._lgx){ delete m.lg; delete m._lgx; } qJobSeen(m); });
+    /* perch 16: a new job made on this phone is sent before the photos that wait for it */
+    var mine = all.filter(function(v){ return (v.kind === 'photo' || v.kind === 'project') && String(v.email || '').toLowerCase() === me; }).sort(function(a, b){ return a.seq - b.seq; });
     var now = Date.now(), pick = null, soon = Infinity;
     mine.forEach(function(v){ if(pick) return; var m = QM[v.id]; if(m.lg || m.gone) return;
       /* an item that waits on another goes after it (after a failed read nobody can say, so it waits) */
-      if((v.needs || []).length && (all.failed || v.needs.some(function(n){ return ids[n]; }))) return;
+      /* perch 16, after the review: a job that landed is met even while the phone still holds it */
+      if((v.needs || []).length && (all.failed || v.needs.some(function(n){ return ids[n] && !(QM[n] && QM[n].lg); }))) return;
       var w = qWhen(m); if(w <= now) pick = m; else soon = Math.min(soon, w); });
     /* after the review: a read of the queue that failed is tried again soon, so nothing stalls until the next event */
     if(!pick){ if(all.failed) soon = Math.min(soon, now + 10000 * qScale()); if(soon < Infinity) qLater(soon - now); break; }
@@ -1863,16 +1879,20 @@ async function qLoop(){
     QAUTH = false;
     QBUSY = pick.id; qBadges(); qPaint();
     try{
-      var how = await qSend(pick, ep);
+      var job = pick.kind === 'project', how = job ? await qSendJob(pick, ep) : await qSend(pick, ep);
       QBUSY = '';
-      await qDone(pick, how);
-      if(how !== 'dupe') landed++;
+      if(job) await qJobDone(pick);
+      else { await qDone(pick, how); if(how !== 'dupe') landed++; }
     }catch(e){
       QBUSY = '';
       /* after the review: signed out (or someone else signed in) while it was being sent: not a failed try; it waits for
          the person who took it */
       if(e && e.qpause){ qBadges(); qPaint(); break; }
       var t = (pick.tries || 0) + 1, txt = qErrText(e), net = QNET.test(txt) || navigator.onLine === false, perm = !net && QPERM.test(txt);
+      /* perch 16: a new job the database refuses (its row rule, a value it will not take) waits for Retry at once. After
+         the review: only a real refusal; a server or gateway error that passes (a 500, a 502 page) is tried again by
+         itself, the way a photo is */
+      if(pick.kind === 'project' && !net && !(e && e.qslow) && qJobRefused(e)) perm = true;
       if(perm) t = Math.max(t, QFAIL);
       var wait = (t <= QBACK.length ? QBACK[t - 1] : QEVERY) * qScale();
       /* a row write that was still going when Perch stopped waiting may yet land: the next look is a minute later */
@@ -2033,6 +2053,7 @@ function qBadge(ph){ var m = ph && ph._q ? QM[ph._q] : null; if(!m || m.lg || m.
 function qAria(ph){ var m = ph && ph._q ? QM[ph._q] : null; return !m || m.lg || m.gone ? '' : ', ' + qWord(m).toLowerCase(); }
 var QARIA = /, (waiting|sending…|couldn’t send)$/;
 function qBadges(){
+  jwSync();
   [].forEach.call(document.querySelectorAll('.qb[data-q]'), function(b){
     var m = QM[b.getAttribute('data-q')], ph = b.parentNode, al = ph && ph.getAttribute ? String(ph.getAttribute('aria-label') || '').replace(QARIA, '') : null;
     if(!m || m.lg || m.gone){ b.remove(); if(al != null) ph.setAttribute('aria-label', al); return; }
@@ -2083,8 +2104,8 @@ function qRepaint(pid){
    and after 5 failed tries "Couldn't send" with Retry and Save to phone. With no signal a line says so */
 function qPaint(){
   var el = document.getElementById('qstrip'), on = !!S.user && !document.querySelector('#app .signin');
-  var me = myEmail(), mine = [], others = {};
-  if(on) Object.keys(QM).forEach(function(k){ var m = QM[k]; if(m.kind !== 'photo' || m.lg || m.gone) return; var e = String(m.email || '').toLowerCase(); if(e === me) mine.push(m); else others[e] = (others[e] || 0) + 1; });
+  var me = myEmail(), mine = [], others = {}, jobs = [];
+  if(on) Object.keys(QM).forEach(function(k){ var m = QM[k]; if(qJobMine(m) && !m.lg && !m.gone) jobs.push(m); if(m.kind !== 'photo' || m.lg || m.gone) return; var e = String(m.email || '').toLowerCase(); if(e === me) mine.push(m); else others[e] = (others[e] || 0) + 1; });
   var html = '';
   if(on){
     var off = S.offline || navigator.onLine === false;
@@ -2093,6 +2114,10 @@ function qPaint(){
     /* after the review: on a phone the strip is one row. With no signal and photos waiting the waiting row says it
        itself ("No signal · 2 photos waiting"); with nothing waiting the line is short. Wider screens keep the whole line */
     if(off) html += '<p class="qnet' + (plain ? ' qn-row' : '') + '"><span class="qn-long">No signal. You’re still signed in. Photos will send when it’s back.</span><span class="qn-short">No signal. You’re still signed in.</span></p>';
+    /* perch 16: a new job made on this phone waits here too (its photos go after it) */
+    if(jobs.length){ var jb = jobs.filter(function(m){ return qState(m) === 'bad'; }).length, jn = jobs.length;
+      html += jb ? '<div class="qrow bad"><span class="qtx">Couldn’t send ' + (jb === 1 ? 'the new job' : jb + ' new jobs') + '</span><button class="qbtn" data-qretry="bad">Retry</button></div>'
+        : '<div class="qrow"><span class="qtx">' + (jobs.some(function(m){ return QBUSY === m.id; }) ? 'Sending the new job…' : jn === 1 ? '1 new job waiting' : jn + ' new jobs waiting') + '</span></div>'; }
     if(n){
       if(bad) html += '<div class="qrow bad"><span class="qtx">Couldn’t send ' + bad + (bad === 1 ? ' photo' : ' photos') + (rest ? ' · ' + rest + ' waiting' : '') + '</span><button class="qbtn" data-qretry="bad">Retry</button><button class="qbtn" data-qsave="bad">Save to phone</button></div>';
       else if(busy) html += '<div class="qrow"><span class="qtx">Sending…' + (n > 1 ? ' · ' + (n - 1) + ' more waiting' : '') + '</span></div>';
@@ -2127,7 +2152,7 @@ document.addEventListener('click', function(e){
 }, true);
 function qRetry(which, quiet){
   var ps = [];
-  Object.keys(QM).forEach(function(k){ var m = QM[k]; if(!qMine(m) || m.lg || m.gone) return;
+  Object.keys(QM).forEach(function(k){ var m = QM[k]; if(!(qMine(m) || qJobMine(m)) || m.lg || m.gone) return;
     if(which !== 'all' && which !== 'bad' && which !== k) return;
     if(which === 'bad' && qState(m) !== 'bad') return;
     /* a press of Retry also lifts the hold on a photo that was refused (a quiet retry, on coming back, does not) */
@@ -2250,10 +2275,10 @@ function saveLast(){
   if(!myEmail()) return;
   try{
     var cl = S.clients.map(function(p){ var c = ck(p), o = {};
-      ['trades', 'geo', 'stage_since', 'acculynx_import'].forEach(function(k){ if(c[k] != null) o[k] = c[k]; });
+      ['trades', 'geo', 'stage_since', 'acculynx_import', 'lead_source', 'name_later', 'created_in'].forEach(function(k){ if(c[k] != null) o[k] = c[k]; });
       Object.keys(c).forEach(function(k){ if(/^t_/.test(k)) o[k] = c[k]; });
       if(Array.isArray(c.insp_photos) && c.insp_photos.length) o.insp_photos = [1];
-      return { id: p.id, name: p.name, address: p.address, street: p.street, city: p.city, phone: p.phone, stage: p.stage, updated_at: p.updated_at, created_at: p.created_at, checklist: JSON.stringify(o) }; });
+      return { id: p.id, name: p.name, address: p.address, street: p.street, city: p.city, state: p.state, zip: p.zip, phone: p.phone, stage: p.stage, updated_at: p.updated_at, created_at: p.created_at, checklist: JSON.stringify(o) }; });
     var meta = {}; Object.keys(S.meta).forEach(function(k){ var m = S.meta[k]; meta[k] = { n: m.n, last: m.last, who: m.who, today: m.today, shots: m.shots, cover: m.cover, after: m.after }; });
     localStorage.setItem(lastKey(), JSON.stringify({ at: Date.now(), day: new Date().toDateString(), clients: cl, evidence: S.evidence, meta: meta, appts: S.appts }));
   }catch(e){}
@@ -2265,7 +2290,7 @@ function lastLoad(){
     var same = v.day === new Date().toDateString();
     S.appts = same ? (v.appts || []) : [];
     if(!same) Object.keys(S.meta).forEach(function(k){ S.meta[k].today = 0; });
-    S.cgen = 0; return true;
+    S.cgen = 0; qJobsMerge(); return true;
   }catch(e){ return false; }
 }
 /* 6. the camera opens straight away; the place starts loading on the same press. After the review: the client (with
@@ -2295,19 +2320,357 @@ function chooserRows(q){
   return r.slice(0, 8).map(function(p){ var mi = milesTo(p);
     return '<button class="opt" data-choose="' + esc(p.id) + '"><span style="margin:0;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b style="font-weight:700">' + esc(p.name || 'No name') + '</b><br><small style="font-weight:500;color:var(--muted)">' + esc(place(p) || 'No address yet') + '</small></span><span>' + (mi != null ? (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi' : '') + '</span></button>'; }).join('');
 }
-function openChooser(){
+function openChooser(form){
   closeOver(); scrim();
   var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Photos for which client');
-  p.innerHTML = '<h3>Photos for which client?</h3><p id="chnote">' + esc(chooserNote('')) + '</p>' +
-    '<label class="search" style="margin-bottom:6px">' + ICON.search + '<input id="chq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label><div id="chrows">' + chooserRows('') + '</div>';
+  p.innerHTML = chooserHtml();
   document.body.appendChild(p);
-  p.addEventListener('input', function(e){ if(e.target.id === 'chq'){ document.getElementById('chrows').innerHTML = chooserRows(e.target.value); document.getElementById('chnote').textContent = chooserNote(e.target.value); } });
-  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return; S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); openClient(t.dataset.choose); if(!noCam()) camOpen(); });
-  if(!S.here && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
+  p.addEventListener('input', function(e){ if(e.target.id === 'chq'){ document.getElementById('chrows').innerHTML = chooserRows(e.target.value); document.getElementById('chnote').textContent = chooserNote(e.target.value); return; } njInput(e); });
+  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return njClick(e); S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); openClient(t.dataset.choose); if(!noCam()) camOpen(); });
+  if(!form && !S.here && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
     S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
     var box = document.getElementById('chrows'), q = document.getElementById('chq');
     if(box && q){ box.innerHTML = chooserRows(q.value); var nt = document.getElementById('chnote'); if(nt) nt.textContent = chooserNote(q.value); }
   }, function(){}, { timeout: 8000, maximumAge: 60000 });
+  njPush();   /* perch 16, after the review: Back closes the chooser instead of leaving Perch */
+  if(form) njShow(p, true);
+}
+/* ---- perch 16 (5 Dec 2026): a new job from the camera. "New job here" at the top of the chooser opens a short form in
+   the same sheet: the address (filled in from where the phone is, editable), an optional name and phone, where the lead
+   came from (required; this device's last pick is chosen) and the work (optional). The job is made the way the Cardinal
+   app makes one (a projects row at Lead, then a line in audit_events); the sales rep and the PO are filled in by the
+   database. It goes into the photo queue first, so it works with no signal: it shows at once, its page and the camera
+   work, and its photos wait for it and go after it. At a computer the same form is "New job", with no camera ---- */
+var NJ = null, QJOBP = {};
+/* the Cardinal app's lead sources (CR_LEAD_SOURCES), in its order */
+var NJSRC = ['Door knock', 'Referral', 'Google / website', 'Yard sign', 'Repeat customer', 'Storm canvass', 'Facebook / social',
+  'Commercial', 'Direct Mailings', 'Door hanger', 'Habitat - Dayton', 'Non Profit', 'Real-estate', 'Real-estate: Kitty Hawk',
+  'Roofle', 'Telemarketing', 'Truck', 'Other'];
+var NJWORK = ['Roofing', 'Siding', 'Gutters', 'Windows'];
+function chooserHtml(){
+  return '<h3>Photos for which client?</h3><p id="chnote">' + esc(chooserNote('')) + '</p>' +
+    '<button class="big solid" id="njOpen">' + ICON.plus + (noCam() ? 'New job' : 'New job here') + '</button>' +
+    '<label class="search" style="margin-bottom:6px">' + ICON.search + '<input id="chq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label><div id="chrows">' + chooserRows('') + '</div>';
+}
+/* after the review: the browser's Back (Android's back gesture, a swipe back) with the chooser or the form open steps
+   back inside Perch - the form to the chooser, the chooser closed - instead of leaving Perch with what was typed. Each
+   adds one history entry; a sheet closed any other way takes its entries off again (NJSELF: that Back is Perch's own) */
+var NJH = 0, NJSELF = 0;
+function njPush(){ try{ history.pushState({ perchPick: 1 }, ''); NJH++; }catch(e){} }
+function njHistOff(){ if(!NJH) return; var n = NJH; NJH = 0; NJSELF = Date.now() + 1500; try{ history.go(-n); }catch(e){ NJSELF = 0; } }
+window.addEventListener('popstate', function(){
+  if(NJSELF){ var s = NJSELF; NJSELF = 0; if(Date.now() < s) return; }
+  if(!NJH) return;
+  NJH--;
+  var sh = document.getElementById('pick');
+  if(NJH && sh && NJ && !NJ.only) return njList(sh, true);
+  NJH = 0; if(NJ){ NJ.seq++; NJ = null; } closeOver();
+});
+/* after the review: a quick second tap (a double tap) on Start job lands on whatever took the sheet's place - the camera
+   button, From phone. For a moment after the sheet closes, a tap at the same spot does nothing */
+var NJTAP = null;
+function njGuard(e){ NJTAP = { until: Date.now() + 400, x: e ? e.clientX || 0 : 0, y: e ? e.clientY || 0 : 0 }; }
+window.addEventListener('click', function(e){
+  if(!NJTAP || !e.isTrusted) return;
+  if(Date.now() > NJTAP.until){ NJTAP = null; return; }
+  if(Math.abs((e.clientX || 0) - NJTAP.x) <= 40 && Math.abs((e.clientY || 0) - NJTAP.y) <= 40){ e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+function njList(sh, popped){
+  /* the form's own Back takes its history entry off (a Back of the browser's took it already) */
+  if(!popped && NJH > 1){ NJH--; NJSELF = Date.now() + 1500; try{ history.back(); }catch(e){ NJSELF = 0; } }
+  if(NJ) NJ.seq++; NJ = null; sh.setAttribute('aria-label', 'Photos for which client'); sh.innerHTML = chooserHtml(); sh.scrollTop = 0; var b = document.getElementById('njOpen'); if(b) b.focus(); }
+function njLast(){ try{ var v = localStorage.getItem('perch.lsrc') || ''; return NJSRC.indexOf(v) !== -1 ? v : ''; }catch(e){ return ''; } }
+function njShow(sh, only){
+  if(NJ) NJ.seq++;
+  if(!only) njPush();   /* opened from the chooser: one more history entry, so Back returns to the chooser */
+  NJ = { only: !!only, seq: 0, fix: null, at: null, fill: '', parts: null, src: njLast(), seen: '', t: null, busy: false };
+  var cam = !noCam(), chip = function(attr, v, on){ return '<button type="button" class="chip" ' + attr + '="' + esc(v) + '" aria-pressed="' + on + '">' + esc(v) + '</button>'; };
+  sh.setAttribute('aria-label', 'New job');
+  sh.innerHTML = '<div class="njhead"><button type="button" class="iconbtn" id="njBack" aria-label="' + (only ? 'Close' : 'Back to the clients') + '">' + (only ? ICON.x : ICON.back) + '</button><h3>' + (cam ? 'New job here' : 'New job') + '</h3></div>' +
+    '<p>It goes into the Cardinal app as a Lead.</p>' +
+    '<label class="field">Address<input id="njAddr" type="text" autocomplete="street-address" placeholder="Street, city, state zip" enterkeyhint="next"></label>' +
+    '<div class="njwhere"><span id="njWhere" aria-live="polite"></span><button type="button" class="dbtn" id="njLoc">' + ICON.pin + 'Use my location</button></div>' +
+    '<div id="njDup"></div>' +
+    '<label class="field">Name<span class="njopt">optional</span><input id="njName" type="text" autocomplete="off" placeholder="Add later" enterkeyhint="next"></label>' +
+    '<label class="field">Phone<span class="njopt">optional</span><input id="njPhone" type="tel" inputmode="tel" autocomplete="off" enterkeyhint="done"></label>' +
+    '<fieldset class="njset"><legend>Where did this lead come from?</legend><div class="njchips" id="njSrc">' + NJSRC.map(function(s){ return chip('data-src', s, NJ.src === s); }).join('') + '</div></fieldset>' +
+    '<fieldset class="njset"><legend>What work?<span class="njopt">optional</span></legend><div class="njchips" id="njWork">' + NJWORK.map(function(s){ return chip('data-trade', s, false); }).join('') + '</div></fieldset>' +
+    '<p class="msg" id="njErr" role="alert"></p>' +
+    (cam ? '<button class="big solid" id="njGo">' + ICON.cam + 'Start job and take photos</button><button class="big" id="njMake">Start job</button>'
+      : '<button class="big solid" id="njMake">' + ICON.plus + 'Start job</button>');
+  sh.scrollTop = 0;
+  /* on a phone the keyboard stays down (the address fills itself in); at a computer the typing starts in the address */
+  var f = document.getElementById(cam ? 'njBack' : 'njAddr'); if(f) f.focus();
+  njLocate(false);
+}
+function njSay(t, bad){ var w = document.getElementById('njWhere'); if(w){ w.textContent = t || ''; w.classList.toggle('bad', !!(t && bad)); } }
+function njErr(t){ var e = document.getElementById('njErr'); if(e) e.textContent = t || ''; }
+function njNorm(a){ return String(a || '').replace(/\s+/g, ' ').trim().replace(/,?\s*(USA|United States)$/i, ''); }
+/* where the phone is, then the address there. At a computer only when the browser already gives the place (no
+   question pops up) or when Use my location is pressed */
+function njLocate(force){
+  if(!NJ) return;
+  var seq = ++NJ.seq, desk = noCam();
+  if(!navigator.geolocation){ njSay(desk && !force ? '' : 'Location is off. Type the address.'); return; }
+  var ask = function(){
+    if(!NJ || seq !== NJ.seq) return;
+    njSay('Finding the address…');
+    try{ navigator.geolocation.getCurrentPosition(function(g){
+        if(!NJ || seq !== NJ.seq) return;
+        var pt = { lat: +(+g.coords.latitude).toFixed(6), lon: +(+g.coords.longitude).toFixed(6) };
+        NJ.fix = pt; njDupPaint();
+        revGeo(pt.lat, pt.lon).then(function(r){
+          if(!NJ || seq !== NJ.seq) return;
+          var a = document.getElementById('njAddr'); if(!a) return;
+          if(!r){ njSay(a.value.trim() ? '' : navigator.onLine === false ? 'No signal to look up the address. Type it.' : 'Couldn’t find the address here. Type it.'); return; }
+          if(force || !a.value.trim() || njNorm(a.value) === NJ.fill) a.value = r.line;
+          NJ.fill = r.line; NJ.parts = r.parts; NJ.at = pt;
+          njSay(njNorm(a.value) === r.line ? 'Address from where you are.' : ''); njDupPaint();
+        });
+      }, function(){ if(NJ && seq === NJ.seq) njSay('Location is off. Type the address.'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: force ? 0 : 30000 });
+    }catch(e){ njSay(''); }
+  };
+  if(desk && !force){
+    try{ if(navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(function(s){ if(s && s.state === 'granted') ask(); }, function(){}); }catch(e){}
+    return;
+  }
+  ask();
+}
+/* 4. the address at a point: Google's reverse lookup through the key the map already uses. The first answer in the
+   US, ", USA" dropped, split the way the Cardinal app splits a Google address (crAddrParts: the number and the route's
+   long name, the town, the state's short name, the zip). Any failure gives null and the field stays as it is. The form
+   is a person's press, so a key that could not be read a moment ago is asked for again (mapKey's fresh) */
+async function revGeo(lat, lon){
+  try{
+    var key = await mapKey(true); if(!key) return null;
+    var r = await withTimeout(fetch('https://maps.googleapis.com/maps/api/geocode/json?latlng=' + (+lat).toFixed(6) + ',' + (+lon).toFixed(6) + '&key=' + encodeURIComponent(key)), 8000);
+    if(!r || !r.ok) return null;
+    var j = await withTimeout(r.json(), 8000);
+    if(!j || j.status !== 'OK' || !Array.isArray(j.results)) return null;
+    var us = j.results.filter(function(x){ return (x.address_components || []).some(function(c){ return (c.types || []).indexOf('country') !== -1 && c.short_name === 'US'; }); });
+    var best = us.filter(function(x){ return (x.types || []).some(function(t){ return t === 'street_address' || t === 'premise' || t === 'subpremise'; }); })[0] || us[0];
+    if(!best) return null;
+    var line = njNorm(best.formatted_address); if(!line) return null;
+    var cs = best.address_components || [], g = function(t, sh){ var c = cs.filter(function(x){ return (x.types || []).indexOf(t) !== -1; })[0]; return c ? String(sh ? c.short_name : c.long_name) : ''; };
+    return { line: line, parts: { street: [g('street_number'), g('route')].filter(Boolean).join(' '), city: g('locality') || g('sublocality') || g('postal_town'), state: g('administrative_area_level_1', true), zip: g('postal_code') } };
+  }catch(e){ return null; }
+}
+/* a typed "street, city, ST zip" (a comma or a space before the state) */
+function njSplit(a){
+  var p = njNorm(a).split(',').map(function(x){ return x.trim(); }).filter(Boolean), o = { street: p.shift() || '', city: '', state: '', zip: '' };
+  var rest = p.join(', '), m = /^(?:(.*?)[,\s]+)?([A-Za-z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(rest), z = /^(.*?)[,\s]*(\d{5}(?:-\d{4})?)$/.exec(rest);
+  if(m){ o.city = (m[1] || '').replace(/,\s*$/, '').trim(); o.state = m[2].toUpperCase(); o.zip = m[3] || ''; }
+  else if(z){ o.city = z[1].replace(/,\s*$/, '').trim(); o.zip = z[2]; }
+  else o.city = rest;
+  return o;
+}
+function njIsFill(a){ return !!NJ && !!NJ.fill && njNorm(a) === NJ.fill; }
+function njPartsOf(a){ return njIsFill(a) && NJ.parts ? NJ.parts : njSplit(a); }
+/* 5. the same street line: house number and street name, lower case, St/Street, Rd/Road, Dr/Drive, Ave/Avenue,
+   Ct/Court and Ln/Lane taken as one. After the review also the directions (N/North ... SW/Southwest) and the other
+   common endings (Blvd, Pl, Cir, Pkwy, Ter, Trl, Hwy, Sq, Wy) */
+var NJABBR = { st: 'street', rd: 'road', dr: 'drive', ave: 'avenue', av: 'avenue', ct: 'court', ln: 'lane', blvd: 'boulevard', pl: 'place', cir: 'circle',
+  pkwy: 'parkway', pky: 'parkway', ter: 'terrace', trl: 'trail', hwy: 'highway', sq: 'square', wy: 'way',
+  n: 'north', s: 'south', e: 'east', w: 'west', ne: 'northeast', nw: 'northwest', se: 'southeast', sw: 'southwest' };
+function njKey(s){
+  var w = String(s || '').toLowerCase().replace(/[.,#]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if(w.length < 2 || !/^\d/.test(w[0])) return '';
+  return w.map(function(x){ return NJABBR[x] || x; }).join(' ');
+}
+/* the point to compare: where the phone is, while the address is the one found there (or still empty) */
+function njPoint(a){ if(!NJ) return null; if(njIsFill(a)) return NJ.at || NJ.fix; return njNorm(a) ? null : NJ.fix; }
+function njDups(a){
+  if(!NJ) return [];
+  /* the street line both as split (for a found address, Google's long names) and as the field shows it (short names) */
+  var pt = njPoint(a), pr = njNorm(a) ? njPartsOf(a) : null, k = pr ? njKey(pr.street || njNorm(a).split(',')[0]) : '', k2 = njKey(njNorm(a).split(',')[0]), out = [];
+  S.clients.forEach(function(p){ var d = null, pk = njKey(street(p));
+    if(pt){ var g = geoCached(p); if(g) d = distMi(pt, g); }
+    if((d != null && d <= 0.0373) || (!!pk && (pk === k || pk === k2))) out.push({ p: p, d: d == null ? 1 : d }); });   /* about 60 m */
+  return out.sort(function(x, y){ return x.d - y.d; }).slice(0, 3).map(function(x){ return x.p; });
+}
+function njDupPaint(){
+  var box = document.getElementById('njDup'), a = document.getElementById('njAddr'); if(!box || !a || !NJ) return [];
+  var d = njDups(a.value), sig = d.map(function(p){ return p.id; }).join();
+  if(box.getAttribute('data-sig') !== sig){ box.setAttribute('data-sig', sig);
+    box.innerHTML = d.length ? '<div class="njdup" role="status"><b>Already a client here?</b>' + d.map(function(p){ return '<div class="njdrow"><span>' + esc(p.name || 'No name') + ' · ' + esc(street(p) || place(p) || 'No address yet') + '</span><button type="button" class="dbtn" data-dup="' + esc(p.id) + '">Use this one</button></div>'; }).join('') + '<small>Or start a new job below.</small></div>' : ''; }
+  return d;
+}
+function njInput(e){ if(!NJ || !e.target || e.target.id !== 'njAddr') return; njErr('');
+  /* the line under the address says where it came from only while it is still the one found there */
+  var w = document.getElementById('njWhere'); if(w && /^Address from where you are|^Type the address/.test(w.textContent)) njSay(njIsFill(e.target.value) ? 'Address from where you are.' : '');
+  clearTimeout(NJ.t); NJ.t = setTimeout(njDupPaint, 250); }
+function njClick(e){
+  var t = e.target.closest('#njOpen,#njBack,#njLoc,#njGo,#njMake,[data-src],[data-trade],[data-dup]'), sh = document.getElementById('pick'); if(!t || !sh) return;
+  if(t.id === 'njOpen') return njShow(sh, false);
+  if(!NJ) return;
+  if(t.id === 'njBack'){ if(NJ.only){ NJ.seq++; NJ = null; return closeOver(); } return njList(sh); }
+  if(t.id === 'njLoc') return njLocate(true);
+  if(t.hasAttribute('data-src')){ NJ.src = t.getAttribute('data-src'); [].forEach.call(sh.querySelectorAll('[data-src]'), function(b){ b.setAttribute('aria-pressed', String(b === t)); }); njErr(''); return; }
+  if(t.hasAttribute('data-trade')){ t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')); return; }
+  if(t.hasAttribute('data-dup')){ var id = t.getAttribute('data-dup'); S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; NJ.seq++; NJ = null; closeOver(); njGuard(e); openClient(id); if(!noCam()) camOpen(); return; }
+  if(t.id === 'njGo' || t.id === 'njMake') return njCreate(t.id === 'njGo', e);
+}
+function njRead(){
+  var A = document.getElementById('njAddr'), addr = njNorm(A && A.value);
+  /* said under the address too, where the focus goes (the line at the buttons may be out of view by then), in red.
+     After the review: a street line with no letter or number in it (", ,") is no address */
+  if(!addr || !/[A-Za-z0-9]/.test(addr.split(',')[0])){ njErr('Type the address, or tap Use my location.'); njSay('Type the address, or tap Use my location.', true); if(A) A.focus(); return null; }
+  if(!NJ.src){ njErr('Pick where this lead came from.'); var c = document.querySelector('#njSrc .chip'); if(c) c.focus(); return null; }
+  var fill = njIsFill(addr), pr = njPartsOf(addr);
+  return { address: addr, name: String((document.getElementById('njName') || {}).value || '').replace(/\s+/g, ' ').trim(), phone: String((document.getElementById('njPhone') || {}).value || '').trim(),
+    street: pr.street || addr.split(',')[0].trim(), city: pr.city || '', state: pr.state || '', zip: pr.zip || '', src: NJ.src,
+    trades: [].map.call(document.querySelectorAll('#njWork [aria-pressed="true"]'), function(b){ return b.getAttribute('data-trade'); }),
+    geo: fill && NJ.at ? { lat: NJ.at.lat, lon: NJ.at.lon } : null };
+}
+/* 3, 6, 7. made on the phone at once (all in the press, so the camera may open), then sent by the queue */
+function njCreate(cam, ev){
+  if(!NJ || NJ.busy || !S.user) return;
+  var f = njRead(); if(!f) return;
+  var d = njDups(f.address), sig = d.map(function(p){ return p.id; }).join();
+  if(d.length && NJ.seen !== sig){
+    NJ.seen = sig; njDupPaint(); var bx = document.querySelector('#njDup .njdup'); if(bx) bx.classList.add('on'); njErr('Already a client here? Tap Use this one, or Start job again to make a new one.');
+    var u = document.querySelector('#njDup [data-dup]'); if(u){ try{ u.scrollIntoView({ block: 'center' }); }catch(e){} u.focus(); } return;
+  }
+  NJ.busy = true;
+  var pid = qId(), now = Date.now(), at = new Date(now).toISOString(), nm = f.name || f.street;
+  var c = { stage_since: at, t_Lead: at, lead_source: f.src };
+  if(f.trades.length) c.trades = f.trades;
+  if(f.geo) c.geo = f.geo;
+  c.created_in = 'perch';
+  if(!f.name) c.name_later = true;
+  var row = { id: pid, name: nm, address: f.address, street: f.street || null, city: f.city || null, state: f.state || null, zip: f.zip || null, phone: f.phone, email: '', notes: '', stage: 'Lead', created_by: S.user.email, checklist: JSON.stringify(c) };
+  var it = { id: qId(), kind: 'project', needs: [], seq: now * 100 + (QSEQ++ % 100), at: at, email: myEmail(), by: S.user.email, pid: pid, row: row, audit: 'Lead created in Perch — ' + nm, tries: 0, err: '', next: 0, hold: 0 };
+  try{ localStorage.setItem('perch.lsrc', f.src); }catch(e){}
+  var m = qMirror(it); m._put = 1;
+  QJOBP[pid] = qPutJob(it).then(function(w){ delete m._put; if(w === 'mem') m._mem = 1; qPost(); qPaint(); qBadges(); qKick(); return w; });
+  qJobsMerge(); saveLast();
+  S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list';
+  NJ.seq++; NJ = null; closeOver(); njGuard(ev);
+  openClient(pid);
+  if(cam && !noCam()) camOpen();
+  qPaint();
+}
+function qPutJob(it){
+  var rec = qClean(it);
+  return qTx(['items'], 'readwrite', function(t){ if(!t) throw new Error('no db'); t.objectStore('items').put(rec); }).then(function(){ return 'db'; }, function(){ qMem().items[it.id] = rec; return 'mem'; });
+}
+function qJobMine(m){ var me = myEmail(); return !!m && !!me && m.kind === 'project' && String(m.email || '').toLowerCase() === me; }
+function qJobNeeds(pid){ return Object.keys(QM).filter(function(k){ var m = QM[k]; return m.kind === 'project' && m.pid === pid && !m.lg && !m.gone; }); }
+/* the jobs waiting in the queue are in the client list, first, tagged; one that landed loses its tag */
+function qJobsMerge(){
+  var me = myEmail(), add = [], ch = false; if(!me) return false;
+  Object.keys(QM).forEach(function(k){ var m = QM[k]; if(!qJobMine(m) || m.lg || m.gone || !m.row) return;
+    var p = S.clients.find(function(x){ return x.id === m.pid; });
+    if(p){ if(p._q !== m.id){ p._q = m.id; ch = true; } return; }
+    var r = m.row; p = { id: m.pid, name: r.name, address: r.address, street: r.street, city: r.city, state: r.state, zip: r.zip, phone: r.phone, stage: 'Lead', checklist: r.checklist, updated_at: m.at, created_at: m.at, _q: m.id };
+    add.push(p); if(!S.evidence[p.id]) S.evidence[p.id] = { inspected: false, crewStarted: false }; });
+  S.clients.forEach(function(p){ if(p._q && (!QM[p._q] || QM[p._q].lg)){ delete p._q; ch = true; } });
+  if(add.length){ S.clients = add.sort(function(a, b){ return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0; }).concat(S.clients); ch = true; }
+  return ch;
+}
+/* one job: 'done' once its row is there. An "id already exists" answer means it went before and the answer was lost */
+async function qSendJob(it, ep){
+  var me = String(it.email || '').toLowerCase();
+  var still = function(){ if(QOUT || ep !== QEPOCH || !S.user || myEmail() !== me){ var x = new Error('signed out while sending'); x.qpause = true; throw x; } };
+  still();
+  var who = await qWho(); still();
+  if(who === null) throw new Error('timeout: the sign-in could not be checked');
+  if(who !== me){ var x2 = new Error('someone else is signed in'); x2.qpause = true; throw x2; }
+  /* after the review: the row as the phone holds it now (an Add name while the queue was reading it is not lost) */
+  var cur = await qGet(it.id); still();
+  if(cur && cur.row){ it.row = cur.row; if(cur.audit) it.audit = cur.audit; }
+  var ins;
+  try{ ins = await withTimeout(sb.from('projects').insert(it.row), 30000 * qScale()); }catch(e){ ins = { error: e }; }
+  if(!ins || !ins.error) return 'done';
+  var e1 = ins.error, txt = qErrText(e1) + ' ' + String(e1.code || '');
+  if(ins.status){ try{ e1.qstatus = ins.status; }catch(e4){} }
+  if(/23505|duplicate key|already exists/i.test(txt) && /pkey|\(id\)|already exists/i.test(txt)) return 'done';
+  try{ var r = await withTimeout(sb.from('projects').select('id').eq('id', it.pid).limit(1), 20000); if(r && !r.error && Array.isArray(r.data) && r.data.length) return 'done'; }catch(e2){}
+  if(qErrText(e1) === 'timeout'){ try{ e1.qslow = true; }catch(e3){} }
+  throw e1;
+}
+/* after the review: what the database said no to (its row rule, a value or a field it will not take, a bad request)
+   waits for Retry; a server or gateway error (5xx, an HTML page), a sign-in token to renew (401) or anything unknown
+   is tried again by itself, the way a photo is */
+function qJobRefused(e){
+  var c = String((e && e.code) || ''), s = +(e && e.qstatus) || 0, t = qErrText(e);
+  if(s >= 500 || /internal server error|bad gateway|service unavailable|gateway time-?out|<html/i.test(t)) return false;
+  return /^(42501|23502|23503|23505|23514|22P02|22001|22003|22007|22008|PGRST1\d\d|PGRST2\d\d)$/.test(c) || /row-level security|violates|invalid input/i.test(t) || s === 400 || s === 403;
+}
+/* the item as the phone's queue holds it (null when it is not there or the read failed) */
+function qGet(id){
+  var mm = qMem().items[id]; if(mm) return Promise.resolve(mm);
+  return qTx(['items'], 'readonly', function(t, out){ if(!t) return; var r = t.objectStore('items').get(id); r.onsuccess = function(){ out.v = r.result; }; }).then(function(v){ return v || null; }, function(){ return null; });
+}
+/* a job marked landed that the phone could not take off its queue: it counts as sent, is never sent again, and is
+   taken off once more (once per tab) */
+function qJobSeen(m){ if(!m || m.kind !== 'project' || !m.landed) return; if(!m.lg) m.lg = ++QG; if(!m._dt){ m._dt = 1; qDel(m.id); } }
+/* the job is in: the audit line (a failure there changes nothing), the tag goes, its photos may go now. After the
+   review: marked landed in the queue first, so a phone that cannot take it off never sends it or its audit line twice;
+   the line is cut at 300 characters, as the Cardinal app's auditLog() cuts it */
+async function qJobDone(m){
+  m.lg = ++QG;
+  var p = S.clients.find(function(x){ return x.id === m.pid; }); if(p) delete p._q;
+  await qPatch(m.id, { landed: 1 });
+  try{ sb.from('audit_events').insert({ email: m.by, type: 'lead', detail: String(m.audit || '').slice(0, 300), project_id: m.pid }).then(function(){}, function(){}); }catch(e){}
+  qBadges(); qPaint();
+  await qDel(m.id); m._dt = 1; qPost(); saveLast();
+}
+function jwState(p){ var m = p && p._q ? QM[p._q] : null; return !m || m.lg || m.gone ? '' : qState(m); }
+function jwHtml(p, rt){ var s = jwState(p); if(!s) return '';
+  return '<span class="jtag' + (s === 'bad' ? ' bad' : '') + '">' + (s === 'busy' ? 'Sending…' : s === 'bad' ? 'Couldn’t send' : 'Waiting to send') + '</span>' + (rt && s === 'bad' ? '<button class="retry" data-qretry="' + esc(p._q) + '">Retry</button>' : ''); }
+function jw(p, rt){ var x = jwHtml(p, rt); return x ? '<span class="jw" data-jw="' + esc(p.id) + '" data-s="' + jwState(p) + '"' + (rt ? ' data-rt="1"' : '') + '>' + x + '</span>' : ''; }
+function jwSync(){
+  [].forEach.call(document.querySelectorAll('.jw[data-jw]'), function(w){ var id = w.getAttribute('data-jw'), p = S.clients.find(function(x){ return x.id === id; }), s = jwState(p);
+    if(w.getAttribute('data-s') !== s){ w.setAttribute('data-s', s); w.innerHTML = jwHtml(p, w.hasAttribute('data-rt')); } });
+}
+/* a job made with no name: the street is its title until a name is added (and only while the name is still the street) */
+function laterOf(p){ var c = ck(p); return !!c.name_later && (!p.name || p.name === street(p) || p.name === p.street); }
+function titleOf(p){ return laterOf(p) ? (street(p) || p.name || 'No name') : (p.name || 'No name'); }
+function cityLine(p){ var t = [p.state, p.zip].filter(Boolean).join(' '); return [p.city, t].filter(Boolean).join(', ') || place(p); }
+function pmetaHtml(p){
+  var c = ck(p), src = c.created_in === 'perch' && c.lead_source ? String(c.lead_source) : '', later = laterOf(p), j = jw(p, true);
+  if(!src && !later && !j) return '';
+  return '<div class="pmeta">' + (src ? '<span class="lsrc">' + esc(src) + '</span>' : '') + j + (later ? '<button class="addname" id="addName">' + ICON.plus + 'Add name</button>' : '') + '</div>';
+}
+function openNameSheet(){
+  var p = S.clients.find(function(x){ return x.id === S.pid; }); if(!p) return;
+  closeOver(); scrim();
+  var el = document.createElement('section'); el.className = 'pick'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Add the client’s name');
+  el.innerHTML = '<h3>Add the client’s name</h3><p>' + esc(street(p) || place(p)) + '</p><label class="field">Name<input id="nmIn" type="text" autocomplete="off" enterkeyhint="done"></label><p class="msg" id="nmErr" role="alert"></p>' +
+    '<button class="big solid" id="nmSave">Save name</button><button class="big" id="nmClose">Cancel</button>';
+  document.body.appendChild(el);
+  var save = function(){ nameSave(p.id); };
+  document.getElementById('nmSave').onclick = save; document.getElementById('nmClose').onclick = function(){ closeOver(); };
+  document.getElementById('nmIn').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); save(); } });
+  document.getElementById('nmIn').focus();
+}
+/* Add name: projects.name, and name_later off. A job still waiting to send gets it in the queued row instead */
+async function nameSave(pid){
+  var inp = document.getElementById('nmIn'), er = document.getElementById('nmErr'), b = document.getElementById('nmSave');
+  var nm = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim();
+  if(!nm){ if(er) er.textContent = 'Type the name first.'; if(inp) inp.focus(); return; }
+  var p = S.clients.find(function(x){ return x.id === pid; }); if(!p) return closeOver();
+  if(b){ b.disabled = true; b.textContent = 'Saving…'; }
+  try{
+    var m = p._q ? QM[p._q] : null;
+    if(m && !m.lg && QBUSY === m.id){ try{ await withTimeout(QRUN, 35000); }catch(e0){} m = p._q ? QM[p._q] : null; }
+    var c = ck(p); delete c.name_later; var cl = JSON.stringify(c);
+    if(m && !m.lg){ await qPatch(m.id, { row: Object.assign({}, m.row, { name: nm, checklist: cl }), audit: 'Lead created in Perch — ' + nm }); qPost(); }
+    else {
+      var r = await withTimeout(sb.from('projects').select('checklist').eq('id', pid).limit(1), 15000); if(r && r.error) throw r.error;
+      var c2 = {}; try{ c2 = JSON.parse((r && r.data && r.data[0] && r.data[0].checklist) || p.checklist || '{}') || {}; }catch(e1){}
+      delete c2.name_later; cl = JSON.stringify(c2);
+      /* after the review: the row comes back, so a change the row rules let through to nothing (0 rows) is not called saved */
+      var u = await withTimeout(sb.from('projects').update({ name: nm, checklist: cl }).eq('id', pid).select('id'), 15000); if(u && u.error) throw u.error;
+      if(!u || !Array.isArray(u.data) || !u.data.length){ var x0 = new Error('not saved'); x0.nmRefused = true; throw x0; }
+    }
+    p.name = nm; p.checklist = cl; saveLast(); closeOver(); toast('Name saved.');
+    if(S.pid === pid && (S.view === 'profile' || S.view === 'gallery')) profilePaint();
+  }catch(e){
+    if(b){ b.disabled = false; b.textContent = 'Save name'; }
+    if(er) er.textContent = e && e.nmRefused ? 'Couldn’t save the name. Add it in the Cardinal app.' : navigator.onLine === false ? 'No signal. Try again when it’s back.' : 'Couldn’t save the name. Try again.';
+  }
 }
 function openPick(){
   if(S.view !== 'profile' && S.view !== 'gallery') return openChooser();
@@ -2339,6 +2702,10 @@ async function openClient(pid, thenCamera, filt){
   S.fc = {}; S.fp = null; S.ftotal = 0; delete S.lerr.photos; delete S.lerr.filt; delete S.lerr.chat;
   if(!noCam()) setTimeout(geoWarm, 0);   /* perch 15: the place starts loading as the client page opens */
   var seq = ++OPENSEQ, nav = NAVSEQ, first = true, mine = function(){ return seq === OPENSEQ && pid === S.pid; };
+  /* perch 16: a job made on this phone and not sent yet has nothing on the server to wait for: its page opens at once */
+  var pj = S.clients.find(function(x){ return x.id === pid; });
+  if(pj && pj._q && QM[pj._q] && !QM[pj._q].lg){ S.pbusy = false; S.chatBusy = false; S.pgen = QG; S.sgen = QG;
+    ['before', 'build', 'after', 'insp'].forEach(function(k){ S.fc[k] = 0; S.fcg[k] = QG; }); renderProfile(); window.scrollTo(0, 0); return; }
   app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
   /* perch 14: the photos are waited on for about ten seconds at most: then the page opens with a Retry line where they
      go, and if they arrive later the page is drawn again with them. The shot list, the counts, a filter and the chat
@@ -2399,7 +2766,7 @@ function nearby(){
 }
 /* perch 11: the Map. */
 S.mapShow = 'active'; S.mapPick = null;
-var PMAP = null, PMARK = {}, MAPSEQ = 0, GKEY = null;
+var PMAP = null, PMARK = {}, MAPSEQ = 0, GKEY = null, GKEYT = 0;
 function loadLeaflet(){
   return new Promise(function(res, rej){
     if(window.L) return res();
@@ -2417,9 +2784,12 @@ function geoCached(p){
   try{ var h = JSON.parse(localStorage.getItem('geo:' + a) || 'null'); if(h && geoOk(h.lat, h.lon)) return { lat: +h.lat, lon: +h.lon }; }catch(e){}
   return null;
 }
-async function mapKey(){
+async function mapKey(fresh){
   if(GKEY != null) return GKEY;
-  try{ var r = await withTimeout(fetch('/api/config')); var j = await withTimeout(r.json()); GKEY = (j && j.googleMapsKey) || ''; }catch(e){ GKEY = ''; }
+  /* perch 16: a key that could not be read is not kept (GKEY stays null); the Map's lookups wait GKEYT out, a press
+     of the new job form (fresh) asks again at once. Only a 200 answer without a key means there is none */
+  if(!fresh && Date.now() < GKEYT) return '';
+  try{ var r = await withTimeout(fetch('/api/config')); if(!r || !r.ok) throw new Error('config ' + (r && r.status)); var j = await withTimeout(r.json()); GKEY = (j && j.googleMapsKey) || ''; }catch(e){ GKEY = null; GKEYT = Date.now() + (navigator.onLine === false ? 0 : 30000); return ''; }
   return GKEY;
 }
 async function geoFind(p){
@@ -3242,7 +3612,7 @@ setInterval(function(){
   var pid = S.pid; loadChat(pid).then(function(){ if(pid === S.pid){ delete S.lerr.chat; chatRepaint(); } }, function(){});
 }, 30000);
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#upBtn,#libBtn,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#upBtn,#libBtn,#earlier,#call,#menuBtn,#stageChip,#jobBtn,#addName,#njDesk');
   if(!t) return;
   if(t.dataset.tsort){ var tk = t.dataset.tsort; if(S.sort === tk) S.sdir = -(S.sdir || NAT[tk]); else { S.sort = tk; S.sdir = 0; } return renderList(); }
   if(t.dataset.star){ if(toggleFav(t.dataset.star)){ var rb = document.getElementById('reelbox'); if(rb){ rb.innerHTML = reelHtml(); ensureCovers(); var ns = rb.querySelector('[data-star="' + t.dataset.star + '"]'); if(ns) ns.focus(); } } return; }
@@ -3257,6 +3627,8 @@ app.addEventListener('click', async function(e){
   if(t.dataset.hsort){ if(t.dataset.hsort === 'nearby') return hnearby(); S.hsort = t.dataset.hsort; return renderHome(); }
   if(t.id === 'stageChip') return openStageSheet();
   if(t.id === 'jobBtn') return openJobSheet();
+  if(t.id === 'addName') return openNameSheet();   /* perch 16 */
+  if(t.id === 'njDesk') return openChooser(true);
   if(t.dataset.soon) return toast(soonSay(t.dataset.soon));
   if(t.id === 'call'){ var p = S.clients.find(function(x){ return x.id === S.pid; });
     /* shows the number first; a second tap dials, so a pocket tap never calls */

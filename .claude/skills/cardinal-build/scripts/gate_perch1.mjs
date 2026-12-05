@@ -12,6 +12,8 @@ const require = createRequire(path.join(process.env.PW_HOME || process.cwd(), 'x
 const { chromium } = require('playwright-core');
 const file = path.resolve(process.argv[2] || 'perch/index.html');
 let fails = 0, n = 0;
+/* perch 16 (as perch 10b): at a computer a client opens from the Clients page, through the side panel's Clients row */
+const DESKOPEN16 = async (pg, id) => { await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable button.tname[data-pid="' + id + '"]'); await pg.click('.ctable button.tname[data-pid="' + id + '"]'); };
 const ok = (c, what, detail) => { n++; if (!c) fails++; let d = ''; if (!c && detail !== undefined) { try { d = ' — ' + JSON.stringify(detail).slice(0, 1600); } catch (e) { d = ' — (the detail could not be shown)'; } } console.log((c ? 'PASS ' : 'FAIL ') + what + d); };
 
 const FAKE = () => {
@@ -41,8 +43,16 @@ const FAKE = () => {
   if (window.__lostLate) projects.find(p => p.id === 'e5').checklist = JSON.stringify({ t_Lead: iso(40), t_Approved: iso(30), t_Scheduled: iso(20), t_Lost: iso(5) });
   if (window.__holdLate) Object.assign(projects.find(p => p.id === 'f6'), { stage: 'OnHold', checklist: JSON.stringify({ t_Approved: iso(30), t_OnHold: iso(5) }) });
   if (window.__extra) for (let i = 0; i < window.__extra; i++) projects.push({ id: 'x' + i, name: 'Test Extra ' + i, address: (100 + i) + ' Sample Rd, Dayton, OH', street: (100 + i) + ' Sample Rd', city: 'Dayton', phone: '', stage: 'Lead', checklist: JSON.stringify({ geo: { lat: 39.80 + i * 0.001, lon: -84.19 } }), updated_at: iso(10 + i) });
+  if (window.__projAdd) window.__projAdd.forEach(p => projects.push(Object.assign({ phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(8) }, p)));   /* perch 16 */
   const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
+  /* perch 16, from perch 10a: made-up clients with very long names and addresses, one with no spaces at all, and a crew
+     name with none, only where a check asks for them (?long) */
+  if (location.search.indexOf('long') !== -1) {
+    projects.push({ id: 'l8', name: 'Test Longfellow-Featherstonehaugh/Wolfeschlegelsteinhausen and the Abernathy-Kowalczyk Family Trust', address: '12345 Extraordinarily Long Placeholder Boulevard Northwest, Building C, Unit 9876, Testville Heights, OH 45999', street: '12345 Extraordinarily Long Placeholder Boulevard Northwest, Building C, Unit 9876', city: 'Testville Heights', phone: '(937) 555-0199', stage: 'Scheduled', checklist: JSON.stringify({ trades: ['Roofing', 'Siding', 'Gutters', 'Windows'] }), updated_at: iso(0.5) });
+    projects.push({ id: 'l9', name: 'Testnamewithnospacesatallsoitcannotwrapanywhereonthephonescreen', address: '98765Placeholderstreetnamewithnospacesatallanywhereonthisline, Testville, OH', street: '98765Placeholderstreetnamewithnospacesatallanywhereonthisline', city: 'Testville', phone: '(937) 555-0198', stage: 'Approved', checklist: JSON.stringify({ trades: ['Roofing'] }), updated_at: iso(0.4) });
+    photos.push({ id: 'q0', project_id: 'l9', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'testcrewmemberwithaverylongnameandnospacesatall@cardinal.test', created_at: iso(0.05), source: 'camera', taken_at: iso(0.05) });
+  }
   const calls = { inserts: [], uploads: [], removed: [], updates: [], selects: [], rpcs: [], signed: [] };
   /* perch 13: the past-jobs tables, sample streets only. pi1 is linked to d4; pi2 sits next to a1's house. */
   const who = () => window.__auth ? ((() => { try { return ((JSON.parse(localStorage.getItem('cr-perch-auth') || 'null') || {}).user || {}).email; } catch (e) { return ''; } })() || 'nobody@cardinal.test') : location.search.indexOf('prod') !== -1 ? 'curtis@cardinalrenovations.net' : location.search.indexOf('wide') !== -1 ? 'theo@cardinalrenovations.net' : 'rep@cardinal.test';
@@ -103,7 +113,7 @@ const FAKE = () => {
   const table = (name) => {
     const st = { name, filters: [], lte: null, lim: null, count: false };
     const q = {
-      select(_c, o) { st.count = !!(o && o.count); st.head = !!(o && o.head); calls.selects.push({ table: name, cols: _c, head: st.head }); return q; },
+      select(_c, o) { st.sel = _c; st.count = !!(o && o.count); st.head = !!(o && o.head); calls.selects.push({ table: name, cols: _c, head: st.head }); return q; },
       eq(k, v) { st.filters.push([k, v]); return q; },
       in(k, v) { st.inf = [k, (v || []).map(String)]; return q; },
       lte(k, v) { st.lte = [k, v]; return q; },
@@ -112,12 +122,13 @@ const FAKE = () => {
       order() { return q; },
       limit(n) { st.lim = n; return q; },
       update(patch) { st.patch = patch; return q; },
-      insert(row) { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.inserts.push({ table: name, row, ups: calls.uploads.length, as: window.__auth ? who() : undefined }); if (window.__srvMode && name === 'project_photos') return window.__srv('insert', row); if (name === 'job_messages') { if (window.__noSend) return Promise.resolve({ error: { message: 'no' } }); msgs.push(Object.assign({ id: 'm' + (msgs.length + 1), created_by: 'rep@cardinal.test', created_at: new Date().toISOString(), deleted: false, photo_id: null }, row)); } if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
+      insert(row) { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.inserts.push({ table: name, row, ups: calls.uploads.length, as: window.__auth ? who() : undefined }); if (window.__srvMode && name === 'project_photos') return window.__srv('insert', row); if (name === 'projects') { if (window.__projRefuse) return Promise.resolve({ data: null, error: { code: '42501', message: 'new row violates row-level security policy for table "projects"', details: null, hint: null }, status: 403, statusText: 'Forbidden' }); if (window.__proj5xx > 0) { window.__proj5xx--; return Promise.resolve({ data: null, error: { message: 'Internal Server Error', code: '', details: null, hint: null }, status: 500, statusText: 'Internal Server Error' }); } if (window.__proj502 > 0) { window.__proj502--; return Promise.resolve({ data: null, error: { message: '<html><head><title>502 Bad Gateway</title></head><body>502 Bad Gateway</body></html>', code: '', details: null, hint: null }, status: 502, statusText: 'Bad Gateway' }); } if (projects.some(p => p.id === row.id)) return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "projects_pkey"', details: null, hint: null }, status: 409, statusText: 'Conflict' }); projects.push(Object.assign({ created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, row)); return Promise.resolve({ data: null, error: null, status: 201, statusText: 'Created' }); } if (name === 'job_messages') { if (window.__noSend) return Promise.resolve({ error: { message: 'no' } }); msgs.push(Object.assign({ id: 'm' + (msgs.length + 1), created_by: 'rep@cardinal.test', created_at: new Date().toISOString(), deleted: false, photo_id: null }, row)); } if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
       then(res) {
         if (!navigator.onLine) return Promise.resolve(NOSIG).then(res);
         if (window.__unreach) return new Promise(() => {});   /* bars showing, the database not answering */
         if (window.__srvMode && name === 'project_photos' && !st.srvDone) { st.srvDone = 1; return window.__srv('rows').then(ext => { SRV.rows = ext || []; return q.then(res); }); }
         if (name === 'job_messages' && window.__noChat) return Promise.resolve({ data: null, error: { message: 'relation does not exist' } }).then(res);
+        if (name === 'projects' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters }); const hit = window.__projNoUpd ? [] : projects.filter(p => st.filters.every(([k, v]) => p[k] === v)); hit.forEach(p => Object.assign(p, st.patch)); return Promise.resolve(st.sel != null ? { data: hit.map(p => ({ id: p.id })), error: null, status: 200 } : { data: null, error: null, status: 204 }).then(res); }   /* perch 16: Add name */
         if (name === 'job_messages' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters }); msgs.forEach(m => { if (st.filters.every(([k, v]) => m[k] === v)) Object.assign(m, st.patch); }); return Promise.resolve({ error: null }).then(res); }
         let rows = name === 'job_messages' ? msgs.slice() : name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.concat(SRV.rows) : name === 'inspection_reports' ? reports.slice() : name === 'appointments' ? [{ project_id: 'b2', appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: '2:00 PM', kind: 'Inspection', created_by: 'rep@cardinal.test' }] : [];
         if (name === 'past_installs' && window.__pastErr) return Promise.resolve({ data: null, error: { message: 'offline' } }).then(res);
@@ -249,16 +260,27 @@ await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
 ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Past jobs|Showcase|Cardinal app|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Past jobs, Showcase, Sign out');
-/* perch 8: the drawer lists the clients */
-{ const names = (await page.locator('#drawer .drow[data-dpid] b').allInnerTexts()); ok(names.length >= 6 && names.length <= 8, 'the menu lists the clients themselves', names);
-  ok((await page.locator('#drawer [data-dsort]').allInnerTexts()).join('|') === 'Nearby|Recent|A\u2013Z' && await page.locator('#drawer #dStage').count() === 1, 'with Nearby, Recent, A\u2013Z and a stage filter');
-  await page.click('#drawer [data-dsort="az"]'); const az = await page.locator('#drawer .drow[data-dpid] b').allInnerTexts(); ok(az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') && await page.locator('#drawer [data-dsort="az"][aria-pressed="true"]').count() === 1, 'A\u2013Z sorts the drawer by name', az);
-  const all = az.length; await page.selectOption('#drawer #dStage', 'Lost'); const lost = await page.locator('#drawer .drow[data-dpid] b').allInnerTexts(); ok(lost.length >= 1 && lost.length < all && /Test Elm/.test(lost.join('|')), 'the stage filter narrows the drawer', lost);
-  await page.selectOption('#drawer #dStage', ''); await page.click('#drawer [data-dsort="recent"]');
-  const bb = await page.locator('#drawer .drow >> nth=0').boundingBox(); ok(bb && bb.height >= 44, 'a client row is a full-size target');
-  const first = await page.locator('#drawer .drow[data-dpid] >> nth=0').getAttribute('data-dpid'); await page.click('#drawer .drow[data-dpid] >> nth=0'); await page.waitForSelector('.status');
-  ok(await page.locator('#drawer').count() === 0 && !!first, 'tapping a client closes the menu and opens them');
-  await page.click('.top [data-back]'); await page.waitForSelector('#menuBtn, .tab'); await page.click('#menuBtn'); await page.waitForSelector('#drawer'); }
+/* perch 16, from perch 10a (Theo, 5 Dec: "Menu opens too wide and there shouldn't be a list of clients on the menu
+   bar"): on a phone the menu is the menu - no client list - at most 300px and 78% of the screen, so a strip of the page
+   shows to tap and close it; its Clients row opens the full Clients page. The computer side panel has no client list
+   either (checked at a desk below). */
+{ const m = await page.evaluate(() => { const d = document.getElementById('drawer'); return { rows: d.querySelectorAll('.drow,[data-dpid]').length, chips: d.querySelectorAll('[data-dsort],.chip').length, sel: d.querySelectorAll('select,input').length, lab: [...d.querySelectorAll('.lab')].some(l => l.textContent.trim() === 'Clients'), names: /Test (Alder|Birch|Cedar|Dogwood|Elm|Fir|Gum)/.test(d.innerText) }; });
+  ok(m.rows === 0 && m.chips === 0 && m.sel === 0 && !m.lab && !m.names, 'perch 16 (1): the phone menu has no client list: no Clients heading, no Nearby/Recent/A–Z, no stage picker, no client names (as perch 10a)', m);
+  const fit = [];
+  for (const w of [375, 390, 430]) { await page.setViewportSize({ width: w, height: 844 }); await page.waitForTimeout(60);
+    fit.push(await page.evaluate(() => { const d = document.getElementById('drawer'), r = d.getBoundingClientRect(), cut = [];
+      d.querySelectorAll('*').forEach(e => { if (![...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim()) || !e.getClientRects().length) return; const q = e.getBoundingClientRect(); if (q.left < Math.max(0, r.left) - 0.5 || q.right > Math.min(innerWidth, r.right) + 0.5 || (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible')) cut.push(e.textContent.trim().slice(0, 24)); });
+      return { w: innerWidth, left: r.left, width: Math.round(r.width * 10) / 10, cut }; })); }
+  ok(fit.every(f => Math.abs(f.left) < 0.5 && f.width <= 300 && f.width <= f.w * 0.78 + 0.05 && !f.cut.length), 'perch 16 (1): the phone menu is at most 300px and 78% of the screen at 375, 390 and 430, starts at the left edge and cuts no text off (as perch 10a)', fit);
+  ok(/\.drawer\{[^}]*env\(safe-area-inset-left[^}]*\}/.test(src), 'perch 16 (1): the phone menu makes room for the safe area on the left (as perch 10a)');
+  await page.setViewportSize({ width: 375, height: 844 }); await page.mouse.click(375 - 40, 420);
+  let shut = true; try { await page.waitForFunction(() => !document.getElementById('drawer'), null, { timeout: 2000 }); } catch (e) { shut = false; }
+  ok(shut, 'perch 16 (1): on the narrowest phone a tap on the strip of page beside the menu closes it (as perch 10a)');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForFunction(() => !document.getElementById('drawer')).catch(() => {});
+  await page.click('#menuBtn'); await page.waitForSelector('#drawer'); await page.click('#drawer [data-go="list"]');
+  let cl = null; try { await page.waitForSelector('#rows .client', { timeout: 3000 }); cl = await page.evaluate(() => ({ h1: (document.querySelector('.top h1') || {}).textContent, n: document.querySelectorAll('#rows .client').length, drawer: !!document.getElementById('drawer'), view: window.Perch.state.view })); } catch (e) { cl = { err: String(e).slice(0, 80) }; }
+  ok(!!cl && cl.h1 === 'Clients' && cl.n === 7 && !cl.drawer && cl.view === 'list', 'perch 16 (1): the menu\'s Clients row opens the full Clients page, with all 7 clients (as perch 10a)', cl);
+  await page.click('#menuBtn'); await page.waitForSelector('#drawer'); }
 { const l = page.locator('#drawer a#toCrm'); const bb = await l.boundingBox(); ok(await l.getAttribute('href') === '/' && bb && bb.height >= 44, 'the menu has a link back to the Cardinal app, a full-size target'); }
 await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');
 ok(/Rep added \d+ photos/.test(await page.locator('#rec').innerText()) && /Test Alder/.test(await page.locator('#rec').innerText()), 'Recents groups the newest photos by who and client');
@@ -444,40 +466,69 @@ try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pagee
   ok((await pg.locator('#chatlist').textContent()).includes('not switched on') && await pg.locator('#chatfoot').isHidden(), 'with no chat table yet the page says so and offers no box to type in');
   await pg.close(); } catch (e) { ok(false, 'the chat checks could not run on this build: ' + String(e).slice(0, 140)); }
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('chat desk: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
   const d0 = await pg.locator('#chat').count();
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .cmsg');
   const d1 = await pg.evaluate(() => { const c = document.getElementById('chat').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(), t = document.querySelector('.dtop').getBoundingClientRect(); return { cw: Math.round(c.width), right: Math.round(innerWidth - c.right), wrapClear: w.right <= c.left + 1, tabClear: t.right <= c.left + 1, row: document.querySelectorAll('.chatrow').length, n: document.querySelectorAll('#chat .cmsg').length, wide: document.documentElement.scrollWidth <= innerWidth }; });
   ok(d0 === 0 && d1.cw === 400 && d1.right === 0 && d1.wrapClear && d1.tabClear && d1.row === 0 && d1.n === 2 && d1.wide, 'at a desk a client page has the chat as a panel on the right, and the page and top bar stop short of it', { d0, d1 });
   await pg.fill('#chatmsg', 'From the desk'); await pg.press('#chatmsg', 'Enter'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 3);
-  await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
+  await DESKOPEN16(pg, 'c3'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
   ok((await pg.locator('#chat .mtx').textContent()) === 'Other client', 'Enter sends at a desk, and opening another client swaps the panel to that client\'s notes');
   await pg.click('[data-go="home"]'); await pg.waitForSelector('#home .pcard');
   ok(await pg.locator('#chat').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-chat'))), 'away from a client the panel is gone');
   await pg.close(); } catch (e) { ok(false, 'the chat checks could not run on this build: ' + String(e).slice(0, 140)); }
 /* perch 9: the desk layout */
 { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
-  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: document.getElementById('menuBtn') ? getComputedStyle(document.getElementById('menuBtn')).display : 'none', scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow[data-dpid]').length }; });
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
+  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: document.getElementById('menuBtn') ? getComputedStyle(document.getElementById('menuBtn')).display : 'none', scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow,#side [data-dpid]').length }; });
   ok(m.side[0] === 0 && m.side[1] === 340 && m.wrap[0] >= 340 && m.wrap[1] > 2800 && !m.scrim, 'at a desk the menu is a fixed side panel and the page takes the rest of the width', m);
-  ok(m.menu === 'none' && m.rows === 7, 'the side panel lists every client and the Menu button is not needed', m);
-  await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.status');
-  ok(await pg.locator('#side').count() === 1 && await pg.locator('#side .drow[data-dpid="c3"][aria-current="true"]').count() === 1, 'opening a client keeps the panel, with that client marked');
+  ok(m.menu === 'none' && m.rows === 0, 'perch 16 (1): the side panel is the menu only, with no client list (as perch 10b), and the Menu button is not needed', m);
+  await DESKOPEN16(pg, 'c3'); await pg.waitForSelector('.status');
+  ok(await pg.locator('#side').count() === 1 && await pg.locator('#side [data-go="list"][aria-current="page"]').count() === 1 && await pg.locator('#side .drow,#side [data-dpid]').count() === 0, 'perch 16 (1): opening a client keeps the panel, with Clients marked and no client rows (as perch 10b)');
   const wv = await pg.evaluate(() => { const q = s => document.querySelector(s), n = q('.dname'), b = q('.dacts'), t = q('#gal .ph'); if (!n || !b || !t) return { missing: [n ? '' : '.dname', b ? '' : '.dacts', t ? '' : '#gal .ph'].filter(Boolean).join() }; const nr = n.getBoundingClientRect(), br = b.getBoundingClientRect(); return { gap: Math.round(br.left - nr.right), tile: Math.round(t.getBoundingClientRect().width) }; });
   ok(wv.gap >= 0 && wv.gap <= 40 && wv.tile >= 280, 'on the wide monitor the buttons sit beside the name and the photos grow with the screen', wv);
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(250);
   ok(await pg.locator('#side').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-side'))), 'narrowed to a phone, the panel is gone');
   ok(await pg.locator('.dtop').count() === 0 && await pg.locator('.tabbar #shoot').count() === 1 && await pg.locator('.chatrow').count() === 1, 'narrowed to a phone, the client page redraws in the phone layout: bottom bar, camera, chat row');
   await pg.close(); }
+/* perch 16, from perch 10b (Theo, 5 Dec, at his computer: "If we could have the left side menu like this. No list of
+   clients and addresses."): on a computer too the side panel is the menu only; the list, its sorting and its stage
+   filter are on the Clients page, one tap away on the Clients row in the panel */
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk 10b: ' + String(e)));
+  const PANEL = () => { const d = document.getElementById('side'); if (!d) return null; const t = d.innerText, labs = [...d.querySelectorAll('.lab')].map(l => l.textContent.trim()), first = d.querySelector('.mrow'), who = d.querySelector('.who');
+    return { w: innerWidth, mouse: matchMedia('(hover:hover) and (pointer:fine)').matches, menuBtn: document.getElementById('menuBtn') ? getComputedStyle(document.getElementById('menuBtn')).display : 'none', rows: d.querySelectorAll('.drow,[data-dpid]').length, chips: d.querySelectorAll('.chip,[data-dsort]').length, sel: d.querySelectorAll('select,input').length,
+      lab: labs.includes('Clients'), firstLab: labs[0], names: /Test (Alder|Birch|Cedar|Dogwood|Elm|Fir|Gum)/.test(t), addr: /Alder Way|Birch Rd|Cedar Ct|Dayton|Kettering|Vandalia|Troy/.test(t),
+      mrows: [...d.querySelectorAll('.mrow')].map(e => e.textContent.replace(/\d+$/, '').trim()).join('|'), gap: first && who ? Math.round(first.getBoundingClientRect().top - who.getBoundingClientRect().bottom) : null }; };
+  const panels = [];
+  for (const [w, h] of [[1194, 834], [1440, 900], [1720, 1000], [3440, 1440]]) { await pg.setViewportSize({ width: w, height: h }); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow'); panels.push(await pg.evaluate(PANEL)); }
+  ok(panels.length === 4 && panels.every(p => p && p.mouse && p.menuBtn === 'none' && p.rows === 0 && p.chips === 0 && p.sel === 0 && !p.lab && !p.names && !p.addr && p.firstLab === 'Work' && p.gap <= 60 && p.mrows === 'Home|Clients|Recents|Map|Checklists|To OK|Past jobs|Showcase|Cardinal app|Sign out'), 'perch 16 (1): on a computer with a mouse, at 1194, 1440, 1720 and 3440, the side panel is the menu only: no Clients heading, no sort chips, no stage picker, no client names or addresses, the Work rows right under the name (as perch 10b)', panels);
+  const SIGNOUT = () => { const d = document.getElementById('side'), b = d.querySelector('[data-go="signout"]').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { w: innerWidth, h: innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), scrolled: d.scrollTop, hit: !!(at && at.closest('[data-go="signout"]')) }; };
+  const outs = [];
+  for (const [w, h] of [[3440, 1440], [1720, 1000]]) { await pg.setViewportSize({ width: w, height: h }); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow'); outs.push(await pg.evaluate(SIGNOUT)); }
+  ok(outs.length === 2 && outs.every(o => o.scrolled === 0 && o.top >= 0 && o.bottom <= o.h && o.hit), 'perch 16 (1): Sign out is on the screen without scrolling the panel at 3440x1440 and 1720x1000, and nothing covers it (as perch 10b)', outs);
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable');
+  const NAMES = () => [...document.querySelectorAll('.ctable tbody .tname')].map(b => (b.children[1] || {}).textContent || '');
+  const lst = await pg.evaluate(() => ({ h1: document.querySelector('.top h1').textContent, page: document.querySelectorAll('.ctable tbody tr').length, panel: document.querySelectorAll('#side .drow,#side [data-dpid]').length, cur: !!document.querySelector('#side [data-go="list"][aria-current="page"]'), n: (document.querySelector('#side [data-go="list"] .n') || {}).textContent }));
+  ok(lst.h1 === 'Clients' && lst.page === 7 && lst.panel === 0 && lst.cur && lst.n === '7', 'perch 16 (1): at 1720x1000 the Clients row in the panel (with its count, 7) opens the Clients page with all 7 clients, listed once: in the page, not again in the panel (as perch 10b)', lst);
+  await pg.click('[data-tsort="az"]'); await pg.waitForSelector('th[aria-sort] [data-tsort="az"]'); const az = await pg.evaluate(NAMES);
+  await pg.click('#stageChip'); await pg.click('#pick [data-stage="Lost"]'); const lost = await pg.evaluate(NAMES);
+  await pg.click('#stageChip'); await pg.click('#pick [data-stage=""]'); const back = await pg.locator('.ctable tbody tr').count();
+  const panel2 = await pg.evaluate(() => document.querySelectorAll('#side .drow,#side [data-dpid],#side [data-dsort],#side select').length);
+  ok(az.length === 7 && (az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') || az.join('|') === az.slice().sort((x, y) => y.localeCompare(x)).join('|')) && lost.join('|') === 'Test Elm' && back === 7 && panel2 === 0, 'perch 16 (1): at a computer the Clients page sorts by name and its Stage sheet narrows it to Lost and back to all 7, while the panel stays the menu only (as perch 10b)', { az, lost, back, panel2 });
+  await DESKOPEN16(pg, 'c3'); await pg.waitForSelector('.status');
+  const prof = await pg.evaluate(() => ({ side: document.querySelectorAll('#side').length, cur: [...document.querySelectorAll('#side [aria-current]')].map(e => e.textContent.replace(/\d+$/, '').trim()).join('|'), rows: document.querySelectorAll('#side .drow,#side [data-dpid]').length }));
+  ok(prof.side === 1 && prof.cur === 'Clients' && prof.rows === 0, 'perch 16 (1): opening a client keeps the panel as the menu, with Clients marked and no client rows (as perch 10b)', prof);
+  await pg.close(); } catch (e) { ok(false, 'perch 16 (1): the desk menu checks could not run on this build: ' + String(e).slice(0, 160)); }
 /* perch 11: no take-photo buttons at a computer (wide + mouse); a phone and an iPad keep them */
 const CLICKS = () => { window.__clicked = []; const c = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { window.__clicked.push(this.id); if (this.type !== 'file') return c.call(this); }; };
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); await pg.addInitScript(CLICKS); pg.on('pageerror', e => errs.push('nocam: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
   const h = await pg.evaluate(() => ({ shoot: document.querySelectorAll('#shoot').length, cam: [...document.querySelectorAll('[data-cam]')].filter(e => e.offsetParent).length, top: document.querySelectorAll('.dtop #dq').length, bar: document.querySelectorAll('.tabbar').length }));
   ok(h.shoot === 0 && h.cam === 0 && h.top === 1 && h.bar === 0, 'at a computer Home has no take-photo button: no bottom bar, a search bar on top, no camera on the client cards', h);
   await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable');
   ok(await pg.locator('#shoot').count() === 0 && await pg.locator('.cardcam').count() === 0, 'at a computer the Clients table has no camera buttons');
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('.status');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('.status');
   ok(await pg.locator('#shoot').count() === 0 && await pg.locator('#upBtn').count() === 1, 'at a computer a client page has no camera button, and a small Upload button by Gallery');
   await pg.click('#upBtn'); await pg.waitForTimeout(200);
   const u = await pg.evaluate(() => ({ clicked: window.__clicked.slice(), sheet: !!document.getElementById('pick') }));
@@ -496,6 +547,12 @@ try { const c2 = await browser.newContext({ viewport: { width: 1194, height: 834
   ok(i.shoot === 1 && i.coarse, 'an iPad (touch, 1194 wide) keeps the camera button', i);
   const ip = await pg.evaluate(() => ({ side: document.querySelectorAll('#side').length, top: document.querySelectorAll('.dtop').length, bar: document.querySelectorAll('.tabbar').length }));
   ok(ip.side === 0 && ip.top === 0 && ip.bar === 1, 'an iPad keeps the phone layout: it is shown to homeowners, so no list of every client and no team chat', ip);
+  /* perch 16 (as perch 10a): its menu is the slide-out one, at most 300px, with no client list, held sideways and upright */
+  const LIST16 = () => { const d = document.getElementById('drawer'); return d && { rows: d.querySelectorAll('.drow,[data-dpid]').length, chips: d.querySelectorAll('[data-dsort],.chip').length, sel: d.querySelectorAll('select,input').length, lab: [...d.querySelectorAll('.lab')].some(l => l.textContent.trim() === 'Clients'), mrows: d.querySelectorAll('.mrow').length, width: Math.round(d.getBoundingClientRect().width), side: document.body.classList.contains('has-side') }; };
+  await pg.tap('#menuBtn'); await pg.waitForSelector('#drawer'); const across = await pg.evaluate(LIST16);
+  ok(!!across && !across.side && across.rows === 0 && across.chips === 0 && across.sel === 0 && !across.lab && across.mrows >= 6 && across.width <= 300, 'perch 16 (1): a touch iPad held sideways (1194px) opens the slide-out menu, at most 300px, with no client list: no Clients heading, no chips, no stage picker, no client rows (as perch 10a)', across);
+  await pg.evaluate(() => { const s = document.getElementById('scrim'); if (s) s.click(); }); await pg.setViewportSize({ width: 834, height: 1194 }); await pg.waitForTimeout(250); await pg.tap('#menuBtn'); await pg.waitForSelector('#drawer'); const upright = await pg.evaluate(LIST16);
+  ok(!!upright && upright.rows === 0 && upright.chips === 0 && upright.sel === 0 && !upright.lab && upright.mrows >= 6 && upright.width <= 300, 'perch 16 (1): turned upright (834px) the iPad gets the same menu, at most 300px, with no client list (as perch 10a)', upright);
   await c2.close(); } catch (e) { ok(false, 'the iPad camera check could not run on this build: ' + String(e).slice(0, 140)); }
 { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
   const s1 = await pg.locator('#shoot').count(); await pg.click('[data-go="list"]'); await pg.waitForSelector('.card.client');
@@ -503,7 +560,7 @@ try { const c2 = await browser.newContext({ viewport: { width: 1194, height: 834
   await pg.close(); }
 /* perch 12: the computer layout is its own design (Theo, 4 Dec); the phone checks above are unchanged */
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk12: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
   const h = await pg.evaluate(() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }; const m = r('#home .dmain'), c = r('#home .dcol'), t = r('.dtop');
     return { bar: document.querySelectorAll('.tabbar').length, top: !!t && Math.round(t.top) === 0 && Math.round(t.left) === 340, cols: !!m && !!c && c.left >= m.right && Math.abs(c.top - m.top) < 40, today: (document.getElementById('dtoday') || {}).innerText || '', upd: !!document.querySelector('.dcol #hupd'), home: document.querySelectorAll('#side .mrow[data-go="home"][aria-current="page"]').length }; });
   ok(h.bar === 0 && h.top && h.home === 1, 'at a computer there is no bottom bar: a search bar runs across the top, and Home is a row in the side menu', h);
@@ -555,10 +612,10 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   await pg.close(); } catch (e) { ok(false, 'the perch 12 computer-layout checks could not run on this build: ' + String(e).slice(0, 160)); }
 /* perch 12, second part: what the 20-judge audit found */
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('race: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
-  const order = await pg.evaluate(() => { const m = document.querySelector('#side .mrow[data-go="map"]'), d = document.querySelector('#side .drow[data-dpid]'), o = [...document.querySelectorAll('#side .mrow')].find(x => /Sign out/.test(x.textContent)); return { mapFirst: !!m && !!d && m.getBoundingClientRect().top < d.getBoundingClientRect().top, out: !!o && o.getBoundingClientRect().bottom <= innerHeight }; });
-  ok(order.mapFirst && order.out, 'the side panel puts Home, Clients, Recents and Map above the client list, and Sign out stays on screen', order);
-  await pg.evaluate(() => { window.__slow = 'a1'; }); await pg.click('#side .drow[data-dpid="a1"]'); await pg.click('#side .drow[data-dpid="c3"]');
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
+  const order = await pg.evaluate(() => { const rows = [...document.querySelectorAll('#side .mrow')], o = rows.find(x => /Sign out/.test(x.textContent)); return { first: rows.slice(0, 4).map(x => x.textContent.replace(/\d+$/, '').trim()).join('|'), list: document.querySelectorAll('#side .drow,#side [data-dpid]').length, out: !!o && o.getBoundingClientRect().bottom <= innerHeight }; });
+  ok(order.first === 'Home|Clients|Recents|Map' && order.list === 0 && order.out, 'the side panel puts Home, Clients, Recents and Map first, lists no clients (perch 16, as perch 10b), and Sign out stays on screen', order);
+  await pg.evaluate(() => { window.__slow = 'a1'; }); await DESKOPEN16(pg, 'a1'); await DESKOPEN16(pg, 'c3');
   await pg.waitForSelector('#chat .status'); await pg.waitForTimeout(900);
   const r = await pg.evaluate(() => ({ pid: window.Perch.state.pid, h1: (document.querySelector('.dname h1') || {}).textContent, photos: window.Perch.state.photos.map(x => x.project_id).filter((v, i, a) => a.indexOf(v) === i), tiles: document.querySelectorAll('#gal .ph').length }));
   ok(r.pid === 'c3' && r.h1 === 'Test Cedar' && r.photos.join() === 'c3' && r.tiles === 1, 'clicking a second client before the first has loaded never shows the first family\'s photos under the second name', r);
@@ -576,14 +633,14 @@ try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pagee
   ok(dot === '1', 'the status bar draws each dot above the line', dot);
   await pg.close(); } catch (e) { ok(false, 'the lock checks could not run on this build: ' + String(e).slice(0, 160)); }
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('admin list: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href + '?wide'); await pg.waitForSelector('#side .drow');
+  await pg.goto(pathToFileURL(file).href + '?wide'); await pg.waitForSelector('#side .mrow');
   const cp = await pg.evaluate(() => [...document.querySelectorAll('.dmain .hsec .chip')].map(b => parseFloat(getComputedStyle(b).paddingRight)));
   ok(cp.length === 3 && cp.every(p => p >= 12), 'at a computer the Home chips keep their padding (the selected one does not touch its edge)', cp);
   await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable', { timeout: 5000 });
   ok(await pg.locator('.ctable tbody tr').count() >= 5, 'at a computer an admin\'s Clients row opens the client table, not the Today cards');
   await pg.close(); } catch (e) { ok(false, 'at a computer an admin\'s Clients row opens the client table (could not: ' + String(e).slice(0, 120) + ')'); }
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('ultrawide: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
   const uw = await pg.evaluate(() => { const c = document.querySelector('#home .dcol'), k = document.querySelector('#home .pcard'); if (!c || !k) return { missing: [c ? '' : '.dcol', k ? '' : '.pcard'].filter(Boolean).join() }; return { gap: Math.round(innerWidth - c.getBoundingClientRect().right), card: Math.round(k.getBoundingClientRect().width) }; });
   ok(!uw.missing && uw.gap <= 40 && uw.card >= 250 && uw.card <= 420, 'on a 3440-wide monitor Home runs the full width (no blank band on the right) and the client cards stay a sensible size', uw);
   await pg.close(); } catch (e) { ok(false, 'the 3440-wide Home check could not run: ' + String(e).slice(0, 120)); }
@@ -603,7 +660,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 15 · never lose a photo · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 16 · new job from the camera · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -769,7 +826,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   ok(o5.length === 1 && o5[0].pid === 'h8' && o5[0].mark === 'after' && o5[0].src === 'library' && o6.rows === 0 && /After photo/.test(o6.none), 'the photo is saved marked After, and back on To OK the job has left the list', { o5, o6 });
   await pg.close(); } catch (e) { ok(false, 'perch 13 To OK checks could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 admin: ' + String(e)));
-  await pg.goto(P13 + '?wide'); await pg.waitForSelector('#side .drow'); await pg.waitForTimeout(200);
+  await pg.goto(P13 + '?wide'); await pg.waitForSelector('#side .mrow'); await pg.waitForTimeout(200);
   const a0 = await pg.evaluate(() => ({ padmin: window.Perch.state.padmin, past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length }));
   await pg.hover('#side .mrow[data-go="past"]'); await pg.waitForFunction(() => /^\d+$/.test(((document.querySelector('#side .mrow[data-go="past"] .n') || {}).textContent) || ''));
   await pg.click('#side .mrow[data-go="past"]'); await pg.waitForSelector('.pgrid .prow');
@@ -789,7 +846,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
   await pg.click('#padBtn'); await pg.click('#side .mrow[data-go="past"]'); await pg.click('.pgrid .prow[data-past="pi1"]'); await pg.waitForSelector('#padBtn');
   const a4 = await pg.evaluate(() => ({ exp: document.getElementById('padBtn').getAttribute('aria-expanded'), hidden: document.getElementById('padBox').hidden, sel: window.__calls.selects.filter(x => x.table === 'past_installs_private').length }));
   ok(a4.exp === 'false' && a4.hidden && a4.sel === 1, 'opened again it starts closed (it never opens by itself)', a4);
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat #showBtn');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn');
   await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
   const a5 = await pg.evaluate(() => { const r = document.getElementById('pick').getBoundingClientRect(); return { mid: Math.round(r.left + r.width / 2 - innerWidth / 2), w: Math.round(r.width), past: document.querySelectorAll('#pick [data-past], #pick #padBtn').length, text: document.getElementById('pick').innerText, sel: window.__calls.selects.filter(x => x.table === 'past_installs_private').length }; });
   const cv1 = await pg.evaluate(COVER), df4 = await pg.evaluate(FLOOR, '#pick');
@@ -1018,7 +1075,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   await pg.close();
   const pw = await ctx.newPage(); pw.setDefaultTimeout(5000); await pw.setViewportSize({ width: 1400, height: 900 }); await pw.addInitScript(FAKE); pw.on('pageerror', e => errs.push('p13f reach desk: ' + String(e)));
   await T('the admin-card Back check at a computer', async () => {
-    await pw.goto(P13 + '?wide'); await pw.waitForSelector('#side .drow'); await pw.waitForTimeout(200);
+    await pw.goto(P13 + '?wide'); await pw.waitForSelector('#side .mrow'); await pw.waitForTimeout(200);
     await pw.hover('#side .mrow[data-go="past"]'); await pw.waitForTimeout(200); await pw.click('#side .mrow[data-go="past"]'); await pw.waitForSelector('#plist .prow[data-past="pi1"]');
     await pw.click('#plist .prow[data-past="pi1"]'); await pw.waitForSelector('.pfact'); rb.dlist = await pw.evaluate(PJ);
     await pw.click('.pfact [data-pclient="d4"]'); await pw.waitForSelector('#pcolour .pcolr');
@@ -1249,10 +1306,10 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   ok(!!sw.end && sw.n === 12 && sw.end.room > 100 && sw.end.scrolled > 100 && sw.end.inPick && sw.end.inView && sw.end.onTop && sw.end.title && sw.end.band === 'header' && !!sw.closed && !sw.closed.pick, 'perch 13g: on a phone Show a customer\'s title and X stay in view (not covered, no row showing above them) with the list scrolled to its end, and that X closes it', { n: sw.n, end: sw.end, closed: sw.closed });
   await pg.close(); } catch (e) { ok(false, 'perch 13g: the long-street and header checks could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setViewportSize({ width: 1400, height: 900 }); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13g desk: ' + String(e)));
-  await pg.goto(P13); await pg.waitForSelector('#side .drow');
+  await pg.goto(P13); await pg.waitForSelector('#side .mrow');
   const dk = { taps: [] };
   await T('the tap-outside check (computer)', async () => {
-    await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+    await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
     for (const pt of [[700, 30], [150, 450], [1300, 450], [700, 885]]) {
       const hit = await pg.evaluate(HIT, pt); await pg.mouse.click(pt[0], pt[1]); await pg.waitForTimeout(150);
       const o = await pg.evaluate(SCOPEN); dk.taps.push(Object.assign({ at: pt.join(','), hit }, o));
@@ -1287,7 +1344,7 @@ try { const c3 = await browser.newContext({ viewport: { width: 1194, height: 834
   ok(!!ip.sheet && ip.desk === 0 && ip.sheet.vw === 1194 && ip.sheet.w >= 560 && ip.sheet.w <= 660 && Math.abs(ip.sheet.mid) <= 2 && Math.abs(ip.sheet.bottom) <= 1 && ip.sheet.gap <= 620, 'perch 13g: on an iPad (touch, 1194 wide, the phone layout) the bottom sheet is about 640 px wide and centred, so a roof\'s Directions sits beside its street, not ~1000 px from it', ip);
   await c3.close(); } catch (e) { ok(false, 'perch 13g: the wide touch screen check could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setViewportSize({ width: 1400, height: 900 }); await pg.addInitScript(() => { window.__thumbs = true; }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('p13g hero: ' + String(e)));
-  await pg.goto(P13); await pg.waitForSelector('#side .drow');
+  await pg.goto(P13); await pg.waitForSelector('#side .mrow');
   const hz = {};
   const STRIP = () => [...document.querySelectorAll('#pjstrip figure')].map(f => { const i = f.querySelector('img'); return i ? ((i.getAttribute('src') || '').split('#')[1] || '') + '>' + ((i.getAttribute('data-full') || '').split('#')[1] || '') : '(none)'; });
   await T('the first-photo check (computer)', async () => {
@@ -1311,7 +1368,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setViewportSize({ width: 1400, height: 900 }); await pg.addInitScript(() => { window.__thumbs = true; window.__badFull = 'past-installs/pi1/after.jpg'; }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('p13g hero fallback: ' + String(e)));
   const hb = {};
   await T('the first-photo fallback check (computer)', async () => {
-    await pg.goto(P13); await pg.waitForSelector('#side .drow');
+    await pg.goto(P13); await pg.waitForSelector('#side .mrow');
     await pg.hover('#side .mrow[data-go="past"]'); await pg.waitForTimeout(200); await pg.click('#side .mrow[data-go="past"]'); await pg.waitForSelector('#plist .prow[data-past="pi1"]');
     await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForFunction(() => document.querySelectorAll('#pjstrip img').length === 3);
     await pg.waitForFunction(() => { const i = document.querySelector('#pjstrip figure img'); return !!i && i.complete && (i.naturalWidth > 0 || /after\.jpg$/.test(i.getAttribute('src') || '')); });
@@ -1416,10 +1473,10 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setViewportSize({ width: 1400, height: 900 }); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); await pg.addInitScript(WATCH); pg.on('pageerror', e => errs.push('p13g reload desk: ' + String(e)));
   const rd = {};
   await T('the reload check (computer, admin)', async () => {
-    await pg.goto(P13 + '?wide=1'); await pg.waitForSelector('#side .drow');
-    await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow'); rd.u0 = await pg.evaluate(() => location.href);
+    await pg.goto(P13 + '?wide=1'); await pg.waitForSelector('#side .mrow');
+    await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow'); rd.u0 = await pg.evaluate(() => location.href);
     await pg.evaluate(() => sessionStorage.setItem('p13gwatch', '1'));
-    await pg.reload(); await pg.waitForFunction(() => document.querySelector('#pick.scs .scrow') || (document.querySelector('#side .drow') && !document.body.classList.contains('scs-on')));
+    await pg.reload(); await pg.waitForFunction(() => document.querySelector('#pick.scs .scrow') || (document.querySelector('#side .mrow') && !document.body.classList.contains('scs-on')));
     await pg.waitForTimeout(400); rd.after = await pg.evaluate(RLST); rd.admin = await pg.evaluate(() => window.Perch.state.padmin === true);
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); rd.esc = await pg.evaluate(RLST);
   });
@@ -1506,8 +1563,8 @@ await RUN('the sign-in screen', { __signedOut: true }, [], async (pg, o) => {
   await pg.click('#menuBtn'); await pg.waitForSelector('#drawer .mrow'); await S_('menu', '#drawer'); await pg.click('#drawer [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
 }, c2); await c2.close(); } }
 await RUN('the computer screens', {}, [SEED13], async (pg) => { const a = sw.desk, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, false);
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
   await pg.click('#gal .ph >> nth=1'); await pg.waitForSelector('#viewer .vside'); await S_('the photo viewer', '#viewer'); await pg.click('#vClose'); await pg.waitForFunction(() => !document.getElementById('viewer'));
   await pg.click('#chat #showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await S_('Show a customer', '#pick'); await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
   await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable'); await S_('Clients', '#app');
@@ -1516,8 +1573,8 @@ await RUN('the computer screens', {}, [SEED13], async (pg) => { const a = sw.des
   await pg.click('#side [data-go="took"]'); await pg.waitForSelector('.took'); await S_('To OK', '#app');
 }, ctx, DESK);
 await RUN('the 3440-wide screens', {}, [SEED13], async (pg) => { const a = sw.wide, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, false);
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
   await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
 }, ctx, WIDE);
 ok(CLEANC(sw.phone) && sw.phone.n >= 19 && sw.phone.soonN > 0, 'perch 14 (1, 6): on a phone every text on every screen (' + PHONE_SCREENS + ') is 4.5:1 or more on its background, and every Soon tag is 4.5:1 or more, 11.5px or more and not faded', SWD(sw.phone));
@@ -1552,12 +1609,12 @@ ok(K1.acts === 'Call: rgb(25, 45, 67)|Text: rgb(25, 45, 67)|Send: rgb(255, 255, 
 { const OLD = ['#2C3742', '#F3F1EC', '#FAF9F5', '#1E2328', '#5B646E', '#E7E3DB', '#2F6FB3', '#E0A400', '#D9D5CC', '#C9A227', '#F5B301', '#8A1F1F', '#0B0D0F', '#3A4754', '#C4BDB1', '#2A2F35', '#EAF0F6', 'rgba(30,35,40', 'rgba(17,20,23', 'rgba(11,13,15', 'rgba(44,55,66'], hit = OLD.filter(h => src.toUpperCase().includes(h.toUpperCase()));
   ok(hit.length === 0, 'perch 14 (1): no colour of the old palette is left anywhere in the file (styles, inline styles, map pins, drawings)', hit); }
 await RUN('the colours (computer)', { __more: true }, [], async (pg, k) => {
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .status'); await pg.waitForSelector('#gal .ph');
-  Object.assign(k, await pg.evaluate(() => { const cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; }, side = cs('#side'), cur = cs('#side .drow[aria-current="true"]'), sm = cs('#side .drow small'), lab = cs('#side .lab'), up = cs('#upBtn'), call = cs('#call'), okn = cs('#side .mrow[data-go="took"] .n');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .status'); await pg.waitForSelector('#gal .ph');
+  Object.assign(k, await pg.evaluate(() => { const cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; }, side = cs('#side'), cur = cs('#side .mrow[aria-current="page"]'), sm = cs('#side .who small'), lab = cs('#side .lab'), up = cs('#upBtn'), call = cs('#call'), okn = cs('#side .mrow[data-go="took"] .n');
     return { side: side ? side.backgroundColor : '', cur: cur ? cur.backgroundColor : '', edge: cur ? cur.boxShadow : '', small: sm ? sm.color : '', lab: lab ? lab.color : '', up: up ? [up.backgroundColor, up.color].join(' / ') : '', call: call ? [call.backgroundColor, call.color].join(' / ') : '', okn: okn ? [okn.backgroundColor, okn.color].join(' / ') : '', head: ((document.querySelector('#chat .chathead') || {}).textContent || '').replace(/\s+/g, ' ').trim() }; }));
 }, ctx, DESK);
 { const k = LD['the colours (computer)'] || {};
-  ok(k.side === NAVY && /^rgba\(12, 232, 214, 0\.(1[2-9]|2)\d*\)$/.test(k.cur || '') && /rgb\(12, 232, 214\)/.test(k.edge || '') && k.small === 'rgb(180, 192, 205)' && k.lab === 'rgb(180, 192, 205)' && k.up === PRI && k.call === NAVY + ' / rgb(255, 255, 255)' && k.okn === 'rgb(207, 17, 36) / rgb(255, 255, 255)', 'perch 14 (1): at a computer the side panel is navy with light text, the client open is marked with a teal tint, the To OK count is a red badge; Upload is blue and Call navy', k); }
+  ok(k.side === NAVY && /^rgba\(12, 232, 214, 0\.(1[2-9]|2)\d*\)$/.test(k.cur || '') && /rgb\(12, 232, 214\)/.test(k.edge || '') && k.small === 'rgb(180, 192, 205)' && k.lab === 'rgb(180, 192, 205)' && k.up === PRI && k.call === NAVY + ' / rgb(255, 255, 255)' && k.okn === 'rgb(207, 17, 36) / rgb(255, 255, 255)', 'perch 14 (1): at a computer the side panel is navy with light text, the page open (Clients, with a client open; perch 16) is marked with a teal tint, the To OK count is a red badge; Upload is blue and Call navy', k); }
 
 /* 2. the filters read the whole job */
 await RUN('the filters (phone)', { __marks: true }, [], async (pg, o) => {
@@ -1572,7 +1629,7 @@ await RUN('the filters (phone)', { __marks: true }, [], async (pg, o) => {
   o.heads = await pg.evaluate(() => window.__calls.selects.filter(x => x.table === 'project_photos' && x.head).length);
 });
 await RUN('the filters (computer)', { __marks: true }, [], async (pg, o) => {
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#gal .ph');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph');
   o.chips = await pg.evaluate(() => [...document.querySelectorAll('[data-filt]')].map(b => b.textContent.trim()).join('|'));
   await pg.click('[data-filt="after"]'); await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 3); o.n = await pg.evaluate(() => document.querySelectorAll('#gal .ph').length);
   if (o.n) { await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.head = await pg.evaluate(() => (document.querySelector('#viewer .shead b') || {}).textContent); }
@@ -1640,7 +1697,7 @@ await RUN('Show a customer fail', { __fail: { past: 2 } }, [SEED13], async (pg, 
   if (o.line) { await pg.click('#pick [data-retry]'); o.back = await WAITF(pg, () => document.querySelectorAll('#pick .scrow').length > 0 && !!document.querySelector('#pick.scs')); }
 });
 await RUN('admin card fail', {}, [], async (pg, o) => {
-  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#side .drow'); await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow[data-past="pi1"]'); await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForSelector('#padBtn');
+  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#side .mrow'); await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow[data-past="pi1"]'); await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForSelector('#padBtn');
   await pg.evaluate(() => { window.__fail = { priv: 1 }; }); await pg.click('#padBtn');
   o.line = await WAITF(pg, () => !!document.querySelector('#padBox .lfail [data-retry="pad"]')); o.text = await pg.evaluate(() => ((document.getElementById('padBox') || {}).innerText || '').trim().slice(0, 80));
   if (o.line) { await pg.click('#padBox [data-retry]'); o.back = await WAITF(pg, () => /Sample Crew/.test((document.getElementById('padBox') || {}).innerText || '')); }
@@ -1673,7 +1730,7 @@ await RUN('search', {}, [], async (pg, o) => {
   o.chooser = await pg.evaluate(() => [...document.querySelectorAll('#chrows [data-choose]')].map(b => b.dataset.choose).join());
 });
 await RUN('search at a computer', {}, [], async (pg, o) => {
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.fill('#dq', '(937) 555.0101'); await WAITF(pg, () => !!document.querySelector('.ctable')); await pg.waitForTimeout(80);
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await pg.fill('#dq', '(937) 555.0101'); await WAITF(pg, () => !!document.querySelector('.ctable')); await pg.waitForTimeout(80);
   o.rows = await pg.evaluate(() => [...document.querySelectorAll('.ctable tbody tr')].map(r => /Test Alder/.test(r.innerText) ? 'Test Alder' : r.innerText.replace(/\s+/g, ' ').trim().slice(0, 24)).join('|'));
 }, ctx, DESK);
 { const s = LD['search'] || {}, d = LD['search at a computer'] || {}, PH = ['(937) 555 0101', '937-555-0101', '9375550101', '1-937-555-0101', '+1 937 555 0101', '+1 937', '+1 (937) 555', '1 937 555', '555-0101', '555'];
@@ -1720,7 +1777,7 @@ await RUN('Soon (phone)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
   await SAY('#viewer .vact.soon >> nth=0', 'vreport'); await SAY('#viewer .vact.soon >> nth=1', 'vshow'); await SAY('#viewer .vact.soon >> nth=2', 'vsend');
 });
 await RUN('Soon (computer)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#gal .ph'); await pg.waitForSelector('#chat .status'); o.over = { client: await pg.evaluate(TAGOVER) };
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph'); await pg.waitForSelector('#chat .status'); o.over = { client: await pg.evaluate(TAGOVER) };
   await SAY('.dacts .soon >> nth=0', 'dtext'); await SAY('.dacts .soon >> nth=1', 'dsend'); await SAY('#chat .soon >> nth=0', 'dreport');
   await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.over.viewer = await pg.evaluate(TAGOVER); await SAY('#viewer .soon >> nth=0', 'dvreport');
 }, ctx, DESK);
@@ -1759,7 +1816,7 @@ const BAR14 = () => { const st = [...document.querySelectorAll('.bar .step')]; i
 const BAROK = b => !!b && b.n === 6 && b.eq && Math.min(...b.gaps) >= 2 && b.below && b.done.length === 4 && b.done.every(d => d.bg === 'rgb(31, 107, 58)' && /svg/.test(d.img) && d.z === '1') && b.now.length === 1 && b.now[0].bg === 'rgb(255, 208, 0)' && /rgb\(20, 35, 52\) 0px 0px 0px 4px/.test(b.now[0].sh) && b.wait.length === 1 && b.wait[0].bg === 'rgb(195, 200, 204)';
 await RUN('the status bar (phone)', {}, [], async (pg, o) => { await pg.goto(P14 + '?p=c3'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); });
 { let c2 = null; try { c2 = await IPAD14(); } catch (e) {} if (c2) { await RUN('the status bar (iPad)', {}, [], async (pg, o) => { await pg.goto(P14 + '?p=c3'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); }, c2); await c2.close(); } }
-await RUN('the status bar (computer)', {}, [], async (pg, o) => { await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); }, ctx, DESK);
+await RUN('the status bar (computer)', {}, [], async (pg, o) => { await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'c3'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); }, ctx, DESK);
 { const p = (LD['the status bar (phone)'] || {}).b, i = (LD['the status bar (iPad)'] || {}).b, d = (LD['the status bar (computer)'] || {}).b;
   ok(BAROK(p) && BAROK(i) && BAROK(d), 'perch 14 (8): the status bar is six equal columns, each dot above its label and the line; a step done is green with a white tick, the step now is the yellow with a dark ring, a step to come is grey; no two labels touch (a phone, an iPad, the computer\'s side column)', { phone: p, ipad: i, desk: d }); }
 
@@ -1810,7 +1867,7 @@ await RUN('drop while showing', {}, [SEED13], async (pg, o) => {
   const DRAG = () => { const b = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'roof.gif', { type: 'image/gif' }));
     document.body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); const shown = !!document.getElementById('dropz'), eff = dt.dropEffect;
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return { shown, eff }; };
-  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
   o.open = await pg.evaluate(DRAG); await pg.waitForTimeout(700);
   o.openIns = await pg.evaluate(() => window.__calls.inserts.filter(i => i.table === 'project_photos').length); o.still = await pg.evaluate(() => !!document.querySelector('#pick.scs'));
   await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
@@ -1920,10 +1977,10 @@ await RUN('the photo viewer on a 320 phone', {}, [], async (pg, o) => {
 /* at a computer, leaving a client that is still loading (Recents, Past jobs in the side panel) is not undone when it loads */
 await RUN('leaving a client still loading', { __slow: 'a1', __slowMs: 2500 }, [], async (pg, o) => {
   const V = () => pg.evaluate(() => window.Perch.state.view);
-  await pg.goto(P14); await pg.waitForSelector('#side .drow');
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForTimeout(200); await pg.click('#side [data-go="recents"]'); await pg.waitForTimeout(3800); o.recents = await V();
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForTimeout(200); await pg.click('#side [data-go="past"]'); await pg.waitForTimeout(3800); o.past = await V();
-  await pg.click('#side .drow[data-dpid="a1"]'); o.opens = await WAITF(pg, () => window.Perch.state.view === 'profile' && document.querySelectorAll('#gal .ph').length === 50, null, 7000);
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForTimeout(200); await pg.click('#side [data-go="recents"]'); await pg.waitForTimeout(3800); o.recents = await V();
+  await DESKOPEN16(pg, 'a1'); await pg.waitForTimeout(200); await pg.click('#side [data-go="past"]'); await pg.waitForTimeout(3800); o.past = await V();
+  await DESKOPEN16(pg, 'a1'); o.opens = await WAITF(pg, () => window.Perch.state.view === 'profile' && document.querySelectorAll('#gal .ph').length === 50, null, 7000);
 }, ctx, DESK);
 { const o = LD['leaving a client still loading'] || {};
   ok(o.recents === 'recents' && o.past === 'past' && o.opens, 'perch 14 (3, after the review): at a computer, Recents or Past jobs picked while a client is still loading stay on screen when the client finishes loading (it no longer pulls the page back); a client opened and left alone still opens', o); }
@@ -1973,7 +2030,7 @@ const QREAD15 = (pg) => EV15(pg, async () => { const name = window.PERCH_QUEUE_D
   return await new Promise(res => { const rq = indexedDB.open(name); rq.onerror = () => res({ err: 'open' }); rq.onsuccess = () => { const d = rq.result; if (!d.objectStoreNames.contains('items') || !d.objectStoreNames.contains('blobs')) { d.close(); return res({ nostores: true }); }
     const t = d.transaction(['items', 'blobs']), out = {}; t.objectStore('items').getAll().onsuccess = e => { out.items = e.target.result; }; t.objectStore('blobs').getAll().onsuccess = e => { out.blobs = e.target.result.map(b => ({ id: b.id, size: b.orig ? b.orig.size : b.buf ? b.buf.byteLength : -1 })); };
     t.oncomplete = () => { d.close(); res(out); }; t.onerror = () => { d.close(); res({ err: 'tx' }); }; }; }); });
-const OPEN15 = async (pg, pid, desk) => { await CLK15(pg, desk ? '#side .drow[data-dpid="' + pid + '"]' : '.pcard[data-pid="' + pid + '"]'); return WAITF(pg, () => document.querySelectorAll('#gal .ph').length > 0, null, 8000); };
+const OPEN15 = async (pg, pid, desk) => { if (desk) { await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, (id) => !!document.querySelector('.ctable button.tname[data-pid="' + id + '"]'), pid, 4000); } await CLK15(pg, desk ? '.ctable button.tname[data-pid="' + pid + '"]' : '.pcard[data-pid="' + pid + '"]'); return WAITF(pg, () => document.querySelectorAll('#gal .ph').length > 0, null, 8000); };
 const PHOTOINS15 = () => window.__calls.inserts.filter(i => i.table === 'project_photos').length;
 
 /* 1, 2, 4: a photo goes into the queue first, shows at once, then goes up in order and leaves the queue */
@@ -2052,7 +2109,7 @@ await RUN15('backoff', { PERCH_Q_SCALE: 0.02, __upFail: true }, [], async (pg, o
 /* 4: the strip on a phone, an iPad, a computer and a 3440 monitor, with no signal: above the bottom bar (or at the
    foot beside the side menu and the chat), its words, 44px buttons, 11px text, 4.5:1, never over the page's end */
 const STRIPRUN15 = (key, o2, desk, viewer) => RUN15(key, {}, [], async (pg, o, c) => {
-  await pg.goto(P15); await pg.waitForSelector(desk ? '#side .drow' : '#home .pcard'); o.open = await OPEN15(pg, 'a1', desk);
+  await pg.goto(P15); await pg.waitForSelector(desk ? '#side .mrow' : '#home .pcard'); o.open = await OPEN15(pg, 'a1', desk);
   await c.setOffline(true); await pg.waitForTimeout(200);
   o.net0 = await STRIP15(pg);
   const FACTS = () => EV15(pg, () => [...document.querySelectorAll('.fact')].map(f => f.textContent.replace(/\s+/g, ' ').trim()));
@@ -2489,6 +2546,432 @@ await RUN15('a row write slower than Perch waits', { __srvMode: true, PERCH_Q_SC
 }, { srv: { insertSlow: 1500 } });
 { const o = LD['a row write slower than Perch waits'] || {};
   ok(o.done && !!o.srv && o.srv.rows === 1 && o.srv.ins === 1, 'perch 15 (1, after the review): a row write still going when Perch stops waiting (30 s, 0.6 s here) is not sent again before it could land: the next look is a minute later (1.2 s here), finds the row, and there is 1 row', o); }
+/* ---- perch 16 (5 Dec 2026): a new job from the camera, and the perch 10a/10b menu and iPhone fixes. The gate's own
+   made-up clients, streets and Google answers only; every insert goes to the fake database ---- */
+/* /api/config gives a made-up key; Google's reverse lookup answers a made-up street (the shape Google answers in), and
+   fails with no signal or when a check says so (__revFail). Every lookup asked for is kept (__geoAsk), every read of
+   the key counted (__cfgAsk); a check may give its own made-up answer (__revAns) */
+const FETCH16 = () => { const f0 = window.fetch; window.__geoAsk = []; window.__cfgAsk = 0;
+  const J = (o) => Promise.resolve(new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } }));
+  window.fetch = function (u, o) { const s = String((u && u.url) || u);
+    if (/\/api\/config$/.test(s)) { window.__cfgAsk++; if (!navigator.onLine || window.__revFail) return Promise.reject(new TypeError('Failed to fetch')); return J({ googleMapsKey: 'test-key' }); }
+    if (/^https:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json\?/.test(s) && !/[?&]latlng=/.test(s)) { if (!navigator.onLine) return Promise.reject(new TypeError('Failed to fetch')); return J({ status: 'ZERO_RESULTS', results: [] }); }
+    if (/^https:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json\?latlng=/.test(s)) { window.__geoAsk.push(s); if (!navigator.onLine || window.__revFail) return Promise.reject(new TypeError('Failed to fetch'));
+      if (window.__revAns) return J({ status: 'OK', results: window.__revAns });
+      return J({ status: 'OK', results: [
+        { types: ['route'], formatted_address: 'Sample St, Testville, OH 45999, USA', address_components: [{ long_name: 'Sample Street', short_name: 'Sample St', types: ['route'] }, { long_name: 'Testville', short_name: 'Testville', types: ['locality', 'political'] }, { long_name: 'Ohio', short_name: 'OH', types: ['administrative_area_level_1', 'political'] }, { long_name: 'United States', short_name: 'US', types: ['country', 'political'] }] },
+        { types: ['street_address'], formatted_address: '21 Sample St, Testville, OH 45999, USA', address_components: [{ long_name: '21', short_name: '21', types: ['street_number'] }, { long_name: 'Sample Street', short_name: 'Sample St', types: ['route'] }, { long_name: 'Testville', short_name: 'Testville', types: ['locality', 'political'] }, { long_name: 'Sample County', short_name: 'Sample County', types: ['administrative_area_level_2', 'political'] }, { long_name: 'Ohio', short_name: 'OH', types: ['administrative_area_level_1', 'political'] }, { long_name: 'United States', short_name: 'US', types: ['country', 'political'] }, { long_name: '45999', short_name: '45999', types: ['postal_code'] }] }] }); }
+    return f0.apply(this, arguments); }; };
+const ADDR16 = '21 Sample St, Testville, OH 45999';
+const NJF16 = () => { const p = document.getElementById('pick'); if (!p) return null; const t = s => ((p.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ').trim(), first = e => (e.firstChild ? e.firstChild.textContent : '').trim();
+  return { h3: t('h3'), labels: [...p.querySelectorAll('label.field')].map(first), legends: [...p.querySelectorAll('legend')].map(first), addr: (document.getElementById('njAddr') || {}).value, name: (document.getElementById('njName') || {}).placeholder, phone: (document.getElementById('njPhone') || {}).type,
+    src: [...p.querySelectorAll('#njSrc .chip')].map(b => b.textContent.trim()), on: [...p.querySelectorAll('#njSrc .chip[aria-pressed="true"]')].map(b => b.textContent.trim()), work: [...p.querySelectorAll('#njWork .chip')].map(b => b.textContent.trim()),
+    go: t('#njGo'), make: t('#njMake'), where: t('#njWhere'), loc: t('#njLoc'), dup: t('#njDup'), err: t('#njErr'), text: p.innerText }; };
+const PROJINS16 = () => window.__calls.inserts.filter(i => i.table === 'projects').map(i => i.row);
+const PAGE16 = () => { const h = document.querySelector('.top h1, .dname h1'); return { view: window.Perch.state.view, pid: window.Perch.state.pid, h1: h ? h.textContent : '', src: ((document.querySelector('.pmeta .lsrc') || {}).textContent || ''), add: !!document.getElementById('addName'), now: ((document.querySelector('.bar .step.now') || {}).textContent || ''), addr: ((document.querySelector('.addr') || {}).textContent || '').trim(), tag: ((document.querySelector('.pmeta .jtag') || {}).textContent || ''), sheet: !!document.getElementById('pick') }; };
+const NJOPEN16 = async (pg, desk) => { if (desk) { await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, () => !!document.getElementById('njDesk'), null, 4000); await CLK15(pg, '#njDesk'); }
+  else { await CLK15(pg, '#shoot'); await WAITF(pg, () => !!document.getElementById('njOpen'), null, 3000); await CLK15(pg, '#njOpen'); }
+  return WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000); };
+const NJFILL16 = (pg) => WAITF(pg, (a) => ((document.getElementById('njAddr') || {}).value || '') === a, ADDR16, 5000);
+const CLEARCL16 = (pg) => EV15(pg, () => { if (window.__clicked) window.__clicked.length = 0; });
+
+/* 2, 3, 4, 7: a rep with a location makes a job with no name; Add name; the last pick; a typed name */
+await RUN15('new job, no name', {}, [FETCH16], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+  await CLK15(pg, '#shoot'); o.ch = await WAITF(pg, () => !!document.querySelector('#pick #chq'), null, 3000);
+  o.chooser = await EV15(pg, () => { const p = document.getElementById('pick'), b = document.getElementById('njOpen'), q = document.getElementById('chq'); if (!p || !b) return { none: true, h3: p ? (p.querySelector('h3') || {}).textContent : '' }; const r = b.getBoundingClientRect();
+    return { t: b.textContent.trim(), solid: b.classList.contains('solid'), icon: !!b.querySelector('svg circle') && b.querySelectorAll('svg path').length === 1, above: !!q && r.bottom <= q.getBoundingClientRect().top, h: Math.round(r.height), first: [...p.querySelectorAll('button')].indexOf(b) === 0, h3: (p.querySelector('h3') || {}).textContent }; });
+  await CLK15(pg, '#njOpen'); o.form0 = await WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000);
+  o.filled = await NJFILL16(pg); o.f = await EV15(pg, NJF16); o.ask = await EV15(pg, () => (window.__geoAsk || []).slice());
+  await CLK15(pg, '#njMake'); await pg.waitForTimeout(300);
+  o.noSrc = await EV15(pg, () => ({ err: ((document.getElementById('njErr') || {}).textContent || ''), ins: window.__calls.inserts.filter(i => i.table === 'projects').length, sheet: !!document.getElementById('pick') }));
+  await CLK15(pg, '#njSrc [data-src="Door knock"]'); await CLK15(pg, '#njWork [data-trade="Roofing"]'); await CLK15(pg, '#njWork [data-trade="Gutters"]');
+  await CLK15(pg, '#njMake');
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects') && window.__calls.inserts.some(i => i.table === 'audit_events'), null, 8000);
+  await WAITF(pg, () => !!document.querySelector('.bar .step.now'), null, 3000); await pg.waitForTimeout(200);
+  o.rows = await EV15(pg, PROJINS16); o.audit = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'audit_events').map(i => i.row)); o.page = await EV15(pg, PAGE16);
+  o.order = await EV15(pg, () => window.__calls.inserts.map(i => i.table));
+  await CLK15(pg, '#addName'); o.nsheet = await WAITF(pg, () => !!document.getElementById('nmIn'), null, 3000);
+  await pg.fill('#nmIn', 'Test Newname').catch(() => {}); await CLK15(pg, '#nmSave');
+  o.named = await WAITF(pg, () => window.__calls.updates.some(u => u.table === 'projects'), null, 5000); await pg.waitForTimeout(300);
+  o.upd = await EV15(pg, () => window.__calls.updates.filter(u => u.table === 'projects')); o.page2 = await EV15(pg, PAGE16);
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000);
+  o.card = await EV15(pg, (pid) => !!pid && !!document.querySelector('.pcard[data-pid="' + pid + '"]'), (o.page || {}).pid || '');
+  o.f2ok = await NJOPEN16(pg); await NJFILL16(pg); o.f2 = await EV15(pg, NJF16);
+  await pg.fill('#njAddr', '').catch(() => {}); await pg.waitForTimeout(100); await CLK15(pg, '#njMake'); await pg.waitForTimeout(200);
+  o.noAddr = await EV15(pg, () => ({ where: ((document.getElementById('njWhere') || {}).textContent || ''), err: ((document.getElementById('njErr') || {}).textContent || ''), focus: (document.activeElement || {}).id, ins: window.__calls.inserts.filter(i => i.table === 'projects').length }));
+  await pg.fill('#njAddr', '9 Typed Ave, Sampletown, OH 45998').catch(() => {}); await pg.fill('#njName', 'Test Typed').catch(() => {}); await pg.fill('#njPhone', '(937) 555-0142').catch(() => {});
+  await pg.waitForTimeout(350); o.where2 = await EV15(pg, () => ((document.getElementById('njWhere') || {}).textContent || '')); await CLK15(pg, '#njMake');
+  o.typed = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'projects').length === 2, null, 6000); await pg.waitForTimeout(300);
+  o.rows2 = await EV15(pg, PROJINS16); o.page3 = await EV15(pg, PAGE16);
+});
+{ const o = LD['new job, no name'] || {}, c = o.chooser || {}, f = o.f || {}, rows = Array.isArray(o.rows) ? o.rows : [], r = rows[0] || {}, aud = Array.isArray(o.audit) ? o.audit : [], a = aud[0] || {}, p = o.page || {}, ord = Array.isArray(o.order) ? o.order : [];
+  let ck = {}; try { ck = JSON.parse(r.checklist || '{}') || {}; } catch (e) { ck = { unreadable: String(r.checklist).slice(0, 60) }; }
+  ok(o.ch && c.t === 'New job here' && c.solid && c.icon && c.above && c.first && c.h >= 44 && /which client/.test(c.h3 || ''), 'perch 16 (2): the camera\'s chooser ("Photos for which client?") has a main New job here button, a plus in a circle, first and above the search', c);
+  ok(o.form0 && o.filled && f.h3 === 'New job here' && (f.labels || []).join('|') === 'Address|Name|Phone' && f.name === 'Add later' && f.phone === 'tel' && (f.legends || []).join('|') === 'Where did this lead come from?|What work?' && (f.src || []).length === 18 && f.src[0] === 'Door knock' && f.src.includes('Referral') && f.src[17] === 'Other' && (f.on || []).length === 0 && (f.work || []).join('|') === 'Roofing|Siding|Gutters|Windows' && f.go === 'Start job and take photos' && f.make === 'Start job' && f.loc === 'Use my location',
+    'perch 16 (2): it opens a short form in the same sheet: the address filled in from where the phone is (Use my location beside it), Name (Add later), Phone, the Cardinal app\'s 18 lead sources as chips, What work, then Start job and take photos and a quiet Start job', f);
+  ok(Array.isArray(o.ask) && o.ask.length === 1 && /^https:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json\?latlng=39\.887600,-84\.199400&key=test-key$/.test(o.ask[0]) && f.addr === ADDR16, 'perch 16 (4): the address is Google\'s reverse lookup at the phone\'s point, with the key the map already uses (/api/config): the first US street answer, ", USA" dropped', { ask: o.ask, addr: f.addr });
+  ok(!!o.noSrc && /Pick where this lead came from/.test(o.noSrc.err) && o.noSrc.ins === 0 && o.noSrc.sheet, 'perch 16 (2): a lead source is required: Start job with none picked says so and makes nothing', o.noSrc);
+  ok(o.sent && rows.length === 1 && Object.keys(r).sort().join(',') === 'address,checklist,city,created_by,email,id,name,notes,phone,stage,state,street,zip' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(r.id || '') && r.name === '21 Sample Street' && r.street === '21 Sample Street' && r.address === ADDR16 && r.city === 'Testville' && r.state === 'OH' && r.zip === '45999' && r.phone === '' && r.email === '' && r.notes === '' && r.stage === 'Lead' && r.created_by === 'rep@cardinal.test' && typeof r.checklist === 'string',
+    'perch 16 (3): Start job makes exactly one projects row the way the Cardinal app does: an id made on the phone, the address split into street, town, state and zip, stage Lead, created_by the person signed in, no sales rep and no PO (the database fills them), and with no name the street is the name', rows);
+  ok(Object.keys(ck).sort().join(',') === 'created_in,geo,lead_source,name_later,stage_since,t_Lead,trades' && ck.created_in === 'perch' && ck.lead_source === 'Door knock' && ck.name_later === true && Array.isArray(ck.trades) && ck.trades.join() === 'Roofing,Gutters' && !!ck.geo && ck.geo.lat === 39.8876 && ck.geo.lon === -84.1994 && ck.stage_since === ck.t_Lead && !isNaN(Date.parse(ck.t_Lead)),
+    'perch 16 (3): its checklist (saved as text) holds stage_since and t_Lead (now), the lead source, the work picked, where the phone was (geo), created_in perch and name_later', ck);
+  ok(aud.length === 1 && a.email === 'rep@cardinal.test' && a.type === 'lead' && a.project_id === r.id && a.detail === 'Lead created in Perch — 21 Sample Street' && ord.indexOf('audit_events') > ord.indexOf('projects') && ord.indexOf('projects') !== -1, 'perch 16 (3): then one audit_events line: who, type lead, "Lead created in Perch — <street>", the new job', { audit: aud, order: ord });
+  ok(p.view === 'profile' && !!r.id && p.pid === r.id && p.h1 === '21 Sample Street' && p.now === 'Lead' && p.src === 'Door knock' && p.add && /^Testville, OH 45999/.test(p.addr) && !p.sheet, 'perch 16 (7): after Start job the new client\'s page opens: the address as its title with Add name, the status bar at Lead, the lead source small under it', p);
+  const upd = Array.isArray(o.upd) ? o.upd : [], u = upd[0] || {}; let uc = {}; try { uc = JSON.parse((u.patch || {}).checklist || '{}') || {}; } catch (e) {}
+  ok(o.nsheet && o.named && upd.length === 1 && (u.patch || {}).name === 'Test Newname' && JSON.stringify(u.filters) === JSON.stringify([['id', r.id]]) && !('name_later' in uc) && uc.lead_source === 'Door knock' && uc.created_in === 'perch' && (o.page2 || {}).h1 === 'Test Newname' && !(o.page2 || {}).add, 'perch 16 (3): Add name saves projects.name for that job (and takes name_later off its checklist, keeping the rest); the page then shows the name', { upd, page: o.page2 });
+  ok(o.card === true && !!o.f2 && JSON.stringify(o.f2.on) === '["Door knock"]', 'perch 16 (2): the new job is among Home\'s cards, and the form opened again has this phone\'s last lead source chosen', { card: o.card, on: (o.f2 || {}).on });
+  const rows2 = Array.isArray(o.rows2) ? o.rows2 : [], r2 = rows2[1] || {}; let c2 = {}; try { c2 = JSON.parse(r2.checklist || '{}') || {}; } catch (e) {}
+  ok(o.typed && r2.name === 'Test Typed' && r2.street === '9 Typed Ave' && r2.city === 'Sampletown' && r2.state === 'OH' && r2.zip === '45998' && r2.address === '9 Typed Ave, Sampletown, OH 45998' && r2.phone === '(937) 555-0142' && !('name_later' in c2) && !('geo' in c2) && !('trades' in c2) && c2.lead_source === 'Door knock' && (o.page3 || {}).h1 === 'Test Typed' && !(o.page3 || {}).add, 'perch 16 (3): a typed name is the name (no Add name), a typed "street, town, ST zip" is split, and a typed address carries no geo point', { row: r2, ck: c2, page: o.page3 });
+  const nA = o.noAddr || {};
+  ok(nA.where === 'Type the address, or tap Use my location.' && /Type the address/.test(nA.err || '') && nA.focus === 'njAddr' && nA.ins === 1 && o.where2 === '', 'perch 16 (2): Start job with the address cleared says so under the field, where the focus goes, and makes nothing; an address typed over the one found is no longer called "from where you are"', { noAddr: nA, where2: o.where2 });
+  ok(!!f.text && (f.src || []).length === 18 && !/insurance|retail/i.test(f.text) && !/insurance|retail/i.test(src), 'perch 16 (2): no "Insurance" or "Retail" anywhere: not in the form, its lead sources, or the file', { src: f.src }); }
+
+/* 5: a client at the same point, and one on the same street line */
+await RUN15('new job, already a client here', { __geo: { c3: { lat: 39.8876, lon: -84.1994 } } }, [FETCH16, CLICKS], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+  o.open = await NJOPEN16(pg); o.filled = await NJFILL16(pg);
+  o.box = await WAITF(pg, () => /Already a client here\?/.test(((document.getElementById('njDup') || {}).textContent || '')), null, 3000);
+  o.f = await EV15(pg, () => { const d = document.getElementById('njDup'); return d ? { t: d.innerText.replace(/\s+/g, ' ').trim(), use: [...d.querySelectorAll('[data-dup]')].map(b => b.getAttribute('data-dup') + ':' + b.textContent.trim()) } : null; });
+  await CLK15(pg, '#njSrc [data-src="Referral"]');
+  await CLK15(pg, '#njMake'); await pg.waitForTimeout(400);
+  o.first = await EV15(pg, () => ({ ins: window.__calls.inserts.filter(i => i.table === 'projects').length, sheet: !!document.getElementById('pick'), err: ((document.getElementById('njErr') || {}).textContent || ''), focus: document.activeElement ? document.activeElement.getAttribute('data-dup') : null, on: !!document.querySelector('#njDup .njdup.on') }));
+  /* a person's next tap, not the second tap of a double tap: after the review, a tap within 0.4 s at the spot of
+     Start job is taken as the double tap's second (the camera button sits under Start job) and does nothing */
+  await CLK15(pg, '#njMake'); o.made = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'projects').length === 1, null, 6000); await pg.waitForTimeout(500);
+  o.page = await EV15(pg, PAGE16);
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000);
+  o.open2 = await NJOPEN16(pg); await NJFILL16(pg); await WAITF(pg, () => !!document.querySelector('#njDup [data-dup="c3"]'), null, 3000);
+  await CLEARCL16(pg); await CLK15(pg, '#njDup [data-dup="c3"]');
+  await WAITF(pg, () => /Test Cedar/.test((document.querySelector('.top h1') || {}).textContent || ''), null, 5000); await pg.waitForTimeout(250);
+  o.use = await EV15(pg, () => ({ pid: window.Perch.state.pid, h1: (document.querySelector('.top h1') || {}).textContent, clicked: (window.__clicked || []).join(), sheet: !!document.getElementById('pick'), ins: window.__calls.inserts.filter(i => i.table === 'projects').length }));
+  /* the same street line, typed another way (Road for Rd, any case), with no point to compare */
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000);
+  o.open3 = await NJOPEN16(pg); await NJFILL16(pg);
+  await pg.fill('#njAddr', '2 BIRCH ROAD, Kettering, OH').catch(() => {}); await pg.waitForTimeout(500);
+  o.street = await EV15(pg, () => { const d = document.getElementById('njDup'); return d ? { t: d.innerText.replace(/\s+/g, ' ').trim(), use: [...d.querySelectorAll('[data-dup]')].map(b => b.getAttribute('data-dup')) } : null; });
+  await pg.fill('#njAddr', '2 Birch Lane, Kettering, OH').catch(() => {}); await pg.waitForTimeout(500);
+  o.other = await EV15(pg, () => ((document.getElementById('njDup') || {}).textContent || '').trim());
+}, {});
+{ const o = LD['new job, already a client here'] || {}, f = o.f || {}, a = o.first || {}, u = o.use || {}, st = o.street || {};
+  ok(o.box && /^Already a client here\? Test Cedar · 3 Cedar Ct Use this one/.test(f.t || '') && (f.use || [])[0] === 'c3:Use this one', 'perch 16 (5): a client within about 60 m of where the phone is shows "Already a client here? <name> · <street>" with Use this one, before anything is made', { open: o.open, filled: o.filled, box: o.box, dup: o.f });
+  ok(a.ins === 0 && a.sheet && /Already a client here/.test(a.err || '') && a.focus === 'c3' && a.on && o.made && (o.page || {}).view === 'profile' && !!(o.page || {}).pid && (o.page || {}).pid !== 'c3', 'perch 16 (5): the first Start job press with that showing makes nothing and points at it (the box outlined, Use this one focused); a second press still makes the new job', { first: a, made: o.made, page: o.page });
+  ok(u.pid === 'c3' && u.h1 === 'Test Cedar' && u.clicked === 'camIn' && !u.sheet && u.ins === 1, 'perch 16 (5): Use this one opens that client and the camera, and makes nothing', u);
+  ok(/^Already a client here\? Test Birch · 2 Birch Rd/.test(st.t || '') && JSON.stringify(st.use) === '["b2"]' && o.other === '', 'perch 16 (5): the same street line typed another way ("2 BIRCH ROAD" for 2 Birch Rd) is a match too; another street (Lane) is not', { street: st, other: o.other }); }
+
+/* 6: with no signal: the job and 3 photos wait on the phone, then go in order */
+await RUN15('new job with no signal', { PERCH_Q_SCALE: 0.05 }, [FETCH16, CLICKS], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(300);
+  await c.setOffline(true); await pg.waitForTimeout(250);
+  o.open = await NJOPEN16(pg); await pg.waitForTimeout(700);
+  o.f = await EV15(pg, NJF16);
+  await pg.fill('#njAddr', '5 Offline Way, Testville, OH 45999').catch(() => {});
+  await CLK15(pg, '#njSrc [data-src="Yard sign"]'); await CLEARCL16(pg);
+  await CLK15(pg, '#njGo'); await pg.waitForTimeout(300);
+  o.page = await EV15(pg, PAGE16); o.cam = await EV15(pg, () => (window.__clicked || []).join());
+  for (const i of [4, 5, 6]) { await pg.setInputFiles('#camIn', JPF(i)).catch(() => {}); await pg.waitForTimeout(150); }
+  o.three = await WAITF(pg, () => /3 photos waiting/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 4000);
+  o.strip = await EV15(pg, STRIPTXT15); o.db = await QREAD15(pg);
+  o.before = await EV15(pg, () => ({ ins: window.__calls.inserts.length, ups: window.__calls.uploads.length }));
+  const pid = (o.page || {}).pid || 'none';
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000);
+  o.home = await EV15(pg, (id) => { const k = document.querySelector('.pcard[data-pid="' + id + '"]'); return k ? { tag: ((k.querySelector('.jtag') || {}).textContent || ''), name: ((k.querySelector('.pcap b') || {}).textContent || '') } : null; }, pid);
+  await CLK15(pg, '#seeAll'); await WAITF(pg, () => !!document.querySelector('#rows .client'), null, 4000);
+  o.list = await EV15(pg, (id) => { const k = document.querySelector('[data-card="' + id + '"]'); return k ? ((k.querySelector('.jtag') || {}).textContent || '') : null; }, pid);
+  await CLK15(pg, '#rows [data-pid="' + pid + '"]');
+  o.reopen = await WAITF(pg, (id) => window.Perch.state.view === 'profile' && window.Perch.state.pid === id && !!document.querySelector('.bar .step.now') && document.querySelectorAll('#gal .ph[data-ph^="q:"]').length === 3, pid, 4000);
+  await c.setOffline(false);
+  o.done = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length === 3 && !document.getElementById('qstrip'), null, 15000);
+  await pg.waitForTimeout(500);
+  o.calls = await EV15(pg, () => ({ order: window.__calls.inserts.map(i => i.table + ':' + i.ups), photos: window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => i.row.project_id + '|' + i.row.storage_path), ups: window.__calls.uploads.length, tags: document.querySelectorAll('.jtag').length }));
+  o.db2 = await QREAD15(pg);
+}, {});
+{ const o = LD['new job with no signal'] || {}, f = o.f || {}, p = o.page || {}, items = Array.isArray((o.db || {}).items) ? o.db.items : [], job = items.filter(x => x.kind === 'project'), ph = items.filter(x => x.kind === 'photo'), k = o.calls || {}, ord = Array.isArray(k.order) ? k.order : [];
+  ok(o.open && f.addr === '' && /^No signal to look up the address\. Type it\.$/.test(f.where || ''), 'perch 16 (4): with no signal the reverse lookup fails and the address stays empty, saying there is no signal and to type it; the form still opens at once', { addr: f.addr, where: f.where });
+  ok(p.view === 'profile' && p.h1 === '5 Offline Way' && p.tag === 'Waiting to send' && p.now === 'Lead' && o.cam === 'camIn', 'perch 16 (6, 7): with no signal Start job and take photos makes the job on the phone at once: its page opens (Waiting to send, at Lead) and the camera opens', { page: p, cam: o.cam });
+  ok(o.three && /1 new job waiting/.test(o.strip || '') && job.length === 1 && ph.length === 3 && !!job[0].row && job[0].row.id === p.pid && job[0].pid === p.pid && ph.every(x => x.pid === p.pid && Array.isArray(x.needs) && x.needs.length === 1 && x.needs[0] === job[0].id) && (o.before || {}).ins === 0 && (o.before || {}).ups === 0,
+    'perch 16 (6): the job and its 3 photos wait in the phone\'s queue, each photo waiting for the job; the strip says so and nothing was sent', { strip: o.strip, items: items.map(x => ({ kind: x.kind, here: x.pid === p.pid, needs: x.needs })), before: o.before });
+  ok(!!o.home && o.home.tag === 'Waiting to send' && o.home.name === '5 Offline Way' && o.list === 'Waiting to send' && o.reopen, 'perch 16 (6): it shows at once on Home and in the client list tagged Waiting to send, and it opens with its 3 waiting photos', { home: o.home, list: o.list, reopen: o.reopen });
+  ok(o.done && ord[0] === 'projects:0' && ord.filter(x => /^projects:/.test(x)).length === 1 && ord.filter(x => /^project_photos:/.test(x)).length === 3 && ord.filter(x => /^audit_events:/.test(x)).length === 1 && Array.isArray(k.photos) && new Set(k.photos).size === 3 && k.photos.every(x => x.indexOf(p.pid + '|') === 0) && k.tags === 0 && Array.isArray((o.db2 || {}).items) && o.db2.items.length === 0,
+    'perch 16 (6): when the signal is back the job goes first (before any file), then its 3 photos, each once; the queue empties and the tag goes', { calls: k, left: (o.db2 || {}).items }); }
+
+/* 6: a job the database refuses stays as Couldn't send with Retry; its photos are kept (also over a reload) */
+await RUN15('new job refused', { __projRefuse: true, PERCH_Q_SCALE: 0.02 }, [FETCH16, CLICKS], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(200);
+  o.open = await NJOPEN16(pg); o.filled = await NJFILL16(pg);
+  await CLK15(pg, '#njSrc [data-src="Truck"]'); await CLK15(pg, '#njGo'); await pg.waitForTimeout(200);
+  o.pid = await EV15(pg, () => window.Perch.state.pid);
+  for (const i of [7, 8]) { await pg.setInputFiles('#camIn', JPF(i)).catch(() => {}); await pg.waitForTimeout(150); }
+  o.bad = await WAITF(pg, () => /Couldn’t send the new job/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 8000); await pg.waitForTimeout(300);
+  o.s1 = await EV15(pg, () => ({ strip: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim(), btns: [...document.querySelectorAll('#qstrip .qrow.bad button')].map(b => b.textContent.trim()), tag: ((document.querySelector('.pmeta .jtag') || {}).textContent || ''), retry: !!document.querySelector('.pmeta [data-qretry]'), tries: window.__calls.inserts.filter(i => i.table === 'projects').length, ph: window.__calls.inserts.filter(i => i.table === 'project_photos').length, ups: window.__calls.uploads.length, shown: document.querySelectorAll('#gal .ph[data-ph^="q:"]').length }));
+  o.db = await QREAD15(pg);
+  await pg.reload(); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(900);
+  o.s2 = await EV15(pg, (pid) => ({ strip: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim(), card: ((document.querySelector('.pcard[data-pid="' + pid + '"] .jtag') || {}).textContent || '') }), o.pid || 'none');
+  o.db2 = await QREAD15(pg);
+  await pg.evaluate(() => { window.__projRefuse = false; }).catch(() => {});
+  await CLK15(pg, '#qstrip [data-qretry="bad"]');
+  o.sent = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length === 2 && !document.getElementById('qstrip'), null, 10000);
+  o.calls = await EV15(pg, () => window.__calls.inserts.map(i => i.table + (i.row && i.row.project_id ? ':' + i.row.project_id : i.row && i.row.id ? ':' + i.row.id : '')));
+}, {});
+{ const o = LD['new job refused'] || {}, s = o.s1 || {}, s2 = o.s2 || {}, items = Array.isArray((o.db || {}).items) ? o.db.items : [], items2 = Array.isArray((o.db2 || {}).items) ? o.db2.items : [], job = items.find(x => x.kind === 'project') || {}, cl = Array.isArray(o.calls) ? o.calls : [];
+  ok(o.bad && /^Couldn’t send the new job Retry/.test(s.strip || '') && (s.btns || [])[0] === 'Retry' && s.tag === 'Couldn’t send' && s.retry && s.tries === 1 && s.ph === 0 && s.ups === 0 && s.shown === 2 && items.length === 3 && job.hold === 1 && items.filter(x => x.kind === 'photo').length === 2,
+    'perch 16 (6): a job the database refuses is not tried over and over: it stays as "Couldn’t send the new job" with Retry (on the strip and the page), and its 2 photos are kept on the phone, not sent', { s, items: items.map(x => ({ kind: x.kind, tries: x.tries, hold: x.hold, needs: x.needs })) });
+  ok(/Couldn’t send the new job/.test(s2.strip || '') && s2.card === 'Couldn’t send' && items2.length === 3, 'perch 16 (6): after a reload it is all still there: the job on Home tagged Couldn’t send, the strip, the job and both photos in the queue', { s2, n: items2.length });
+  ok(o.sent && cl[0] === 'projects:' + o.pid && cl.filter(x => x === 'project_photos:' + o.pid).length === 2 && cl.filter(x => /^projects:/.test(x)).length === 1, 'perch 16 (6): Retry sends the job, then its 2 photos, each once', cl); }
+
+/* 8: the form at 390x844 on a touch phone */
+await RUN15('the new job form at 390', {}, [FETCH16], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+  o.open = await NJOPEN16(pg); o.filled = await NJFILL16(pg); await pg.waitForTimeout(250);
+  o.fit = await EV15(pg, () => { const p = document.getElementById('pick'), de = document.documentElement; if (!p || !document.getElementById('njSrc')) return null; const r = p.getBoundingClientRect(), chips = [...p.querySelectorAll('#njSrc .chip')], tops = new Set(chips.map(b => Math.round(b.getBoundingClientRect().top)));
+    const out = [...p.querySelectorAll('*')].filter(e => { const q = e.getBoundingClientRect(); return q.width && (q.left < r.left - 0.5 || q.right > r.right + 0.5); }).map(e => e.id || String(e.className) || e.tagName);
+    return { vw: de.clientWidth, sw: de.scrollWidth, pw: p.clientWidth, psw: p.scrollWidth, rows: tops.size, out: out.slice(0, 6), inputs: [...p.querySelectorAll('input')].map(i => parseFloat(getComputedStyle(i).fontSize)) }; });
+  o.floor = await EV15(pg, FLOOR, '#pick'); o.con = await EV15(pg, CONTRAST, '#pick');
+}, { vp: { width: 390, height: 844 }, touch: true });
+{ const o = LD['the new job form at 390'] || {}, f = o.fit || {}, fl = o.floor || {}, k = o.con || {};
+  ok(o.open && o.filled && !!o.fit && f.sw === f.vw && f.psw <= f.pw && f.rows >= 3 && !(f.out || []).length && (f.inputs || []).length === 3 && f.inputs.every(x => x >= 16), 'perch 16 (8): at 390x844 the form has no sideways scroll: the 18 lead-source chips wrap onto rows inside the sheet, and its 3 fields are 16px', { open: o.open, filled: o.filled, fit: o.fit });
+  ok(o.open && Array.isArray(fl.bad) && fl.bad.length === 0 && Array.isArray(fl.tiny) && fl.tiny.length === 0 && Array.isArray(k.low) && k.low.length === 0 && k.n > 20, 'perch 16 (8): every button, chip and field in the form is a 44px target, no text is under 11px, and all of it reads at 4.5:1 or better', { open: o.open, floor: fl, low: k.low, n: k.n }); }
+
+/* 2, 8: at a computer: New job on the Clients page, the same form with no camera */
+await RUN15('new job at a computer', {}, [FETCH16, CLICKS], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#side .mrow'); await pg.waitForTimeout(300);
+  await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, () => !!document.querySelector('.ctable'), null, 4000);
+  o.btn = await EV15(pg, () => { const b = document.getElementById('njDesk'), h = document.querySelector('.top h1'); if (!b || !h) return null; const r = b.getBoundingClientRect(), q = h.getBoundingClientRect(); return { t: b.textContent.trim(), icon: !!b.querySelector('svg circle'), h: Math.round(r.height), row: Math.abs((r.top + r.height / 2) - (q.top + q.height / 2)) < 20 }; });
+  await CLK15(pg, '#njDesk'); o.form = await WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000); o.filled = await NJFILL16(pg);
+  o.f = await EV15(pg, () => { const p = document.getElementById('pick'), r = p ? p.getBoundingClientRect() : null; return { h3: ((document.querySelector('#pick h3') || {}).textContent || ''), go: document.querySelectorAll('#njGo').length, make: ((document.getElementById('njMake') || {}).textContent || '').trim(), focus: document.activeElement ? document.activeElement.id : '', cams: document.querySelectorAll('#shoot,[data-cam],#njGo').length, box: r ? { w: Math.round(r.width), mid: Math.round(r.left + r.width / 2 - innerWidth / 2) } : null }; });
+  await CLK15(pg, '#njSrc [data-src="Referral"]'); await CLEARCL16(pg);
+  await CLK15(pg, '#njMake'); o.made = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects'), null, 6000); await pg.waitForTimeout(300);
+  o.after = await EV15(pg, () => ({ clicked: (window.__clicked || []).join(), view: window.Perch.state.view, h1: ((document.querySelector('.dname h1') || {}).textContent || ''), src: ((document.querySelector('.dname .pmeta .lsrc') || {}).textContent || ''), add: !!document.querySelector('.dname #addName'), stage: ((window.__calls.inserts.find(i => i.table === 'projects') || {}).row || {}).stage }));
+}, { vp: DESK });
+await RUN15('new job at a computer, location not shared', {}, [FETCH16], async (pg, o, c) => {
+  await c.clearPermissions(); await pg.goto(P15); await pg.waitForSelector('#side .mrow'); await pg.waitForTimeout(300);
+  const g0 = await EV15(pg, () => window.__geoCalls);
+  o.form = await NJOPEN16(pg, true); await pg.waitForTimeout(800);
+  o.f = await EV15(pg, (g) => ({ addr: (document.getElementById('njAddr') || {}).value, geo: window.__geoCalls - g, ask: (window.__geoAsk || []).length, focus: document.activeElement ? document.activeElement.id : '' }), g0);
+}, { vp: DESK });
+{ const o = LD['new job at a computer'] || {}, b = o.btn || {}, f = o.f || {}, a = o.after || {}, n = LD['new job at a computer, location not shared'] || {}, nf = n.f || {};
+  ok(b.t === 'New job' && b.icon && b.h >= 44 && b.row, 'perch 16 (2): at a computer the Clients page has a New job button beside its heading', { btn: o.btn });
+  ok(o.form && f.h3 === 'New job' && f.go === 0 && f.cams === 0 && f.make === 'Start job' && f.focus === 'njAddr' && !!f.box && Math.abs(f.box.mid) <= 2 && f.box.w <= 480, 'perch 16 (2, 8): it opens the same form, labelled New job, as a centred box, with no camera anywhere: one Start job, the typing starting in the address', f);
+  ok(o.filled && o.made && a.clicked === '' && a.view === 'profile' && a.h1 === '21 Sample Street' && a.src === 'Referral' && a.add && a.stage === 'Lead', 'perch 16 (2, 7): with the browser already sharing its location the address is filled in; Start job makes the job and opens its page, with no camera', a);
+  ok(n.form && nf.addr === '' && nf.geo === 0 && nf.ask === 0 && nf.focus === 'njAddr', 'perch 16 (2, 4): at a computer that has not shared its location the form asks for nothing (no location prompt, no lookup) and the address is typed', nf); }
+
+/* ---- perch 16, after the review (the verifiers' cases, made-up data only) ---- */
+/* 6: a server error that passes (a 500, then a proxy's 502 page) is tried again by itself; only a refusal waits */
+await RUN15('new job, a server error passes', { __proj5xx: 1, PERCH_Q_SCALE: 0.02 }, [FETCH16, CLICKS], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(200);
+  o.open = await NJOPEN16(pg); o.filled = await NJFILL16(pg);
+  await CLK15(pg, '#njSrc [data-src="Truck"]'); await CLK15(pg, '#njGo'); await pg.waitForTimeout(200);
+  await pg.setInputFiles('#camIn', JPF(3)).catch(() => {});
+  o.landed = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length === 1 && !document.getElementById('qstrip'), null, 8000);
+  o.s1 = await EV15(pg, () => ({ order: window.__calls.inserts.map(i => i.table), tags: document.querySelectorAll('.jtag').length }));
+  await pg.evaluate(() => { window.__proj502 = 1; });
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000); await pg.waitForTimeout(400);
+  o.open2 = await NJOPEN16(pg); await NJFILL16(pg);
+  await pg.fill('#njAddr', '7 Second Way, Testville, OH 45999').catch(() => {}); await CLK15(pg, '#njMake');
+  o.landed2 = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'audit_events').length === 2 && !document.getElementById('qstrip'), null, 8000);
+  o.s2 = await EV15(pg, () => ({ tries: window.__calls.inserts.filter(i => i.table === 'projects').map(i => i.row.street), tags: document.querySelectorAll('.jtag').length }));
+}, {});
+{ const o = LD['new job, a server error passes'] || {}, s1 = o.s1 || {}, s2 = o.s2 || {}, ord = Array.isArray(s1.order) ? s1.order : [];
+  ok(o.landed && ord.join() === 'projects,projects,audit_events,project_photos' && s1.tags === 0, 'perch 16 (6), after the review: a 500 on the new job\'s insert is tried again by itself: the job, then its photo, land with no Retry pressed (only a refusal waits for Retry)', { landed: o.landed, s1 });
+  ok(o.landed2 && Array.isArray(s2.tries) && s2.tries.join('|') === '21 Sample Street|21 Sample Street|7 Second Way|7 Second Way' && s2.tags === 0, 'perch 16 (6), after the review: so is a proxy\'s 502 page (an HTML answer)', { landed2: o.landed2, s2 }); }
+
+/* 5: the street line written another way: a direction (N / North), another ending (Blvd / Boulevard), and the address
+   found where the phone is, which Google writes short in the line and long in its parts */
+const REVN16 = [{ types: ['street_address'], formatted_address: '15 N Sample St, Testville, OH 45999, USA', address_components: [{ long_name: '15', short_name: '15', types: ['street_number'] }, { long_name: 'North Sample Street', short_name: 'N Sample St', types: ['route'] }, { long_name: 'Testville', short_name: 'Testville', types: ['locality', 'political'] }, { long_name: 'Ohio', short_name: 'OH', types: ['administrative_area_level_1', 'political'] }, { long_name: 'United States', short_name: 'US', types: ['country', 'political'] }, { long_name: '45999', short_name: '45999', types: ['postal_code'] }] }];
+const ADD16 = [{ id: 'n1', name: 'Test North', address: '15 N Sample St, Testville, OH', street: '15 N Sample St', city: 'Testville' }, { id: 'n2', name: 'Test Boulevard', address: '20 Sample Blvd, Testville, OH', street: '20 Sample Blvd', city: 'Testville' }];
+await RUN15('new job, street forms', { __projAdd: ADD16, __revAns: REVN16 }, [FETCH16], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+  o.open = await NJOPEN16(pg); o.filled = await WAITF(pg, () => ((document.getElementById('njAddr') || {}).value || '') === '15 N Sample St, Testville, OH 45999', null, 5000); await pg.waitForTimeout(300);
+  const DUP = () => { const d = document.getElementById('njDup'); return d ? [...d.querySelectorAll('[data-dup]')].map(b => b.getAttribute('data-dup')).join() : null; };
+  o.found = await EV15(pg, DUP);
+  for (const [k, a] of [['blvd', '20 Sample Boulevard, Testville, OH'], ['north', '15 North Sample Street, Testville, OH'], ['south', '15 S Sample St, Testville, OH']]) { await pg.fill('#njAddr', a).catch(() => {}); await pg.waitForTimeout(450); o[k] = await EV15(pg, DUP); }
+}, {});
+{ const o = LD['new job, street forms'] || {};
+  ok(o.open && o.filled && o.found === 'n1', 'perch 16 (5), after the review: standing at a client\'s house saved as "15 N Sample St" (no map point), the address found there (Google: "15 N Sample St" in the line, "North Sample Street" in its parts) shows Already a client here?', o);
+  ok(o.blvd === 'n2' && o.north === 'n1' && o.south === '', 'perch 16 (5), after the review: "20 Sample Boulevard" matches 20 Sample Blvd and "15 North Sample Street" matches 15 N Sample St; South is another street', o); }
+
+/* 4: one failed read of the map key, with bars showing, is not kept for the rest of the session */
+await RUN15('new job, the key read fails once', { __revFail: true }, [FETCH16], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+  o.open = await NJOPEN16(pg); await WAITF(pg, () => /Type it/.test(((document.getElementById('njWhere') || {}).textContent || '')), null, 4000);
+  o.first = await EV15(pg, () => ({ addr: document.getElementById('njAddr').value, where: document.getElementById('njWhere').textContent, cfg: window.__cfgAsk, ask: window.__geoAsk.length }));
+  await pg.evaluate(() => { window.__revFail = false; });
+  await CLK15(pg, '#njLoc'); o.second = await NJFILL16(pg);
+  o.s2 = await EV15(pg, () => ({ cfg: window.__cfgAsk, ask: window.__geoAsk.length }));
+}, {});
+{ const o = LD['new job, the key read fails once'] || {}, f = o.first || {}, s = o.s2 || {};
+  ok(o.open && f.addr === '' && /Couldn’t find the address here/.test(f.where || '') && o.second && s.cfg > f.cfg && s.ask === 1, 'perch 16 (4), after the review: when the key could not be read (bars, no answer), Use my location asks for it again once the server answers and fills the address in (it was kept as missing until Perch was reloaded)', { first: f, second: o.second, s }); }
+
+/* 2, 3, the look: the form's errors are red; a street line of only commas is no address; Add name with nothing typed;
+   an Add name the row rules let through to nothing is not called saved; the audit line is cut at 300 characters */
+await RUN15('new job, errors and odd input', {}, [FETCH16, CLICKS], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+  o.open = await NJOPEN16(pg); o.filled = await NJFILL16(pg);
+  const COL = (sel) => { const e = document.querySelector(sel); return e ? { t: e.textContent, c: getComputedStyle(e).color, bad: e.classList.contains('bad') } : null; };
+  await CLK15(pg, '#njMake'); await pg.waitForTimeout(150); o.nosrc = await EV15(pg, COL, '#njErr');
+  await CLK15(pg, '#njSrc [data-src="Other"]');
+  await pg.fill('#njAddr', ' , , ').catch(() => {}); await CLK15(pg, '#njMake'); await pg.waitForTimeout(200);
+  o.punct = await EV15(pg, () => ({ ins: window.__calls.inserts.filter(i => i.table === 'projects').length, focus: (document.activeElement || {}).id }));
+  o.where = await EV15(pg, COL, '#njWhere'); o.err = await EV15(pg, COL, '#njErr');
+  await pg.fill('#njAddr', '9 Typed Ave, Sampletown, OH 45998').catch(() => {}); await pg.waitForTimeout(150); o.where2 = await EV15(pg, COL, '#njWhere');
+  await CLK15(pg, '#njMake'); o.made = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'audit_events'), null, 6000); await pg.waitForTimeout(500);
+  await CLK15(pg, '#addName'); await WAITF(pg, () => !!document.getElementById('nmIn'), null, 3000);
+  await CLK15(pg, '#nmSave'); await pg.waitForTimeout(150); o.nm = await EV15(pg, COL, '#nmErr');
+  await pg.evaluate(() => { window.__projNoUpd = true; });
+  await pg.fill('#nmIn', 'Test Refused').catch(() => {}); await CLK15(pg, '#nmSave'); await WAITF(pg, () => /Couldn’t save/.test(((document.getElementById('nmErr') || {}).textContent || '')), null, 4000);
+  o.ref = await EV15(pg, () => ({ err: (document.getElementById('nmErr') || {}).textContent, sheet: !!document.getElementById('nmIn'), upd: window.__calls.updates.filter(u => u.table === 'projects').length, toast: [...document.querySelectorAll('.toast')].map(t => t.textContent).join('|'), h1: ((document.querySelector('.top h1') || {}).textContent || '') }));
+  await pg.evaluate(() => { window.__projNoUpd = false; }); await CLK15(pg, '#nmClose');
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000);
+  o.open2 = await NJOPEN16(pg); await NJFILL16(pg);
+  await pg.fill('#njName', 'Test ' + 'Verylongname'.repeat(40)).catch(() => {}); await CLK15(pg, '#njMake');
+  o.long = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'audit_events').length === 2, null, 6000);
+  o.aud = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'audit_events').map(i => i.row.detail));
+}, {});
+{ const o = LD['new job, errors and odd input'] || {}, RED = 'rgb(207, 17, 36)', nsrc = o.nosrc || {}, w = o.where || {}, er = o.err || {}, w2 = o.where2 || {}, nm = o.nm || {}, rf = o.ref || {}, aud = Array.isArray(o.aud) ? o.aud : [];
+  ok(o.open && /Pick where this lead came from/.test(nsrc.t || '') && nsrc.c === RED && (o.punct || {}).ins === 0 && /Type the address/.test(er.t || '') && er.c === RED && w.t === 'Type the address, or tap Use my location.' && w.c === RED && w.bad && w2.t === '' && !w2.bad && w2.c !== RED, 'perch 16 (2), after the review: the form\'s errors are in red (no lead source; no address), so is the line under the address while it says to type one, and it goes back to grey once an address is typed', { nosrc: nsrc, err: er, where: w, where2: w2 });
+  ok((o.punct || {}).ins === 0 && (o.punct || {}).focus === 'njAddr' && o.made, 'perch 16 (3), after the review: an address of only commas and spaces is no address: nothing is made and the focus goes to the field (a typed one then works)', { punct: o.punct, made: o.made });
+  ok(nm.t === 'Type the name first.' && nm.c === RED, 'perch 16 (3), after the review: Add name with nothing typed says so in red', nm);
+  ok(rf.err === 'Couldn’t save the name. Add it in the Cardinal app.' && rf.sheet && rf.upd === 1 && !/Name saved/.test(rf.toast || '') && rf.h1 === '9 Typed Ave', 'perch 16 (3), after the review: an Add name the database lets through to no row (its row rules) is not called saved: the sheet stays with the reason, the title stays the street', rf);
+  ok(o.long && aud.length === 2 && aud[0] === 'Lead created in Perch — 9 Typed Ave' && aud[1].length === 300 && aud[1].indexOf('Lead created in Perch — Test Verylongname') === 0, 'perch 16 (3), after the review: the audit line is cut at 300 characters, as the Cardinal app\'s auditLog() cuts it', { long: o.long, lens: aud.map(a => String(a).length), first: aud[0] }); }
+
+/* 2: a double tap on Start job: the second tap lands on what took the sheet's place (the camera button at 390, From
+   phone at 375) and must do nothing */
+for (const [w, h, sel] of [[390, 844, '#njMake'], [375, 667, '#njGo']]) {
+  await RUN15('new job, double tap ' + w, {}, [FETCH16, CLICKS], async (pg, o) => {
+    await pg.goto(P15); await pg.waitForSelector('#home .pcard');
+    o.open = await NJOPEN16(pg); o.filled = await NJFILL16(pg); await CLK15(pg, '#njSrc [data-src="Truck"]');
+    const bb = await pg.locator(sel).boundingBox().catch(() => null); await CLEARCL16(pg);
+    await pg.tap(sel).catch(() => {}); await pg.waitForTimeout(120);
+    o.first = await EV15(pg, () => (window.__clicked || []).join());
+    /* what is under the finger now (a touch also reaches a button just beside the point) */
+    o.under = bb ? await EV15(pg, (p) => { const e = document.elementFromPoint(p[0], p[1]); if (!e) return 'nothing'; const b = e.closest('button,a,[data-go],[data-ph],input'); return b ? (b.id || b.getAttribute('data-go') || b.tagName.toLowerCase()) : (e.className || e.tagName.toLowerCase()); }, [bb.x + bb.width / 2, bb.y + bb.height / 2]) : 'no box';
+    if (bb) await pg.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2).catch(() => {});
+    await pg.waitForTimeout(500);
+    o.after = await EV15(pg, () => ({ clicked: (window.__clicked || []).join(), rows: window.__calls.inserts.filter(i => i.table === 'projects').length, view: window.Perch.state.view, sheet: !!document.getElementById('pick'), viewer: !!document.getElementById('viewer') }));
+  }, { vp: { width: w, height: h }, touch: true });
+  { const o = LD['new job, double tap ' + w] || {}, a = o.after || {};
+    ok(o.open && o.filled && o.under !== 'no box' && a.clicked === o.first && o.first === (sel === '#njGo' ? 'camIn' : '') && a.rows === 1 && a.view === 'profile' && !a.sheet && !a.viewer, 'perch 16 (2), after the review: at ' + w + ' a double tap on ' + (sel === '#njGo' ? 'Start job and take photos' : 'Start job') + ' makes one job, and the second tap does nothing on what is under it (' + (o.under || '?') + ')', o); } }
+
+/* 2: the browser's Back (Android's back gesture) with the form open steps back inside Perch: the form to the chooser,
+   the chooser closed; closed any other way, the sheet leaves no history entry behind */
+await RUN15('new job, Back', {}, [FETCH16, CLICKS], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(200);
+  const AT = () => ({ url: location.href, chooser: !!document.getElementById('chq'), form: !!document.getElementById('njAddr'), sheet: !!document.getElementById('pick'), view: window.Perch ? window.Perch.state.view : '', st: JSON.stringify(history.state) });
+  o.open = await NJOPEN16(pg); await NJFILL16(pg); await pg.fill('#njName', 'Test Keep').catch(() => {});
+  await pg.goBack({ timeout: 3000 }).catch(() => {}); await pg.waitForTimeout(400); o.b1 = await EV15(pg, AT);
+  await pg.goBack({ timeout: 3000 }).catch(() => {}); await pg.waitForTimeout(400); o.b2 = await EV15(pg, AT);
+  o.open2 = await NJOPEN16(pg); await NJFILL16(pg); await CLK15(pg, '#njSrc [data-src="Truck"]'); await CLK15(pg, '#njMake'); await pg.waitForTimeout(600); o.b3 = await EV15(pg, AT);
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000); await pg.waitForTimeout(300);
+  await CLK15(pg, '#shoot'); await WAITF(pg, () => !!document.querySelector('#pick [data-choose]'), null, 3000); await CLK15(pg, '#pick [data-choose]'); await pg.waitForTimeout(600); o.b4 = await EV15(pg, AT);
+}, {});
+{ const o = LD['new job, Back'] || {}, b1 = o.b1 || {}, b2 = o.b2 || {}, b3 = o.b3 || {}, b4 = o.b4 || {};
+  ok(o.open && b1.url === P15 && b1.chooser && !b1.form && b1.view === 'home' && b2.url === P15 && !b2.sheet && b2.view === 'home', 'perch 16 (2), after the review: Back with the New job form open goes back to the chooser, and Back again closes it, Perch still open (it left Perch, and what was typed)', { b1, b2 });
+  ok(b3.view === 'profile' && !b3.sheet && !/perchPick/.test(b3.st || '') && b4.view === 'profile' && !b4.sheet && !/perchPick/.test(b4.st || ''), 'perch 16 (2), after the review: after Start job, or picking a client in the chooser, no history entry of the sheet is left behind', { b3, b4 }); }
+
+/* 6: the phone could not take the landed job off its queue (a write to its storage refused): the photo still goes, and
+   after a reload the job is not sent again and no second "Lead created" line is written */
+const DELFAIL16 = () => { try { const D = IDBObjectStore.prototype.delete; IDBObjectStore.prototype.delete = function () { if (window.__delFail && this.name === 'items') throw new DOMException('The write failed.', 'UnknownError'); return D.apply(this, arguments); }; } catch (e) {} };
+await RUN15('new job, the queue cannot let go', { PERCH_Q_SCALE: 0.05 }, [FETCH16, CLICKS, DELFAIL16], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(200);
+  await c.setOffline(true); await pg.waitForTimeout(200);
+  o.open = await NJOPEN16(pg); await pg.waitForTimeout(300); await pg.fill('#njAddr', '9 Stuck St, Testville, OH 45999').catch(() => {}); await CLK15(pg, '#njSrc [data-src="Truck"]'); await CLK15(pg, '#njGo'); await pg.waitForTimeout(300);
+  await pg.setInputFiles('#camIn', JPF(1)).catch(() => {}); await pg.waitForTimeout(400);
+  await pg.evaluate(() => { window.__delFail = true; });
+  await c.setOffline(false);
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, 8000); await pg.waitForTimeout(300);
+  o.s1 = await EV15(pg, () => window.__calls.inserts.map(i => i.table)); o.db1 = await QREAD15(pg);
+  await pg.reload(); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(2500);
+  o.s2 = await EV15(pg, () => window.__calls.inserts.map(i => i.table)); o.db2 = await QREAD15(pg);
+}, {});
+{ const o = LD['new job, the queue cannot let go'] || {}, s1 = Array.isArray(o.s1) ? o.s1 : [], s2 = Array.isArray(o.s2) ? o.s2 : [], i1 = Array.isArray((o.db1 || {}).items) ? o.db1.items : [], i2 = Array.isArray((o.db2 || {}).items) ? o.db2.items : null, j1 = i1.find(x => x.kind === 'project') || {};
+  ok(o.sent && s1.filter(x => x === 'projects').length === 1 && s1.filter(x => x === 'audit_events').length === 1 && s1.filter(x => x === 'project_photos').length === 1 && j1.landed === 1, 'perch 16 (6), after the review: when the phone cannot take the landed job off its queue, its photo still goes (it waits on the job having landed), and the job is marked landed on the phone', { s1, job: { landed: j1.landed, kind: j1.kind } });
+  ok(!!i2 && s1.filter(x => x === 'projects').length === 1 && !s2.includes('projects') && !s2.includes('audit_events') && !i2.some(x => x.kind === 'project'), 'perch 16 (6), after the review: after a reload that job is not sent again, no second "Lead created" line is written, and it is taken off the queue', { s2, left: (i2 || []).map(x => x.kind) }); }
+
+/* 3, 6: Add name while the queue is reading what it holds: the job goes with the name, not the read from before it.
+   The read is held back the way a slow phone holds it (the queue's list read gives what it held before the name) */
+const STALE16 = () => { try { const G = IDBObjectStore.prototype.getAll; IDBObjectStore.prototype.getAll = function () { const r = G.apply(this, arguments); if (window.__stale && this.name === 'items') { const old = window.__stale; Object.defineProperty(r, 'result', { configurable: true, get() { return old; } }); } return r; }; } catch (e) {} };
+await RUN15('new job, a name added while the queue reads', { PERCH_Q_SCALE: 0.05 }, [FETCH16, CLICKS, STALE16], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(200);
+  await c.setOffline(true); await pg.waitForTimeout(200);
+  o.open = await NJOPEN16(pg); await pg.waitForTimeout(300); await pg.fill('#njAddr', '6 Later Ln, Testville, OH 45999').catch(() => {}); await CLK15(pg, '#njSrc [data-src="Truck"]'); await CLK15(pg, '#njMake'); await pg.waitForTimeout(500);
+  o.before = await QREAD15(pg);
+  await pg.evaluate((items) => { window.__staleSnap = items; }, (o.before || {}).items || []);
+  await CLK15(pg, '#addName'); await WAITF(pg, () => !!document.getElementById('nmIn'), null, 3000); await pg.fill('#nmIn', 'Test Later').catch(() => {}); await CLK15(pg, '#nmSave'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { window.__stale = window.__staleSnap; });
+  await c.setOffline(false);
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects'), null, 8000); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { window.__stale = null; });
+  o.row = await EV15(pg, () => { const r = (window.__calls.inserts.find(i => i.table === 'projects') || {}).row || {}; let k = {}; try { k = JSON.parse(r.checklist || '{}') || {}; } catch (e) {} return { name: r.name, later: !!k.name_later, aud: ((window.__calls.inserts.find(i => i.table === 'audit_events') || {}).row || {}).detail }; });
+}, {});
+{ const o = LD['new job, a name added while the queue reads'] || {}, r = o.row || {}, bi = Array.isArray((o.before || {}).items) ? o.before.items : [];
+  ok(o.open && bi.some(x => x.kind === 'project' && x.row && x.row.name === '6 Later Ln') && o.sent && r.name === 'Test Later' && !r.later && r.aud === 'Lead created in Perch — Test Later', 'perch 16 (3, 6), after the review: a name added while the queue was reading the job is the name it sends (with name_later off), not the street from the read before it', { row: r, before: bi.map(x => x.kind + ':' + ((x.row || {}).name || '')) }); }
+
+/* 1 (as perch 10a): Theo's iPhone sat zoomed in and slid sideways. iOS zooms in when a form control under 16px gets
+   focus and leaves it zoomed. Checked on a 375px touch phone with made-up clients with very long names (?long), the
+   new job form among the screens */
+const SIDEWAYS = () => {
+  /* the screen is the layout viewport (clientWidth): a mobile browser zooms OUT to fit a too-wide page, and then
+     innerWidth grows to match it and a too-wide page would measure as fitting */
+  const de = document.documentElement, iw = de.clientWidth, off = [];
+  const free = (e) => { for (let p = e.parentElement; p && p !== document.body && p !== de; p = p.parentElement) { const s = getComputedStyle(p); if (s.overflowX !== 'visible') return false; if (s.position === 'fixed') return true; } return true; };
+  document.querySelectorAll('body *').forEach(e => { const s = getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden' || !e.getClientRects().length) return; const r = e.getBoundingClientRect(); if (r.width && (r.right > iw + 0.5 || r.left < -0.5) && free(e)) off.push(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' [' + Math.round(r.left) + ',' + Math.round(r.right) + ']'); });
+  return { iw, sw: de.scrollWidth, scale: window.visualViewport ? visualViewport.scale : 1, off, ctl: [...document.querySelectorAll('input,select,textarea')].map(c => [c.id || c.tagName.toLowerCase(), parseFloat(getComputedStyle(c).fontSize)]) };
+};
+/* text that runs past the screen or out of the box that clips it, and any scroller other than the sideways rows (the
+   card reel, the chips) that can scroll sideways. An ellipsis is a cut on purpose and is skipped, and so is the client
+   row's one-line meta strip, which clips by design */
+const TEXTPAST = () => {
+  const iw = document.documentElement.clientWidth, out = [], wk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = wk.nextNode(); t; t = wk.nextNode()) {
+    const el = t.parentElement; if (!t.textContent.trim() || !el || !el.getClientRects().length) continue;
+    let lo = 0, hi = iw, skip = false;
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === 'none' || s.visibility === 'hidden' || s.textOverflow === 'ellipsis' || p.matches('.reel,.chips,.client .meta')) { skip = true; break; }
+      if (s.overflowX !== 'visible') { const b = p.getBoundingClientRect(); lo = Math.max(lo, b.left); hi = Math.min(hi, b.right); }
+      if (s.position === 'fixed') break;
+    }
+    if (skip) continue;
+    const r = document.createRange(); r.selectNodeContents(t); const b = r.getBoundingClientRect();
+    if (b.width && (b.right > hi + 0.5 || b.left < lo - 0.5)) out.push(t.textContent.trim().slice(0, 24) + ' [' + Math.round(b.left) + ',' + Math.round(b.right) + ' in ' + Math.round(lo) + ',' + Math.round(hi) + ']');
+  }
+  const side = [...document.querySelectorAll('body *')].filter(e => { const s = getComputedStyle(e); return (s.overflowX === 'auto' || s.overflowX === 'scroll') && !e.matches('.reel,.chips') && e.getClientRects().length && e.scrollWidth > e.clientWidth + 1; }).map(e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' ' + e.scrollWidth + '/' + e.clientWidth);
+  return { out, side };
+};
+try { const mctx = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, geolocation: { latitude: 39.8876, longitude: -84.1994, accuracy: 7 }, permissions: ['geolocation'] });
+  await mctx.route('**/*', ROUTE14);
+  const pg = await mctx.newPage(); await pg.addInitScript(FAKE); await pg.addInitScript(FETCH16); pg.on('pageerror', e => errs.push('phone 375: ' + String(e)));
+  const wide = [], cut = [], sizes = {}; let seen = 0, reelTA = '', reel = null;
+  const look = async (name) => { await pg.evaluate(() => scrollTo(0, 0)); const r = await pg.evaluate(SIDEWAYS); seen++; if (r.sw !== r.iw || r.scale !== 1 || r.off.length) wide.push(name + ': ' + r.sw + '/' + r.iw + ' at ' + r.scale + 'x ' + r.off.join(' ')); r.ctl.forEach(([k, px]) => { sizes[k] = px; });
+    const t = await pg.evaluate(TEXTPAST); if (t.out.length || t.side.length) cut.push(name + ': ' + t.out.concat(t.side).join(' | ')); };
+  /* taps go through the page itself, so a page wider than the screen still reports red instead of stalling */
+  const tap = (sel) => pg.evaluate((q) => document.querySelector(q).click(), sel);
+  const step = async (name, fn) => { try { await fn(); await look(name); } catch (e) { wide.push(name + ': could not run - ' + String(e).split('\n')[0].slice(0, 90)); } };
+  await pg.goto(pathToFileURL(file).href + '?long=1');
+  await step('home', async () => { await pg.waitForSelector('#home .pcard'); await pg.waitForFunction(() => /added/.test(document.getElementById('hupd').innerText)); await pg.waitForTimeout(300); reelTA = await pg.$eval('#reel', e => getComputedStyle(e).touchAction);
+    reel = await pg.evaluate(() => ({ head: Math.round(document.querySelector('#home .hsec h2').getBoundingClientRect().left), card: Math.round(document.querySelector('#reel .pslot').getBoundingClientRect().left), x: document.getElementById('reel').scrollLeft })); });
+  await step('menu open', async () => { await tap('#menuBtn'); await pg.waitForSelector('#drawer'); });
+  await step('home after the menu', async () => { await tap('#scrim'); await pg.waitForFunction(() => !document.getElementById('drawer')); });
+  await step('clients list', async () => { await tap('#seeAll'); await pg.waitForSelector('#rows .client'); });
+  await step('camera chooser', async () => { await tap('#shoot'); await pg.waitForSelector('#pick #chq'); });
+  await step('new job form', async () => { await tap('#njOpen'); await pg.waitForSelector('#njAddr'); await pg.waitForFunction(() => document.getElementById('njAddr').value !== ''); });
+  await step('long client page', async () => { await tap('#scrim'); await tap('[data-pid="l8"]'); await pg.waitForSelector('.status'); });
+  await step('job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick'); });
+  await step('chat page', async () => { await tap('#jobClose'); await tap('.chatrow'); await pg.waitForSelector('#chatpage'); });
+  await step('shot list', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('[data-go="shots"]'); await pg.waitForSelector('.seg'); });
+  await step('no-space client page', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('.top [data-back]'); await pg.waitForSelector('#rows .client'); await tap('[data-pid="l9"]'); await pg.waitForSelector('.status'); await pg.waitForSelector('.addr'); });
+  await step('no-space job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick dl'); });
+  await step('no-space gallery', async () => { await tap('#jobClose'); await tap('[data-go="gallery"]'); await pg.waitForSelector('.seg'); });
+  await step('recents', async () => { await tap('#menuBtn'); await pg.waitForSelector('#drawer'); await tap('#drawer [data-go="recents"]'); await pg.waitForSelector('#rec .rec'); });
+  await step('sign in', async () => { await tap('#menuBtn'); await pg.waitForSelector('#drawer'); await tap('#drawer [data-go="signout"]'); await pg.waitForSelector('#si'); });
+  ok(seen === 15 && wide.length === 0, 'perch 16 (1): on a 375px phone, with very long made-up names and addresses, no page is wider than the screen and nothing runs past its edges, menu open or closed, the new job form among them (as perch 10a)', wide);
+  ok(seen === 15 && cut.length === 0, 'perch 16 (1): and no text is cut off at the screen edge or inside its box, and no sheet or menu scrolls sideways, with a name, address and crew name that have no spaces (as perch 10a)', cut);
+  ok(Object.keys(sizes).length >= 6 && Object.values(sizes).every(px => px >= 16), 'perch 16 (1): every input, select and textarea is at least 16px, so iOS never zooms the page in when one is tapped (as perch 10a)', sizes);
+  const pc = await pg.evaluate(() => { const h = getComputedStyle(document.documentElement), b = getComputedStyle(document.body); return { ta: [h.touchAction, b.touchAction].join(), ox: [h.overflowX, b.overflowX].join(), vp: document.querySelector('meta[name=viewport]').content }; });
+  ok(pc.ta === 'manipulation,manipulation' && reelTA === 'manipulation' && !/maximum-scale|user-scalable/i.test(pc.vp), 'perch 16 (1): double-tap zoom is off (touch-action: manipulation) and pinch zoom still works (no maximum-scale, no user-scalable) (as perch 10a)', Object.assign({ reel: reelTA }, pc));
+  ok(pc.ox === 'clip,clip', 'perch 16 (1): html and body clip sideways overflow with clip, not hidden, so sticky still works (as perch 10a)', pc.ox);
+  ok(!!reel && Math.abs(reel.card - reel.head) <= 1, 'perch 16 (1): on Home the first client card lines up with the Clients heading instead of snapping to the screen edge (as perch 10a)', reel);
+  await mctx.close(); } catch (e) { ok(false, 'perch 16 (1): the 375px phone checks could not run on this build: ' + String(e).slice(0, 160)); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);
