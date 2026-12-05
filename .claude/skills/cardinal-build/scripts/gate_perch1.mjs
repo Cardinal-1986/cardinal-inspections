@@ -9,7 +9,7 @@ const require = createRequire(path.join(process.env.PW_HOME || process.cwd(), 'x
 const { chromium } = require('playwright-core');
 const file = path.resolve(process.argv[2] || 'perch/index.html');
 let fails = 0, n = 0;
-const ok = (c, what) => { n++; if (!c) fails++; console.log((c ? 'PASS ' : 'FAIL ') + what); };
+const ok = (c, what, detail) => { n++; if (!c) fails++; let d = ''; if (!c && detail !== undefined) { try { d = ' — ' + JSON.stringify(detail).slice(0, 1600); } catch (e) { d = ' — (the detail could not be shown)'; } } console.log((c ? 'PASS ' : 'FAIL ') + what + d); };
 
 const FAKE = () => {
   const now = Date.now();
@@ -25,6 +25,11 @@ const FAKE = () => {
   const photos = [];
   for (let i = 0; i < 130; i++) photos.push({ id: 'p' + i, project_id: 'a1', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'rep@cardinal.test', created_at: new Date(now - i * 3600e3).toISOString(), source: i === 0 ? 'library' : (i === 1 ? 'camera' : null), taken_at: i === 1 ? new Date(now - 3600e3).toISOString() : null, lat: i === 1 ? 39.88 : null, lng: i === 1 ? -84.2 : null, place_accuracy_m: i === 1 ? 6 : null, received_at: new Date(now - i * 3600e3 + 9000).toISOString(), taken_by: i === 1 ? 'rep' : null });
   photos.push({ id: 'c0', project_id: 'c3', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'crew@cardinal.test', created_at: iso(0.1), source: 'camera', taken_at: iso(0.1) });
+  /* perch 14, after the review: a job lost after it was scheduled, one put on hold after it was approved (the CRM keeps a
+     t_<Stage> time for each stage a job enters), and N more clients with a saved map point */
+  if (window.__lostLate) projects.find(p => p.id === 'e5').checklist = JSON.stringify({ t_Lead: iso(40), t_Approved: iso(30), t_Scheduled: iso(20), t_Lost: iso(5) });
+  if (window.__holdLate) Object.assign(projects.find(p => p.id === 'f6'), { stage: 'OnHold', checklist: JSON.stringify({ t_Approved: iso(30), t_OnHold: iso(5) }) });
+  if (window.__extra) for (let i = 0; i < window.__extra; i++) projects.push({ id: 'x' + i, name: 'Test Extra ' + i, address: (100 + i) + ' Sample Rd, Dayton, OH', street: (100 + i) + ' Sample Rd', city: 'Dayton', phone: '', stage: 'Lead', checklist: JSON.stringify({ geo: { lat: 39.80 + i * 0.001, lon: -84.19 } }), updated_at: iso(10 + i) });
   const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
   const calls = { inserts: [], uploads: [], removed: [], updates: [], selects: [], rpcs: [], signed: [] };
@@ -87,8 +92,9 @@ const FAKE = () => {
   const table = (name) => {
     const st = { name, filters: [], lte: null, lim: null, count: false };
     const q = {
-      select(_c, o) { st.count = !!(o && o.count); calls.selects.push({ table: name, cols: _c }); return q; },
+      select(_c, o) { st.count = !!(o && o.count); st.head = !!(o && o.head); calls.selects.push({ table: name, cols: _c, head: st.head }); return q; },
       eq(k, v) { st.filters.push([k, v]); return q; },
+      in(k, v) { st.inf = [k, (v || []).map(String)]; return q; },
       lte(k, v) { st.lte = [k, v]; return q; },
       gte(k, v) { st.gte = [k, v]; return q; },
       not(k) { st.notnull = k; return q; },
@@ -101,9 +107,18 @@ const FAKE = () => {
         if (name === 'job_messages' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters }); msgs.forEach(m => { if (st.filters.every(([k, v]) => m[k] === v)) Object.assign(m, st.patch); }); return Promise.resolve({ error: null }).then(res); }
         let rows = name === 'job_messages' ? msgs.slice() : name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.slice() : name === 'inspection_reports' ? reports.slice() : name === 'appointments' ? [{ project_id: 'b2', appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: '2:00 PM', kind: 'Inspection', created_by: 'rep@cardinal.test' }] : [];
         if (name === 'past_installs' && window.__pastErr) return Promise.resolve({ data: null, error: { message: 'offline' } }).then(res);
+        /* perch 14: which read this is, for window.__fail = { kind: how many fail } and window.__hang = { kind: ms, once } */
+        const kind = name === 'projects' ? 'clients' : name === 'job_messages' ? 'chat' : name === 'past_installs' ? 'past' : name === 'past_installs_private' ? 'priv'
+          : name !== 'project_photos' ? '' : st.head ? 'count' : !st.filters.length && !st.inf && st.lim === 160 ? 'recents' : st.inf || st.filters.some(f => f[0] === 'stage_mark') ? 'filt' : st.filters.length === 1 && st.filters[0][0] === 'project_id' && !st.notnull ? 'photos' : '';
+        if (kind && window.__fail && window.__fail[kind] > 0) { window.__fail[kind]--; return Promise.resolve({ data: null, error: { message: 'offline' }, count: null }).then(res); }
+        const hang = kind && window.__hang && window.__hang[kind]; if (hang) delete window.__hang[kind];
         if (name === 'past_installs') rows = past.map(r => Object.assign({}, r));
         if (name === 'oc_colors') rows = oc.slice();
         if (name === 'past_installs_private') rows = who() === 'theo@cardinalrenovations.net' ? priv.slice() : [];   /* the database's rule: admins only */
+        /* perch 14: a1's photos marked Before (60, from the 41st newest) and After (3, the 101st to 103rd), and saved map points */
+        if (name === 'project_photos' && window.__marks) rows = rows.map(r => { const m = /^p(\d+)$/.exec(r.id), k = m ? +m[1] : -1; return k >= 40 && k < 100 ? Object.assign({}, r, { stage_mark: 'before' }) : k >= 100 && k < 103 ? Object.assign({}, r, { stage_mark: 'after' }) : r; });
+        if (name === 'projects' && window.__geo) rows = rows.map(r => { const gp = window.__geo[r.id]; if (!gp) return r; let c = {}; try { c = JSON.parse(r.checklist || '{}') || {}; } catch (e) {} c.geo = gp; return Object.assign({}, r, { checklist: JSON.stringify(c) }); });
+        if (st.inf) rows = rows.filter(r => st.inf[1].includes(String(r[st.inf[0]])));
         st.filters.forEach(([k, v]) => { rows = rows.filter(r => r[k] === v); });
         const total = rows.length;
         if (st.lte) rows = rows.filter(r => r[st.lte[0]] <= st.lte[1]);
@@ -112,7 +127,7 @@ const FAKE = () => {
         if (name === 'project_photos') rows.sort((a, b) => a.created_at < b.created_at ? 1 : -1);
         if (st.lim) rows = rows.slice(0, st.lim);
         const slow = (name === 'project_photos' && window.__slow && st.filters.some(([k, v]) => k === 'project_id' && v === window.__slow)) || (name === 'past_installs_private' && window.__slowPriv);
-        return (slow ? new Promise(r => setTimeout(r, name === 'past_installs_private' ? window.__slowPriv : (window.__slowMs || 500))) : Promise.resolve()).then(() => ({ data: rows, error: null, count: st.count ? total : null })).then(res);
+        return (hang ? new Promise(r => setTimeout(r, hang)) : slow ? new Promise(r => setTimeout(r, name === 'past_installs_private' ? window.__slowPriv : (window.__slowMs || 500))) : Promise.resolve()).then(() => ({ data: st.head ? null : rows, error: null, count: st.count || st.head ? total : null })).then(res);
       }
     };
     return q;
@@ -231,9 +246,9 @@ ok(await page.locator('.ph').count() === 50, 'the gallery opens on 50 photos');
 ok(/Photos\s*130/.test(await page.locator('.ghead').innerText()) && /Gallery/.test(await page.locator('.ghead').innerText()), 'the Photos header shows 130 and a Gallery door');
 ok((await page.locator('.acts .act4').allInnerTexts()).map(t => t.trim()).join('|') === 'Call|Text|Send|Directions', 'under the name: Call, Text, Send, Directions');
 ok((await page.locator('.trio button').allInnerTexts()).map(t => t.trim()).join('|') === 'Report|Estimate|Job details', 'the status card has Report, Estimate, Job details');
-ok((await page.locator('[data-filt]').allInnerTexts()).join('|') === 'All 130|Before|Build|After|Insp.', 'the photo filters are All, Before, Build, After, Insp.');
+ok((await page.locator('[data-filt]').allInnerTexts()).join('|') === 'All 130|Before 0|Build 0|After 0|Insp. 0', 'the photo filters are All, Before, Build, After, Insp. (perch 14: each with its count for the whole job)', await page.locator('[data-filt]').allInnerTexts());
 await page.click('.trio .soon >> nth=0', { force: true });
-ok(/later update/.test(await page.locator('#toast').innerText()), 'a not-yet-built button says so and does nothing else');
+{ const t = await page.locator('#toast').innerText(); ok(t === 'Coming soon: inspection reports.', 'a not-yet-built button says so and does nothing else (perch 14: "Coming soon: inspection reports.")', t); }
 await page.click('#jobBtn'); ok(/Job details/.test(await page.locator('#pick h3').innerText()) && /Roof \+ gutters/.test(await page.locator('#pick').innerText()), 'Job details opens a sheet with the work'); await page.click('#jobClose');
 await page.click('#earlier'); await page.waitForFunction(() => document.querySelectorAll('.ph').length === 100);
 ok(true, 'Show earlier loads the next 50');
@@ -305,7 +320,8 @@ await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getE
 await page.click('.top [data-go="list"]');
 ok(/13 shots missing/.test(await page.locator('[data-card="c3"]').innerText()) && !/shots? missing/.test(await page.locator('[data-card="a1"]').innerText()), 'the card says 13 shots missing on the job in progress, and nothing on a lead');
 await page.click('[data-pid="e5"]'); await page.waitForSelector('.bar');
-ok(await page.locator('.bar.off').count() === 1 && /Lost/.test(await page.locator('.offnote').innerText()), 'a Lost job greys the bar and says Lost');
+{ const o = await page.evaluate(() => ({ off: document.querySelectorAll('.bar.off').length, note: (document.querySelector('.offnote') || {}).textContent || '', aria: document.querySelector('.bar') ? document.querySelector('.bar').getAttribute('aria-label') : '' }));
+  ok(o.off === 1 && o.note === 'Got as far as Lead' && o.aria === 'Lost. Got as far as Lead', 'a Lost job greys the bar and says how far it got (perch 14: "Got as far as Lead")', o); }
 
 await page.goto(pathToFileURL(file).href + '?p=c3'); await page.waitForSelector('.bar');
 ok(/Test Cedar/.test(await page.locator('h1').innerText()), '?p= opens that client');
@@ -326,7 +342,7 @@ const FAKE_L = () => {
   const rec = { maps: 0, markers: [], fits: [], views: [], tiles: [], vopts: [], fopts: [] };
   window.__L = rec;
   window.L = {
-    map: (id) => { rec.maps++; const m = { setView(ll, z, o) { rec.views.push([ll, z]); rec.vopts.push(o || null); return m; }, fitBounds(b, o) { rec.fits.push(b); rec.fopts.push(o || null); return m; }, remove() { rec.removed = (rec.removed || 0) + 1; }, on() { return m; }, latLngToContainerPoint(ll) { const a = Array.isArray(ll) ? ll : [ll.lat, ll.lng]; return { x: a[1] * 1000, y: -a[0] * 1000 }; } }; document.getElementById(id).setAttribute('data-drawn', '1'); return m; },
+    map: (id) => { rec.maps++; if (window.__zoomUi) { const z = document.createElement('div'); z.className = 'leaflet-bar'; z.innerHTML = '<a href="#" role="button" aria-label="Zoom in">+</a><a href="#" role="button" aria-label="Zoom out">-</a>'; document.getElementById(id).appendChild(z); } const m = { attributionControl: { setPrefix(v) { rec.prefix = v; } }, setView(ll, z, o) { rec.views.push([ll, z]); rec.vopts.push(o || null); return m; }, fitBounds(b, o) { rec.fits.push(b); rec.fopts.push(o || null); return m; }, remove() { rec.removed = (rec.removed || 0) + 1; }, on() { return m; }, latLngToContainerPoint(ll) { const a = Array.isArray(ll) ? ll : [ll.lat, ll.lng]; return { x: a[1] * 1000, y: -a[0] * 1000 }; } }; document.getElementById(id).setAttribute('data-drawn', '1'); return m; },
     tileLayer: (u) => ({ addTo() { rec.tiles.push(u); return this; } }),
     circleMarker: (ll, o) => { const mk = { ll, o, h: {}, addTo() { rec.markers.push(mk); return mk; }, on(e, f) { mk.h[e] = f; return mk; }, fire(e, a) { mk.h[e] && mk.h[e](a); } }; return mk; }
   };
@@ -336,9 +352,10 @@ try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.add
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
   ok(await pg.locator('.quick [data-go="map"]').count() === 1 && await pg.locator('.tabbar [data-go="map"]').count() === 1 && await pg.locator('.tabbar [data-go="map"].soon, .tabbar [data-what="Map"]').count() === 0, 'Map is a real door on Home and in the tab bar, no longer "Soon"');
   await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L.maps === 1 && /not on the map/.test(document.getElementById('mapnote').textContent));
-  const m1 = await pg.evaluate(() => ({ n: window.__L.markers.length, fills: window.__L.markers.map(m => m.o.fillColor), count: document.getElementById('mapcount').textContent, note: document.getElementById('mapnote').textContent, fits: window.__L.fits.length, cur: document.querySelector('.tabbar [data-go="map"]').getAttribute('aria-current'), view: window.Perch.state.view, wide: document.documentElement.scrollWidth <= innerWidth, h: Math.round(document.getElementById('pmap').getBoundingClientRect().height), words: /Insurance|Retail/.test(document.body.innerText) }));
+  const m1 = await pg.evaluate(() => ({ n: window.__L.markers.length, dots: window.__L.markers.filter(m => m.o.radius === 9).length, hits: window.__L.markers.filter(m => m.o.radius === 22).length, fills: window.__L.markers.map(m => m.o.fillColor), count: document.getElementById('mapcount').textContent, note: document.getElementById('mapnote').textContent, fits: window.__L.fits.length, cur: document.querySelector('.tabbar [data-go="map"]').getAttribute('aria-current'), view: window.Perch.state.view, wide: document.documentElement.scrollWidth <= innerWidth, h: Math.round(document.getElementById('pmap').getBoundingClientRect().height), words: /Insurance|Retail/.test(document.body.innerText) }));
   /* active = a1 (no coordinates), b2 + c3 (the shared cache), f6 (a broken cache entry), g7 (none); the here-dot makes a third marker */
-  ok(m1.view === 'map' && m1.count === '2 of 5' && m1.n === 3 && m1.fits >= 1 && m1.cur === 'page', 'the map pins the active clients it has coordinates for and counts them', m1);
+  /* perch 14: each client pin is a dot and, under it, a clear 44px circle that takes the tap */
+  ok(m1.view === 'map' && m1.count === '2 of 5' && m1.dots === 2 && m1.hits === 2 && m1.n === 5 && m1.fits >= 1 && m1.cur === 'page', 'the map pins the active clients it has coordinates for and counts them', m1);
   ok(/^3 clients are not on the map/.test(m1.note) && m1.fills.every(c => /^#[0-9a-f]{6}$/i.test(c)), 'clients it cannot place are counted in plain words, a broken saved point is not drawn, and every pin has a real colour', m1);
   ok(m1.wide && m1.h >= 320 && !m1.words, 'the map fits a phone and the page does not scroll sideways', m1);
   await pg.evaluate(() => window.__L.markers[0].fire('click')); await pg.waitForSelector('.mapcard');
@@ -510,7 +527,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   const r = await pg.evaluate(() => ({ pid: window.Perch.state.pid, h1: (document.querySelector('.dname h1') || {}).textContent, photos: window.Perch.state.photos.map(x => x.project_id).filter((v, i, a) => a.indexOf(v) === i), tiles: document.querySelectorAll('#gal .ph').length }));
   ok(r.pid === 'c3' && r.h1 === 'Test Cedar' && r.photos.join() === 'c3' && r.tiles === 1, 'clicking a second client before the first has loaded never shows the first family\'s photos under the second name', r);
   await pg.close(); } catch (e) { ok(false, 'the quick-click check could not run on this build: ' + String(e).slice(0, 160)); }
-{ const sel = await page.evaluate(() => window.__calls.selects.filter(x => x.table === 'project_photos').map(x => x.cols));
+{ const sel = await page.evaluate(() => window.__calls.selects.filter(x => x.table === 'project_photos' && !x.head).map(x => x.cols));   /* perch 14: a count-only read fetches no photo */
   const bad = sel.filter(c => !/shot_key/.test(String(c)));
   const full = sel.some(c => /stage_mark/.test(String(c)));
   ok(sel.length >= 2 && full && bad.length === 0, 'every photo read asks which shot a photo answers, so the shot list can count' + (bad.length || !full ? ' [' + sel.length + ' reads; missing: ' + [...new Set(bad.map(String))].join(' | ').slice(0, 200) + ']' : '')); }
@@ -550,7 +567,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 13g · past jobs · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 14 · colours and fixes · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -605,7 +622,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   const fl2 = await pg.evaluate(FLOOR, '#cmp');
   await pg.keyboard.press('Escape');
   const k2 = await pg.evaluate(() => ({ gone: !document.getElementById('cmp'), focus: document.activeElement && document.activeElement.getAttribute('data-cmp') }));
-  ok(/inset\(0(px)? 50% 0(px)? 0(px)?\)/.test(k0.clip) && k0.labels === 'Before · May 2026|After · May 2026' && k0.h >= 44 && k0.focus === 'cmpR' && k0.bg === 'rgb(11, 13, 15)' && k0.srcs === 'past-installs/pi1/after.jpg|past-installs/pi1/before.jpg', 'perch 13: Before and after opens dark with the two photos stacked, the top one clipped at the middle, dated labels, and a slider at least 44px', k0);
+  ok(/inset\(0(px)? 50% 0(px)? 0(px)?\)/.test(k0.clip) && k0.labels === 'Before · May 2026|After · May 2026' && k0.h >= 44 && k0.focus === 'cmpR' && k0.bg === 'rgb(13, 27, 42)' && k0.srcs === 'past-installs/pi1/after.jpg|past-installs/pi1/before.jpg', 'perch 13: Before and after opens dark with the two photos stacked, the top one clipped at the middle, dated labels, and a slider at least 44px', k0);
   ok(/inset\(0(px)? 48% /.test(k1) && k2.gone && k2.focus === 'pi1' && fl2.bad.length === 0 && fl2.tiny.length === 0, 'the arrow keys move the line; Esc closes it and goes back to the button', { k1, k2, fl2 });
   ok(k0.cap === 'Estate GrayFrom the supplier order' && k0.knob, 'under the photos it names the colour and where the colour came from, and a round handle sits on the line', k0);
   ok(k0.title === 'Before and after' && !src.includes(String.fromCodePoint(0x2194)), 'perch 13 review: the compare sheet is titled "Before and after" in words (no arrow character, which some phones draw as an emoji)', k0.title);
@@ -692,7 +709,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(MORE); await pg.addInitScript(FAKE); await pg.addInitScript(CLICKS); pg.on('pageerror', e => errs.push('p13 took: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard');
   await pg.click('.tabbar [data-go="took"]'); await pg.waitForSelector('.took'); await pg.waitForSelector('#okPast');
-  const o0 = await pg.evaluate(() => ({ rows: [...document.querySelectorAll('.okrow b')].map(b => b.textContent).join('|'), cnt: (document.querySelector('.okh span') || {}).textContent, cur: document.querySelector('.tabbar [data-go="took"]').getAttribute('aria-current'), later: /Spoken notes and AI guesses will land here later/.test(document.body.innerText), sec2: document.getElementById('okPast').textContent, exp: document.getElementById('okPast').getAttribute('aria-expanded'), listed: document.querySelectorAll('.took .prow').length, btns: [...document.querySelectorAll('.okrow button')].map(b => b.textContent.trim()).join('|'), line: (document.querySelector('.okrow small') || {}).textContent }));
+  const o0 = await pg.evaluate(() => ({ rows: [...document.querySelectorAll('.okrow b')].map(b => b.textContent).join('|'), cnt: (document.querySelector('.okh span') || {}).textContent, cur: document.querySelector('.tabbar [data-go="took"]').getAttribute('aria-current'), later: /Coming soon: spoken notes and AI guesses to OK\./.test(document.body.innerText), sec2: document.getElementById('okPast').textContent, exp: document.getElementById('okPast').getAttribute('aria-expanded'), listed: document.querySelectorAll('.took .prow').length, btns: [...document.querySelectorAll('.okrow button')].map(b => b.textContent.trim()).join('|'), line: (document.querySelector('.okrow small') || {}).textContent }));
   ok(o0.rows === 'Test Hazel' && o0.cnt === '1' && o0.cur === 'page' && o0.btns === 'Ask crew|Add from library' && /8 Hazel Ct, Dayton/.test(o0.line), 'perch 13: To OK lists the jobs finished since 4 Dec with no After photo (not one finished before, not one that has one), each with Ask crew and Add from library', o0);
   ok(/Past jobs without a finished photo · 3/.test(o0.sec2) && o0.exp === 'false' && o0.listed === 0 && o0.later, 'the past jobs without a finished photo are counted in a closed section, and a line says spoken notes and AI guesses come later', o0);
   const fl4 = await pg.evaluate(FLOOR, '#app');
@@ -712,7 +729,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   const o5 = await pg.evaluate(() => window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => ({ pid: i.row.project_id, mark: i.row.stage_mark, src: i.row.source })));
   await pg.click('.top [data-back]'); await pg.waitForSelector('.took');
   const o6 = await pg.evaluate(() => ({ rows: document.querySelectorAll('.okrow').length, none: (document.querySelector('.oknone') || {}).textContent || '' }));
-  ok(o4.clicked.join() === 'libIn' && o4.pid === 'h8' && o4.filt === 'after' && /Marking as After/.test(o4.mark) && o4.on === 'After', 'Add from library opens that client with After on and the photo library straight away', o4);
+  ok(o4.clicked.join() === 'libIn' && o4.pid === 'h8' && o4.filt === 'after' && /Marking as After/.test(o4.mark) && /^After \d+$/.test(o4.on || ''), 'Add from library opens that client with After on and the photo library straight away', o4);
   ok(o5.length === 1 && o5[0].pid === 'h8' && o5[0].mark === 'after' && o5[0].src === 'library' && o6.rows === 0 && /After photo/.test(o6.none), 'the photo is saved marked After, and back on To OK the job has left the list', { o5, o6 });
   await pg.close(); } catch (e) { ok(false, 'perch 13 To OK checks could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 admin: ' + String(e)));
@@ -1160,7 +1177,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
     rg.past = await pg.evaluate(RINGOF, '#pcolChip .cdot');
   });
   ok(!!cc.cust && !!cc.staff && cc.cust.t === 'Estate Gray' && cc.cust.span === 0 && cc.staff.t === 'Estate GrayFrom the supplier order' && cc.staff.span === 1, 'perch 13g: the customer Before and after (from Show a customer) names the colour but not where Cardinal got it ("From the supplier order" is a staff line); the staff one on the past job keeps it', cc);
-  ok(!!rg.sc && !!rg.past && !!rg.off && rg.sc.ring && rg.past.ring && !rg.off.ring && rg.sc.bg === 'rgb(44, 55, 66)' && rg.past.bg === 'rgb(44, 55, 66)', 'perch 13g: a pressed colour chip (slate) gives its colour dot a light ring, so Onyx Black still shows: in Show a customer and on Past jobs; an unpressed chip keeps the plain dot', rg);
+  ok(!!rg.sc && !!rg.past && !!rg.off && rg.sc.ring && rg.past.ring && !rg.off.ring && rg.sc.bg === 'rgb(235, 239, 245)' && rg.past.bg === 'rgb(235, 239, 245)', 'perch 13g: a pressed colour chip (perch 14: a light fill with a blue edge) gives its colour dot a light ring, so Onyx Black still shows: in Show a customer and on Past jobs; an unpressed chip keeps the plain dot', rg);
   ok(!!rg.thumb && /^50% 0(px|%)$/.test(rg.thumb.pos) && rg.thumb.fit === 'cover', 'perch 13g: Show a customer\'s thumbnails are anchored to the top, so a portrait photo shows the roof, not its middle', rg.thumb);
   await pg.close(); } catch (e) { ok(false, 'perch 13g: the phone Show a customer checks could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13g back: ' + String(e)));
@@ -1373,6 +1390,507 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
   ok(!!rd.after && rd.admin && rd.after.pick && rd.after.on && rd.after.app === 'hidden' && rd.after.side === 'hidden' && rd.after.chat === 'hidden' && rd.after.rows > 0 && rd.after.url === rd.u0 && rd.after.pid === 'a1' && CLEAN(rd.after) && !!rd.esc && !rd.esc.pick && rd.esc.app === 'visible' && rd.esc.side === 'visible' && rd.esc.chat === 'visible' && !/perchShow/.test(rd.esc.st),
     'perch 13g: at a computer (an admin) a reload while Show a customer is open comes back to it with the page, the side menu and the Team-only chat hidden from the first frame; Esc then closes it', rd);
   await pg.close(); } catch (e) { ok(false, 'perch 13g: the computer reload check could not run on this build: ' + String(e).slice(0, 200)); }
+/* ---- perch 14 (5 Dec 2026): CompanyCam's colours, and what was still broken. The gate's own sample clients only ---- */
+const P14 = pathToFileURL(file).href;
+const ROUTE14 = (r) => { const u = r.request().url(); return u.startsWith('file:') || u.startsWith('data:') || u.startsWith('blob:') ? r.continue() : r.fulfill({ status: 200, contentType: u.includes('supabase-js') ? 'application/javascript' : 'text/css', body: '' }); };
+const WAITF = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 3000 }).then(() => true, () => false);
+const PG14 = async (c, flags, extra, tag) => { const pg = await c.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(f => { Object.assign(window, f); }, flags || {}); await pg.addInitScript(FAKE); for (const x of extra || []) await pg.addInitScript(x); pg.on('pageerror', e => errs.push((tag || 'p14') + ': ' + String(e))); return pg; };
+const LD = {};
+/* one page per check: flags for the fake database, init scripts, the steps; a build that cannot do a step reports red */
+const RUN = async (key, flags, extra, fn, c, size) => { LD[key] = {}; try { const pg = await PG14(c || ctx, flags, extra, 'p14 ' + key); if (size) await pg.setViewportSize(size); await T('perch 14: ' + key, async () => { await fn(pg, LD[key]); }); await pg.close(); } catch (e) { ok(false, 'perch 14: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } };
+const DESK = { width: 1720, height: 1000 }, WIDE = { width: 3440, height: 1440 };
+const IPAD14 = async () => { const c = await browser.newContext({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true }); await c.route('**/*', ROUTE14); return c; };
+/* every text on its own background, 4.5:1 or more (WCAG's formula; a half-clear background is laid over the ones under
+   it; the element's and its parents' opacity fade the text; text over a photo or a gradient is skipped), and every
+   Soon tag: 4.5:1 or more, 11.5px or more, not faded */
+const CONTRAST = (scope) => {
+  const parse = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ''); if (!m) return null; const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const mix = (t, b) => [0, 1, 2].map(i => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const back = el => { const ls = []; for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; const c = parse(cs.backgroundColor); if (c && c[3] > 0) { ls.push(c); if (c[3] >= 1) break; } } let b = [255, 255, 255, 1]; for (let i = ls.length - 1; i >= 0; i--) b = mix(ls[i], b); return b; };
+  const opa = el => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
+  const rgb = c => 'rgb(' + c.slice(0, 3).map(Math.round).join(', ') + ')';
+  const low = [], soon = []; let n = 0;
+  document.querySelectorAll(scope).forEach(R => [R, ...R.querySelectorAll('*')].forEach(e => {
+    const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || e.closest('[aria-hidden="true"], svg, option, .leaflet-control-attribution')) return;
+    const o = opa(e); if (!o) return;
+    if (e.classList.contains('soon')) { const a = getComputedStyle(e, '::after'); if (a.content && a.content !== 'none') { const bb = back(e), fg = parse(a.color), bg = parse(a.backgroundColor); if (bb && fg && bg) { const base = mix([bg[0], bg[1], bg[2], bg[3] * o], bb), k = ratio(mix([fg[0], fg[1], fg[2], fg[3] * o], base), base); soon.push({ t: e.textContent.trim().slice(0, 24), k: +k.toFixed(2), fs: parseFloat(a.fontSize), op: +o.toFixed(2), bg: a.backgroundColor }); } } }
+    if (![...e.childNodes].some(x => x.nodeType === 3 && x.textContent.trim()) || e.matches(':disabled')) return;
+    const bg = back(e), fg = parse(cs.color); if (!bg || !fg) return;
+    const k = ratio(mix([fg[0], fg[1], fg[2], fg[3] * o], bg), bg); n++;
+    if (k < 4.5) low.push({ t: e.textContent.trim().slice(0, 28), el: (e.id ? '#' + e.id : String(e.className || e.tagName)).slice(0, 28), fg: cs.color, bg: rgb(bg), op: +o.toFixed(2), k: +k.toFixed(2) });
+  }));
+  return { n, low, soon, soonBad: soon.filter(s => s.k < 4.5 || s.fs < 11.5 || s.op < 1) };
+};
+const ACC = () => ({ n: 0, empty: [], low: {}, soon: {}, soonN: 0, tap: {}, tiny: {}, err: [] });
+const SWEEP = async (pg, a, name, scope, taps) => { try { await pg.waitForTimeout(120); const c = await pg.evaluate(CONTRAST, scope); a.n++; if (!c.n) a.empty.push(name); if (c.low.length) a.low[name] = c.low.slice(0, 6); if (c.soonBad.length) a.soon[name] = c.soonBad.slice(0, 4); a.soonN += c.soon.length;
+  const f = await pg.evaluate(FLOOR, scope); if (taps && f.bad.length) a.tap[name] = f.bad.slice(0, 8); if (f.tiny.length) a.tiny[name] = f.tiny.slice(0, 8); } catch (e) { a.err.push(name + ': ' + String(e).slice(0, 90)); } };
+const CLEANC = a => a.n > 0 && !a.empty.length && !Object.keys(a.low).length && !Object.keys(a.soon).length && !a.err.length;
+const SWD = a => ({ screens: a.n, empty: a.empty, low: a.low, soon: a.soon, soonTags: a.soonN, err: a.err });
+const sw = { phone: ACC(), ipad: ACC(), desk: ACC(), wide: ACC() };
+const PHONE_SCREENS = 'Home, the menu, the camera chooser, Clients, a client, a toast, Job details, the photo viewer, Gallery, Team chat, Show a customer, Before and after, a lost client, Map, To OK, Past jobs, a past job, Recents, sign-in';
+await RUN('the phone screens', { __more: true, __zoomUi: true }, [FAKE_L, SEED13], async (pg) => { const a = sw.phone, S_ = (nm, sc, t) => SWEEP(pg, a, nm, sc, t !== false);
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app');
+  await pg.click('#menuBtn'); await pg.waitForSelector('#drawer .mrow'); await WAITF(pg, () => /^\d+$/.test(((document.querySelector('#drawer .mrow[data-go="past"] .n') || {}).textContent) || '')); await S_('menu', '#drawer');
+  await pg.evaluate(() => document.getElementById('scrim').click()); await pg.waitForFunction(() => !document.getElementById('drawer'));
+  await pg.click('#shoot'); await pg.waitForSelector('#pick [data-choose]'); await S_('camera chooser', '#pick'); await pg.evaluate(() => document.getElementById('scrim').click()); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.click('#seeAll'); await pg.waitForSelector('.card.client'); await S_('Clients', '#app');
+  await pg.click('[data-pid="a1"]'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app');
+  await pg.click('.trio .soon >> nth=0', { force: true }); await pg.waitForSelector('#toast:not([hidden])'); await S_('a toast', '#toast', false);
+  await pg.click('#jobBtn'); await pg.waitForSelector('#pick'); await S_('Job details', '#pick'); await pg.click('#jobClose'); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.click('#gal .ph >> nth=1'); await pg.waitForSelector('#viewer .stamp'); await S_('the photo viewer', '#viewer'); await pg.click('#vClose');
+  await pg.click('[data-go="gallery"]'); await pg.waitForSelector('.seg'); await S_('Gallery', '#app');
+  await pg.click('.top [data-go="profile"]'); await pg.waitForSelector('.chatrow'); await pg.click('.chatrow'); await pg.waitForSelector('#chatlist .cmsg'); await S_('Team chat', '#app');
+  await pg.click('[data-go="profile"]'); await pg.waitForSelector('#showBtn'); await pg.click('#showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await S_('Show a customer', '#pick');
+  await pg.click('#pick [data-cmp]'); await pg.waitForSelector('#cmp .cmpcap'); await S_('Before and after', '#cmp');
+  await pg.click('#cmpX'); await pg.waitForFunction(() => !document.getElementById('cmp')); await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.goto(P14 + '?p=e5'); await pg.waitForSelector('.bar.off'); await S_('a lost client', '#app');
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.maps === 1 && /not on the map/.test((document.getElementById('mapnote') || {}).textContent || ''));
+  await pg.evaluate(() => { const m = window.__L.markers.find(x => x.h.click); if (m) m.fire('click'); }); await pg.waitForSelector('.mapcard'); await S_('Map', '#app');
+  await pg.click('.tabbar [data-go="took"]'); await pg.waitForSelector('#okPast'); await S_('To OK', '#app');
+  await pg.click('#menuBtn'); await pg.click('#drawer [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
+  await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForSelector('#pjstrip img'); await S_('a past job', '#app');
+  await pg.click('.pjob .top [data-go]'); await pg.waitForSelector('#plist .prow'); await pg.click('.tabbar [data-go="home"]'); await pg.waitForSelector('#home .hsec [data-go="recents"]');
+  await pg.click('#home .hsec [data-go="recents"]'); await WAITF(pg, () => !!document.querySelector('#rec .card')); await S_('Recents', '#app');
+});
+await RUN('the sign-in screen', { __signedOut: true }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#si'); await pg.fill('#siEmail', 'rep@cardinal.test'); await pg.fill('#siPass', 'x'); await pg.click('#si .primary'); await WAITF(pg, () => !!(document.getElementById('siMsg') || {}).textContent);
+  await SWEEP(pg, sw.phone, 'sign-in', '#app', true);
+  Object.assign(o, await pg.evaluate(() => { const b = getComputedStyle(document.querySelector('#si .primary')), m = getComputedStyle(document.getElementById('siMsg')); return { btn: b.backgroundColor + ' / ' + b.color, msg: m.color }; }));
+});
+{ let c2 = null; try { c2 = await IPAD14(); } catch (e) {} if (c2) { await RUN('the iPad screens', {}, [SEED13], async (pg) => { const a = sw.ipad, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, true);
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app');
+  await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app');
+  await pg.click('#gal .ph >> nth=1'); await pg.waitForSelector('#viewer .stamp'); await S_('the photo viewer', '#viewer'); await pg.click('#vClose');
+  await pg.click('[data-go="gallery"]'); await pg.waitForSelector('.seg'); await S_('Gallery', '#app'); await pg.click('.top [data-go="profile"]'); await pg.waitForSelector('#showBtn');
+  await pg.click('#showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await S_('Show a customer', '#pick'); await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.click('#menuBtn'); await pg.waitForSelector('#drawer .mrow'); await S_('menu', '#drawer'); await pg.click('#drawer [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
+}, c2); await c2.close(); } }
+await RUN('the computer screens', {}, [SEED13], async (pg) => { const a = sw.desk, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, false);
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
+  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
+  await pg.click('#gal .ph >> nth=1'); await pg.waitForSelector('#viewer .vside'); await S_('the photo viewer', '#viewer'); await pg.click('#vClose'); await pg.waitForFunction(() => !document.getElementById('viewer'));
+  await pg.click('#chat #showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await S_('Show a customer', '#pick'); await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable'); await S_('Clients', '#app');
+  await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
+  await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForSelector('#pjstrip img'); await S_('a past job', '#app');
+  await pg.click('#side [data-go="took"]'); await pg.waitForSelector('.took'); await S_('To OK', '#app');
+}, ctx, DESK);
+await RUN('the 3440-wide screens', {}, [SEED13], async (pg) => { const a = sw.wide, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, false);
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
+  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
+  await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
+}, ctx, WIDE);
+ok(CLEANC(sw.phone) && sw.phone.n >= 19 && sw.phone.soonN > 0, 'perch 14 (1, 6): on a phone every text on every screen (' + PHONE_SCREENS + ') is 4.5:1 or more on its background, and every Soon tag is 4.5:1 or more, 11.5px or more and not faded', SWD(sw.phone));
+ok(sw.phone.n >= 19 && !Object.keys(sw.phone.tap).length && !Object.keys(sw.phone.tiny).length && !sw.phone.err.length, 'perch 14 (5): on a phone every control on those screens is 44px or more both ways, and no text is under 11px', { tap: sw.phone.tap, tiny: sw.phone.tiny, err: sw.phone.err });
+ok(CLEANC(sw.ipad) && sw.ipad.n >= 7, 'perch 14 (1): on an iPad (1194 wide, touch) every text is 4.5:1 or more and every Soon tag reads (Home, a client, the photo viewer, Gallery, Show a customer, the menu, Past jobs)', SWD(sw.ipad));
+ok(sw.ipad.n >= 7 && !Object.keys(sw.ipad.tap).length && !Object.keys(sw.ipad.tiny).length && !sw.ipad.err.length, 'perch 14 (5): on an iPad every control on those screens is 44px or more, and no text is under 11px', { tap: sw.ipad.tap, tiny: sw.ipad.tiny, err: sw.ipad.err });
+ok(CLEANC(sw.desk) && sw.desk.n >= 8 && !Object.keys(sw.desk.tiny).length, 'perch 14 (1, 5): at a computer (1720 wide) every text is 4.5:1 or more, the Soon tags read, and no text is under 11px (Home, a client with the side panel and the chat, the photo viewer, Show a customer, Clients, Past jobs, a past job, To OK)', Object.assign(SWD(sw.desk), { tiny: sw.desk.tiny }));
+ok(CLEANC(sw.wide) && sw.wide.n >= 3 && !Object.keys(sw.wide.tiny).length, 'perch 14 (1, 5): on a 3440-wide monitor every text is 4.5:1 or more and no text is under 11px (Home, a client, Past jobs)', Object.assign(SWD(sw.wide), { tiny: sw.wide.tiny }));
+
+/* 1. the palette, the theme colour and the manifest, the main buttons, the pressed chip, Call and Text, the badges */
+const PRI = 'rgb(9, 103, 210) / rgb(255, 255, 255)', NAVY = 'rgb(25, 45, 67)';
+await RUN('the colours (phone)', {}, [], async (pg, k) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!document.querySelector('#hupd .rec'));
+  k.pal = await pg.evaluate(() => { const r = getComputedStyle(document.documentElement), g = v => r.getPropertyValue(v).trim().toUpperCase(), cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; };
+    const chip = cs('#home [data-hsort][aria-pressed="true"]'), shoot = cs('#shoot'), all = cs('#home .hsec [data-go="recents"]'), tab = cs('.tabbar [aria-current="page"]'), card = cs('.card') || cs('.pcard');
+    return { navy: g('--navy'), ink: g('--ink'), page: g('--page'), fill: g('--bg'), primary: g('--primary'), muted: g('--muted'), red: g('--red'), yellow: g('--yellow'), body: getComputedStyle(document.body).color, bodyBg: getComputedStyle(document.body).backgroundColor, meta: (document.querySelector('meta[name="theme-color"]') || {}).content, radius: card ? card.borderTopLeftRadius : '', font: getComputedStyle(document.body).fontFamily,
+      chip: chip ? [chip.backgroundColor, chip.color, chip.borderTopColor].join(' / ') : '', shoot: shoot ? [shoot.backgroundColor, shoot.color].join(' / ') : '', all: all ? all.color : '', tab: tab ? tab.color : '' }; });
+  await pg.click('#seeAll'); await pg.waitForSelector('.card.client .cardcam');
+  k.cardcam = await pg.evaluate(() => { const s = getComputedStyle(document.querySelector('.card.client .cardcam')); return [s.backgroundColor, s.color].join(' / '); });
+  await pg.click('[data-pid="a1"]'); await pg.waitForSelector('.chatrow');
+  k.acts = await pg.evaluate(() => [...document.querySelectorAll('.acts .act4')].map(b => { const o = b.querySelector('.o'); return b.textContent.trim() + ': ' + (o ? getComputedStyle(o).backgroundColor : ''); }).join('|'));
+  k.badge = await pg.evaluate(() => { const c = document.getElementById('chatcount'), s = c ? getComputedStyle(c) : null; return s ? { t: c.textContent, bg: s.backgroundColor, fg: s.color } : null; });
+  await pg.click('.chatrow'); await pg.waitForSelector('#chatgo'); k.send = await pg.evaluate(() => { const s = getComputedStyle(document.getElementById('chatgo')); return [s.backgroundColor, s.color].join(' / '); });
+});
+const K1 = LD['the colours (phone)'] || {}, SI = LD['the sign-in screen'] || {};
+const MAN = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'manifest.json'), 'utf8')); } catch (e) { return { err: String(e).slice(0, 80) }; } })();
+ok(!!K1.pal && K1.pal.navy === '#192D43' && K1.pal.ink === '#142334' && K1.pal.page === '#F5F7FA' && K1.pal.fill === '#EBEFF5' && K1.pal.primary === '#0967D2' && K1.pal.muted === '#4D5A68' && K1.pal.red === '#EF4E4E' && K1.pal.yellow === '#FFD000' && K1.pal.body === 'rgb(20, 35, 52)' && K1.pal.bodyBg === 'rgb(245, 247, 250)' && K1.pal.radius === '8px' && /Figtree/.test(K1.pal.font), 'perch 14 (1): the page runs on CompanyCam\'s palette (navy, ink text, a light page and fill, blue, muted grey, the brand yellow and red), with 8px corners and the same fonts', K1.pal);
+ok(!!K1.pal && K1.pal.meta === '#192D43' && MAN.theme_color === '#192D43' && MAN.background_color === '#F5F7FA' && Array.isArray(MAN.icons) && MAN.icons.length > 0, 'perch 14 (1): the theme colour (the phone\'s status bar) is the navy and the app manifest matches (navy theme, light background, the icons unchanged)', { meta: K1.pal && K1.pal.meta, theme: MAN.theme_color, bg: MAN.background_color, icons: (MAN.icons || []).length });
+ok(!!K1.pal && K1.pal.shoot === PRI && K1.cardcam === PRI && K1.send === PRI && SI.btn === PRI && K1.pal.all === 'rgb(9, 103, 210)' && K1.pal.tab === 'rgb(9, 103, 210)' && SI.msg === 'rgb(207, 17, 36)', 'perch 14 (1): the main buttons (Take photo on the bar and on each client card, Send in the chat, Sign in) are blue with white text; links and the tab you are on are blue; an error line is the dark red', { k: K1, si: SI });
+ok(!!K1.pal && K1.pal.chip === 'rgb(235, 239, 245) / rgb(25, 45, 67) / rgb(9, 103, 210)', 'perch 14 (1): a pressed chip is the light fill with navy text and a blue edge', K1.pal && K1.pal.chip);
+ok(K1.acts === 'Call: rgb(25, 45, 67)|Text: rgb(25, 45, 67)|Send: rgb(255, 255, 255)|Directions: rgb(255, 255, 255)' && !!K1.badge && K1.badge.bg === 'rgb(207, 17, 36)' && K1.badge.fg === 'rgb(255, 255, 255)' && K1.badge.t === '2', 'perch 14 (1): Call and Text are dark navy (never red); the chat count is a red badge with white text', { acts: K1.acts, badge: K1.badge });
+{ const OLD = ['#2C3742', '#F3F1EC', '#FAF9F5', '#1E2328', '#5B646E', '#E7E3DB', '#2F6FB3', '#E0A400', '#D9D5CC', '#C9A227', '#F5B301', '#8A1F1F', '#0B0D0F', '#3A4754', '#C4BDB1', '#2A2F35', '#EAF0F6', 'rgba(30,35,40', 'rgba(17,20,23', 'rgba(11,13,15', 'rgba(44,55,66'], hit = OLD.filter(h => src.toUpperCase().includes(h.toUpperCase()));
+  ok(hit.length === 0, 'perch 14 (1): no colour of the old palette is left anywhere in the file (styles, inline styles, map pins, drawings)', hit); }
+await RUN('the colours (computer)', { __more: true }, [], async (pg, k) => {
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .status'); await pg.waitForSelector('#gal .ph');
+  Object.assign(k, await pg.evaluate(() => { const cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; }, side = cs('#side'), cur = cs('#side .drow[aria-current="true"]'), sm = cs('#side .drow small'), lab = cs('#side .lab'), up = cs('#upBtn'), call = cs('#call'), okn = cs('#side .mrow[data-go="took"] .n');
+    return { side: side ? side.backgroundColor : '', cur: cur ? cur.backgroundColor : '', edge: cur ? cur.boxShadow : '', small: sm ? sm.color : '', lab: lab ? lab.color : '', up: up ? [up.backgroundColor, up.color].join(' / ') : '', call: call ? [call.backgroundColor, call.color].join(' / ') : '', okn: okn ? [okn.backgroundColor, okn.color].join(' / ') : '', head: ((document.querySelector('#chat .chathead') || {}).textContent || '').replace(/\s+/g, ' ').trim() }; }));
+}, ctx, DESK);
+{ const k = LD['the colours (computer)'] || {};
+  ok(k.side === NAVY && /^rgba\(12, 232, 214, 0\.(1[2-9]|2)\d*\)$/.test(k.cur || '') && /rgb\(12, 232, 214\)/.test(k.edge || '') && k.small === 'rgb(180, 192, 205)' && k.lab === 'rgb(180, 192, 205)' && k.up === PRI && k.call === NAVY + ' / rgb(255, 255, 255)' && k.okn === 'rgb(207, 17, 36) / rgb(255, 255, 255)', 'perch 14 (1): at a computer the side panel is navy with light text, the client open is marked with a teal tint, the To OK count is a red badge; Upload is blue and Call navy', k); }
+
+/* 2. the filters read the whole job */
+await RUN('the filters (phone)', { __marks: true }, [], async (pg, o) => {
+  const chips = () => pg.evaluate(() => [...document.querySelectorAll('[data-filt]')].map(b => b.textContent.trim()).join('|'));
+  const nph = () => pg.evaluate(() => ({ n: document.querySelectorAll('#gal .ph').length, more: ((document.getElementById('earlier') || {}).textContent || ''), text: ((document.getElementById('gal') || {}).innerText || '').slice(0, 120) }));
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph'); o.chips = await chips();
+  await pg.click('[data-filt="before"]'); await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 50); o.b1 = await nph();
+  if (o.b1.more) { await pg.click('#earlier'); await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 60); } o.b2 = await nph();
+  await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer'); o.head = await pg.evaluate(() => (document.querySelector('#viewer .shead b') || {}).textContent); await pg.click('#vClose');
+  await pg.click('[data-filt="after"]'); await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 3); o.a = await nph();
+  await pg.click('[data-filt="build"]'); await WAITF(pg, () => /No photos marked Build yet/.test((document.getElementById('gal') || {}).textContent || '')); o.bu = await nph();
+  o.heads = await pg.evaluate(() => window.__calls.selects.filter(x => x.table === 'project_photos' && x.head).length);
+});
+await RUN('the filters (computer)', { __marks: true }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#gal .ph');
+  o.chips = await pg.evaluate(() => [...document.querySelectorAll('[data-filt]')].map(b => b.textContent.trim()).join('|'));
+  await pg.click('[data-filt="after"]'); await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 3); o.n = await pg.evaluate(() => document.querySelectorAll('#gal .ph').length);
+  if (o.n) { await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.head = await pg.evaluate(() => (document.querySelector('#viewer .shead b') || {}).textContent); }
+}, ctx, DESK);
+{ const f = LD['the filters (phone)'] || {}, d = LD['the filters (computer)'] || {};
+  ok(f.chips === 'All 130|Before 60|Build 0|After 3|Insp. 0' && f.heads >= 3, 'perch 14 (2): each photo filter chip shows its count for the whole job (a count-only read), e.g. "Before 60"', { chips: f.chips, heads: f.heads });
+  ok(!!f.b1 && f.b1.n === 50 && /^Show 10 earlier photos/.test(f.b1.more) && !!f.b2 && f.b2.n === 60 && !f.b2.more && f.head === '1 of 60', 'perch 14 (2): Before reads the whole job from the database, 50 at a time with "Show earlier", and the viewer counts within it ("1 of 60")', { b1: f.b1, b2: f.b2, head: f.head });
+  ok(!!f.a && f.a.n === 3 && !/No photos marked/.test(f.a.text) && !!f.bu && f.bu.n === 0 && /No photos marked Build yet/.test(f.bu.text), 'perch 14 (2): After shows its 3 photos though none is among the newest 50 (never "No photos marked After yet" when some exist); Build, which has none, says so', { a: f.a, bu: f.bu });
+  ok(d.chips === 'All 130|Before 60|Build 0|After 3|Insp. 0' && d.n === 3 && d.head === '1 of 3', 'perch 14 (2): at a computer the same: the chips carry the counts, After shows its 3 photos and the viewer reads "1 of 3"', d); }
+
+/* 3. no screen sticks on "Loading…": a failed load, or one slower than the limit (0.6 s here, about 10 s in use), shows
+   a plain line with Retry; Retry works; a load that arrives later replaces the line */
+const FAST = { PERCH_LOAD_MS: 600 };
+await RUN('Updates fail', { __fail: { recents: 1 } }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard');
+  o.line = await WAITF(pg, () => !!document.querySelector('#hupd .lfail [data-retry="recents"]')); o.text = await pg.evaluate(() => ((document.getElementById('hupd') || {}).innerText || '').trim());
+  if (o.line) { await pg.click('#hupd [data-retry]'); o.back = await WAITF(pg, () => !!document.querySelector('#hupd .rec') && !document.querySelector('#hupd .lfail')); }
+});
+await RUN('Recents fail', { __fail: { recents: 2 } }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .hsec [data-go="recents"]'); await pg.waitForTimeout(300); await pg.click('#home .hsec [data-go="recents"]');
+  o.line = await WAITF(pg, () => !!document.querySelector('#rec .lfail [data-retry="recents"]')); o.text = await pg.evaluate(() => ((document.getElementById('rec') || {}).innerText || '').trim());
+  if (o.line) { await pg.click('#rec [data-retry]'); o.back = await WAITF(pg, () => !!document.querySelector('#rec .card') && !document.querySelector('#rec .lfail')); }
+});
+await RUN('Updates slow', Object.assign({ __hang: { recents: 1800 } }, FAST), [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard');
+  o.line = await WAITF(pg, () => !!document.querySelector('#hupd .lfail'), null, 1500); o.later = await WAITF(pg, () => !!document.querySelector('#hupd .rec') && !document.querySelector('#hupd .lfail'), null, 4000);
+});
+await RUN('clients fail', { __fail: { clients: 1 } }, [], async (pg, o) => {
+  await pg.goto(P14); o.line = await WAITF(pg, () => !!document.querySelector('#app .lfail [data-retry="clients"]')); o.text = await pg.evaluate(() => ((document.getElementById('app') || {}).innerText || '').trim().slice(0, 120));
+  if (o.line) { await pg.click('#app [data-retry]'); o.back = await WAITF(pg, () => !!document.querySelector('#home .pcard')); }
+});
+await RUN('clients slow', Object.assign({ __hang: { clients: 1500 } }, FAST), [], async (pg, o) => {
+  await pg.goto(P14); o.line = await WAITF(pg, () => !!document.querySelector('#app .lfail [data-retry="clients"]'), null, 1300); o.later = await WAITF(pg, () => !!document.querySelector('#home .pcard') && !document.querySelector('.lfail'), null, 4000);
+});
+await RUN('photos fail', { __fail: { photos: 1 } }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]');
+  o.line = await WAITF(pg, () => !!document.querySelector('#gal .lfail [data-retry="photos"]')); o.text = await pg.evaluate(() => ((document.getElementById('gal') || {}).innerText || '').trim());
+  const NUMS = () => pg.evaluate(() => ({ all: ((document.querySelector('[data-filt="all"]') || {}).textContent || '').trim(), head: ((document.querySelector('.ghead h2') || {}).textContent || '').trim() }));
+  o.nums = await NUMS();
+  if (o.line) { await pg.click('#gal [data-retry]'); o.back = await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 50); o.after = await NUMS(); }
+});
+await RUN('photos slow', Object.assign({ __hang: { photos: 1800 } }, FAST), [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]');
+  o.line = await WAITF(pg, () => /Test Alder/.test((document.querySelector('h1') || {}).textContent || '') && !!document.querySelector('#gal .lfail'), null, 1500); o.later = await WAITF(pg, () => document.querySelectorAll('#gal .ph').length === 50 && !document.querySelector('.lfail'), null, 4000);
+});
+await RUN('chat fail', { __fail: { chat: 1 } }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('.chatrow');
+  o.row = await pg.evaluate(() => { const c = document.getElementById('chatcount'); return c ? c.textContent + '/' + getComputedStyle(c).display : null; }); await pg.click('.chatrow');
+  o.line = await WAITF(pg, () => !!document.querySelector('#chatlist .lfail [data-retry="chat"]')); o.text = await pg.evaluate(() => ((document.getElementById('chatlist') || {}).innerText || '').trim()); o.foot = await pg.evaluate(() => { const f = document.getElementById('chatfoot'); return f ? f.hidden : null; });
+  if (o.line) { await pg.click('#chatlist [data-retry]'); o.back = await WAITF(pg, () => document.querySelectorAll('#chatlist .cmsg').length === 2 && !document.getElementById('chatfoot').hidden); }
+});
+await RUN('past jobs slow', Object.assign({ __hang: { past: 1800 } }, FAST), [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('#menuBtn'); await pg.click('#drawer [data-go="past"]');
+  o.line = await WAITF(pg, () => !!document.querySelector('#app .lfail [data-retry="past"]'), null, 1500); o.later = await WAITF(pg, () => document.querySelectorAll('#plist .prow').length === 10 && !document.querySelector('.lfail'), null, 4000);
+});
+await RUN('past jobs fail', { __fail: { past: 2 } }, [], async (pg, o) => {
+  /* the menu reads the count first (it fails); opening Past jobs reads again, and that read fails too */
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('#menuBtn'); await WAITF(pg, () => !!window.Perch.state.pastErr); await pg.click('#drawer [data-go="past"]');
+  o.line = await WAITF(pg, () => !!document.querySelector('#app .lfail [data-retry="past"]')); o.text = await pg.evaluate(() => ((document.querySelector('#app .lfail') || {}).innerText || '').trim());
+  if (o.line) { await pg.click('#app [data-retry="past"]'); o.back = await WAITF(pg, () => document.querySelectorAll('#plist .prow').length === 10); }
+});
+await RUN('Show a customer fail', { __fail: { past: 2 } }, [SEED13], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#showBtn'); await pg.waitForTimeout(300); await pg.click('#showBtn');
+  o.line = await WAITF(pg, () => !!document.querySelector('#pick .lfail [data-retry="show"]')); o.text = await pg.evaluate(() => ((document.querySelector('#pick .lfail') || {}).innerText || '').trim());
+  if (o.line) { await pg.click('#pick [data-retry]'); o.back = await WAITF(pg, () => document.querySelectorAll('#pick .scrow').length > 0 && !!document.querySelector('#pick.scs')); }
+});
+await RUN('admin card fail', {}, [], async (pg, o) => {
+  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#side .drow'); await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow[data-past="pi1"]'); await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForSelector('#padBtn');
+  await pg.evaluate(() => { window.__fail = { priv: 1 }; }); await pg.click('#padBtn');
+  o.line = await WAITF(pg, () => !!document.querySelector('#padBox .lfail [data-retry="pad"]')); o.text = await pg.evaluate(() => ((document.getElementById('padBox') || {}).innerText || '').trim().slice(0, 80));
+  if (o.line) { await pg.click('#padBox [data-retry]'); o.back = await WAITF(pg, () => /Sample Crew/.test((document.getElementById('padBox') || {}).innerText || '')); }
+}, ctx, DESK);
+await RUN('map fails', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.tabbar [data-go="map"]');
+  o.lib = await WAITF(pg, () => !!document.querySelector('#mapnote [data-retry="map"]') && /could not load/.test(document.getElementById('mapnote').textContent));
+});
+await RUN('finished roofs fail', {}, [FAKE_L], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.maps === 1);
+  await pg.evaluate(() => { window.__fail = { past: 1 }; }); await pg.click('[data-mshow="done"]');
+  o.line = await WAITF(pg, () => !!document.querySelector('#mapnote [data-retry="past"]'));
+  if (o.line) { await pg.click('#mapnote [data-retry]'); o.back = await WAITF(pg, () => document.getElementById('mapcount').textContent === '6 of 7'); }
+});
+{ const L = k => LD[k] || {};
+  ok(L('Updates fail').line && /^Couldn’t load the updates\.\s*Retry$/.test(L('Updates fail').text || '') && L('Updates fail').back && L('Recents fail').line && /^Couldn’t load Recents\./.test(L('Recents fail').text || '') && L('Recents fail').back, 'perch 14 (3): when the newest photos cannot load, Home\'s Updates and Recents say so with Retry (not "No photos yet"), and Retry brings them', { u: L('Updates fail'), r: L('Recents fail') });
+  ok(L('Updates slow').line && L('Updates slow').later, 'perch 14 (3): when the Updates take longer than the limit the line says so with Retry, and the photos replace it when they come', L('Updates slow'));
+  ok(L('clients fail').line && /^Couldn’t load the clients\./.test(L('clients fail').text || '') && L('clients fail').back && L('clients slow').line && L('clients slow').later, 'perch 14 (3): when the client list fails or is slow the page says so with Retry (not the sign-in screen); Retry, or the list arriving late, opens Home', { f: L('clients fail'), s: L('clients slow') });
+  ok(L('photos fail').line && /^Couldn’t load the photos\./.test(L('photos fail').text || '') && !!L('photos fail').nums && L('photos fail').nums.all === 'All' && L('photos fail').nums.head === 'Photos' && L('photos fail').back && !!L('photos fail').after && L('photos fail').after.all === 'All 130' && L('photos fail').after.head === 'Photos 130' && L('photos slow').line && L('photos slow').later, 'perch 14 (3): a client\'s photos that fail, or are slow, leave the client page open with a Retry line where the photos go (and no photo count of 0 that is not known); Retry, or the photos arriving late, fills it', { f: L('photos fail'), s: L('photos slow') });
+  ok(L('chat fail').line && /^Couldn’t load the chat\./.test(L('chat fail').text || '') && L('chat fail').foot === true && L('chat fail').back, 'perch 14 (3): a Team chat that fails to load says so with Retry (not "not switched on"), with no box to type in until it loads', L('chat fail'));
+  ok(L('past jobs slow').line && L('past jobs slow').later && L('past jobs fail').line && L('past jobs fail').back, 'perch 14 (3): Past jobs that fail or are slow say so with Retry; Retry, or the list arriving late, shows them', { s: L('past jobs slow'), f: L('past jobs fail') });
+  ok(L('Show a customer fail').line && L('Show a customer fail').back && L('admin card fail').line && L('admin card fail').back && L('map fails').lib && L('finished roofs fail').line && L('finished roofs fail').back, 'perch 14 (3): Show a customer, the admin card and the map (its library, the finished roofs) say so with Retry when a load fails, and Retry works', { sc: L('Show a customer fail'), pad: L('admin card fail'), map: L('map fails'), roofs: L('finished roofs fail') }); }
+
+/* 4. a phone number typed any way finds its client */
+await RUN('search', {}, [], async (pg, o) => {
+  const ids = () => pg.evaluate(() => [...document.querySelectorAll('#rows [data-pid]')].map(e => e.dataset.pid).filter((v, i, a) => a.indexOf(v) === i).join());
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.fill('#hq', '937.555.0101'); await pg.waitForSelector('#rows'); await pg.waitForTimeout(60); o.home = await ids();
+  for (const q of ['(937) 555 0101', '937-555-0101', '9375550101', '1-937-555-0101', '+1 937 555 0101', '+1 937', '+1 (937) 555', '1 937 555', '555-0101', '555', 'alder', '2 Birch']) { await pg.fill('#q', q); await pg.waitForTimeout(60); o[q] = await ids(); }
+  await pg.fill('#q', ''); await pg.click('.tabbar [data-go="home"]'); await pg.waitForSelector('#shoot'); await pg.click('#shoot'); await pg.waitForSelector('#chq'); await pg.fill('#chq', '937 555-0101'); await pg.waitForTimeout(60);
+  o.chooser = await pg.evaluate(() => [...document.querySelectorAll('#chrows [data-choose]')].map(b => b.dataset.choose).join());
+});
+await RUN('search at a computer', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.fill('#dq', '(937) 555.0101'); await WAITF(pg, () => !!document.querySelector('.ctable')); await pg.waitForTimeout(80);
+  o.rows = await pg.evaluate(() => [...document.querySelectorAll('.ctable tbody tr')].map(r => /Test Alder/.test(r.innerText) ? 'Test Alder' : r.innerText.replace(/\s+/g, ' ').trim().slice(0, 24)).join('|'));
+}, ctx, DESK);
+{ const s = LD['search'] || {}, d = LD['search at a computer'] || {}, PH = ['(937) 555 0101', '937-555-0101', '9375550101', '1-937-555-0101', '+1 937 555 0101', '+1 937', '+1 (937) 555', '1 937 555', '555-0101', '555'];
+  ok(s.home === 'a1' && PH.every(q => s[q] === 'a1') && s.alder === 'a1' && s['2 Birch'] === 'b2' && s.chooser === 'a1' && d.rows === 'Test Alder', 'perch 14 (4): a phone number typed with or without dashes, spaces, dots, brackets or a leading 1 finds the client, also one only partly typed after +1 or 1 (Home search, Clients, the camera chooser, the computer\'s top search); names and streets as before', { s, d }); }
+
+/* 5. 44px: By day / By shot, "All", the map pins (a small dot, a 44px circle takes the tap), the map's zoom buttons */
+await RUN('tap sizes', { __zoomUi: true }, [FAKE_L], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard');
+  o.all = await pg.evaluate(() => { const b = document.querySelector('#home .hsec [data-go="recents"]'), r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+  await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph'); await pg.click('[data-go="gallery"]'); await pg.waitForSelector('.seg');
+  o.seg = await pg.evaluate(() => [...document.querySelectorAll('.seg button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.maps === 1 && /not on the map/.test((document.getElementById('mapnote') || {}).textContent || ''));
+  Object.assign(o, await pg.evaluate(() => { const ms = window.__L.markers, dots = ms.filter(m => m.o.radius === 9), hits = ms.filter(m => m.o.radius === 22);
+    return { dots: dots.length, dotTap: dots.filter(m => m.o.interactive !== false || m.h.click).length, hits: hits.length, hitTap: hits.filter(m => m.o.interactive !== false && m.h.click).length, under: hits.every(h => dots.some(d => d.ll[0] === h.ll[0] && d.ll[1] === h.ll[1]) && ms.indexOf(h) < ms.indexOf(dots.find(d => d.ll[0] === h.ll[0] && d.ll[1] === h.ll[1]))),
+      ring: dots.map(m => m.o.color).join(), here: ms.filter(m => m.o.radius === 6).map(m => m.o.fillColor).join(), zoom: [...document.querySelectorAll('#pmap .leaflet-bar a')].map(a => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), prefix: window.__L.prefix }; }));
+  await pg.evaluate(() => { const h = window.__L.markers.find(m => m.o.radius === 22 && m.h.click); if (h) h.fire('click'); }); o.card = await WAITF(pg, () => !!document.querySelector('.mapcard'));
+});
+{ const t = LD['tap sizes'] || {}, big = a => !!a && a[0] >= 44 && a[1] >= 44;
+  ok(big(t.all) && !!t.seg && t.seg.length === 2 && t.seg.every(big), 'perch 14 (5): "All" by Updates and By day / By shot are 44px or more both ways', { all: t.all, seg: t.seg });
+  ok(t.dots >= 2 && t.dotTap === 0 && t.hits === t.dots && t.hitTap === t.dots && t.under && t.card && (t.ring || '').split(',').every(c => c === '#142334') && t.here === '#0967D2', 'perch 14 (5): each client pin keeps its small dot, and a clear 44px circle under it takes the tap (the dot lets taps through); the pins are ringed in ink and the "you are here" dot is the blue', t);
+  ok(!!t.zoom && t.zoom.length === 2 && t.zoom.every(big) && t.prefix === false, 'perch 14 (5): the map\'s zoom buttons are 44px, and the map library\'s small link in the corner is gone (the map credit stays)', { zoom: t.zoom, prefix: t.prefix }); }
+
+/* 6. Soon: one message everywhere, the tag readable, no Soon button hidden */
+const SAYF = (pg, o) => async (sel, key) => { try { await pg.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = ''; t.hidden = true; } }); await pg.click(sel, { force: true, timeout: 2000 }); await pg.waitForTimeout(100); o[key] = await pg.evaluate(() => { const t = document.getElementById('toast'); return t && !t.hidden && t.textContent ? t.textContent : '(no message)'; }); } catch (e) { o[key] = '(could not: ' + String(e).slice(0, 50) + ')'; } };
+/* where each Soon tag is drawn (from its own computed box) against the control's icon; and the icon's opacity */
+const TAGOVER = () => [...document.querySelectorAll('.soon')].filter(e => e.getClientRects().length && getComputedStyle(e).position !== 'static').map(e => {
+  const a = getComputedStyle(e, '::after'), s = e.querySelector('svg'); if (!s || !a.content || a.content === 'none') return null;
+  const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(), f = parseFloat, w = f(a.width) + f(a.paddingLeft) + f(a.paddingRight), h = f(a.height) + f(a.paddingTop) + f(a.paddingBottom);
+  const x2 = r.right - f(a.right), x1 = x2 - w, y1 = r.top + f(a.top), y2 = y1 + h, ox = Math.min(x2, q.right) - Math.max(x1, q.left), oy = Math.min(y2, q.bottom) - Math.max(y1, q.top);
+  const op = getComputedStyle(s).opacity;
+  return ox > 0.5 && oy > 0.5 || op !== '1' ? e.textContent.trim() + (ox > 0.5 && oy > 0.5 ? ' tag over icon ' + Math.round(ox) + 'x' + Math.round(oy) : '') + (op !== '1' ? ' icon opacity ' + op : '') : null; }).filter(Boolean);
+await RUN('Soon (phone)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard');
+  o.homeSoon = await pg.evaluate(() => [...document.querySelectorAll('#app .soon')].filter(e => e.getClientRects().length).length); o.over = { home: await pg.evaluate(TAGOVER) };
+  await SAY('.quick .soon', 'home');
+  await pg.click('#menuBtn'); await pg.waitForSelector('#drawer .mrow'); o.menuSoon = await pg.evaluate(() => document.querySelectorAll('#drawer .mrow.soon').length);
+  await SAY('#drawer .mrow.soon >> nth=0', 'menu1'); await SAY('#drawer .mrow.soon >> nth=1', 'menu2');
+  await pg.evaluate(() => { const s = document.getElementById('scrim'); if (s) s.click(); });
+  await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph');
+  o.clientSoon = await pg.evaluate(() => [...document.querySelectorAll('#app .soon')].filter(e => e.getClientRects().length).map(e => e.textContent.trim()).join('|')); o.over.client = await pg.evaluate(TAGOVER);
+  o.look = await pg.evaluate(() => [...new Set([...document.querySelectorAll('#app .soon')].map(e => { const a = getComputedStyle(e, '::after'); return [getComputedStyle(e).opacity, a.content, a.fontSize, a.opacity].join(' '); }))]);
+  await SAY('.acts .soon >> nth=0', 'text'); await SAY('.acts .soon >> nth=1', 'send'); await SAY('.trio .soon >> nth=0', 'report'); await SAY('.trio .soon >> nth=1', 'estimate');
+  await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vact'); o.over.viewer = await pg.evaluate(TAGOVER);
+  await SAY('#viewer .vact.soon >> nth=0', 'vreport'); await SAY('#viewer .vact.soon >> nth=1', 'vshow'); await SAY('#viewer .vact.soon >> nth=2', 'vsend');
+});
+await RUN('Soon (computer)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#gal .ph'); await pg.waitForSelector('#chat .status'); o.over = { client: await pg.evaluate(TAGOVER) };
+  await SAY('.dacts .soon >> nth=0', 'dtext'); await SAY('.dacts .soon >> nth=1', 'dsend'); await SAY('#chat .soon >> nth=0', 'dreport');
+  await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.over.viewer = await pg.evaluate(TAGOVER); await SAY('#viewer .soon >> nth=0', 'dvreport');
+}, ctx, DESK);
+{ const o = LD['Soon (phone)'] || {}, d = LD['Soon (computer)'] || {};
+  const W = { home: 'Coming soon: checklists.', menu1: 'Coming soon: checklists.', menu2: 'Coming soon: showcase.', text: 'Coming soon: texting from the company number.', send: 'Coming soon: sending to the homeowner.', report: 'Coming soon: inspection reports.', estimate: 'Coming soon: estimates.', vreport: 'Coming soon: adding to a report.', vshow: 'Coming soon: showcase.', vsend: 'Coming soon: sending to the homeowner.' };
+  const WD = { dtext: 'Coming soon: texting from the company number.', dsend: 'Coming soon: sending to the homeowner.', dreport: 'Coming soon: inspection reports.', dvreport: 'Coming soon: adding to a report.' };
+  const bad = Object.keys(W).filter(k => o[k] !== W[k]).map(k => k + ': ' + o[k]).concat(Object.keys(WD).filter(k => d[k] !== WD[k]).map(k => k + ': ' + d[k]));
+  ok(bad.length === 0 && !/later update|will land here later/.test(src), 'perch 14 (6): every control not built yet says one thing, "Coming soon: <feature>." (Home, the menu, the client page, the photo viewer, at a computer too); nothing says "comes in a later update"', bad);
+  ok(o.homeSoon === 1 && o.menuSoon === 2 && o.clientSoon === 'Text|Send|Report|Estimate' && !!o.look && o.look.length === 1 && o.look[0] === '1 "Soon" 11.5px 1', 'perch 14 (6): no Soon control is hidden (Checklists on Home, Checklists and Showcase in the menu, Text, Send, Report and Estimate on a client); none is faded and the tag reads "Soon" at 11.5px', { homeSoon: o.homeSoon, menuSoon: o.menuSoon, clientSoon: o.clientSoon, look: o.look }); 
+  const ov = [].concat(...['home', 'client', 'viewer'].map(k => ((o.over || {})[k] || ['(not measured)']).map(x => 'phone ' + k + ': ' + x)), ...['client', 'viewer'].map(k => ((d.over || {})[k] || ['(not measured)']).map(x => 'computer ' + k + ': ' + x)));
+  ok(ov.length === 0, 'perch 14 (6): no Soon tag sits over its control\'s icon, and no Soon icon is faded (Home, a client, the photo viewer; on a phone and at a computer)', ov); }
+
+/* 7. Esc at a computer closes the top-most layer, one per press */
+await RUN('Esc', {}, [SEED13], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); o.mouse = await pg.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches && !document.getElementById('side'));
+  await pg.click('#menuBtn'); await pg.waitForSelector('#drawer'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+  o.menu = await pg.evaluate(() => ({ drawer: !!document.getElementById('drawer'), scrim: !!document.getElementById('scrim'), focus: document.activeElement ? document.activeElement.id : '' }));
+  if (o.menu.drawer) await pg.evaluate(() => document.getElementById('scrim').click());
+  await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph');
+  await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(120); o.viewer = await pg.evaluate(() => ({ open: !!document.getElementById('viewer'), view: window.Perch.state.view }));
+  await pg.click('#jobBtn'); await pg.waitForSelector('#pick'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(120); o.job = await pg.evaluate(() => !!document.getElementById('pick'));
+  await pg.click('#showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await pg.click('#pick [data-cmp]'); await pg.waitForSelector('#cmp');
+  const LY = () => pg.evaluate(() => [document.getElementById('cmp') ? 'compare' : '', document.querySelector('#pick.scs') ? 'show' : '', window.Perch.state.view].filter(Boolean).join('+'));
+  o.s0 = await LY(); for (const k of ['s1', 's2', 's3']) { await pg.keyboard.press('Escape'); await pg.waitForTimeout(120); o[k] = await LY(); }
+}, ctx, { width: 1000, height: 800 });
+{ const o = LD['Esc'] || {};
+  ok(o.mouse && !!o.menu && !o.menu.drawer && !o.menu.scrim && o.menu.focus === 'menuBtn' && !!o.viewer && !o.viewer.open && o.viewer.view === 'profile' && o.job === false && o.s0 === 'compare+show+profile' && o.s1 === 'show+profile' && o.s2 === 'profile' && o.s3 === 'profile', 'perch 14 (7): on a computer Esc closes the top-most layer, one per press: the menu (focus back on Menu), the photo viewer, a sheet, then Before and after before the Show a customer under it', o); }
+
+/* 8. the status bar: six equal columns, a tick in each step done, a ring round the step now, labels that never touch */
+const BAR14 = () => { const st = [...document.querySelectorAll('.bar .step')]; if (st.length !== 6) return { n: st.length };
+  const tr = s => { const rg = document.createRange(); rg.selectNodeContents(s); const rs = [...rg.getClientRects()].filter(r => r.width > 0); return { l: Math.min(...rs.map(r => r.left)), r: Math.max(...rs.map(r => r.right)), t: Math.min(...rs.map(r => r.top)) }; };
+  const tx = st.map(tr), w = st.map(s => Math.round(s.getBoundingClientRect().width * 10) / 10), top = st.map(s => s.getBoundingClientRect().top);
+  const dot = s => { const a = getComputedStyle(s, '::after'); return { bg: a.backgroundColor, img: a.backgroundImage.slice(0, 30), sh: a.boxShadow, z: a.zIndex }; };
+  const of = k => st.filter(s => k === 'wait' ? !s.classList.contains('done') && !s.classList.contains('now') : s.classList.contains(k)).map(dot);
+  return { n: 6, bw: Math.round(document.querySelector('.bar').getBoundingClientRect().width), w, eq: Math.max(...w) - Math.min(...w) <= 1, gaps: tx.slice(1).map((x, i) => Math.round((x.l - tx[i].r) * 10) / 10), below: tx.every((x, i) => x.t >= top[i] + 16), done: of('done'), now: of('now'), wait: of('wait') }; };
+const BAROK = b => !!b && b.n === 6 && b.eq && Math.min(...b.gaps) >= 2 && b.below && b.done.length === 4 && b.done.every(d => d.bg === 'rgb(31, 107, 58)' && /svg/.test(d.img) && d.z === '1') && b.now.length === 1 && b.now[0].bg === 'rgb(255, 208, 0)' && /rgb\(20, 35, 52\) 0px 0px 0px 4px/.test(b.now[0].sh) && b.wait.length === 1 && b.wait[0].bg === 'rgb(195, 200, 204)';
+await RUN('the status bar (phone)', {}, [], async (pg, o) => { await pg.goto(P14 + '?p=c3'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); });
+{ let c2 = null; try { c2 = await IPAD14(); } catch (e) {} if (c2) { await RUN('the status bar (iPad)', {}, [], async (pg, o) => { await pg.goto(P14 + '?p=c3'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); }, c2); await c2.close(); } }
+await RUN('the status bar (computer)', {}, [], async (pg, o) => { await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.bar .step'); o.b = await pg.evaluate(BAR14); }, ctx, DESK);
+{ const p = (LD['the status bar (phone)'] || {}).b, i = (LD['the status bar (iPad)'] || {}).b, d = (LD['the status bar (computer)'] || {}).b;
+  ok(BAROK(p) && BAROK(i) && BAROK(d), 'perch 14 (8): the status bar is six equal columns, each dot above its label and the line; a step done is green with a white tick, the step now is the yellow with a dark ring, a step to come is grey; no two labels touch (a phone, an iPad, the computer\'s side column)', { phone: p, ipad: i, desk: d }); }
+
+/* 9. icons: Send is a paper plane, Team chat is two bubbles with a "Staff only" tag; Text keeps one bubble; Share clean
+   is a box with an up arrow (so already in perch 13g) */
+await RUN('icons', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('.chatrow');
+  const PATHS = sel => { const e = typeof sel === 'string' ? document.querySelector(sel) : sel, s = e ? e.querySelector('svg') : null; return s ? [...s.querySelectorAll('path')].map(p => p.getAttribute('d')).join(' ') + (s.querySelector('circle') ? ' +circle' : '') : ''; };
+  Object.assign(o, await pg.evaluate((P) => { const f = new Function('return ' + P)(), by = t => [...document.querySelectorAll('.acts .act4')].find(b => b.textContent.trim() === t), cr = document.querySelector('.chatrow');
+    return { send: f(by('Send')), text: f(by('Text')), chat: f(cr), staff: ((cr && cr.querySelector('.staffonly')) || {}).textContent || '' }; }, PATHS.toString()));
+  await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#vChat');
+  Object.assign(o, await pg.evaluate((P) => { const f = new Function('return ' + P)(), sv = [...document.querySelectorAll('#viewer .vact')].find(b => /Send/.test(b.textContent)); return { vshare: f('#vShare'), vchat: f('#vChat'), vsend: f(sv) }; }, PATHS.toString()));
+  await pg.click('#vClose'); await pg.click('.chatrow'); await pg.waitForSelector('.chathead');
+  o.head = await pg.evaluate(() => { const h = document.querySelector('.chathead'), s = h.querySelector('svg'); return { t: h.innerText.replace(/\s+/g, ' ').trim(), paths: s ? s.querySelectorAll('path').length : 0, tag: (h.querySelector('.staffonly') || {}).textContent || '' }; });
+});
+{ const o = LD['icons'] || {}, PLANE = 'M21 3 3 10.5l7.5 3 3 7.5z M21 3 10.5 13.5', BUB2 = 'M3 4.5h12v8.5H8.5L5 15.5V13H3z M17 8.5h4V17h-2v2.5L15.5 17H10v-2', K = LD['the colours (computer)'] || {};
+  ok(o.send === PLANE && o.vsend === PLANE, 'perch 14 (9): Send (to the homeowner) is a paper plane, on the client page and in the photo viewer', { send: o.send, vsend: o.vsend });
+  ok(o.chat === BUB2 && o.vchat === BUB2 && o.staff === 'Staff only' && !!o.head && o.head.paths === 2 && o.head.tag === 'Staff only' && /^Team chat/.test(o.head.t) && /Staff only/.test(K.head || ''), 'perch 14 (9): Team chat is two speech bubbles with a small "Staff only" tag (the client page row, the photo viewer\'s Chat, the chat page, the computer\'s chat panel)', { chat: o.chat, vchat: o.vchat, staff: o.staff, head: o.head, desk: K.head });
+  ok(o.text === 'M4 5h16v11H9l-5 4z' && o.vshare === 'M12 15V4M8 8l4-4 4 4M7 11H5v9h14v-9h-2', 'perch 14 (9): the homeowner Text keeps its single bubble; Share clean is a box with an up arrow (so already in perch 13g)', { text: o.text, share: o.vshare }); }
+
+/* 10. Nearby never hides a client; the camera chooser says "Nearest first" and "You're at" only when true */
+const GEO = { __geo: { c3: { lat: 39.8876, lon: -84.1994 }, b2: { lat: 39.69, lon: -84.17 } } };
+await RUN('Nearby', GEO, [() => { try { localStorage.setItem('perch.fav.rep@cardinal.test', JSON.stringify(['a1'])); } catch (e) {} }], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard');
+  o.auto = await WAITF(pg, () => !!document.querySelector('#home [data-hsort="nearby"][aria-pressed="true"]'));
+  if (!o.auto) { await pg.click('#home [data-hsort="nearby"]'); await WAITF(pg, () => !!document.querySelector('#home [data-hsort="nearby"][aria-pressed="true"]')); }
+  o.near = await pg.evaluate(() => [...document.querySelectorAll('#home .pcard')].map(c => c.dataset.pid).join());
+  await pg.click('#home [data-hsort="recent"]'); o.recent = await pg.evaluate(() => [...document.querySelectorAll('#home .pcard')].map(c => c.dataset.pid).join());
+  await pg.click('#shoot'); await pg.waitForSelector('#pick [data-choose]'); await pg.waitForTimeout(250);
+  o.note = await pg.evaluate(() => (document.querySelector('#pick h3 + p') || {}).textContent); o.first = await pg.evaluate(() => [...document.querySelectorAll('#pick [data-choose]')].slice(0, 3).map(b => b.dataset.choose).join());
+  await pg.fill('#chq', 'birch'); await pg.waitForTimeout(80); o.birch = await pg.evaluate(() => (document.querySelector('#pick h3 + p') || {}).textContent);
+});
+await RUN('the chooser with no saved points', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!window.Perch.state.here); await pg.click('#shoot'); await pg.waitForSelector('#pick [data-choose]'); await pg.waitForTimeout(250);
+  o.here = await pg.evaluate(() => !!window.Perch.state.here); o.note = await pg.evaluate(() => (document.querySelector('#pick h3 + p') || {}).textContent);
+});
+{ let cx = null; try { cx = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: 39.8966, longitude: -84.1994, accuracy: 7 }, permissions: ['geolocation'] }); await cx.route('**/*', ROUTE14); } catch (e) {}
+  if (cx) { await RUN('the chooser 1 km away', GEO, [], async (pg, o) => {
+    await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!window.Perch.state.here); await pg.click('#shoot'); await pg.waitForSelector('#pick [data-choose]'); await pg.waitForTimeout(250);
+    o.note = await pg.evaluate(() => (document.querySelector('#pick h3 + p') || {}).textContent); o.first = await pg.evaluate(() => [...document.querySelectorAll('#pick [data-choose]')].slice(0, 1).map(b => b.dataset.choose).join());
+  }, cx); await cx.close(); } }
+{ const nb = LD['Nearby'] || {}, ng = LD['the chooser with no saved points'] || {}, nk = LD['the chooser 1 km away'] || {}, nr = (nb.near || '').split(','), rc = (nb.recent || '').split(',');
+  ok(nr.slice(0, 3).join() === 'c3,b2,a1' && nr.length === 6 && nr.slice().sort().join() === rc.slice().sort().join(), 'perch 14 (10): Nearby lists the clients with a saved map point first, nearest first, then the rest (a starred one first) with no distance: it never hides a client', nb);
+  ok(nb.note === 'You’re at 3 Cedar Ct. Nearest first.' && (nb.first || '').split(',')[0] === 'c3' && nb.birch === 'Nearest first.' && ng.here && ng.note === 'Most recent first.' && nk.note === 'Nearest first.' && nk.first === 'c3', 'perch 14 (10): the camera\'s "Photos for which client?" says "Nearest first" only when the list is in distance order, and "You\'re at <street>" only within about 150 m of that client\'s saved point (not 1 km away)', { nb, ng, nk }); }
+
+/* 11. at a computer, a file dragged over Show a customer shows nothing and a drop is ignored */
+await RUN('drop while showing', {}, [SEED13], async (pg, o) => {
+  const DRAG = () => { const b = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'roof.gif', { type: 'image/gif' }));
+    document.body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); const shown = !!document.getElementById('dropz'), eff = dt.dropEffect;
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return { shown, eff }; };
+  await pg.goto(P14); await pg.waitForSelector('#side .drow'); await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+  o.open = await pg.evaluate(DRAG); await pg.waitForTimeout(700);
+  o.openIns = await pg.evaluate(() => window.__calls.inserts.filter(i => i.table === 'project_photos').length); o.still = await pg.evaluate(() => !!document.querySelector('#pick.scs'));
+  await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
+  o.closed = await pg.evaluate(DRAG); o.closedIns = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length === 1, null, 8000);
+}, ctx, DESK);
+{ const o = LD['drop while showing'] || {};
+  ok(!!o.open && !o.open.shown && o.open.eff === 'none' && o.openIns === 0 && o.still && !!o.closed && o.closed.shown && o.closedIns, 'perch 14 (11): at a computer, with Show a customer open a dragged file shows nothing and a drop is ignored (nothing is added, the sheet stays); closed, a drop adds the photo as before', o); }
+
+/* 12. a reload that brings Show a customer back: "Opening…" with a spinner on the cover until the client is ready */
+await RUN('Opening', {}, [SEED13, WATCH], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#showBtn'); await pg.click('#showBtn'); await pg.waitForSelector('#pick .scrow');
+  await pg.evaluate(() => { sessionStorage.setItem('p13gwatch', '1'); sessionStorage.setItem('p13gslow', '1'); });
+  await pg.reload({ waitUntil: 'domcontentloaded' });
+  o.seen = await WAITF(pg, () => !!document.querySelector('#scrim .scopen') && !document.getElementById('pick'));
+  o.during = await pg.evaluate(() => { const c = document.querySelector('#scrim .scopen'), s = c && c.querySelector('.spin'), r = c ? c.getBoundingClientRect() : null, a = document.getElementById('app'); return { text: c ? c.textContent.trim() : '', spin: s ? getComputedStyle(s).animationName : '', inView: !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight, role: c ? c.getAttribute('role') : '', app: a ? getComputedStyle(a).visibility : '' }; });
+  o.cover = await pg.evaluate(COVER);
+  await pg.waitForSelector('#pick.scs .scrow'); await pg.waitForTimeout(150);
+  o.after = await pg.evaluate(() => ({ gone: !document.querySelector('.scopen'), seen: window.__seen ? Object.assign({}, window.__seen) : null }));
+  await pg.evaluate(() => { sessionStorage.removeItem('p13gslow'); sessionStorage.removeItem('p13gwatch'); });
+});
+{ const o = LD['Opening'] || {};
+  ok(o.seen && !!o.during && o.during.text === 'Opening…' && o.during.spin === 'perchspin' && o.during.inView && o.during.role === 'status' && o.during.app === 'hidden' && !!o.cover && o.cover.n === 0 && !!o.after && o.after.gone && CLEAN({ seen: o.after.seen }), 'perch 14 (12): a reload that brings Show a customer back shows a small "Opening…" with a turning spinner on the cover until the client is ready, with nothing of the staff page behind it in any frame; then the sheet replaces it', o); }
+/* ---- perch 14, after the review: ten more checks, each red without its fix ---- */
+/* 8. a job lost after it was scheduled, or put on hold after it was approved, got as far as that stage */
+await RUN('how far a lost job got', { __lostLate: true, __holdLate: true }, [], async (pg, o) => {
+  const B = () => pg.evaluate(() => { const b = document.querySelector('.bar'); return { aria: b ? b.getAttribute('aria-label') : '', note: (document.querySelector('.offnote') || {}).textContent || '', dots: [...document.querySelectorAll('.bar .step')].map(s => s.classList.contains('done') ? 'd' : s.classList.contains('now') ? 'n' : '-').join('') }; });
+  await pg.goto(P14 + '?p=e5'); await pg.waitForSelector('.bar.off'); o.lost = await B();
+  await pg.goto(P14 + '?p=f6'); await pg.waitForSelector('.bar.off'); o.hold = await B();
+});
+{ const o = LD['how far a lost job got'] || {};
+  ok(!!o.lost && o.lost.aria === 'Lost. Got as far as Scheduled' && o.lost.note === 'Got as far as Scheduled' && o.lost.dots === 'dddd--' && !!o.hold && o.hold.aria === 'On hold. Got as far as Approved' && o.hold.note === 'Got as far as Approved' && o.hold.dots === 'ddd---', 'perch 14 (8, after the review): a job lost after it was scheduled reads "Got as far as Scheduled" and one put on hold after it was approved "Got as far as Approved" (the stages the CRM stamped on it), with those steps ticked', o); }
+
+/* 8. on a 360 or 320 wide phone no two status bar labels touch (they sit on two staggered lines there) */
+const BARN = () => { const st = [...document.querySelectorAll('.bar .step')];
+  const tx = st.map(s => { const rg = document.createRange(); rg.selectNodeContents(s); const rs = [...rg.getClientRects()].filter(r => r.width > 0); return { l: Math.min(...rs.map(r => r.left)), r: Math.max(...rs.map(r => r.right)), t: Math.min(...rs.map(r => r.top)), b: Math.max(...rs.map(r => r.bottom)) }; });
+  const touch = []; for (let i = 0; i < tx.length; i++) for (let j = i + 1; j < tx.length; j++) { const a = tx[i], b = tx[j]; if (Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0 && b.l - a.r < 2) touch.push(i + '-' + j + ' ' + Math.round((b.l - a.r) * 10) / 10); }
+  return { n: st.length, touch, over: document.documentElement.scrollWidth > innerWidth, below: tx.every((x, i) => x.t >= st[i].getBoundingClientRect().top + 16) }; };
+await RUN('the status bar on narrow phones', {}, [], async (pg, o) => {
+  for (const w of [360, 320]) { await pg.setViewportSize({ width: w, height: 800 }); for (const id of ['b2', 'f6', 'c3', 'd4']) { await pg.goto(P14 + '?p=' + id); await pg.waitForSelector('.bar .step'); o[w + ' ' + id] = await pg.evaluate(BARN); } } });
+{ const o = LD['the status bar on narrow phones'] || {}, k = Object.keys(o), bad = k.filter(x => !(o[x].n === 6 && !o[x].touch.length && !o[x].over && o[x].below));
+  ok(k.length === 8 && bad.length === 0, 'perch 14 (8, after the review): on a 360 or 320 wide phone no two status bar labels touch, whichever step is current (Inspected, Approved, In progress, Complete), each still under its dot, and nothing runs off the screen', bad.map(x => x + ': ' + JSON.stringify(o[x]))); }
+
+/* 10. Nearby with 12 clients that have a saved map point still shows the starred client and the most recent ones with none */
+await RUN('Nearby with 12 saved points', { __extra: 12 }, [() => { try { localStorage.setItem('perch.fav.rep@cardinal.test', JSON.stringify(['a1'])); } catch (e) {} }], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard');
+  o.auto = await WAITF(pg, () => !!document.querySelector('#home [data-hsort="nearby"][aria-pressed="true"]'));
+  if (!o.auto) { await pg.click('#home [data-hsort="nearby"]'); await WAITF(pg, () => !!document.querySelector('#home [data-hsort="nearby"][aria-pressed="true"]')); }
+  o.near = await pg.evaluate(() => [...document.querySelectorAll('#home .pcard')].map(c => c.dataset.pid).join());
+});
+{ const o = LD['Nearby with 12 saved points'] || {}, r = (o.near || '').split(','), x = r.filter(id => /^x\d+$/.test(id));
+  ok(r.length === 12 && r[0] === 'x11' && x.length >= 6 && r.slice(0, x.length).every(id => /^x\d+$/.test(id)) && r.indexOf('a1') !== -1 && r.indexOf('c3') !== -1, 'perch 14 (10, after the review): with 12 clients that have a saved map point, Nearby still shows the starred client and the most recent ones that have none (after the nearest, which come first)', o); }
+
+/* 3. the hint text in every search and message box is the muted ink (4.5:1 or more; Safari's own grey is 2.35:1) */
+const PHC = () => [...document.querySelectorAll('input[placeholder], textarea[placeholder]')].filter(e => e.getClientRects().length).map(e => { const s = getComputedStyle(e, '::placeholder'); return e.id + ' ' + s.color + ' ' + s.opacity; });
+await RUN('placeholders (phone)', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#hq'); o.home = await pg.evaluate(PHC);
+  await pg.click('#shoot'); await pg.waitForSelector('#chq'); o.chooser = await pg.evaluate(PHC); await pg.evaluate(() => document.getElementById('scrim').click()); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.click('#seeAll'); await pg.waitForSelector('#q'); o.list = await pg.evaluate(PHC);
+  await pg.click('[data-pid="a1"]'); await pg.waitForSelector('.chatrow'); await pg.click('.chatrow'); await pg.waitForSelector('#chatmsg'); o.chat = await pg.evaluate(PHC);
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('#menuBtn'); await pg.click('#drawer [data-go="past"]'); await pg.waitForSelector('#pq'); o.past = await pg.evaluate(PHC);
+  o.rule = await pg.evaluate(() => [...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => /input::placeholder/.test(r.selectorText || '') && /textarea::placeholder/.test(r.selectorText || '') && r.style.color === 'var(--muted)' && r.style.opacity === '1'); } catch (e) { return false; } }));
+});
+await RUN('placeholders (computer)', {}, [], async (pg, o) => { await pg.goto(P14); await pg.waitForSelector('#dq'); o.desk = await pg.evaluate(PHC); }, ctx, DESK);
+{ const o = LD['placeholders (phone)'] || {}, d = LD['placeholders (computer)'] || {}, all = [].concat(o.home || [], o.chooser || [], o.list || [], o.chat || [], o.past || [], d.desk || []), ids = new Set(all.map(s => s.split(' ')[0]));
+  ok(['hq', 'chq', 'q', 'chatmsg', 'pq', 'dq'].every(i => ids.has(i)) && all.every(s => / rgb\(77, 90, 104\) 1$/.test(s)) && o.rule === true, 'perch 14 (1, after the review): the hint text in every search and message box (Home, the camera chooser, Clients, Team chat, Past jobs, the computer\'s top search) is the muted ink at full strength, set by the page so Safari does not use its own pale grey', { all, rule: o.rule }); }
+
+/* the Team chat count on the client page: nothing while the chat is loading or could not load, then the count */
+await RUN('the chat count while the chat loads', { PERCH_LOAD_MS: 5000, __hang: { chat: 3500 } }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('.chatrow');
+  o.busy = await pg.evaluate(() => window.Perch.state.chatBusy); o.during = await pg.evaluate(() => { const c = document.getElementById('chatcount'); return c ? c.textContent + '/' + getComputedStyle(c).display : null; });
+  o.later = await WAITF(pg, () => (document.getElementById('chatcount') || {}).textContent === '2' && getComputedStyle(document.getElementById('chatcount')).display !== 'none', null, 4000);
+});
+{ const o = LD['the chat count while the chat loads'] || {}, f = LD['chat fail'] || {};
+  ok(o.busy === true && o.during === '/none' && o.later && f.row === '/none', 'perch 14 (3, after the review): the Team chat row on a client shows no count while the chat is loading or could not load (never a 0 that is not known), and the count when the chat arrives', { slow: o, fail: f.row }); }
+
+/* a chat read that fails just after a message was sent keeps the messages on screen */
+await RUN('a chat read that fails after a send', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('.chatrow'); await pg.click('.chatrow'); await pg.waitForSelector('#chatlist .cmsg');
+  await pg.evaluate(() => { window.__fail = { chat: 1 }; }); await pg.fill('#chatmsg', 'Sample note'); await pg.click('#chatgo');
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'job_messages') && window.__fail.chat === 0); await pg.waitForTimeout(250);
+  o.list = await pg.evaluate(() => ({ n: document.querySelectorAll('#chatlist .cmsg').length, empty: /No messages yet/.test((document.getElementById('chatlist') || {}).textContent || ''), toast: (document.getElementById('toast') || {}).textContent || '' }));
+  await pg.click('.top [data-go="profile"]'); await pg.waitForSelector('.chatrow'); o.count = await pg.evaluate(() => (document.getElementById('chatcount') || {}).textContent);
+});
+{ const o = LD['a chat read that fails after a send'] || {};
+  ok(o.sent && !!o.list && o.list.n === 2 && !o.list.empty && /^Sent\./.test(o.list.toast) && o.count === '2', 'perch 14 (3, after the review): when the chat cannot be read again just after a message was sent, the messages already shown stay (not "No messages yet", not a count of 0) and a line says it was sent', o); }
+
+/* a photo added after the client's photos failed to load: the photos and their counts come back */
+await RUN('a photo added after the photos failed', { __fail: { photos: 1 } }, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); o.line = await WAITF(pg, () => !!document.querySelector('#gal .lfail'));
+  await pg.setInputFiles('#libIn', { name: 'add.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+  o.added = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, 8000);
+  o.drawn = await WAITF(pg, () => document.querySelectorAll('#gal .ph').length > 0 && !document.querySelector('#gal .lfail'), null, 6000); await pg.waitForTimeout(150);
+  o.nums = await pg.evaluate(() => ({ all: ((document.querySelector('[data-filt="all"]') || {}).textContent || '').trim(), head: ((document.querySelector('.ghead h2') || {}).textContent || '').trim(), lerr: !!(window.Perch.state.lerr || {}).photos }));
+});
+{ const o = LD['a photo added after the photos failed'] || {};
+  ok(o.line && o.added && o.drawn && !!o.nums && o.nums.all === 'All 131' && o.nums.head === 'Photos 131' && !o.nums.lerr, 'perch 14 (3, after the review): a photo added after the client\'s photos failed to load brings the photos back with their counts ("All 131", "Photos 131"), not blank counts until Retry', o); }
+
+/* 6. on a 320 wide phone the photo viewer's five actions are all on the screen */
+await RUN('the photo viewer on a 320 phone', {}, [], async (pg, o) => {
+  await pg.goto(P14); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph'); await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vact');
+  o.vw = await pg.evaluate(() => innerWidth); o.over = await pg.evaluate(TAGOVER);
+  o.btns = await pg.evaluate(() => [...document.querySelectorAll('#viewer .vacts .vact')].map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; }));
+}, ctx, { width: 320, height: 700 });
+{ const o = LD['the photo viewer on a 320 phone'] || {}, b = o.btns || [];
+  ok(b.length === 5 && b.every(x => x.l >= 0 && x.r <= o.vw && x.w >= 44 && x.h >= 44) && !!o.over && o.over.length === 0, 'perch 14 (6, after the review): on a 320 wide phone all five of the photo viewer\'s actions are on the screen (Send was off its edge), each 44px or more, with no Soon tag over an icon', o); }
+
+/* at a computer, leaving a client that is still loading (Recents, Past jobs in the side panel) is not undone when it loads */
+await RUN('leaving a client still loading', { __slow: 'a1', __slowMs: 2500 }, [], async (pg, o) => {
+  const V = () => pg.evaluate(() => window.Perch.state.view);
+  await pg.goto(P14); await pg.waitForSelector('#side .drow');
+  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForTimeout(200); await pg.click('#side [data-go="recents"]'); await pg.waitForTimeout(3800); o.recents = await V();
+  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForTimeout(200); await pg.click('#side [data-go="past"]'); await pg.waitForTimeout(3800); o.past = await V();
+  await pg.click('#side .drow[data-dpid="a1"]'); o.opens = await WAITF(pg, () => window.Perch.state.view === 'profile' && document.querySelectorAll('#gal .ph').length === 50, null, 7000);
+}, ctx, DESK);
+{ const o = LD['leaving a client still loading'] || {};
+  ok(o.recents === 'recents' && o.past === 'past' && o.opens, 'perch 14 (3, after the review): at a computer, Recents or Past jobs picked while a client is still loading stay on screen when the client finishes loading (it no longer pulls the page back); a client opened and left alone still opens', o); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);
