@@ -218,8 +218,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .mapcard{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 12px}
 .mapcard i{flex:none;width:12px;height:12px;border-radius:50%}
 .mapcard .mi{flex:1;min-width:0}
-.mapcard .mi b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mapcard .mi span{display:block;font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* perch 13f: a long street or town wraps rather than being cut short (a phone cut 26 of 220 real streets) */
+.mapcard .mi b{display:block;font-weight:700;overflow-wrap:anywhere}
+.mapcard .mi span{display:block;font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
 .mapcard button{flex:none;min-width:48px;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:700;padding:0 14px;display:grid;place-items:center}
 .mapcard button svg{width:20px;height:20px}
 .mapcard button.go{background:var(--slate);color:#fff;border-color:var(--slate)}
@@ -418,11 +419,171 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .dropz div{background:var(--card);border:2px dashed var(--slate);border-radius:20px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(30,35,40,.25)}
 .dropz b{display:block;font:800 20px var(--head)}
 .dropz span{display:block;margin-top:6px;color:var(--muted)}
+/* perch 13g: on a touch screen wider than a phone (an iPad keeps the phone layout) a bottom sheet stays about phone
+   width, centred, so Directions sits beside its street. The computer's centred box just below overrides it */
+@media (min-width:700px){
+  .pick{left:50%;right:auto;width:640px;transform:translateX(-50%)}
+}
 @media (min-width:1100px) and (hover:hover) and (pointer:fine){
   .pick{left:50%;right:auto;bottom:auto;top:10vh;transform:translateX(-50%);width:min(480px,92vw);max-height:80vh;border-radius:20px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(30,35,40,.25)}
   .pick:before{display:none}
   .toast{bottom:28px}
 }
+/* ---- perch 13 (4 Dec 2026): past jobs, Show a customer, Before and after, colour on the map, To OK ---- */
+.cdot{flex:none;display:inline-block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(30,35,40,.28);vertical-align:-1px}
+.chip .cdot{width:13px;height:13px}
+.prow{display:flex;align-items:center;gap:12px;width:100%;min-height:78px;margin:0 0 8px;padding:8px 12px 8px 8px;text-align:left;color:var(--ink)}
+.pth{flex:none;position:relative;width:76px;height:60px;border-radius:10px;overflow:hidden;display:grid;place-items:center;color:rgba(255,255,255,.85);box-shadow:inset 0 0 0 1px rgba(30,35,40,.12)}
+.pth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pth svg{width:26px;height:26px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.pmid{flex:1;min-width:0}
+.prow b{display:block;font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcl{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden}
+.prow > svg{flex:none;width:16px;height:16px;color:var(--muted)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;max-width:1680px}
+.pgrid .prow{flex-direction:column;align-items:stretch;gap:0;margin:0;padding:0;overflow:hidden;min-height:0}
+.pgrid .pth{width:100%;height:auto;aspect-ratio:1.45;border-radius:0}
+.pgrid .pth svg{width:34px;height:34px}
+.pgrid .pmid{padding:10px 14px 12px}
+.pgrid .prow > svg{display:none}
+@media (hover:hover){ .pgrid .prow:hover b{text-decoration:underline} }
+.pjsub{margin:-4px 0 12px 32px;color:var(--muted);font-size:14.5px}
+.pstrip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+.pstrip::-webkit-scrollbar{display:none}
+.pstrip figure{flex:none;width:78%;max-width:340px;margin:0;scroll-snap-align:start}
+.pimg{display:block;position:relative;aspect-ratio:1.33;border-radius:12px;overflow:hidden;background:var(--wait)}
+.pimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pstrip figcaption{margin:6px 2px 0;font-weight:600;font-size:13.5px;color:var(--ink)}
+.pnone{flex:1;display:grid;place-items:center;gap:8px;min-height:150px;border-radius:12px;color:#fff;text-align:center;padding:16px}
+.pnone svg{width:34px;height:34px;opacity:.85}
+.pnone span{background:rgba(17,20,23,.78);border-radius:10px;padding:6px 12px;font-weight:600;font-size:14px}
+.pcmp{width:100%;min-height:48px;margin:8px 0 0}
+.pfact{padding:14px 16px 16px;margin:12px 0 0}
+.pfact h2{font:700 16px var(--body);margin:0 0 10px}
+.pfact dl,.padbox dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14.5px}
+.pfact dt,.padbox dt{color:var(--muted)}
+.pfact dd,.padbox dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.pfact dd small{display:block;margin-top:1px;font-weight:500;font-size:13px;color:var(--muted)}
+.pcn{display:inline-flex;align-items:center;gap:7px}
+.pbtns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.pbtns .dbtn{flex:1 1 150px;min-height:48px}
+.padm{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px dashed #B5AD9F;border-radius:14px;background:var(--bg);color:var(--ink);font-weight:700;font-size:15px;text-align:left}
+.padm svg{width:18px;height:18px}
+.padm small{margin-left:auto;font-weight:600;font-size:13px;color:var(--muted)}
+.padm[aria-expanded="true"]{border-style:solid}
+.padbox{margin:8px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.padbox p{margin:12px 0 0;color:var(--muted);font-size:13.5px}
+.pjgrid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start;max-width:1680px}
+.pjgrid .pstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;overflow:visible;margin:0;padding:0;scroll-snap-type:none}
+.pjgrid .pstrip figure{width:auto;max-width:none}
+.pjgrid .pnone{grid-column:1/-1}
+.pjgrid .pfact{margin-top:0}
+.pcolr{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;color:var(--ink);font-size:14px}
+.pcolr > span{flex:1;min-width:0}
+.pcolr small{display:block;margin-top:1px;color:var(--muted);font-weight:600;font-size:13px}
+.pcolr > svg{flex:none;width:16px;height:16px;color:var(--muted)}
+.showc{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:10px 0 0;border:0;border-radius:12px;background:var(--slate);color:#fff;font-weight:700;font-size:15px}
+.showc svg{width:18px;height:18px}
+.pick .xbtn{position:absolute;right:10px;top:10px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;display:grid;place-items:center;color:var(--ink)}
+.pick .xbtn svg{width:20px;height:20px}
+.scs h3{padding-right:48px}
+.scchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
+.pick .sclab{margin:12px 0 2px;font-weight:700;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.scrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.scth{flex:none;position:relative;width:76px;height:60px;border-radius:10px;overflow:hidden}
+/* perch 13g: a portrait photo shows its top (the roof), not its middle */
+.scth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.scmid{flex:1;min-width:0}
+/* perch 13g: the street wraps (two lines on a phone beside Compare and Directions) and is never cut short */
+.scmid b{display:block;font-weight:700;font-size:15.5px;line-height:1.25;overflow-wrap:anywhere}
+.scmid small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sccmp{flex:none;display:inline-flex;align-items:center;gap:5px;min-width:48px;min-height:48px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:700;font-size:13px;color:var(--ink)}
+.sccmp svg{width:18px;height:18px}
+.scdir{flex:none;width:48px;height:48px;border-radius:50%;background:var(--slate);color:#fff;display:grid;place-items:center}
+.scdir svg{width:20px;height:20px}
+.pick .scfoot{margin:14px 0 0;font-weight:600;font-size:13.5px;color:var(--ink)}
+.cmpwrap{flex:1;min-height:0;display:grid;place-items:center;padding:4px 10px}
+.cmpbox{position:relative;width:min(100%,calc((100vh - 190px) * 4 / 3));aspect-ratio:4/3;max-height:100%;border-radius:10px;overflow:hidden;background:#1A1E22;touch-action:none;cursor:ew-resize}
+.cmpbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.cmpline{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.55);pointer-events:none}
+.cmpl{position:absolute;bottom:12px;background:rgba(17,20,23,.84);color:#fff;border-radius:10px;padding:5px 10px;font-weight:600;font-size:13px;pointer-events:none}
+.cmpl.l{left:12px}
+.cmpl.r{right:12px}
+.cmpctl{padding:10px 18px calc(16px + env(safe-area-inset-bottom,0px))}
+.cmpctl input{display:block;width:100%;max-width:720px;height:44px;margin:0 auto;background:transparent;-webkit-appearance:none;appearance:none}
+.cmpctl input::-webkit-slider-runnable-track{height:44px;border-radius:22px;background:rgba(255,255,255,.18)}
+.cmpctl input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:44px;border-radius:50%;background:#fff;border:0;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.cmpctl input::-moz-range-track{height:44px;border-radius:22px;background:rgba(255,255,255,.18)}
+.cmpctl input::-moz-range-thumb{width:44px;height:44px;border-radius:50%;background:#fff;border:0}
+.cmpctl input:focus-visible{outline:3px solid #8FB8E8;outline-offset:3px}
+.okh{display:flex;align-items:center;gap:8px;font:700 17px var(--body);margin:8px 0 2px}
+.okh span{font:700 13px var(--body);background:var(--amber-bg);color:var(--amber-ink);border-radius:10px;padding:2px 9px}
+.oksub{margin:0 0 12px;color:var(--muted);font-size:14px}
+.okrow{padding:12px 12px 12px 14px;margin:0 0 10px}
+.okrow b{display:block;font-weight:700;font-size:16px}
+.okrow small{display:block;color:var(--muted);font-size:13.5px}
+.okbtns{display:flex;gap:8px;margin-top:10px}
+.okbtns button{flex:1;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.okbtns svg{width:17px;height:17px}
+.okbtns .okask{background:var(--slate);border-color:var(--slate);color:#fff}
+.okbtns .okask:disabled{background:var(--bg);border-color:var(--line);color:var(--muted);cursor:default}
+.oknone{padding:14px;color:var(--muted)}
+.okmore{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:18px 0 10px;padding:0 14px;font-weight:700;font-size:15px;text-align:left;color:var(--ink)}
+.okmore svg{flex:none;width:18px;height:18px;margin-left:auto}
+.okmore[aria-expanded="true"] svg{transform:rotate(180deg)}
+.oklater{margin:18px 0 0;padding:14px 16px;border-radius:14px;background:var(--bg);color:var(--muted);font-size:14px}
+.okgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;max-width:1500px}
+.okgrid .okmore{margin-top:8px}
+.mapcard a{flex:none;min-width:48px;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--card);display:grid;place-items:center;color:var(--ink)}
+.mapcard a svg{width:20px;height:20px}
+.mapcard i.cd,.mapleg i.cd{box-shadow:inset 0 0 0 1px rgba(30,35,40,.28)}
+.mapleg i.cd.none{box-sizing:border-box;box-shadow:none;border:1.5px dashed #1E2328}
+.pick .opt .cdot{width:16px;height:16px}
+.pcolr .cdot{width:22px;height:22px;border-radius:7px}
+.cmpknob{position:absolute;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#fff;color:#111417;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none}
+.cmpknob svg{width:20px;height:20px}
+.cmpcap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:0;padding:10px 18px 0;color:#fff;font-size:14.5px}
+.cmpcap .cdot{width:16px;height:16px;box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
+.cmpcap span{color:#B8BEC4;font-size:13.5px}
+@media (max-width:599px){
+  /* Compare on a phone: the icon with a short caption under it, so it never reads as a second Directions button */
+  .sccmp{width:58px;min-height:52px;padding:4px 0 3px;flex-direction:column;justify-content:center;gap:1px;border-radius:14px}
+  .sccmp .sclabel{font-size:11px;line-height:1.15}
+}
+/* perch 13, the reviews (4 Dec 2026) */
+body.scs-on #app,body.scs-on #side,body.scs-on #chat{visibility:hidden}
+body.scs-on .scrim{background:var(--page)}
+.scchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 4px;padding:2px 16px 6px}
+.scchips::-webkit-scrollbar{display:none}
+.scchips .chip{flex:none}
+.padbox{scroll-margin:12px 0 96px}
+.padbox > p:first-child{margin-top:0}
+.pick .xbtn + h3{padding-right:48px}
+.pick .opt[aria-current="true"]{background:var(--bg);font-weight:800}
+.pick .opt > svg{flex:none;width:20px;height:20px;color:var(--slate)}
+.pjgrid .pstrip figure:first-child{grid-column:1/-1}
+.pjgrid .pcmp{width:auto;min-width:240px;padding:0 22px}
+.mapcard .mi .mcol{color:var(--ink);font-weight:600}
+/* perch 13e: a colour judged by eye carries "(not confirmed)", so its line wraps rather than being cut short */
+.mapcard .mi .mcol{white-space:normal}
+.pcl.guess{white-space:normal}
+/* perch 13f: a near-white colour on the white card: a hairline and a dark tick, never a blank gap */
+.pth.lite,.pnone.lite{color:#3D444B;box-shadow:inset 0 0 0 1px rgba(30,35,40,.3)}
+.pth.lite svg{filter:none}
+.pnone.lite span{color:#fff}
+/* perch 13g: a pressed chip is slate, so a dark colour's dot (Onyx Black) gets a light ring to stand out on it */
+.chip[aria-pressed="true"] .cdot{box-shadow:inset 0 0 0 1px rgba(30,35,40,.28),0 0 0 1.5px rgba(255,255,255,.92)}
+/* perch 13g: Show a customer keeps its header (the title and the X) in view while the list scrolls. It sticks over
+   the sheet's 10px top padding too (top and margin -10px, padding 12px), so no row shows above it */
+.pick .schead{position:sticky;top:-10px;z-index:2;display:flex;align-items:center;gap:8px;min-height:48px;margin:-10px -16px 6px;padding:12px 6px 2px 16px;background:var(--card)}
+.pick .schead h3{flex:1;min-width:0;margin:0;padding-right:0}
+.pick .schead .xbtn{position:static;flex:none}
+/* perch 13g: while Show a customer is open the browser's pull-to-refresh is off (a reload comes back to the sheet,
+   but should not happen while a customer holds the phone), and no sheet hands its scrolling on to the page behind */
+.pick{overscroll-behavior:contain}
+body.scs-on{overscroll-behavior-y:none}
+html:has(body.scs-on){overscroll-behavior-y:none}
 </style>
 </head>
 <body>
@@ -432,7 +593,7 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 12 · 2026-12-04';
+var PERCH_BUILD = 'perch 13g · past jobs · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -466,6 +627,11 @@ function tradesWaiting(p){ var t = p ? ck(p).trades : null; return (Array.isArra
 var S = { user: null, clients: [], q: '', sort: 'recent', stage: '', view: 'list', pid: null, photos: [], total: 0,
           evidence: {}, meta: {}, appts: [], filt: 'all', here: null, recents: null, soon: '', gmode: 'day', shot: null, shotRows: [], hsort: 'recent', from: 'home', covers: {} };
 S.sdir = 0;   /* perch 12: the Clients table's sort direction; 0 = the column's natural way */
+/* perch 13: the past jobs are read on first need, never at start-up, and kept here. S.padmin and S.plist (the job was
+   opened from the Past jobs list) only decide whether the Admin details button is drawn; the database decides who
+   receives those rows. */
+S.past = null; S.pastErr = ''; S.oc = []; S.pastUrl = {}; S.padmin = false; S.ppriv = {}; S.ptrade = 'all'; S.pq = ''; S.pcol = '';
+S.ppid = null; S.pfrom = 'past'; S.plist = false; S.mapCol = ''; S.okOpen = false; S.asked = {}; S.scCol = ''; S.scHome = null; S.scCols = [];
 var app = document.getElementById('app');
 
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
@@ -524,7 +690,10 @@ var ICON = {
   lock: svg('<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>'),
   share: svg('<path d="M12 15V4M8 8l4-4 4 4M7 11H5v9h14v-9h-2"/>'),
   dots: svg('<circle cx="6" cy="12" r="1.200"/><circle cx="12" cy="12" r="1.200"/><circle cx="18" cy="12" r="1.200"/>'),
-  home: svg('<path d="M4 11.500 12 4l8 7.500V20h-5.500v-5.500h-5V20H4z"/>')
+  home: svg('<path d="M4 11.500 12 4l8 7.500V20h-5.500v-5.500h-5V20H4z"/>'),
+  done: svg('<path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6 9.8V20h12V9.8"/><path d="m9.2 14.6 2 2 3.8-3.9"/>'),
+  cmp: svg('<path d="M12 4v16"/><path d="M8 8.5 4.5 12 8 15.5M16 8.5l3.5 3.5-3.5 3.5"/>'),
+  tick: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>')
 };
 
 /* ---- the status bar: one rule for every job --------------------------------------------- */
@@ -557,7 +726,7 @@ async function loadClients(){
     if(!d.error) (d.data || []).forEach(function(x){ if(x.project_id && S.evidence[x.project_id] && isInspTitle(x.title)) S.evidence[x.project_id].inspected = true; });
   }catch(e){}
   try{
-    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key,storage_path').order('created_at', { ascending: false }).limit(5000);
+    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key,stage_mark,storage_path').order('created_at', { ascending: false }).limit(5000);
     var today = new Date().toDateString();
     if(!c2.error) (c2.data || []).forEach(function(x){
       var ev = S.evidence[x.project_id]; if(!ev) return;
@@ -565,6 +734,7 @@ async function loadClients(){
       m.n++;
       if(!m.cover && x.storage_path) m.cover = x.storage_path;   /* rows come newest first */
       if(x.shot_key) m.shots[x.shot_key] = 1;
+      if(x.stage_mark === 'after' || /\.finished/.test(x.shot_key || '')) m.after = true;   /* perch 13: a finished photo, for To OK */
       if(new Date(x.created_at).toDateString() === today) m.today++;
       if(x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5) ev.crewStarted = true;
     });
@@ -612,6 +782,7 @@ async function loadPhotos(pid, before){
   var ev = S.evidence[pid] || (S.evidence[pid] = {});
   ev.crewStarted = ev.crewStarted || S.photos.some(function(x){ return x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5; });
   var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.n = S.total;
+  if(S.photos.some(function(x){ return x.stage_mark === 'after' || /\.finished/.test(x.shot_key || ''); })) m.after = true;
 }
 /* every photo of this job that answers a shot, whatever page of the album it is on */
 async function loadShots(pid){
@@ -645,7 +816,7 @@ function tabbar(){
     '<button class="tab" data-go="home"' + on('list') + '>' + ICON.people + 'Clients</button>' +
     '<button class="tab" data-go="map"' + (S.view === 'map' ? ' aria-current="page"' : '') + '>' + ICON.map + 'Map</button>' +
     (noCam() ? '' : '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>') +
-    '<button class="tab soon" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
+    '<button class="tab" data-go="took"' + (S.view === 'took' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
     '<button class="tab" id="menuBtn" aria-haspopup="dialog">' + ICON.menu + 'Menu</button></nav>';
 }
 function markWord(){ return (S.view === 'profile' || (S.view === 'gallery' && S.gmode === 'day')) && MARKS[S.filt] ? MARKS[S.filt] : ''; }
@@ -657,8 +828,26 @@ function deskTop(){
     '<span class="dday">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</span>' +
     '</header>';
 }
-function closeOver(keepShot){ if(!keepShot) S.shot = null; ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); }
-function scrim(){ var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim'; s.onclick = closeOver; document.body.appendChild(s); }
+function closeOver(keepShot){ if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
+/* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
+   The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
+   (at a computer the Team-only chat). Only the sheet's X and Esc close it. Every other sheet still closes on a tap
+   outside, as before. body.scs-on also covers the page while a reload brings the sheet back (boot) */
+function scrim(){ var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim'; s.onclick = function(e){ if(document.body.classList.contains('scs-on') || document.querySelector('#pick.scs')) return; closeOver(e); }; document.body.appendChild(s); }
+/* perch 13g: and the browser's Back (the Android back gesture, a swipe back) stays on Show a customer instead of
+   leaving Perch for the page before it: one history entry is added when the sheet opens, Back while it is open (or
+   while a reload is bringing it back) adds it again, and the X or Esc takes it off. Both that entry and the one under
+   it carry the client, so a reload (pull-to-refresh in a browser tab, or a phone reloading the tab when the customer
+   comes back from Maps) opens the sheet again (see boot()), and so does a Back after a reload that the browser makes
+   by loading the page again; once the sheet is closed, the entry under it is a plain one again */
+var SCGUARD = false, SCPID = '';
+function scGuard(pid){ if(SCGUARD) return; SCPID = pid || ''; try{ var st = { perchShow: 1, pid: SCPID }; history.replaceState(st, ''); history.pushState(st, ''); SCGUARD = true; }catch(e){} }
+function scUnguard(){ if(!SCGUARD) return; SCGUARD = false; try{ if(history.state && history.state.perchShow) history.back(); }catch(e){} }
+function scBack(){ try{ var st = history.state; return st && st.perchShow ? String(st.pid || '') : null; }catch(e){ return null; } }
+window.addEventListener('popstate', function(){
+  var open = !!document.querySelector('#pick.scs') || document.body.classList.contains('scs-on');
+  if(SCGUARD && open){ try{ history.pushState({ perchShow: 1, pid: SCPID }, ''); }catch(e){} return; }
+  SCGUARD = false; try{ if(!open && history.state && history.state.perchShow) history.replaceState(null, ''); }catch(e){} });
 /* perch 8: the drawer's client rows use the list's own sorter and stage filter (S.sort, S.stage), never
    its search box, so the drawer and the Clients list always agree. */
 var DRAWER_MAX = 8, DESK_MAX = 60;
@@ -694,11 +883,13 @@ function menuHtml(){
     (isDesk() ? '' : '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>') +
     '<div class="lab">Work</div>' +
     (isDesk() ? row(ICON.home, 'Home', 'data-go="home"', null, S.view === 'home') : '') +
-    row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon' && S.view !== 'map' && !(isDesk() && S.view === 'home')) +
+    row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon' && S.view !== 'map' && S.view !== 'past' && S.view !== 'pastjob' && S.view !== 'took' && !(isDesk() && S.view === 'home')) +
     row(ICON.img, 'Recents', 'data-go="recents"', null, S.view === 'recents') +
     row(ICON.map, 'Map', 'data-go="map"', null, S.view === 'map') +
     row(ICON.list, 'Checklists', 'data-soon="1" aria-disabled="true"') +
-    row(ICON.ok, 'To OK', 'data-soon="1" aria-disabled="true"') +
+    row(ICON.ok, 'To OK', 'data-go="took"', okCount() || null, S.view === 'took') +
+    /* perch 13g: Past jobs is a staff screen (every photo, also those not cleared for customers): under Work */
+    row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, S.view === 'past' || S.view === 'pastjob') +
     '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="1" aria-disabled="true"') +
     (isDesk() ? '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>' : '') +
     '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || '/') + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Cardinal app</a>' +
@@ -722,7 +913,8 @@ function paintSide(){
   document.body.classList.toggle('has-side', want);
   if(!want){ if(d) d.remove(); return; }
   if(document.getElementById('drawer')) closeOver(true);
-  if(!d){ d = document.createElement('aside'); d.className = 'drawer side'; d.id = 'side'; d.setAttribute('aria-label', 'Menu'); document.body.appendChild(d); wireMenu(d); }
+  if(!d){ d = document.createElement('aside'); d.className = 'drawer side'; d.id = 'side'; d.setAttribute('aria-label', 'Menu'); document.body.appendChild(d); wireMenu(d);
+    d.addEventListener('pointerenter', sidePast); d.addEventListener('focusin', sidePast); }   /* perch 13: the past-jobs count is read when the menu is first used */
   var y = d.scrollTop, f = document.activeElement && d.contains(document.activeElement) ? document.activeElement.id : '';
   d.innerHTML = menuHtml(); d.scrollTop = y;
   var cur = d.querySelector('.drow[data-dpid="' + String(S.pid || '').replace(/"/g, '') + '"]'); if(cur && (S.view === 'profile' || S.view === 'gallery')) cur.setAttribute('aria-current', 'true');
@@ -735,6 +927,7 @@ function openMenu(){
   d.innerHTML = menuHtml();
   document.body.appendChild(d);
   wireMenu(d);
+  if(S.past == null && !S.pastErr) pastSoon();   /* perch 13: the Past jobs count, read when the menu opens */
   (d.querySelector('.drow') || d.querySelector('.mrow')).focus();
 }
 
@@ -900,7 +1093,7 @@ function renderHome(){
   app.innerHTML = '<main class="wrap" id="home"><div class="hello"><button class="iconbtn" data-menu="1" aria-label="Menu" aria-haspopup="dialog">' + ICON.menu + '</button><h1>Welcome' + (name ? ', ' + esc(name) : '') + '</h1></div>' +
     '<p class="hdate">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' +
     '<label class="search">' + ICON.search + '<input id="hq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label>' +
-    '<div class="quick"><button data-go="map">' + ICON.map + 'Map</button><button class="soon" data-soon="To OK" aria-disabled="true">' + ICON.ok + 'To OK</button><button class="soon" data-soon="Checklists" aria-disabled="true">' + ICON.list + 'Checklists</button></div>' +
+    '<div class="quick"><button data-go="map">' + ICON.map + 'Map</button><button data-go="took">' + ICON.ok + 'To OK</button><button class="soon" data-soon="Checklists" aria-disabled="true">' + ICON.list + 'Checklists</button></div>' +
     '<div class="hsec"><h2>Clients</h2><button id="seeAll" data-go="list">See all ' + S.clients.length + ' \u203a</button></div>' +
     '<div class="chips" role="group" aria-label="Which clients">' + chip('nearby', 'Nearby') + chip('recent', 'Recent') + chip('today', 'Today') + '</div>' +
     '<div id="reelbox">' + reelHtml() + '</div>' +
@@ -1007,7 +1200,7 @@ function renderProfile(){
       (has ? '<a class="act4" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener"><span class="o">' + ICON.nav + '</span>Directions</a>' : '') +
     '</div>' +
     '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
-      '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button><button id="jobBtn">' + ICON.info + 'Job details</button></div></section>' +
+      '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button><button id="jobBtn">' + ICON.info + 'Job details</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
     (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.text + '<b>Team chat</b><span id="chatcount">' + S.chat.length + '</span>' + ICON.chev + '</button>') +
     shotBar(p) +
     '<div class="ghead"><h2>Photos <span>' + S.total + '</span></h2><div class="gbtns">' + (noCam() ? '<button id="upBtn">Upload</button>' : '') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
@@ -1038,7 +1231,7 @@ function deskInfoHtml(p){
   var ev = S.evidence[p.id] || {};
   var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; };
   return '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
-    '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button></div></section>' +
+    '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
     '<section class="ddet" aria-label="Job details"><h2>Job details</h2><dl>' + row('Work', tradeOf(p) || 'Not set in the Cardinal app') + row('Address', p.address || place(p)) + row('Phone', p.phone) +
     row('Added', p.created_at ? fmtDay(p.created_at) : '') + row('Last change', p.updated_at ? fmtDay(p.updated_at) : '') + '</dl></section>';
 }
@@ -1247,6 +1440,7 @@ async function addPhotos(files, source){
     }catch(err){ bad.push((f.name ? f.name + ': ' : '') + (err.message || err)); }
   }
   toast(bad.length ? ('Saved ' + ok + ' of ' + files.length + '. Not saved: ' + bad.join(' · ')) : ('Saved ' + ok + (ok === 1 ? ' photo' : ' photos') + (mark ? ', marked ' + MARKS[mark] : '') + (source === 'camera' && !here ? ' (no location: the phone did not share it)' : '')));
+  if(ok && (mark === 'after' || (shot && /\.finished/.test(shot)))){ var mm = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); mm.after = true; }
   S.recents = null;
   if(S.pid === pid){ await loadPhotos(pid); try{ await loadShots(pid); }catch(e3){} if(S.view === 'gallery') renderGallery(); else renderProfile(); }
 }
@@ -1294,8 +1488,8 @@ document.getElementById('camIn').addEventListener('change', function(e){ var f =
 document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []).slice(0, PAGE); e.target.value = ''; addPhotos(f, 'library'); });
 
 /* ---- wiring -------------------------------------------------------------------------------- */
-async function openClient(pid, thenCamera){
-  S.pid = pid; S.photos = []; S.total = 0; S.filt = 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = [];
+async function openClient(pid, thenCamera, filt){
+  S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = [];
   S.chat = []; S.chatErr = ''; S.chatPhoto = null;
   app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
   try{ await loadPhotos(pid); }catch(e){ if(pid === S.pid) toast('Could not load this client: ' + (e.message || e)); }
@@ -1304,6 +1498,7 @@ async function openClient(pid, thenCamera){
   if(pid !== S.pid) return;
   renderProfile(); window.scrollTo(0, 0);
   if(thenCamera) openPick();
+  pastLinkSoon(pid);
 }
 async function go(where, what){
   if(where === 'home'){ renderHome(); window.scrollTo(0, 0); }
@@ -1316,7 +1511,12 @@ async function go(where, what){
   else if(where === 'soon'){ S.soon = what || 'Map'; renderSoon(); }
   else if(where === 'recents'){ renderRecents(); window.scrollTo(0, 0);
     if(S.recents == null){ try{ await loadRecents(); }catch(e){ S.recents = []; toast('Could not load Recents.'); } if(S.view === 'recents') renderRecents(); } }
-  else if(where === 'signout'){ await sb.auth.signOut(); S.user = null; renderSignIn(); }
+  else if(where === 'past'){ if(!S.past) S.pastErr = ''; renderPast(); window.scrollTo(0, 0); }
+  else if(where === 'pastjob'){ renderPastJob(); window.scrollTo(0, 0); }
+  else if(where === 'took'){ S.pid = null; if(!S.past) S.pastErr = ''; renderToOk(); window.scrollTo(0, 0); }
+  else if(where === 'signout'){ await sb.auth.signOut(); S.user = null;
+    PASTGEN++; PASTP = null; PADING = ''; PSIGN = {}; PSEL = null; S.past = null; S.pastErr = ''; S.padmin = false; S.plist = false; S.ppriv = {}; S.pastUrl = {}; S.asked = {};   /* perch 13 */
+    renderSignIn(); }
 }
 function nearby(){
   if(!navigator.geolocation){ toast('This phone did not share its location.'); return; }
@@ -1374,6 +1574,12 @@ function mapClients(){
 function dotHex(i){ var v = stageDot(i), m = /var\((--[\w-]+)\)/.exec(v); return m ? (getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || '#2C3742') : v; }
 function mapCard(){
   var el = document.getElementById('mapcard'); if(!el) return;
+  if(String(S.mapPick || '').indexOf('past:') === 0){   /* perch 13: a finished roof. Street, town, month, colour; never a name */
+    var r = pastById(String(S.mapPick).slice(5)); if(!r){ el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="card mapcard"><i class="cd" style="background:' + (pastHex(r) || NOHEX) + '" aria-hidden="true"></i><div class="mi"><b>' + esc(r.street || 'Address not on record') + '</b><span>' + esc([r.city, pastWhen(r)].filter(Boolean).join(' · ')) + '</span><span class="mcol">' + esc(colourLine(r) || 'Colour not on record') + '</span></div>' +
+      '<a href="' + esc(pastDir(r)) + '" target="_blank" rel="noopener" aria-label="Directions to ' + esc(r.street || 'this roof') + '">' + ICON.nav + '</a><button class="go" data-past="' + esc(r.id) + '">Open</button></div>';
+    return;
+  }
   var p = S.clients.find(function(x){ return x.id === S.mapPick; });
   if(!p){ el.innerHTML = ''; return; }
   el.innerHTML = '<div class="card mapcard"><i style="background:' + stageDot(stepOf(p, S.evidence[p.id])) + '" aria-hidden="true"></i><div class="mi"><b>' + esc(p.name || 'No name') + '</b><span>' + esc([place(p), stepName(p)].filter(Boolean).join(' · ')) + '</span></div>' +
@@ -1381,12 +1587,16 @@ function mapCard(){
 }
 function renderMap(){
   S.view = 'map'; var seq = ++MAPSEQ;
-  if(PMAP){ try{ PMAP.remove(); }catch(e){} PMAP = null; } PMARK = {};
+  if(PMAP){ try{ PMAP.remove(); }catch(e){} PMAP = null; } PMARK = {}; PSEL = null;
   var chip = function(k, label){ return '<button class="chip" data-mshow="' + k + '" aria-pressed="' + (S.mapShow === k) + '">' + label + '</button>'; };
-  var leg = STEPS.map(function(n, i){ return '<span><i style="background:' + stageDot(i) + '"></i>' + n + '</span>'; }).join('');
+  var done = S.mapShow === 'done';   /* perch 13: finished roofs, coloured by their roof */
+  var leg = done ? mapLegHtml() : STEPS.map(function(n, i){ return '<span><i style="background:' + stageDot(i) + '"></i>' + n + '</span>'; }).join('');
   app.innerHTML = '<main class="wrap"><div class="top"><h1>Map</h1><span class="count" id="mapcount"></span></div>' +
-    '<div class="chips">' + chip('active', 'Active jobs') + chip('sched', 'Scheduled and in progress') + chip('all', 'Everyone') + '</div>' +
-    '<div id="pmap" aria-label="Map of clients"></div><div id="mapcard"></div><div class="mapleg">' + leg + '</div><p class="mapnote" id="mapnote" aria-live="polite"></p></main>' + tabbar();
+    '<div class="chips">' + chip('active', 'Active jobs') + chip('sched', 'Scheduled and in progress') + chip('all', 'Everyone') + chip('done', 'Finished roofs') +
+      (done ? '<button class="chip" id="mapColChip" aria-haspopup="dialog" aria-pressed="' + (!!S.mapCol) + '">' + (S.mapCol ? '<i class="cdot" style="background:' + colourHexOf(S.mapCol) + '"></i>' + esc(colourChipLabel(S.mapCol, mapGeoRoofs())) : 'Colour') + ICON.down + '</button>' : '') + '</div>' +
+    '<div id="pmap" aria-label="' + (done ? 'Map of finished roofs' : 'Map of clients') + '"></div><div id="mapcard"></div><div class="mapleg" id="mapleg">' + leg + '</div><p class="mapnote" id="mapnote" aria-live="polite"></p></main>' + tabbar();
+  var cb = app.querySelector('.chips'), on = cb && cb.querySelector('[aria-pressed="true"]');
+  if(on && on.offsetLeft + on.offsetWidth > cb.clientWidth) cb.scrollLeft = on.offsetLeft - 16;
   mapCard(); drawMap(seq);
 }
 async function drawMap(seq){
@@ -1394,8 +1604,11 @@ async function drawMap(seq){
   try{ await loadLeaflet(); }catch(e){ note('The map could not load. Check the connection and open Map again.'); return; }
   if(seq !== MAPSEQ || S.view !== 'map' || !document.getElementById('pmap')) return;
   var L = window.L;
-  PMAP = L.map('pmap', { zoomControl: true }).setView([39.7589, -84.1916], 10);
+  /* perch 13f: no view change is animated. A redraw (a chip or a colour tapped quickly) removes the map, and a zoom
+     still animating then threw inside the map library (it read the removed map's pane) */
+  PMAP = L.map('pmap', { zoomControl: true }).setView([39.7589, -84.1916], 10, { animate: false });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(PMAP);
+  if(S.mapShow === 'done') return drawPast(seq, note);
   var list = mapClients(), pts = [], miss = [];
   var put = function(p, pt){
     var m = L.circleMarker([pt.lat, pt.lon], { radius: 9, color: '#1E2328', weight: 1.5, fillColor: dotHex(stepOf(p, S.evidence[p.id])), fillOpacity: 1 }).addTo(PMAP);
@@ -1404,9 +1617,9 @@ async function drawMap(seq){
   };
   var fit = function(){
     if(!pts.length) return;
-    if(pts.length === 1) return PMAP.setView(pts[0], 14);
+    if(pts.length === 1) return PMAP.setView(pts[0], 14, { animate: false });
     var la = pts.map(function(a){ return a[0]; }), lo = pts.map(function(a){ return a[1]; });
-    PMAP.fitBounds([[Math.min.apply(null, la), Math.min.apply(null, lo)], [Math.max.apply(null, la), Math.max.apply(null, lo)]], { padding: [30, 30] });
+    PMAP.fitBounds([[Math.min.apply(null, la), Math.min.apply(null, lo)], [Math.max.apply(null, la), Math.max.apply(null, lo)]], { padding: [30, 30], animate: false });
   };
   var say = function(left){
     var c = document.getElementById('mapcount'); if(c && seq === MAPSEQ) c.textContent = pts.length + ' of ' + list.length;
@@ -1424,6 +1637,595 @@ async function drawMap(seq){
   }
   if(miss.length) fit();
 }
+/* ---- perch 13 (4 Dec 2026): past jobs, names and pay for admins only, Show a customer, Before and after,
+   colour on the map, To OK. Theo's "Installs" pieces (deck pages 16-17).
+   Past jobs are the installs list (past_installs). They are read on first need, never at start-up, and stay their
+   own list: nothing is added to the clients. The client name, crew, crew pay, invoice and supplier order live in a
+   second table that the database sends only to Theo and Joan (past_installs_private); Perch asks for it only when
+   an admin taps Admin details on a job opened from the Past jobs list. Show a customer reads street, town, month,
+   colour and the photos marked for customers, and nothing else (and no colour judged by eye). */
+var PAST_COLS = 'id,source_key,trade,street,city,state,zip,lat,lng,install_date,product,colour,colour_hex,colour_source,units,gutter_ft,downspout_ft,photos,project_id';
+var PRIV_COLS = 'client_name,crew,crew_pay,invoice_ref,invoice_date,squares,supplier_order,note';
+var NOHEX = '#9AA0A6', OK_FROM = '2026-12-04', PASTP = null, PASTGEN = 0, CMPFROM = null, SCSEQ = 0, PADING = '', PQT = null;
+var IMGERR = 'if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}';
+var PTRADES = { roof: 'Roof', siding: 'Siding', gutters: 'Gutters', windows: 'Windows' };
+function loadPast(){
+  if(S.past) return Promise.resolve(S.past);
+  if(PASTP) return PASTP;
+  var gen = PASTGEN;
+  var pp = PASTP = (async function(){
+    var r = await sb.from('past_installs').select(PAST_COLS).order('install_date', { ascending: false }).limit(2000);
+    if(r.error) throw r.error;
+    var oc = [];
+    try{ var o = await sb.from('oc_colors').select('slug,name,hex').limit(1000); if(o && !o.error && Array.isArray(o.data)) oc = o.data; }catch(e){}
+    if(gen !== PASTGEN) throw new Error('signed out');
+    S.oc = oc;
+    S.past = (r.data || []).slice().sort(function(a, b){ var x = a.install_date || '', y = b.install_date || ''; return x === y ? 0 : !x ? 1 : !y ? -1 : (x < y ? 1 : -1); });
+    return S.past;
+  })();
+  pp.then(function(){ if(PASTP === pp) PASTP = null; }, function(){ if(PASTP === pp) PASTP = null; });
+  return pp;
+}
+/* never rejects: on a failure S.pastErr says what happened, and the caller's then() runs either way */
+function pastSoon(then){
+  var gen = PASTGEN;
+  return loadPast().then(function(){ if(gen !== PASTGEN) return; S.pastErr = ''; pastCountPaint(); if(then) then(); },
+    function(e){ if(gen !== PASTGEN) return; S.pastErr = 'Could not load the past jobs' + (e && e.message ? ': ' + e.message : '.'); if(then) then(); });
+}
+function sidePast(){ if(S.past == null && !S.pastErr && !PASTP) pastSoon(); }
+function pastCountPaint(){
+  if(!S.past) return;
+  [].forEach.call(document.querySelectorAll('.mrow[data-go="past"]'), function(b){ var n = b.querySelector('.n'); if(!n){ n = document.createElement('span'); n.className = 'n'; b.appendChild(n); } n.textContent = String(S.past.length); });
+}
+/* asked once after sign-in. A hint for drawing the Admin details button only: the database is what refuses the rows */
+function askAdmin(){
+  S.padmin = false;
+  var gen = PASTGEN;
+  try{
+    var q = typeof sb.rpc === 'function' ? sb.rpc('is_perch_admin') : null;
+    if(q && typeof q.then === 'function') q.then(function(r){ if(gen !== PASTGEN) return; S.padmin = !!(r && !r.error && r.data === true); if(S.padmin && S.view === 'pastjob') renderPastJob(); }, function(){});
+  }catch(e){}
+}
+/* the photos are private, so each link is signed for an hour: one is used for 50 minutes, then signed again. A photo
+   that is not there (no thumbnail yet) is not asked for again for 50 minutes; a request that failed is tried again
+   after 30 seconds, on the next paint. A path already being signed is waited on, never asked for twice. */
+var SIGN_TTL = 3000000, SIGN_RETRY = 30000, PSIGN = {};
+function urlFresh(p){ var x = p ? S.pastUrl[p] : null; if(!x || typeof x !== 'object') return false; var age = Date.now() - x.at; return age >= 0 && age < (x.u || x.miss ? SIGN_TTL : SIGN_RETRY); }
+function signNeed(p){ return !!p && (!!PSIGN[p] || !urlFresh(p)); }
+async function signPast(paths){
+  var need = [], wait = [], gen = PASTGEN;
+  (paths || []).forEach(function(p){ [p, thumbOf(p)].forEach(function(q){
+    if(!q || need.indexOf(q) !== -1) return;
+    if(PSIGN[q]){ if(wait.indexOf(PSIGN[q]) === -1) wait.push(PSIGN[q]); return; }
+    if(!urlFresh(q)) need.push(q); }); });
+  if(need.length){
+    var run = (async function(){
+      for(var i = 0; i < need.length; i += 400){
+        var part = need.slice(i, i + 400), res = null;
+        try{ res = await sb.storage.from('photos').createSignedUrls(part, 3600); }catch(e){ res = null; }
+        if(gen !== PASTGEN) return;   /* signed out meanwhile: keep nothing */
+        var at = Date.now(), got = {};
+        if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, k){ var q = (d && d.path) || part[k]; if(!q) return; got[q] = 1;
+          S.pastUrl[q] = d && d.signedUrl && !d.error ? { u: d.signedUrl, at: at } : { u: '', at: at, miss: true }; });
+        part.forEach(function(q){ if(!got[q]) S.pastUrl[q] = { u: '', at: at }; });   /* the request failed: try again later */
+      }
+    })().catch(function(){});
+    need.forEach(function(q){ PSIGN[q] = run; });
+    run.then(function(){ need.forEach(function(q){ if(PSIGN[q] === run) delete PSIGN[q]; }); });
+    wait.push(run);
+  }
+  if(wait.length) await Promise.all(wait);
+}
+function signThen(paths, then){ var ps = (paths || []).filter(Boolean); if(ps.some(function(p){ return signNeed(p) || signNeed(thumbOf(p)); })) signPast(ps).then(function(){ if(then) then(); }); }
+function pastSrc(p){ var x = p ? S.pastUrl[p] : null; return x && x.u && urlFresh(p) ? x.u : ''; }
+function pastThumb(p){ return p ? (pastSrc(thumbOf(p)) || pastSrc(p)) : ''; }
+function pastPhotos(r){
+  if(!r) return [];
+  if(r._ph) return r._ph;
+  var a = r.photos; if(typeof a === 'string'){ try{ a = JSON.parse(a); }catch(e){ a = []; } }
+  r._ph = (Array.isArray(a) ? a : []).map(function(x){ x = x || {}; return { label: String(x.label || x.kind || ''), path: String(x.path || x.storage_path || ''), taken_on: String(x.taken_on || x.date || ''), same_view: x.same_view === true, cust: x.cust === true }; });
+  return r._ph;
+}
+function isAfterP(x){ return /^after$/i.test(x.label); }
+function isBeforeP(x){ return /^before$/i.test(x.label); }
+function isDuringP(x){ return /^during$/i.test(x.label); }
+/* the finished photo: one marked for customers when there is one */
+function pastAfter(r, custOnly){ var xs = pastPhotos(r).filter(function(x){ return isAfterP(x) && x.path && (!custOnly || x.cust); }); return xs.filter(function(x){ return x.cust; })[0] || xs[0] || null; }
+/* a Before (or, with none, a During) photo shot from the same spot as the finished one, and that finished photo.
+   perch 13f: the load marks same_view on the Before or During photo only, never on the After (each such job has one
+   After), so the After is the job's finished photo: a same-spot After when one is marked, else pastAfter(). For Show a
+   customer (custOnly) both photos must be cleared for customers */
+function pastPair(r, custOnly){ var xs = pastPhotos(r).filter(function(x){ return x.path && (!custOnly || x.cust); }), sv = xs.filter(function(x){ return x.same_view; });
+  var b = sv.filter(isBeforeP)[0] || sv.filter(isDuringP)[0], a = sv.filter(isAfterP)[0] || pastAfter(r, custOnly); return b && a ? { b: b, a: a } : null; }
+function pastTrade(r){ var t = String(r.trade || '').toLowerCase(); return /roof/.test(t) ? 'roof' : /sid/.test(t) ? 'siding' : /gutter/.test(t) ? 'gutters' : /window/.test(t) ? 'windows' : t; }
+function pastById(id){ return (S.past || []).filter(function(r){ return String(r.id) === String(id); })[0] || null; }
+function pastForClient(pid){ return (S.past || []).filter(function(r){ return r.project_id != null && String(r.project_id) === String(pid); }).sort(function(a, b){ return (pastTrade(a) === 'roof' ? 0 : 1) - (pastTrade(b) === 'roof' ? 0 : 1); }); }
+function ocOf(r){ var c = String(r.colour || '').trim(); if(!c) return null; var k = slug(c);
+  return (S.oc || []).filter(function(o){ return o && (o.slug === c || slug(o.slug || '') === k || slug(o.name || '') === k); })[0] || null; }
+function colourKey(r){ var o = ocOf(r); if(o) return o.slug ? slug(o.slug) : slug(o.name); var c = String(r.colour || '').trim(); return c ? slug(c) : '__none'; }
+function colourName(r){ var o = ocOf(r); if(o && o.name) return String(o.name); var c = String(r.colour || '').trim(); if(!c) return '';
+  return /[A-Z ]/.test(c) ? c : c.split(/[-_]+/).map(capFirst).join(' '); }
+function pastHex(r){ var h = String(r.colour_hex || ((ocOf(r) || {}).hex) || '').trim(); return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(h) ? h : ''; }
+/* perch 13f: a near-white colour (its tile sits on the white card): the tile gets a hairline and a dark tick */
+function liteHex(h){ var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h || '').trim()); if(!m) return false; var x = m[1].length === 3 ? m[1].replace(/(.)/g, '$1$1') : m[1];
+  var c = [0, 2, 4].map(function(i){ var v = parseInt(x.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.45; }
+function capFirst(x){ x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
+function srcWord(x){ return ({ 'supplier order': 'from the supplier order', supplier: 'from the supplier order', abc: 'from the supplier order', wrapper: 'read off the shingle wrapper', owner: 'from the office', office: 'from the office', visual: 'not confirmed (judged by eye from the photos)' })[String(x || '').trim().toLowerCase()] || ''; }
+/* perch 13e: a colour judged by eye from the photos is not confirmed: it is never shown to a customer, and everywhere
+   else it says so */
+function colourGuess(r){ return String((r && r.colour_source) || '').trim().toLowerCase() === 'visual'; }
+function colourLine(r){ var c = colourName(r); return c ? c + (colourGuess(r) ? ' (not confirmed)' : '') : ''; }
+function pday(x){ var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function fmtLong(x){ var d = pday(x); return d ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
+/* perch 13f: when a past job's photo was taken, said the way its install date is: the month and year, and windows the
+   year only (plan piece 3: "Before · month"). On the job page and in Show a customer's Before and after */
+function photoWhen(r, x){ var d = pday(x && x.taken_on); if(!d) return ''; if(r && pastTrade(r) === 'windows') return String(d.getFullYear());
+  return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }); }
+/* perch 13e: when a past job was installed: the month and year (long on the job page), and windows the year only.
+   perch 13f: the staff table saves a month-only date as the 1st (windows: 1 January); an exact day can fall on the 1st
+   too, so a day on the 1st cannot be told from a month-only date, while a later day is exact. Plan fix 3 kept the
+   exact day for 136 roofs; whether a screen shows it waits on Theo, so no screen shows a day. The original date and
+   where it came from are on the admin card (the admin row's note). Photo dates follow the same rule (photoWhen). */
+function pastWhen(r, long){ var d = pday(r && r.install_date); if(!d) return ''; if(pastTrade(r) === 'windows') return String(d.getFullYear());
+  return d.toLocaleDateString(undefined, { month: long ? 'long' : 'short', year: 'numeric' }); }
+/* miles between two points ({lat, lon}); Show a customer measures from the client's house, not from the phone */
+function distMi(a, b){ if(!a || !b) return null; var k = Math.PI / 180, la1 = +a.lat * k, la2 = +b.lat * k, dla = la2 - la1, dlo = (+b.lon - +a.lon) * k;
+  var h = Math.sin(dla / 2) * Math.sin(dla / 2) + Math.cos(la1) * Math.cos(la2) * Math.sin(dlo / 2) * Math.sin(dlo / 2); return 2 * 3958.8 * Math.asin(Math.min(1, Math.sqrt(h))); }
+/* perch 13f: with no map point, no town and no zip, the street and the state alone could send a rep to the wrong
+   town: no Directions then ('' here; the town is on the data checklist) */
+function pastDir(r){ if(!geoOk(r.lat, r.lng) && !String(r.city || '').trim() && !String(r.zip || '').trim()) return '';
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + (geoOk(r.lat, r.lng) ? (+r.lat) + ',' + (+r.lng) : encodeURIComponent([r.street, r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '))); }
+function colourCounts(rows){
+  var by = {}, out = [];
+  rows.forEach(function(r){ var k = colourKey(r); if(!by[k]){ by[k] = { key: k, name: k === '__none' ? 'Colour not on record' : colourName(r), hex: k === '__none' ? NOHEX : (pastHex(r) || NOHEX), n: 0, g: 0 }; out.push(by[k]); } by[k].n++; if(k !== '__none' && colourGuess(r)) by[k].g++; });
+  return out.sort(function(a, b){ if((a.key === '__none') !== (b.key === '__none')) return a.key === '__none' ? 1 : -1; return b.n - a.n || String(a.name).localeCompare(String(b.name)); });
+}
+function colourLabel(k){ if(k === '__none') return 'Colour not on record'; var r = (S.past || []).filter(function(x){ return colourKey(x) === k; })[0]; return r ? colourName(r) : k; }
+function colourHexOf(k){ if(k === '__none') return NOHEX; var r = (S.past || []).filter(function(x){ return colourKey(x) === k && pastHex(x); })[0]; return r ? pastHex(r) : NOHEX; }
+/* perch 13f: how many of the roofs behind a colour were judged by eye: "(not confirmed)" when all of them, "(1 not
+   confirmed)" when some. In the Colour sheets, the Colour chips and the map legend */
+function guessNote(c){ return !c || !c.g ? '' : c.g === c.n ? ' (not confirmed)' : ' (' + c.g + ' not confirmed)'; }
+function colourChipLabel(k, rows){ var c = colourCounts(rows || []).filter(function(x){ return x.key === k; })[0]; return colourLabel(k) + guessNote(c); }
+function mapGeoRoofs(){ return (S.past || []).filter(function(r){ return pastTrade(r) === 'roof' && geoOk(r.lat, r.lng); }); }
+
+/* 1. Past jobs: search by street or town, a trade chip, a colour sheet */
+function pastRows(noColour){
+  var q = String(S.pq || '').trim().toLowerCase();
+  return (S.past || []).filter(function(r){
+    if(S.ptrade !== 'all' && pastTrade(r) !== S.ptrade) return false;
+    if(!noColour && S.pcol && colourKey(r) !== S.pcol) return false;
+    return !q || [r.street, r.city, r.zip].join(' ').toLowerCase().indexOf(q) !== -1;
+  });
+}
+function pastCount(){ if(!S.past) return ''; var n = pastRows().length; return n === S.past.length ? String(n) : n + ' of ' + S.past.length; }
+function pastRowHtml(r){
+  var a = pastAfter(r), th = a ? pastThumb(a.path) : '', full = a ? pastSrc(a.path) : '', hx = pastHex(r) || NOHEX, cn = colourName(r), tr = PTRADES[pastTrade(r)] || capFirst(r.trade || '');
+  return '<button class="card prow" data-past="' + esc(r.id) + '"><span class="pth' + (liteHex(hx) ? ' lite' : '') + '" style="background:' + hx + '">' + (th ? '<img src="' + esc(th) + '" data-full="' + esc(full) + '" onerror="' + IMGERR + '" alt="" loading="lazy">' : ICON.done) + '</span>' +
+    '<span class="pmid"><b>' + esc(r.street || 'Address not on record') + '</b><small>' + esc([r.city, pastWhen(r)].filter(Boolean).join(' · ')) + '</small>' +
+    '<span class="pcl' + (cn && colourGuess(r) ? ' guess' : '') + '">' + (cn ? '<i class="cdot" style="background:' + hx + '"></i>' + esc(colourLine(r)) + ' · ' : '') + esc(tr) + '</span></span>' + ICON.chev + '</button>';
+}
+function pastListHtml(){
+  if(S.past == null) return '<div class="empty">' + (S.pastErr ? esc(S.pastErr) : 'Loading past jobs…') + '</div>';
+  if(!S.past.length) return '<div class="empty">No past jobs loaded yet.</div>';
+  var r = pastRows(); if(!r.length) return '<div class="empty">No past jobs match. Clear the search or the filters.</div>';
+  var desk = isDesk(), max = 200;
+  return (desk ? '<div class="pgrid">' : '') + r.slice(0, max).map(pastRowHtml).join('') + (desk ? '</div>' : '') + (r.length > max ? '<div class="empty">Showing the first ' + max + '. Search to narrow it down.</div>' : '');
+}
+function pastListPaint(){
+  var l = document.getElementById('plist'); if(!l) return;
+  l.innerHTML = pastListHtml();
+  var c = document.getElementById('pcount'); if(c) c.textContent = pastCount();
+  if(S.past) signThen(pastRows().slice(0, 200).map(function(r){ var a = pastAfter(r); return a ? a.path : ''; }), function(){ if(S.view === 'past') pastListPaint(); });
+}
+function renderPast(){
+  S.view = 'past';
+  if(S.past == null && !S.pastErr) pastSoon(function(){ if(S.view === 'past') pastListPaint(); });
+  var chip = function(k, label){ return '<button class="chip" data-ptrade="' + k + '" aria-pressed="' + (S.ptrade === k) + '">' + label + '</button>'; };
+  app.innerHTML = '<main class="wrap past"><div class="top"><h1>Past jobs</h1><span class="count" id="pcount"></span></div>' +
+    '<label class="search">' + ICON.search + '<input id="pq" type="search" placeholder="Street or town" aria-label="Search past jobs by street or town" autocomplete="off" value="' + esc(S.pq) + '"></label>' +
+    '<div class="chips" role="group" aria-label="Which past jobs">' +
+      /* the Colour chip leads, so a phone always shows it and the colour picked */
+      '<button class="chip" id="pcolChip" aria-haspopup="dialog" aria-pressed="' + (!!S.pcol) + '">' + (S.pcol ? '<i class="cdot" style="background:' + colourHexOf(S.pcol) + '"></i>' + esc(colourChipLabel(S.pcol, pastRows(true))) : 'Colour') + ICON.down + '</button>' +
+      chip('all', 'All') + chip('roof', 'Roof') + chip('siding', 'Siding') + chip('gutters', 'Gutters') + chip('windows', 'Windows') + '</div>' +
+    '<div id="plist"></div></main>' + tabbar();
+  pastListPaint();
+}
+function openColourSheet(where){
+  if(!S.past){ toast('Still loading the past jobs.'); return; }
+  closeOver(); scrim();
+  var map = where === 'map', cur = map ? S.mapCol : S.pcol;
+  var rows = map ? S.past.filter(function(r){ return pastTrade(r) === 'roof' && geoOk(r.lat, r.lng); }) : pastRows(true);
+  var el = document.createElement('section'); el.className = 'pick'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Filter by colour');
+  el.innerHTML = '<button class="xbtn" id="pcolX" aria-label="Close">' + ICON.x + '</button><h3>Colour</h3><p>' + (map ? 'Show the finished roofs in one colour.' : 'Show the past jobs in one colour.') + '</p>' +
+    '<button class="opt" data-pcol=""' + (cur ? '' : ' aria-current="true"') + '>All colours<span>' + rows.length + '</span>' + (cur ? '' : ICON.tick) + '</button>' +
+    colourCounts(rows).map(function(c){ var on = cur === c.key; return '<button class="opt" data-pcol="' + esc(c.key) + '"' + (on ? ' aria-current="true"' : '') + '><i class="cdot" style="background:' + c.hex + '"></i>' + esc(c.name + guessNote(c)) + '<span>' + c.n + '</span>' + (on ? ICON.tick : '') + '</button>'; }).join('');
+  document.body.appendChild(el);
+  el.addEventListener('click', function(e){ if(e.target.closest('#pcolX')) return closeOver(); var t = e.target.closest('[data-pcol]'); if(!t) return; closeOver();
+    if(map){ S.mapCol = t.dataset.pcol; S.mapPick = null; renderMap(); } else { S.pcol = t.dataset.pcol; renderPast(); } });
+  (el.querySelector('[aria-current="true"]') || el.querySelector('.opt')).focus();
+}
+
+/* a past job (deck p17): the photos, Installed, the colour and where it came from, the trade's facts, Directions,
+   Open client when its address matched a client, and for an admin who opened it from the Past jobs list a closed
+   Admin details card */
+function stripInner(r){
+  var ps = pastPhotos(r).filter(function(x){ return x.path; });
+  ps = ps.filter(isAfterP).concat(ps.filter(function(x){ return !isAfterP(x); }));   /* the finished roof leads */
+  if(!ps.length) return '<div class="pnone' + (liteHex(pastHex(r)) ? ' lite' : '') + '" style="background:' + (pastHex(r) || NOHEX) + '">' + ICON.done + '<span>No photos for this job yet</span></div>';
+  /* perch 13g: at a computer the first photo spans the photo column, so it is the full photo, not the 512 px tile
+     blown up, and if the full photo fails it falls back to its tile (for it data-full, what IMGERR falls back to, is
+     the tile; with no tile that is the full photo itself, so it stops); with no full link yet it is the tile. The rest,
+     and every photo on a phone, stay tiles that fall back to the full photo */
+  return ps.map(function(x, i){ var full = pastSrc(x.path), tile = pastThumb(x.path), hero = i === 0 && isDesk() && !!full, th = hero ? full : tile, back = hero ? tile : full;
+    return '<figure><span class="pimg">' + (th ? '<img src="' + esc(th) + '" data-full="' + esc(back) + '" onerror="' + IMGERR + '" alt="' + esc((x.label || 'Job') + ' photo') + '" loading="lazy">' : '') + '</span>' +
+      '<figcaption>' + esc([x.label || 'Photo', photoWhen(r, x)].filter(Boolean).join(' · ')) + '</figcaption></figure>'; }).join('');
+}
+function renderPastJob(){
+  var r = pastById(S.ppid);
+  S.view = 'pastjob';
+  if(!r){
+    if(S.past == null && !S.pastErr){ app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>' + tabbar(); pastSoon(function(){ if(S.view === 'pastjob') renderPastJob(); }); return; }
+    return renderPast();
+  }
+  var tr = pastTrade(r), cn = colourName(r), hx = pastHex(r) || NOHEX, sw = srcWord(r.colour_source), back = S.pfrom || 'past';
+  var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : ''; };
+  var addr = [r.street, r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  var facts = row('Installed', esc(pastWhen(r, true) || 'Date not on record')) +
+    row('Colour', cn ? '<span class="pcn"><i class="cdot" style="background:' + hx + '"></i>' + esc(cn) + '</span>' + (sw ? '<small>' + esc(capFirst(sw)) + '</small>' : '') : (tr === 'roof' ? 'Not on record' : '')) +
+    row('Work', esc(PTRADES[tr] || capFirst(r.trade || ''))) + row('Product', esc(r.product || '')) +
+    row('Gutters', r.gutter_ft ? esc(r.gutter_ft + ' ft') : '') + row('Downspouts', r.downspout_ft ? esc(r.downspout_ft + ' ft') : '') +
+    row(tr === 'windows' ? 'Windows' : 'Units', r.units ? esc(String(r.units)) : '') + row('Address', esc(addr));
+  var linked = r.project_id != null && S.clients.some(function(c){ return String(c.id) === String(r.project_id); });
+  var pr = pastPair(r, false);
+  var strip = '<div class="pstrip" id="pjstrip">' + stripInner(r) + '</div>' + (pr ? '<button class="dbtn pcmp" data-cmp="' + esc(r.id) + '">' + ICON.cmp + 'Before and after</button>' : '');
+  var card = '<section class="card pfact" aria-label="Finished job"><h2>Finished job</h2><dl>' + facts + '</dl>' +
+    '<div class="pbtns">' + (pastDir(r) ? '<a class="dbtn solid" href="' + esc(pastDir(r)) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') +
+      (linked ? '<button class="dbtn" data-pclient="' + esc(r.project_id) + '">' + ICON.people + 'Open client</button>' : '') + '</div></section>' +
+    (padHere() ? '<button class="padm" id="padBtn" aria-expanded="false" aria-controls="padBox">' + ICON.lock + 'Admin details<small>Theo and Joan only</small></button><div class="padbox" id="padBox" hidden></div>' : '');
+  app.innerHTML = '<main class="wrap pjob"><div class="top back"><button class="iconbtn" data-go="' + esc(back) + '" aria-label="Back">' + ICON.back + '</button><h1>' + esc(r.street || 'Address not on record') + '</h1></div>' +
+    '<p class="pjsub">' + esc([r.city, PTRADES[tr] || capFirst(r.trade || ''), pastWhen(r)].filter(Boolean).join(' · ')) + '</p>' +
+    (isDesk() ? '<div class="pjgrid"><div>' + strip + '</div><div>' + card + '</div></div>' : strip + card) + '</main>' + tabbar();
+  signThen(pastPhotos(r).map(function(x){ return x.path; }), function(){ if(S.view === 'pastjob' && S.ppid === r.id){ var st = document.getElementById('pjstrip'); if(st) st.innerHTML = stripInner(r); } });
+}
+/* 2. Admin details: asked for only when an admin taps, never before, and never opened by itself; and only on a job
+   opened from the Past jobs list (plan, privacy fix 2: nothing reached from Show a customer asks for the admin table) */
+function padHere(){ return !!S.padmin && S.pfrom === 'past' && S.plist === true; }
+async function togglePad(btn){
+  var box = document.getElementById('padBox'), id = S.ppid; if(!box || !padHere() || !id) return;
+  if(btn.getAttribute('aria-expanded') === 'true'){ btn.setAttribute('aria-expanded', 'false'); box.hidden = true; return; }
+  btn.setAttribute('aria-expanded', 'true'); box.hidden = false;
+  if(id in S.ppriv){ box.innerHTML = padHtml(S.ppriv[id]); padShow(box); return; }
+  box.innerHTML = '<p>Loading…</p>'; padShow(box);
+  if(PADING === id) return;
+  PADING = id;
+  var gen = PASTGEN;
+  var r; try{ r = await sb.from('past_installs_private').select(PRIV_COLS).eq('install_id', id).limit(1); }catch(e){ r = { error: e }; }
+  if(gen !== PASTGEN) return;   /* signed out while it loaded: the reply is dropped and nothing is kept */
+  PADING = '';
+  if(r && !r.error) S.ppriv[id] = (r.data || [])[0] || null;
+  var bx = document.getElementById('padBox'), bt = document.getElementById('padBtn');
+  if(S.ppid !== id || !bx || !bt || bt.getAttribute('aria-expanded') !== 'true') return;
+  bx.innerHTML = (r && !r.error) ? padHtml(S.ppriv[id]) : '<p>Could not load the admin details. Try again.</p>';
+  padShow(bx);
+}
+/* on a phone the card opens next to the bottom bar: bring it into view, so the tap visibly opened it */
+function padShow(box){ try{ box.scrollIntoView({ block: 'nearest' }); }catch(e){} }
+function money2(v){ var n = Number(v); return isNaN(n) ? String(v) : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+/* perch 13e: the admin card in plain words, whatever shape a value was saved in (an ABC order, a siding order, a
+   windows order, intake vents, a list of orders): never a brace, never "undefined", nothing on record left out */
+function plainWords(v){
+  if(v == null || v === '') return '';
+  if(Array.isArray(v)) return v.map(plainWords).filter(Boolean).join(', ');
+  if(typeof v === 'object') return Object.keys(v).map(function(k){ var w = plainWords(v[k]); return w ? capFirst(String(k).replace(/_/g, ' ')) + ' ' + w : ''; }).filter(Boolean).join(', ');
+  if(typeof v === 'number') return isFinite(v) ? String(v) : '';
+  if(typeof v === 'boolean') return v ? 'yes' : 'no';
+  var t = String(v).trim(); return isoDay(t) ? fmtLong(t) || t : t;   /* perch 13f: a bare date reads as a date */
+}
+/* perch 13f: dates in the admin card's words. A list of orders: a bare date reads "Jun 3, 2025"; an entry saved as
+   [date, order, what] reads "order what (Jun 3, 2025)"; when an entry carries a comma the entries are parted by ";",
+   so a date's own comma never reads as the next order */
+function isoDay(y){ return typeof y === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(y.trim()); }
+function dayWords(t){ return String(t).replace(/\b\d{4}-\d{2}-\d{2}\b/g, function(d){ return fmtLong(d) || d; }); }
+function orderWords(od){
+  var ws = (od || []).map(function(e){
+    if(!Array.isArray(e)) return plainWords(e);
+    var ds = e.filter(isoDay).map(function(y){ return fmtLong(y) || y; }), w = e.filter(function(y){ return !isoDay(y); }).map(plainWords).filter(Boolean).join(' ');
+    return w && ds.length ? w + ' (' + ds.join(', ') + ')' : w || ds.join(', ');
+  }).filter(Boolean);
+  return ws.join(ws.some(function(w){ return w.indexOf(',') !== -1; }) ? '; ' : ', ');
+}
+/* perch 13f: the admin row's note, parted at "|": the original date and where it came from (plan fix 3: each exact
+   date and its source stay on the admin card), the old Installs-app key, and the rest of the note a line each */
+function noteParts(t){
+  var out = { date: '', key: '', rest: [] };
+  String(t == null ? '' : t).split('|').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(x){ var m;
+    if(!out.date && (m = /^Date:\s*(\d{4}-\d{2}-\d{2})\s*(.*)$/.exec(x))) out.date = (fmtLong(m[1]) || m[1]) + (m[2] ? ' ' + m[2] : '');
+    else if(!out.key && (m = /^Installs app key:\s*(.+)$/.exec(x))) out.key = m[1].trim();
+    else out.rest.push(dayWords(x)); });
+  return out;
+}
+function cashWords(v){ if(v == null || v === '') return ''; var n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(/[$,]/g, '')) : NaN; return isFinite(n) ? money2(n) : plainWords(v); }
+function ventWords(v){
+  if(v == null || v === '') return '';
+  if(typeof v !== 'object' || Array.isArray(v)) return plainWords(v);
+  var od = Array.isArray(v.orders) ? v.orders : v.orders == null || v.orders === '' ? [] : [v.orders], ow = orderWords(od), out = [plainWords(v.kind), plainWords(v.pieces) ? plainWords(v.pieces) + ' pieces' : '', ow ? (od.length === 1 ? 'order ' : 'orders ') + ow : ''];
+  Object.keys(v).forEach(function(k){ if(k !== 'kind' && k !== 'pieces' && k !== 'orders') out.push(plainWords(v[k])); });
+  return out.filter(Boolean).join(' · ');
+}
+function soWords(so, skipVents){
+  if(so == null || so === '') return '';
+  if(typeof so === 'string'){ try{ so = JSON.parse(so); }catch(e){ return so.trim(); } }
+  if(Array.isArray(so)) return so.map(function(e){ return soWords(e, false); }).filter(Boolean).join('; ');
+  if(typeof so !== 'object') return plainWords(so);
+  var seen = Object.create(null), out = [], put = function(k, w){ seen[k] = 1; if(w) out.push(w); };
+  var od = Array.isArray(so.orders) ? so.orders : so.orders == null || so.orders === '' ? [] : [so.orders], ow = orderWords(od);
+  put('supplier', plainWords(so.supplier));
+  put('date', so.date ? fmtLong(so.date) || plainWords(so.date) : '');
+  put('bundles', plainWords(so.bundles) ? plainWords(so.bundles) + ' bundles' : '');
+  put('item', plainWords(so.item)); put('product', plainWords(so.product));
+  put('po', plainWords(so.po) ? 'PO ' + plainWords(so.po) : ''); put('po_or_name', plainWords(so.po_or_name));
+  put('orders', ow ? (od.length === 1 ? 'Order ' : 'Orders ') + ow : '');
+  put('material', cashWords(so.material) ? 'Material ' + cashWords(so.material) : ''); put('total', cashWords(so.total) ? 'Total ' + cashWords(so.total) : '');
+  put('where', plainWords(so.where)); put('note', plainWords(so.note)); put('text', plainWords(so.text));
+  put('vents', !skipVents && ventWords(so.vents) ? 'Vents: ' + ventWords(so.vents) : '');
+  Object.keys(so).forEach(function(k){ if(!seen[k]){ var w = plainWords(so[k]); put(k, w ? capFirst(String(k).replace(/_/g, ' ')) + ' ' + w : ''); } });
+  return out.join(' · ');
+}
+function padHtml(x){
+  if(!x) return '<p>No admin details on record for this job.</p>';   /* the Admin details button above is its heading */
+  var row = function(k, v){ return v != null && v !== '' ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; }, nt = noteParts(x.note);
+  var so = x.supplier_order; if(typeof so === 'string'){ try{ so = JSON.parse(so); }catch(e){ so = { text: so }; } }
+  var one = !!so && typeof so === 'object' && !Array.isArray(so);   /* one order: its intake vents get their own line */
+  return '<dl>' + row('Client', plainWords(x.client_name)) + row('Original date', nt.date) + row('Crew', plainWords(x.crew)) + row('Crew paid', cashWords(x.crew_pay)) +
+    row('Invoice', [dayWords(plainWords(x.invoice_ref)), x.invoice_date ? fmtLong(x.invoice_date) || plainWords(x.invoice_date) : ''].filter(Boolean).join(' · ')) + row('Squares', plainWords(x.squares)) +
+    row('Supplier order', soWords(so, one)) + row('Vents', one ? ventWords(so.vents) : '') +
+    (nt.rest.length ? '<dt>Note</dt><dd>' + nt.rest.map(esc).join('<br>') + '</dd>' : '') + row('Installs app key', nt.key) + '</dl>' +
+    '<p>Reps, crews and customers never see this card. The database sends it only to Theo and Joan.</p>';
+}
+
+/* 4. Before and after: two photos from the same spot, the top one clipped by a slider (arrow keys work), Esc closes.
+   perch 13g: cust (opened from Show a customer) leaves out where Cardinal got the colour, a staff line */
+function openCompare(b, a, opener, r, cust){
+  closeCompare(); CMPFROM = opener || document.activeElement;
+  var el = document.createElement('section'); el.className = 'sheet cmp'; el.id = 'cmp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Before and after');
+  var bw = photoWhen(r, b), aw = photoWhen(r, a), lb = capFirst(String(b.label || 'Before').toLowerCase()) + (bw ? ' · ' + bw : ''), la = 'After' + (aw ? ' · ' + aw : '');
+  el.innerHTML = '<div class="shead"><button class="iconbtn" id="cmpX" aria-label="Close">' + ICON.x + '</button><b>Before and after</b><span style="width:44px"></span></div>' +
+    '<div class="cmpwrap"><div class="cmpbox" id="cmpBox"><img class="cmpa" src="' + esc(pastSrc(a.path)) + '" alt="After"><img class="cmpb" id="cmpB" src="' + esc(pastSrc(b.path)) + '" alt="Before" style="clip-path:inset(0 50% 0 0)">' +
+      '<span class="cmpline" id="cmpLine" style="left:50%"></span><span class="cmpknob" id="cmpKnob" style="left:50%" aria-hidden="true">' + ICON.cmp + '</span><span class="cmpl l">' + esc(lb) + '</span><span class="cmpl r">' + esc(la) + '</span></div></div>' +
+    (r && colourName(r) ? '<p class="cmpcap"><i class="cdot" style="background:' + (pastHex(r) || NOHEX) + '"></i><b>' + esc(colourName(r)) + '</b>' + (!cust && srcWord(r.colour_source) ? '<span>' + esc(capFirst(srcWord(r.colour_source))) + '</span>' : '') + '</p>' : '') +
+    '<div class="cmpctl"><input type="range" id="cmpR" min="0" max="100" step="1" value="50" aria-label="Before and after: drag or use the arrow keys"></div>';
+  document.body.appendChild(el);
+  var rg = document.getElementById('cmpR'), box = document.getElementById('cmpBox'), drag = false;
+  var set = function(){ var v = Math.max(0, Math.min(100, +rg.value || 0)); document.getElementById('cmpB').style.clipPath = 'inset(0 ' + (100 - v) + '% 0 0)'; document.getElementById('cmpLine').style.left = v + '%'; document.getElementById('cmpKnob').style.left = v + '%'; rg.setAttribute('aria-valuetext', v + '% before'); };
+  var at = function(e){ var r = box.getBoundingClientRect(); if(!r.width) return; rg.value = String(Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 100)); set(); };
+  rg.addEventListener('input', set);
+  box.addEventListener('pointerdown', function(e){ drag = true; try{ box.setPointerCapture(e.pointerId); }catch(_e){} at(e); });
+  box.addEventListener('pointermove', function(e){ if(drag) at(e); });
+  box.addEventListener('pointerup', function(){ drag = false; }); box.addEventListener('pointercancel', function(){ drag = false; });
+  document.getElementById('cmpX').onclick = closeCompare;
+  set(); rg.focus();
+}
+function closeCompare(){
+  var c = document.getElementById('cmp'); if(!c) return;
+  var f = CMPFROM; CMPFROM = null; c.remove();
+  if(f && document.body.contains(f)) try{ f.focus(); }catch(e){}
+}
+
+/* 5. the map's finished roofs: every past roof with a location, filled with its colour; grey when it is not on record */
+function mapRoofs(){ return (S.past || []).filter(function(r){ return pastTrade(r) === 'roof' && (!S.mapCol || colourKey(r) === S.mapCol); }); }
+function mapLegHtml(){
+  if(S.past == null) return '<span>' + (S.pastErr ? esc(S.pastErr) : 'Loading the finished roofs…') + '</span>';
+  var cs = colourCounts(S.past.filter(function(r){ return pastTrade(r) === 'roof' && geoOk(r.lat, r.lng); })).filter(function(c){ return !S.mapCol || c.key === S.mapCol; });
+  return cs.filter(function(c){ return c.key !== '__none'; }).map(function(c){ return '<span><i class="cd" style="background:' + c.hex + '"></i>' + esc(c.name + guessNote(c)) + '</span>'; }).join('') +
+    (!S.mapCol || S.mapCol === '__none' ? '<span><i class="cd none" style="background:' + NOHEX + '"></i>Colour not on record</span>' : '');
+}
+async function drawPast(seq, note){
+  var L = window.L, map = PMAP;
+  if(S.past == null){ note('Loading the finished roofs…'); await pastSoon(); }
+  if(seq !== MAPSEQ || S.view !== 'map' || PMAP !== map) return;
+  var lg = document.getElementById('mapleg'); if(lg) lg.innerHTML = mapLegHtml();
+  if(S.past == null){ note('The finished roofs could not load. Check the connection and open Map again.'); return; }
+  var list = mapRoofs(), pts = [], shown = list.filter(function(r){ return geoOk(r.lat, r.lng); });
+  /* the 44px tap circles of nearby roofs overlap: a tap goes to the roof nearest the finger, not the last one drawn */
+  var nearest = function(e, r){
+    try{
+      if(!e || !e.latlng || typeof map.latLngToContainerPoint !== 'function') return r;
+      var p0 = map.latLngToContainerPoint(e.latlng), best = r, bd = Infinity;
+      shown.forEach(function(x){ var q = map.latLngToContainerPoint([+x.lat, +x.lng]), dx = q.x - p0.x, dy = q.y - p0.y, d = Math.sqrt(dx * dx + dy * dy); if(d < bd){ bd = d; best = x; } });
+      return bd <= 22 ? best : r;
+    }catch(_e){ return r; }
+  };
+  shown.forEach(function(r){
+    var ll = [+r.lat, +r.lng];
+    /* a white ring under the dark outline, so a dark shingle colour still stands out on the map */
+    L.circleMarker(ll, { radius: 11, stroke: false, fill: true, fillColor: '#ffffff', fillOpacity: 1, interactive: false }).addTo(map);
+    L.circleMarker(ll, { radius: 9, color: '#1E2328', weight: 1.5, dashArray: pastHex(r) ? null : '3 2', fillColor: pastHex(r) || NOHEX, fillOpacity: 1, interactive: false }).addTo(map);
+    /* a clear 44px circle over the 18px pin takes the tap */
+    L.circleMarker(ll, { radius: 22, stroke: false, fill: true, fillColor: '#000000', fillOpacity: 0, interactive: true }).addTo(map).on('click', function(e){ var x = nearest(e, r); S.mapPick = 'past:' + x.id; markPast(x); mapCard(); });
+    pts.push(ll);
+  });
+  var sel = String(S.mapPick || '').indexOf('past:') === 0 ? pastById(String(S.mapPick).slice(5)) : null;
+  if(sel && shown.indexOf(sel) !== -1) markPast(sel);
+  if(S.here && geoOk(S.here.lat, S.here.lng)) L.circleMarker([S.here.lat, S.here.lng], { radius: 6, color: '#ffffff', weight: 2, fillColor: '#2F6FB3', fillOpacity: 1 }).addTo(map);
+  if(pts.length === 1) map.setView(pts[0], 14, { animate: false });
+  else if(pts.length){ var la = pts.map(function(a){ return a[0]; }), lo = pts.map(function(a){ return a[1]; }); map.fitBounds([[Math.min.apply(null, la), Math.min.apply(null, lo)], [Math.max.apply(null, la), Math.max.apply(null, lo)]], { padding: [30, 30], animate: false }); }
+  var c = document.getElementById('mapcount'); if(c) c.textContent = pts.length + ' of ' + list.length;
+  var miss = list.length - pts.length;
+  note(!list.length ? (S.mapCol ? 'No finished roof in this colour yet.' : 'No finished roofs loaded yet.') : miss ? miss + (miss === 1 ? ' finished roof has' : ' finished roofs have') + ' no map location yet.' : '');
+}
+
+/* the tapped finished roof gets a dark ring around its pin */
+var PSEL = null;
+function markPast(r){
+  if(PSEL){ try{ PSEL.remove(); }catch(e){} PSEL = null; }
+  var L = window.L; if(!L || !PMAP || !r || !geoOk(r.lat, r.lng)) return;
+  try{ PSEL = L.circleMarker([+r.lat, +r.lng], { radius: 14, color: '#1E2328', weight: 3, fill: false, interactive: false }).addTo(PMAP); }catch(e){ PSEL = null; }
+}
+
+/* 7. the colour of a client's finished job, from its past-jobs row; 3. Show a customer */
+function showBtnHtml(p, ev){ return stepOf(p, ev) < 5 ? '<button class="showc" id="showBtn" aria-haspopup="dialog">' + ICON.pin + 'Show a customer</button>' : ''; }
+function pastColourHtml(p){
+  var r = pastForClient(p.id).filter(function(x){ return colourName(x); })[0];
+  if(!r) return '<div id="pcolour"></div>';
+  var sw = srcWord(r.colour_source), lab = pastTrade(r) === 'roof' ? 'Roof colour' : (PTRADES[pastTrade(r)] || 'Job') + ' colour';
+  return '<div id="pcolour"><button class="pcolr" data-past="' + esc(r.id) + '"><i class="cdot" style="background:' + (pastHex(r) || NOHEX) + '"></i><span>' + lab + ': <b>' + esc(colourName(r)) + '</b>' + (sw ? ' · ' + esc(sw) : '') + '<small>See the finished job</small></span>' + ICON.chev + '</button></div>';
+}
+function pastLinkSoon(pid){
+  if(S.past != null || S.pastErr) return;
+  pastSoon(function(){
+    if(pid !== S.pid || (S.view !== 'profile' && S.view !== 'gallery')) return;
+    var p = S.clients.find(function(x){ return x.id === pid; }), el = document.getElementById('pcolour');
+    if(p && el) el.outerHTML = pastColourHtml(p);
+    paintChat();
+  });
+}
+/* only roofs with a location, a finished photo marked for customers and a confirmed colour: a colour judged by eye
+   from the photos is never shown to a customer (perch 13e), so neither is its roof nor its chip */
+function scRoofs(){ return (S.past || []).filter(function(r){ return pastTrade(r) === 'roof' && geoOk(r.lat, r.lng) && pastAfter(r, true) && !colourGuess(r); }); }
+function scColours(p){
+  var c = colourCounts(scRoofs()).filter(function(x){ return x.key !== '__none'; });
+  var mine = pastForClient(p.id).filter(function(r){ return colourName(r) && !colourGuess(r); })[0], mk = mine ? colourKey(mine) : '', at = -1;
+  c.forEach(function(x, k){ if(x.key === mk) at = k; }); if(at > 0) c.unshift(c.splice(at, 1)[0]);
+  return c;
+}
+/* perch 13g: gone (only after a reload, when that client is not in the list any more): the same sheet, saying only
+   that it could not open again, over a hidden Home, so the reload never lands on a staff page */
+async function openShowSheet(gone){
+  var p = gone ? null : S.clients.find(function(x){ return x.id === S.pid; }); if(!p && !gone) return;
+  closeOver(); scrim(); document.body.classList.add('scs-on');   /* a prospect may be looking: nothing else on the screen shows */
+  var seq = ++SCSEQ; S.scCol = ''; S.scHome = null; S.scCols = [];
+  var el = document.createElement('section'); el.className = 'pick scs'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Show a customer');
+  el.innerHTML = '<div class="schead"><h3>Show a customer</h3><button class="xbtn" id="scX" aria-label="Close">' + ICON.x + '</button></div>' +
+    (p ? '<p>Finished roofs near ' + esc(street(p) || 'this house') + ', closest first, to drive by.</p>' : '') +
+    '<div id="scbody"><div class="empty">' + (p ? 'Finding the finished roofs…' : 'The page reloaded and this list could not open again. Close it, then open Show a customer from the client again.') + '</div></div><p class="scfoot">Street and photos only. No names, no prices.</p>';
+  document.body.appendChild(el); scGuard(p ? p.id : '');   /* perch 13g: Back stays on the sheet; a reload comes back to it */
+  el.addEventListener('click', function(e){ var t = e.target.closest('[data-sccol],#scX'); if(!t) return; if(t.id === 'scX') return closeOver();
+    S.scCol = t.dataset.sccol; scPaint(); var n = el.querySelector('[data-sccol="' + S.scCol + '"]'); if(n) n.focus(); });
+  document.getElementById('scX').focus();
+  if(!p) return;
+  if(S.past == null) await pastSoon();
+  var home = null; if(S.past){ home = geoCached(p); if(!home) home = await geoFind(p); }
+  if(seq !== SCSEQ || document.getElementById('pick') !== el) return;
+  if(!S.past){ document.getElementById('scbody').innerHTML = '<div class="empty">The finished roofs could not load. Check the connection and try again.</div>'; return; }
+  S.scHome = home; S.scCols = scColours(p); S.scCol = S.scCols.length ? S.scCols[0].key : '';
+  scPaint();
+}
+function scPaint(){
+  var body = document.getElementById('scbody'); if(!body || !document.querySelector('#pick.scs')) return;
+  if(!S.scHome){ body.innerHTML = '<div class="empty">This client’s house is not on the map yet (no address, or the address could not be found), so Perch cannot tell which finished roofs are closest.</div>'; return; }
+  var cols = S.scCols || [];
+  if(!cols.length){ body.innerHTML = '<div class="empty">No finished roof has a photo cleared for customers yet.</div>'; return; }
+  var cur = cols.filter(function(c){ return c.key === S.scCol; })[0] || cols[0];
+  var rows = scRoofs().filter(function(r){ return colourKey(r) === cur.key; }).map(function(r){ return { r: r, d: distMi(S.scHome, { lat: +r.lat, lon: +r.lng }) }; })
+    .sort(function(a, b){ return a.d - b.d; }).slice(0, 12);
+  body.innerHTML = '<div class="scchips" role="group" aria-label="Colour">' + cols.map(function(c){ return '<button class="chip" data-sccol="' + esc(c.key) + '" aria-pressed="' + (c.key === cur.key) + '"><i class="cdot" style="background:' + c.hex + '"></i>' + esc(c.name) + '</button>'; }).join('') + '</div>' +
+    '<p class="sclab">' + esc(cur.name) + ' roofs, closest first</p>' + rows.map(scRowHtml).join('');
+  var on = body.querySelector('[data-sccol][aria-pressed="true"]'), cb = on && on.parentNode;   /* the chips are one scrolling row: keep the one picked in view */
+  if(cb){ var over = on.getBoundingClientRect().right - cb.getBoundingClientRect().right; if(over > 0) cb.scrollLeft += over + 16; }
+  signThen(rows.map(function(x){ var a = pastAfter(x.r, true); return a ? a.path : ''; }), function(){
+    var f = document.activeElement, k = f && f.dataset ? f.dataset.sccol : null; scPaint();
+    if(k != null){ var n = document.querySelector('[data-sccol="' + k + '"]'); if(n) n.focus(); } });
+}
+/* street, town, distance and month, the customer-cleared finished photo, Directions; never a name, never a price,
+   and no way into the past-job page */
+function scRowHtml(x){
+  var r = x.r, a = pastAfter(r, true), th = a ? pastThumb(a.path) : '', full = a ? pastSrc(a.path) : '', pr = pastPair(r, true), mi = x.d < 10 ? x.d.toFixed(1) : String(Math.round(x.d));
+  return '<div class="scrow"><span class="scth" style="background:' + (pastHex(r) || NOHEX) + '">' + (th ? '<img src="' + esc(th) + '" data-full="' + esc(full) + '" onerror="' + IMGERR + '" alt="">' : '') + '</span>' +
+    '<span class="scmid"><b>' + esc(r.street || 'Street not on record') + '</b><small>' + esc(r.city || '') + '</small><small>' + esc([mi + ' mi', pastWhen(r)].filter(Boolean).join(' · ')) + '</small></span>' +
+    (pr ? '<button class="sccmp" data-cmp="' + esc(r.id) + '" data-cust="1" aria-label="Compare before and after, ' + esc(r.street || 'this roof') + '">' + ICON.cmp + '<span class="sclabel">Compare</span></button>' : '') +
+    '<a class="scdir" href="' + esc(pastDir(r)) + '" target="_blank" rel="noopener" aria-label="Directions to ' + esc(r.street || 'this roof') + '">' + ICON.nav + '</a></div>';
+}
+
+/* 6. To OK: jobs finished on or after the day it opened with no After photo, then the past jobs without one */
+/* when the work was finished: the time the job was marked Completed. An invoiced or closed time says when the office
+   moved it, not when the roof was done, so a job that went past Completed without that time has no finish date on
+   record and is left out; the CRM's import stamp (the import day at noon) is not a date either. A job sitting at
+   Completed with no completed time falls back to when it reached that stage. */
+function doneIso(p){
+  var c = ck(p), imp = typeof c.acculynx_import === 'string' && c.acculynx_import ? c.acculynx_import + 'T12:00:00' : '';
+  var real = function(v){ return v && !(imp && String(v).indexOf(imp) === 0) && !isNaN(new Date(v).getTime()) ? String(v) : ''; };
+  return real(c.t_Completed) || (p.stage === 'Completed' ? real(c.stage_since) : '');
+}
+function okNeeds(){
+  return S.clients.filter(function(p){
+    if(offWord(p) || stepOf(p, S.evidence[p.id]) !== 5) return false;
+    var d = doneIso(p); if(!d || localDay(new Date(d)) < OK_FROM) return false;
+    return !(S.meta[p.id] && S.meta[p.id].after);
+  });
+}
+function okCount(){ return okNeeds().length; }
+function okRowHtml(p){
+  var asked = !!S.asked[p.id], d = doneIso(p), w = d ? fmtDay(d) : '';
+  if(w === 'Today' || w === 'Yesterday') w = w.toLowerCase();
+  return '<div class="card okrow"><b>' + esc(p.name || 'No name') + '</b><small>' + esc([place(p) || 'No address yet', w ? 'Done ' + w : ''].filter(Boolean).join(' · ')) + '</small>' +
+    '<div class="okbtns"><button class="okask" data-ask="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Asked' : 'Ask crew') + '</button>' +
+    '<button class="okadd" data-addlib="' + esc(p.id) + '">' + ICON.img + 'Add from library</button></div></div>';
+}
+function okPastRows(){ return (S.past || []).filter(function(r){ return !pastAfter(r); }); }
+function okPastHtml(){
+  if(S.past == null) return S.pastErr ? '<p class="oksub">' + esc(S.pastErr) + '</p>' : '<div class="card okmore" aria-busy="true">Past jobs without a finished photo · loading…</div>';
+  var r = okPastRows();
+  if(!r.length) return '<div class="card oknone">Every past job has a finished photo.</div>';
+  return '<button class="card okmore" id="okPast" aria-expanded="' + S.okOpen + '" aria-controls="okplist">Past jobs without a finished photo · ' + r.length + ICON.down + '</button>' +
+    (S.okOpen ? '<div id="okplist">' + r.slice(0, 200).map(pastRowHtml).join('') + (r.length > 200 ? '<div class="empty">Showing the first 200.</div>' : '') + '</div>' : '');
+}
+function okPastPaint(){ var x = document.getElementById('okpastsec'); if(x) x.innerHTML = okPastHtml(); }
+function renderToOk(){
+  S.view = 'took';
+  if(S.past == null && !S.pastErr) pastSoon(function(){ if(S.view === 'took') okPastPaint(); });
+  var need = okNeeds();
+  var s1 = '<section aria-label="Needs a finished photo"><h2 class="okh">Needs a finished photo' + (need.length ? ' <span>' + need.length + '</span>' : '') + '</h2>' +
+    '<p class="oksub">Jobs finished since 4 Dec with no After photo. Ask the crew, or add one from your library.</p>' +
+    (need.length ? need.map(okRowHtml).join('') : '<div class="card oknone">Every job finished since 4 Dec has an After photo.</div>') + '</section>';
+  var s2 = '<section aria-label="Past jobs without a finished photo" id="okpastsec">' + okPastHtml() + '</section>';
+  var later = '<p class="oklater">Spoken notes and AI guesses will land here later, for the office or the rep to OK before anyone else sees them.</p>';
+  app.innerHTML = '<main class="wrap took"><div class="top"><h1>To OK</h1></div>' + (isDesk() ? '<div class="okgrid"><div>' + s1 + '</div><div>' + s2 + later + '</div></div>' : s1 + s2 + later) + '</main>' + tabbar();
+}
+/* Ask crew: one note in the job's chat, through the same insert as Send (the database stamps who) */
+async function askCrew(pid, btn){
+  if(S.asked[pid]) return;
+  if(btn) btn.disabled = true;
+  var r; try{ r = await sb.from('job_messages').insert({ project_id: pid, body: 'Needs a finished photo' }); }catch(e){ r = { error: e }; }
+  if(r && r.error){ if(btn) btn.disabled = false; toast('Could not post to the job chat. Try again.'); return; }
+  S.asked[pid] = 1; toast('Asked in the job chat: Needs a finished photo.');
+  if(S.view === 'took'){ var y = window.scrollY; renderToOk(); window.scrollTo(0, y); }
+}
+/* perch 13's taps, wherever they are: the page, a sheet, or the computer's right-hand panel */
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-past],[data-pclient],[data-cmp],[data-ask],[data-addlib],[data-ptrade],#pcolChip,#mapColChip,#showBtn,#padBtn,#okPast') : null;
+  if(!t || !S.user) return;
+  if(t.dataset.past){
+    /* back to the job this client was opened from: that job keeps its own Back, so the two never loop */
+    var again = (S.view === 'profile' || S.view === 'gallery') && S.from === 'pastjob' && String(S.ppid) === t.dataset.past;
+    /* perch 13f: another of this client's finished jobs (the client was opened from a different one): the client's Back
+       now goes where that first job came from, so the client and this job never send Back to each other forever */
+    if(!again && (S.view === 'profile' || S.view === 'gallery') && S.from === 'pastjob') S.from = S.pfrom && S.pfrom !== 'profile' ? S.pfrom : 'list';
+    if(!again) S.pfrom = S.view === 'map' ? 'map' : S.view === 'took' ? 'took' : (S.view === 'profile' || S.view === 'gallery') ? 'profile' : 'past';
+    /* perch 13e: the admin card is reached only from the Past jobs list. A job opened from the map, To OK, a client
+       page (also back through Open client) shows no Admin details, even to Theo and Joan */
+    S.plist = S.view === 'past' && !!t.closest('#plist');
+    S.ppid = t.dataset.past; closeOver(); return go('pastjob'); }
+  /* perch 13f: leaving a past job for its client ends the Past jobs list's reach: back through the client's Back arrow
+     (perhaps after Show a customer, in front of a prospect) the job shows no Admin details */
+  if(t.dataset.pclient){ S.plist = false; var cid = t.dataset.pclient; if(S.pfrom === 'profile' && String(S.pid) === cid) return go('profile'); S.from = 'pastjob'; return openClient(cid); }
+  if(t.dataset.cmp){ var r = pastById(t.dataset.cmp), pr = r ? pastPair(r, t.dataset.cust === '1') : null, cv = S.view; if(!pr) return;
+    /* waits for the two photo links (also any already being signed), and opens only if the person is still there */
+    signPast([pr.b.path, pr.a.path]).then(function(){
+      if(!document.body.contains(t) || S.view !== cv) return;
+      if(!pastSrc(pr.b.path) || !pastSrc(pr.a.path)) return toast('Could not load these photos. Check the connection and try again.');
+      openCompare(pr.b, pr.a, t, r, t.dataset.cust === '1'); });
+    return; }
+  if(t.dataset.ask) return askCrew(t.dataset.ask, t);
+  /* the file picker opens inside the tap (a phone refuses it later); the client opens beneath it with After on */
+  if(t.dataset.addlib){ S.from = 'took'; openClient(t.dataset.addlib, false, 'after'); var li = document.getElementById('libIn'); if(li) li.click(); return; }
+  if(t.dataset.ptrade){ S.ptrade = t.dataset.ptrade; return renderPast(); }
+  if(t.id === 'pcolChip') return openColourSheet('past');
+  if(t.id === 'mapColChip') return openColourSheet('map');
+  if(t.id === 'showBtn') return openShowSheet();
+  if(t.id === 'padBtn') return togglePad(t);
+  if(t.id === 'okPast'){ S.okOpen = !S.okOpen; okPastPaint(); var b = document.getElementById('okPast'); if(b) b.focus(); return; }
+});
 /* perch 10: the job chat. Team notes per client (job_messages). Staff only: nothing here is ever shown
    or sent to a homeowner. The database decides who may read a client's chat (the same people who can
    see the client). */
@@ -1556,6 +2358,10 @@ app.addEventListener('click', async function(e){
   if(t.dataset.go) return go(t.dataset.back && S.from !== 'list' ? S.from : t.dataset.go, t.dataset.what);
 });
 app.addEventListener('input', function(e){
+  /* perch 13: Past jobs search. perch 13g: the count changes at once and the list is redrawn 150 ms after the last
+     key, not on every key (each key redrew up to 200 cards); the box keeps its focus and caret */
+  if(e.target.id === 'pq'){ S.pq = e.target.value; var pc = document.getElementById('pcount'); if(pc) pc.textContent = pastCount();
+    clearTimeout(PQT); PQT = setTimeout(function(){ PQT = null; if(S.view === 'past') pastListPaint(); }, 150); return; }
   /* perch 12: the computer's top search bar. From any page it opens Clients filtered, and the typing carries on. */
   if(e.target.id === 'dq'){
     S.q = e.target.value;
@@ -1569,6 +2375,7 @@ app.addEventListener('input', function(e){
   if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('rows').innerHTML = rowsHtml(); } });
 /* perch 12: Esc closes a sheet or the viewer; the arrow keys move through the photos */
 document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && document.getElementById('cmp')){ e.preventDefault(); return closeCompare(); }   /* perch 13: Before and after first */
   if(e.key === 'Escape' && document.getElementById('pick')){ e.preventDefault(); return closeOver(); }
   if(!document.getElementById('viewer')) return;
   if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -1606,17 +2413,23 @@ function rerender(){
   var v = S.view, y = window.scrollY;
   if(v === 'home') renderHome(); else if(v === 'list') renderList(); else if(v === 'profile' || v === 'chat') renderProfile(); else if(v === 'gallery') renderGallery();
   else if(v === 'recents') renderRecents(); else if(v === 'map') renderMap(); else if(v === 'soon') renderSoon();
+  else if(v === 'past') renderPast(); else if(v === 'pastjob') renderPastJob(); else if(v === 'took') renderToOk();
   else return paintChat();
   window.scrollTo(0, y);
 }
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', rerender); }catch(_c){ try{ DESK_MQ.addListener(rerender); }catch(_c2){} } }
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', paintSide); }catch(_l){ try{ DESK_MQ.addListener(paintSide); }catch(_l2){} } }
 async function boot(){
+  /* perch 13g: the page was reloaded while Show a customer was open (pull-to-refresh, or the phone reloading the tab):
+     the page is covered before anything renders (a tap on the cover does nothing, Back stays), then the sheet opens
+     again over that client's page, or the neutral one over Home; never the staff page itself */
+  var back = scBack(); if(back != null){ closeOver(); scrim(); document.body.classList.add('scs-on'); scGuard(back); }
   var s = await sb.auth.getSession();
   S.user = s && s.data && s.data.session ? s.data.session.user : null;
   if(!S.user) return renderSignIn();
   app.innerHTML = '<main class="wrap"><div class="empty">Loading clients…</div></main>';
   try{ await loadClients(); }catch(e){ return renderSignIn('Could not load clients: ' + (e.message || e)); }
+  askAdmin();
   S.sort = isWide() ? 'today' : 'recent';
   if(!isWide() && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
     S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
@@ -1630,8 +2443,10 @@ async function boot(){
      person cannot see simply is not in the list, so it lands on the list */
   var want = null;
   try{ want = new URLSearchParams(location.search).get('p'); }catch(e){}
-  if(want && S.clients.some(function(x){ return x.id === want; })){ S.from = 'list'; return openClient(want); }
+  if(back != null && S.clients.some(function(x){ return x.id === back; })){ S.from = 'home'; await openClient(back); return openShowSheet(); }
+  if(back == null && want && S.clients.some(function(x){ return x.id === want; })){ S.from = 'list'; return openClient(want); }
   renderHome();
+  if(back != null) openShowSheet(true);   /* perch 13g: that client is not in the list any more */
   try{ await loadRecents(); }catch(e){ S.recents = []; }
   var u = document.getElementById('hupd'); if(u && S.view === 'home') u.innerHTML = updatesHtml(5);
 }
