@@ -213,6 +213,21 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .signin{max-width:420px;margin:0 auto;padding:calc(64px + env(safe-area-inset-top,0px)) 20px 40px}
 .signin h1{font-size:34px}
 .signin p{color:var(--muted);margin:6px 0 22px}
+#pmap{position:relative;z-index:0;isolation:isolate;height:calc(100vh - 330px);min-height:320px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg)}
+#pmap:focus-visible{outline-offset:-3px}
+.mapcard{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 12px}
+.mapcard i{flex:none;width:12px;height:12px;border-radius:50%}
+.mapcard .mi{flex:1;min-width:0}
+.mapcard .mi b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapcard .mi span{display:block;font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapcard button{flex:none;min-width:48px;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:700;padding:0 14px;display:grid;place-items:center}
+.mapcard button svg{width:20px;height:20px}
+.mapcard button.go{background:var(--slate);color:#fff;border-color:var(--slate)}
+.mapleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:12.5px;color:var(--muted)}
+.mapleg span{display:inline-flex;align-items:center;gap:6px}
+.mapleg i{width:10px;height:10px;border-radius:50%}
+.mapnote{margin:8px 2px 0;font-size:13.5px;color:var(--muted);min-height:20px}
+@media (min-width:1100px){ #pmap{height:calc(100vh - 290px)} }
 .chatrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600;font-size:15px;text-align:left}
 .chatrow b{flex:1}
 .chatrow span{font:600 12.5px var(--body);color:var(--muted);background:var(--bg);border-radius:10px;padding:2px 8px}
@@ -293,7 +308,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 10 · 2026-12-04';
+var PERCH_BUILD = 'perch 11 · 2026-12-04';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -498,7 +513,7 @@ function tabbar(){
   return (markWord() ? '<div class="marking" id="marking">Marking as ' + markWord() + '</div>' : '') +
     '<nav class="tabbar" aria-label="Perch">' +
     '<button class="tab" data-go="home"' + on('list') + '>' + ICON.people + 'Clients</button>' +
-    '<button class="tab" data-go="soon" data-what="Map"' + (S.view === 'soon' && S.soon === 'Map' ? ' aria-current="page"' : '') + '>' + ICON.map + 'Map</button>' +
+    '<button class="tab" data-go="map"' + (S.view === 'map' ? ' aria-current="page"' : '') + '>' + ICON.map + 'Map</button>' +
     '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>' +
     '<button class="tab" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
     '<button class="tab" id="menuBtn" aria-haspopup="dialog">' + ICON.menu + 'Menu</button></nav>';
@@ -540,9 +555,9 @@ function menuHtml(){
   return '<div class="who"><div class="av" aria-hidden="true">' + esc(initials(name)) + '</div><b>' + esc(name) + '</b><small>Cardinal Roofing and Renovations</small></div>' +
     '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>' +
     '<div class="lab">Work</div>' +
-    row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon') +
+    row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon' && S.view !== 'map') +
     row(ICON.img, 'Recents', 'data-go="recents"', null, S.view === 'recents') +
-    row(ICON.map, 'Map', 'data-soon="1" aria-disabled="true"') +
+    row(ICON.map, 'Map', 'data-go="map"', null, S.view === 'map') +
     row(ICON.list, 'Checklists', 'data-soon="1" aria-disabled="true"') +
     row(ICON.ok, 'To OK', 'data-soon="1" aria-disabled="true"') +
     '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="1" aria-disabled="true"') +
@@ -701,7 +716,7 @@ function renderHome(){
   app.innerHTML = '<main class="wrap" id="home"><div class="hello"><button class="iconbtn" data-menu="1" aria-label="Menu" aria-haspopup="dialog">' + ICON.menu + '</button><h1>Welcome' + (name ? ', ' + esc(name) : '') + '</h1></div>' +
     '<p class="hdate">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' +
     '<label class="search">' + ICON.search + '<input id="hq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label>' +
-    '<div class="quick"><button class="soon" data-soon="The map" aria-disabled="true">' + ICON.map + 'Map</button><button class="soon" data-soon="To OK" aria-disabled="true">' + ICON.ok + 'To OK</button><button class="soon" data-soon="Checklists" aria-disabled="true">' + ICON.list + 'Checklists</button></div>' +
+    '<div class="quick"><button data-go="map">' + ICON.map + 'Map</button><button class="soon" data-soon="To OK" aria-disabled="true">' + ICON.ok + 'To OK</button><button class="soon" data-soon="Checklists" aria-disabled="true">' + ICON.list + 'Checklists</button></div>' +
     '<div class="hsec"><h2>Clients</h2><button id="seeAll" data-go="list">See all ' + S.clients.length + ' \u203a</button></div>' +
     '<div class="chips" role="group" aria-label="Which clients">' + chip('nearby', 'Nearby') + chip('recent', 'Recent') + chip('today', 'Today') + '</div>' +
     '<div id="reelbox">' + reelHtml() + '</div>' +
@@ -994,6 +1009,7 @@ async function go(where, what){
   else if(where === 'list'){ S.pid = null; renderList(); window.scrollTo(0, 0); }
   else if(where === 'profile'){ renderProfile(); }
   else if(where === 'chat'){ renderChat(); }
+  else if(where === 'map'){ S.pid = null; renderMap(); window.scrollTo(0, 0); }
   else if(where === 'gallery'){ S.gmode = 'day'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'shots'){ S.gmode = 'shot'; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'soon'){ S.soon = what || 'Map'; renderSoon(); }
@@ -1007,6 +1023,105 @@ function nearby(){
   navigator.geolocation.getCurrentPosition(function(g){ S.here = { lat: g.coords.latitude, lng: g.coords.longitude }; S.sort = 'nearby'; if(S.view === 'list') renderList();
     if(!S.clients.some(function(p){ return milesTo(p) != null; })) toast('No client has a map location saved yet, so the order did not change.'); },
     function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
+}
+/* perch 11: the Map. */
+S.mapShow = 'active'; S.mapPick = null;
+var PMAP = null, PMARK = {}, MAPSEQ = 0, GKEY = null;
+function loadLeaflet(){
+  return new Promise(function(res, rej){
+    if(window.L) return res();
+    var c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+    var sc = document.createElement('script'); sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    sc.onload = function(){ if(window.L) res(); else rej(new Error('no map')); }; sc.onerror = function(){ rej(new Error('no map')); };
+    document.head.appendChild(sc);
+  });
+}
+function geoAddr(p){ return String(p.address || '').trim(); }
+function geoOk(la, lo){ return la != null && lo != null && la !== '' && lo !== '' && !isNaN(+la) && !isNaN(+lo) && Math.abs(+la) <= 90 && Math.abs(+lo) <= 180; }
+function geoCached(p){
+  var g = ck(p).geo; if(g && geoOk(g.lat, g.lon)) return { lat: +g.lat, lon: +g.lon };
+  var a = geoAddr(p); if(!a) return null;
+  try{ var h = JSON.parse(localStorage.getItem('geo:' + a) || 'null'); if(h && geoOk(h.lat, h.lon)) return { lat: +h.lat, lon: +h.lon }; }catch(e){}
+  return null;
+}
+async function mapKey(){
+  if(GKEY != null) return GKEY;
+  try{ var r = await fetch('/api/config'); var j = await r.json(); GKEY = (j && j.googleMapsKey) || ''; }catch(e){ GKEY = ''; }
+  return GKEY;
+}
+async function geoFind(p){
+  var a = geoAddr(p); if(!a) return null;
+  var key = await mapKey(); if(!key) return null;
+  try{
+    var r = await fetch('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(a) + '&components=country:US&key=' + encodeURIComponent(key));
+    if(!r.ok) return null;
+    var j = await r.json(), loc = j && j.status === 'OK' && j.results && j.results[0] && j.results[0].geometry && j.results[0].geometry.location;
+    if(!loc || !geoOk(loc.lat, loc.lng)) return null;
+    var pt = { lat: +loc.lat, lon: +loc.lng };
+    try{ localStorage.setItem('geo:' + a, JSON.stringify(pt)); }catch(e){}
+    return pt;
+  }catch(e){ return null; }
+}
+function mapClients(){
+  return S.clients.filter(function(p){
+    var off = offWord(p), i = stepOf(p, S.evidence[p.id]);
+    if(S.mapShow === 'all') return off !== 'Lost';
+    if(off) return false;
+    return S.mapShow === 'sched' ? (i === 3 || i === 4) : i < 5;
+  });
+}
+function dotHex(i){ var v = stageDot(i), m = /var\((--[\w-]+)\)/.exec(v); return m ? (getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || '#2C3742') : v; }
+function mapCard(){
+  var el = document.getElementById('mapcard'); if(!el) return;
+  var p = S.clients.find(function(x){ return x.id === S.mapPick; });
+  if(!p){ el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="card mapcard"><i style="background:' + stageDot(stepOf(p, S.evidence[p.id])) + '" aria-hidden="true"></i><div class="mi"><b>' + esc(p.name || 'No name') + '</b><span>' + esc([place(p), stepName(p)].filter(Boolean).join(' · ')) + '</span></div>' +
+    '<button data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button><button class="go" data-pid="' + esc(p.id) + '">Open</button></div>';
+}
+function renderMap(){
+  S.view = 'map'; var seq = ++MAPSEQ;
+  if(PMAP){ try{ PMAP.remove(); }catch(e){} PMAP = null; } PMARK = {};
+  var chip = function(k, label){ return '<button class="chip" data-mshow="' + k + '" aria-pressed="' + (S.mapShow === k) + '">' + label + '</button>'; };
+  var leg = STEPS.map(function(n, i){ return '<span><i style="background:' + stageDot(i) + '"></i>' + n + '</span>'; }).join('');
+  app.innerHTML = '<main class="wrap"><div class="top"><h1>Map</h1><span class="count" id="mapcount"></span></div>' +
+    '<div class="chips">' + chip('active', 'Active jobs') + chip('sched', 'Scheduled and in progress') + chip('all', 'Everyone') + '</div>' +
+    '<div id="pmap" aria-label="Map of clients"></div><div id="mapcard"></div><div class="mapleg">' + leg + '</div><p class="mapnote" id="mapnote" aria-live="polite"></p></main>' + tabbar();
+  mapCard(); drawMap(seq);
+}
+async function drawMap(seq){
+  var note = function(t){ var n = document.getElementById('mapnote'); if(n && seq === MAPSEQ) n.textContent = t; };
+  try{ await loadLeaflet(); }catch(e){ note('The map could not load. Check the connection and open Map again.'); return; }
+  if(seq !== MAPSEQ || S.view !== 'map' || !document.getElementById('pmap')) return;
+  var L = window.L;
+  PMAP = L.map('pmap', { zoomControl: true }).setView([39.7589, -84.1916], 10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(PMAP);
+  var list = mapClients(), pts = [], miss = [];
+  var put = function(p, pt){
+    var m = L.circleMarker([pt.lat, pt.lon], { radius: 9, color: '#1E2328', weight: 1.5, fillColor: dotHex(stepOf(p, S.evidence[p.id])), fillOpacity: 1 }).addTo(PMAP);
+    m.on('click', function(){ S.mapPick = p.id; mapCard(); });
+    PMARK[p.id] = m; pts.push([pt.lat, pt.lon]);
+  };
+  var fit = function(){
+    if(!pts.length) return;
+    if(pts.length === 1) return PMAP.setView(pts[0], 14);
+    var la = pts.map(function(a){ return a[0]; }), lo = pts.map(function(a){ return a[1]; });
+    PMAP.fitBounds([[Math.min.apply(null, la), Math.min.apply(null, lo)], [Math.max.apply(null, la), Math.max.apply(null, lo)]], { padding: [30, 30] });
+  };
+  var say = function(left){
+    var c = document.getElementById('mapcount'); if(c && seq === MAPSEQ) c.textContent = pts.length + ' of ' + list.length;
+    var lost = list.length - pts.length - left;
+    note(left ? 'Finding ' + left + ' more…' : lost ? lost + (lost === 1 ? ' client is' : ' clients are') + ' not on the map: no address, or the address could not be found.' : '');
+  };
+  list.forEach(function(p){ var pt = geoCached(p); if(pt) put(p, pt); else miss.push(p); });
+  if(S.here && geoOk(S.here.lat, S.here.lng)) L.circleMarker([S.here.lat, S.here.lng], { radius: 6, color: '#ffffff', weight: 2, fillColor: '#2F6FB3', fillOpacity: 1 }).addTo(PMAP);
+  fit(); say(miss.length);
+  for(var k = 0; k < miss.length; k++){
+    var pt = await geoFind(miss[k]);
+    if(seq !== MAPSEQ || S.view !== 'map') return;
+    if(pt) put(miss[k], pt);
+    say(miss.length - k - 1);
+  }
+  if(miss.length) fit();
 }
 /* perch 10: the job chat. Team notes per client (job_messages). Staff only: nothing here is ever shown
    or sent to a homeowner. The database decides who may read a client's chat (the same people who can
@@ -1108,9 +1223,10 @@ setInterval(function(){
   var pid = S.pid; loadChat(pid).then(function(){ if(pid === S.pid) chatRepaint(); }, function(){});
 }, 30000);
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
   if(t.dataset.star){ if(toggleFav(t.dataset.star)){ var rb = document.getElementById('reelbox'); if(rb){ rb.innerHTML = reelHtml(); ensureCovers(); var ns = rb.querySelector('[data-star="' + t.dataset.star + '"]'); if(ns) ns.focus(); } } return; }
+  if(t.dataset.mshow){ S.mapShow = t.dataset.mshow; S.mapPick = null; return renderMap(); }
   if(t.id === 'shoot'){ S.shot = null; return openPick(); }
   if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
   if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
@@ -1126,7 +1242,7 @@ app.addEventListener('click', async function(e){
   if(t.id === 'earlier'){ t.disabled = true; t.textContent = 'Loading earlier photos…';
     try{ await loadPhotos(S.pid, S.photos[S.photos.length - 1].created_at); }catch(err){ toast('Could not load earlier photos.'); }
     if(S.view === 'gallery') renderGallery(); else document.getElementById('gal').innerHTML = galleryHtml(); return; }
-  if(t.dataset.cam || t.dataset.pid) S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list';
+  if(t.dataset.cam || t.dataset.pid) S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : S.view === 'map' ? 'map' : 'list';
   if(t.dataset.cam) return openClient(t.dataset.cam, true);
   if(t.dataset.ph) return renderViewer(t.dataset.ph);
   if(t.dataset.pid) return openClient(t.dataset.pid);

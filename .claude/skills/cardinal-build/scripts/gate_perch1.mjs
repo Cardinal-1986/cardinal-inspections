@@ -261,6 +261,40 @@ await page.click('#menuBtn'); await page.click('#drawer [data-go="signout"]'); a
 ok(await page.locator('#siPass').getAttribute('type') === 'password', 'signing out returns to the sign-in screen');
 ok(!/service_role|sb_secret|eyJhbGciOi/.test(src) && /sb_publishable_/.test(src), 'the file carries the publishable key and no other secret');
 ok(!/cr-pwaNav|CardinalHeader|hideAllViews/.test(src), 'no CRM code in the file');
+/* perch 11: the Map. A stand-in for the map library records what the page asks it to draw. */
+const FAKE_L = () => {
+  const rec = { maps: 0, markers: [], fits: [], views: [], tiles: [] };
+  window.__L = rec;
+  window.L = {
+    map: (id) => { rec.maps++; const m = { setView(ll, z) { rec.views.push([ll, z]); return m; }, fitBounds(b) { rec.fits.push(b); return m; }, remove() { rec.removed = (rec.removed || 0) + 1; }, on() { return m; } }; document.getElementById(id).setAttribute('data-drawn', '1'); return m; },
+    tileLayer: (u) => ({ addTo() { rec.tiles.push(u); return this; } }),
+    circleMarker: (ll, o) => { const mk = { ll, o, h: {}, addTo() { rec.markers.push(mk); return mk; }, on(e, f) { mk.h[e] = f; return mk; }, fire(e) { mk.h[e] && mk.h[e](); } }; return mk; }
+  };
+  try { localStorage.setItem('geo:2 Birch Rd, Kettering, OH', JSON.stringify({ lat: 39.69, lon: -84.17 })); localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); localStorage.setItem('geo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 'x', lon: null })); } catch (e) {}
+};
+try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); pg.on('pageerror', e => errs.push('map: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
+  ok(await pg.locator('.quick [data-go="map"]').count() === 1 && await pg.locator('.tabbar [data-go="map"]').count() === 1 && await pg.locator('.tabbar .soon, .tabbar [data-what="Map"]').count() === 0, 'Map is a real door on Home and in the tab bar, no longer "Soon"');
+  await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L.maps === 1 && /not on the map/.test(document.getElementById('mapnote').textContent));
+  const m1 = await pg.evaluate(() => ({ n: window.__L.markers.length, fills: window.__L.markers.map(m => m.o.fillColor), count: document.getElementById('mapcount').textContent, note: document.getElementById('mapnote').textContent, fits: window.__L.fits.length, cur: document.querySelector('.tabbar [data-go="map"]').getAttribute('aria-current'), view: window.Perch.state.view, wide: document.documentElement.scrollWidth <= innerWidth, h: Math.round(document.getElementById('pmap').getBoundingClientRect().height), words: /Insurance|Retail/.test(document.body.innerText) }));
+  /* active = a1 (no coordinates), b2 + c3 (the shared cache), f6 (a broken cache entry), g7 (none); the here-dot makes a third marker */
+  ok(m1.view === 'map' && m1.count === '2 of 5' && m1.n === 3 && m1.fits >= 1 && m1.cur === 'page', 'the map pins the active clients it has coordinates for and counts them', m1);
+  ok(/^3 clients are not on the map/.test(m1.note) && m1.fills.every(c => /^#[0-9a-f]{6}$/i.test(c)), 'clients it cannot place are counted in plain words, a broken saved point is not drawn, and every pin has a real colour', m1);
+  ok(m1.wide && m1.h >= 320 && !m1.words, 'the map fits a phone and the page does not scroll sideways', m1);
+  await pg.evaluate(() => window.__L.markers[0].fire('click')); await pg.waitForSelector('.mapcard');
+  const m2 = await pg.evaluate(() => { const c = document.querySelector('.mapcard'); return { name: c.querySelector('b').textContent, line: c.querySelector('.mi span').textContent, small: [...c.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).length }; });
+  ok(m2.name === 'Test Birch' && /Kettering/.test(m2.line) && m2.small === 0, 'a tap on a pin shows that client under the map with Open and camera buttons', m2);
+  await pg.click('.mapcard .go'); await pg.waitForSelector('.status'); await pg.click('[data-back="1"]'); await pg.waitForSelector('#pmap');
+  ok(await pg.evaluate(() => window.Perch.state.view) === 'map', 'Back from a client opened on the map returns to the map');
+  await pg.click('[data-mshow="sched"]'); await pg.waitForFunction(() => document.getElementById('mapcount').textContent === '1 of 1');
+  ok(await pg.locator('[data-mshow="sched"]').getAttribute('aria-pressed') === 'true' && await pg.locator('.mapcard').count() === 0, 'a filter redraws the map for that group and clears the picked client');
+  ok((await pg.evaluate(() => window.__calls.inserts.length + (window.__calls.updates || []).length)) === 0, 'opening the map writes nothing');
+  await pg.close(); } catch (e) { ok(false, 'the map checks could not run on this build: ' + String(e).slice(0, 140)); }
+try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('map2: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.click('.tabbar [data-go="map"]');
+  await pg.waitForFunction(() => /could not load/.test((document.getElementById('mapnote') || {}).textContent || ''));
+  ok(true, 'with no map library the page says the map could not load');
+  await pg.close(); } catch (e) { ok(false, 'the no-library map check could not run on this build: ' + String(e).slice(0, 140)); }
 /* perch 10: the job chat */
 try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('chat: ' + String(e)));
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');

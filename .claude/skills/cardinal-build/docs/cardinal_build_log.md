@@ -39004,3 +39004,7 @@ Theo, 3 Dec 2026, asked whether to lift the album's 50-photo cap with the newest
 - Not in this version: editing a note, notifications, unread counts. `.msg` and `.mb` were already taken in Perch (the sign-in error is `.msg`, red), so the chat uses `.cmsg` / `.mtx`.
 - gate_perch1.mjs +14 checks (111/111); on perch 9 the chat checks report red instead of crashing. Not run: the real table, a real phone, Theo's monitor.
 
+## perch 11 (4 Dec 2026) - the Map
+
+- Theo: "keep working on completing the app"; Map was the next Soon row. Leaflet + OpenStreetMap tiles, loaded on first use (the Cardinal app's own pair). One pin per client coloured by the six-step bar, filters Active jobs / Scheduled and in progress / Everyone, a tap shows the client under the map with Open and camera. Coordinates: `checklist.geo`, else the Cardinal app's shared `geo:<address>` localStorage cache (same origin), else Google through `/api/config`'s key, remembered in that cache. Nothing is written to a client record. Measured 4 Dec: 14 of 361 projects carry `checklist.geo`, so a device's first open looks up the rest (about 250 open jobs) once.
+- gate_perch1.mjs +9 checks against a stand-in map library; on perch 10 they report red. Not run: real tiles, the real Google lookup, a real phone.
