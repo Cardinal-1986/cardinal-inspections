@@ -353,6 +353,36 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(250);
   ok(await pg.locator('#side').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-side'))), 'narrowed to a phone, the panel is gone');
   await pg.close(); }
+/* perch 11: no take-photo buttons at a computer (wide + mouse); a phone and an iPad keep them */
+const CLICKS = () => { window.__clicked = []; const c = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { window.__clicked.push(this.id); if (this.type !== 'file') return c.call(this); }; };
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); await pg.addInitScript(CLICKS); pg.on('pageerror', e => errs.push('nocam: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  const h = await pg.evaluate(() => ({ shoot: document.querySelectorAll('#shoot').length, cam: [...document.querySelectorAll('[data-cam]')].filter(e => e.offsetParent).length, tabs: document.querySelectorAll('.tabbar .tab').length }));
+  ok(h.shoot === 0 && h.cam === 0 && h.tabs >= 3, 'at a computer Home has no take-photo button, in the bar or on the client cards', h);
+  await pg.click('[data-go="list"]'); await pg.waitForSelector('.card.client');
+  ok(await pg.locator('#shoot').count() === 0 && await pg.locator('.card.client .cardcam').count() === 0, 'at a computer the Clients list has no camera on the client cards');
+  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('.status');
+  ok(await pg.locator('#shoot').count() === 0 && await pg.locator('#upBtn').count() === 1, 'at a computer a client page has no camera button, and a small Upload button by Gallery');
+  await pg.click('#upBtn'); await pg.waitForTimeout(200);
+  const u = await pg.evaluate(() => ({ clicked: window.__clicked.slice(), sheet: !!document.getElementById('pick') }));
+  ok(u.clicked.join() === 'libIn' && !u.sheet, 'Upload opens the file picker straight away (not the camera, no sheet)', u);
+  await pg.click('[data-go="shots"]'); await pg.waitForSelector('.takeit');
+  const t = await pg.evaluate(() => [...document.querySelectorAll('.takeit')].map(b => b.textContent.trim()));
+  ok(t.length > 0 && t.every(x => x === 'Upload'), 'at a computer an empty shot reads Upload, not Take it', t.slice(0, 3));
+  await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.markers.length > 0);
+  await pg.evaluate(() => window.__L.markers[0].fire('click')); await pg.waitForSelector('.mapcard');
+  ok(await pg.locator('.mapcard [data-cam]').count() === 0 && await pg.locator('.mapcard .go').count() === 1, 'at a computer the map card has Open and no camera');
+  await pg.close(); } catch (e) { ok(false, 'the computer camera checks could not run on this build: ' + String(e).slice(0, 140)); }
+try { const c2 = await browser.newContext({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true });
+  const pg = await c2.newPage(); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('ipad: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
+  const i = await pg.evaluate(() => ({ shoot: document.querySelectorAll('#shoot').length, coarse: matchMedia('(pointer:coarse)').matches }));
+  ok(i.shoot === 1 && i.coarse, 'an iPad (touch, 1194 wide) keeps the camera button', i);
+  await c2.close(); } catch (e) { ok(false, 'the iPad camera check could not run on this build: ' + String(e).slice(0, 140)); }
+{ const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
+  const s1 = await pg.locator('#shoot').count(); await pg.click('[data-go="list"]'); await pg.waitForSelector('.card.client');
+  ok(s1 === 1 && await pg.locator('#shoot').count() === 1 && await pg.locator('.card.client .cardcam').count() > 0, 'a phone keeps the camera button and the camera on each client card');
+  await pg.close(); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);

@@ -141,6 +141,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .ghead h2{font:700 16px var(--body);margin:0;display:flex;align-items:center;gap:8px}
 .ghead h2 span{font:600 12.5px var(--body);color:var(--muted);background:var(--bg);border-radius:10px;padding:2px 8px}
 .ghead button{min-height:44px;border:0;background:transparent;font-weight:600;font-size:14px;padding:0 0 0 12px}
+.ghead .gbtns{display:flex;align-items:center;gap:10px}
+@media (min-width:1100px) and (hover:hover) and (pointer:fine){ .shoot,.cardcam,.mapcard [data-cam]{display:none} }
 .day{margin:12px 0 6px;font-weight:600;font-size:13.5px;color:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
 .ph{position:relative;aspect-ratio:1.18;border:0;padding:0;border-radius:4px;overflow:hidden;background:var(--wait)}
@@ -514,7 +516,7 @@ function tabbar(){
     '<nav class="tabbar" aria-label="Perch">' +
     '<button class="tab" data-go="home"' + on('list') + '>' + ICON.people + 'Clients</button>' +
     '<button class="tab" data-go="map"' + (S.view === 'map' ? ' aria-current="page"' : '') + '>' + ICON.map + 'Map</button>' +
-    '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>' +
+    (noCam() ? '' : '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>') +
     '<button class="tab" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
     '<button class="tab" id="menuBtn" aria-haspopup="dialog">' + ICON.menu + 'Menu</button></nav>';
 }
@@ -574,6 +576,9 @@ function wireMenu(d){
 }
 var DESK_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px)') : null;
 function isDesk(){ return !!(DESK_MQ && DESK_MQ.matches); }
+/* perch 11 (Theo, 4 Dec): no take-photo buttons at a computer. A wide screen with a mouse; an iPad is touch and keeps them. */
+var NOCAM_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px) and (hover:hover) and (pointer:fine)') : null;
+function noCam(){ return !!(NOCAM_MQ && NOCAM_MQ.matches); }
 function paintSide(){
   var want = isDesk() && !!S.user && !document.querySelector('#app .signin'), d = document.getElementById('side');
   document.body.classList.toggle('has-side', want);
@@ -631,7 +636,7 @@ function cardHtml(p, line){
     '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
     '<span class="sub">' + esc(place(p) || 'No address yet') + '</span>' +
     '<span class="meta">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + needPill(p, i, off) + '</span>' +
-    '<button class="cardcam" data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button></div>';
+    (noCam() ? '' : '<button class="cardcam" data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button>') + '</div>';
 }
 function needPill(p, i, off){
   if(off || i < 4) return '';
@@ -804,7 +809,7 @@ function renderProfile(){
       '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button><button id="jobBtn">' + ICON.info + 'Job details</button></div></section>' +
     (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.text + '<b>Team chat</b><span id="chatcount">' + S.chat.length + '</span>' + ICON.chev + '</button>') +
     shotBar(p) +
-    '<div class="ghead"><h2>Photos <span>' + S.total + '</span></h2><button data-go="gallery">Gallery ' + '›</button></div>' +
+    '<div class="ghead"><h2>Photos <span>' + S.total + '</span></h2><div class="gbtns">' + (noCam() ? '<button id="upBtn">Upload</button>' : '') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
     filtChips() + '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
 }
 function shotBar(p){
@@ -820,7 +825,7 @@ function byShotHtml(p){
     if(Object.keys(many).length > 1 && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
     var rows = by[x.key] || [];
     html += '<p class="day">' + esc(x.label) + ' \u00b7 ' + (rows.length || 'missing') + '</p><div class="grid">' +
-      (rows.length ? rows.map(tile).join('') : '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Take it: ' + esc(x.label) + '">' + ICON.cam + 'Take it</button>') + '</div>';
+      (rows.length ? rows.map(tile).join('') : noCam() ? '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Upload: ' + esc(x.label) + '">' + ICON.img + 'Upload</button>' : '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Take it: ' + esc(x.label) + '">' + ICON.cam + 'Take it</button>') + '</div>';
   });
   if(wait.length) html += '<div class="empty">The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.</div>';
   return html;
@@ -977,6 +982,7 @@ function openChooser(){
 }
 function openPick(){
   if(S.view !== 'profile' && S.view !== 'gallery') return openChooser();
+  if(noCam()){ closeOver(true); return document.getElementById('libIn').click(); }
   closeOver(true); scrim();
   var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Add photos');
   var c = S.clients.find(function(x){ return x.id === S.pid; }) || {};
@@ -1076,7 +1082,7 @@ function mapCard(){
   var p = S.clients.find(function(x){ return x.id === S.mapPick; });
   if(!p){ el.innerHTML = ''; return; }
   el.innerHTML = '<div class="card mapcard"><i style="background:' + stageDot(stepOf(p, S.evidence[p.id])) + '" aria-hidden="true"></i><div class="mi"><b>' + esc(p.name || 'No name') + '</b><span>' + esc([place(p), stepName(p)].filter(Boolean).join(' · ')) + '</span></div>' +
-    '<button data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button><button class="go" data-pid="' + esc(p.id) + '">Open</button></div>';
+    (noCam() ? '' : '<button data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button>') + '<button class="go" data-pid="' + esc(p.id) + '">Open</button></div>';
 }
 function renderMap(){
   S.view = 'map'; var seq = ++MAPSEQ;
@@ -1223,11 +1229,11 @@ setInterval(function(){
   var pid = S.pid; loadChat(pid).then(function(){ if(pid === S.pid) chatRepaint(); }, function(){});
 }, 30000);
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#upBtn,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
   if(t.dataset.star){ if(toggleFav(t.dataset.star)){ var rb = document.getElementById('reelbox'); if(rb){ rb.innerHTML = reelHtml(); ensureCovers(); var ns = rb.querySelector('[data-star="' + t.dataset.star + '"]'); if(ns) ns.focus(); } } return; }
   if(t.dataset.mshow){ S.mapShow = t.dataset.mshow; S.mapPick = null; return renderMap(); }
-  if(t.id === 'shoot'){ S.shot = null; return openPick(); }
+  if(t.id === 'shoot' || t.id === 'upBtn'){ S.shot = null; return openPick(); }
   if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
   if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
   if(t.id === 'menuBtn' || t.dataset.menu) return openMenu();
