@@ -318,8 +318,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
    chat on the right, and the photo viewer has a details panel. The phone layout is unchanged. */
 .dtop{position:fixed;top:0;left:340px;right:0;height:64px;display:flex;align-items:center;gap:16px;padding:0 32px;background:rgba(245,247,250,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);z-index:4}
 body.has-chat .dtop{right:400px}
-.dtop .dsearch{flex:1;max-width:560px;min-height:44px}
-.dtop .dsearch input{min-height:42px}
+.dtop .dsearch{flex:1;max-width:560px;min-height:46px}
+.dtop .dsearch input{min-height:44px}
 .dtop .marking{position:static;transform:none;box-shadow:none;padding:6px 14px;font-size:13.5px;white-space:nowrap}
 .dday{margin-left:auto;color:var(--muted);font-weight:600;font-size:14px;white-space:nowrap}
 .dbtn{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;position:relative;white-space:nowrap}
@@ -373,7 +373,7 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .dhead > .iconbtn{margin:-4px -16px 0 -12px}
 .dname{flex:0 1 auto;min-width:0}
 .dname h1{font-size:28px}
-.dname .addr{margin:2px 0 0;min-height:32px}
+.dname .addr{margin:-4px 0 -4px;min-height:44px}
 .dacts{display:flex;gap:8px;flex-wrap:wrap;padding-top:2px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));max-width:1000px;margin:6px 0 4px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .fact{padding:12px 16px;border-left:1px solid var(--line)}
@@ -406,12 +406,12 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .dview .shead{justify-content:flex-start;gap:10px;padding:8px 14px}
 .dview .vkeys{margin-left:auto;color:#C3C8CC;font-size:13px}
 .dview .pic img{inset:12px 84px;width:calc(100% - 168px);height:calc(100% - 24px)}
-.vnav{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center}
+.vnav{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;border:0;background:rgba(20,35,52,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#fff;display:grid;place-items:center}
 .vnav svg{width:24px;height:24px}
 .vnav.prev{left:16px}
 .vnav.next{right:16px}
 .vnav:disabled{opacity:.25;cursor:default}
-@media (hover:hover){ .vnav:not(:disabled):hover{background:rgba(255,255,255,.24)} }
+@media (hover:hover){ .vnav:not(:disabled):hover{background:rgba(20,35,52,.86)} }
 .vside{flex:none;width:380px;overflow-y:auto;background:var(--page);color:var(--ink);padding:22px 20px 28px}
 .vside h2{font:800 20px/1.2 var(--head);margin:0}
 .vside .vsub{margin:4px 0 14px;color:var(--muted);font-size:14px}
@@ -710,6 +710,47 @@ body.scs-on #qstrip{display:none}
 .addname{min-height:44px;padding:0 12px;border:1px solid var(--primary);border-radius:8px;background:var(--card);color:var(--primary);font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .addname svg{width:17px;height:17px}
 .top .njdesk{margin-left:auto;align-self:center}
+/* perch 17: the photo viewer. On a phone nothing lies over the photo (the stamp sits just under it); the counter ("3 of
+   12 · Before") and the close button are 44px on a soft dark backing, readable on any photo; the photo itself takes
+   the swipes, double taps and pinches (touch-action none on it alone: the page and its scrollers keep manipulation) */
+#viewer .pic{touch-action:none;-webkit-user-select:none;user-select:none}
+#viewer .pic img{transform-origin:0 0;cursor:zoom-in}
+#viewer.zoomed .pic img{cursor:grab}
+#viewer .stamp{position:static;align-self:flex-start;flex:none;margin:8px 12px 0;max-width:calc(100% - 24px)}
+#viewer.vpast .cap{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+/* perch 17, after the review: the stamp, the caption and the buttons are one group (.vfoot): under the photo on a phone
+   held upright, beside it on one held sideways (a short screen), so the photo keeps the height under the head there.
+   A caption with nothing in it takes no room */
+#viewer .vfoot{display:contents}
+#viewer .cap:empty{display:none}
+@media (orientation:landscape) and (max-height:500px){
+  #viewer:not(.dview){display:grid;grid-template-columns:minmax(0,1fr) clamp(184px,30vw,300px);grid-template-rows:auto minmax(0,1fr)}
+  #viewer:not(.dview) > .shead{grid-column:1;grid-row:1;padding-left:max(8px,env(safe-area-inset-left,0px))}
+  #viewer:not(.dview) > .pic{grid-column:1;grid-row:2;margin-left:env(safe-area-inset-left,0px)}
+  #viewer:not(.dview) > .vfoot{grid-column:2;grid-row:1 / 3;display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0}
+  #viewer .vfoot > .stamp{margin:10px 10px 0 0;max-width:none}
+  #viewer .vfoot > .cap{padding:10px 10px 0 0}
+  #viewer .vfoot > .vacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));row-gap:6px;margin-top:auto;padding:10px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+}
+/* perch 17, after the review: a photo waiting to send, at a computer: the computer's viewer, its status and buttons in
+   the side panel */
+.vside .vacts{display:grid;justify-content:normal;padding:0}
+.vside .cap{padding:0;min-height:0}
+/* perch 17, after the review: at a computer the arrows step aside while the photo is zoomed in (the keys still move) */
+#viewer.zoomed .vnav{opacity:0;pointer-events:none}
+#viewer .shead .iconbtn{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+#viewer .vcount{display:inline-block;box-sizing:border-box;min-width:44px;min-height:44px;max-width:calc(100% - 112px);padding:12px 16px;border-radius:22px;background:rgba(0,0,0,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#fff;font:600 15px/20px var(--body);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewer .vcount b{font:700 15.5px/20px var(--body)}
+#viewer .vcount.two{padding:4px 16px}
+#viewer .vcount.two b,#viewer .vcount.two small{display:block;overflow:hidden;text-overflow:ellipsis}
+#viewer .vcount.two small{font:600 12.5px/16px var(--body);color:#E3E7EB}
+.dview .shead .vcount{max-width:none}
+/* perch 17: a Recents or Updates group's heading opens the client; its photos open the viewer */
+.rec button.l1{width:100%;min-height:44px;border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:8px}
+.rec .l1 .l1t{display:block;flex:1;min-width:0}
+.rec .l1 > svg{flex:none;width:18px;height:18px;color:var(--muted)}
+/* perch 17: a past job's photos open the viewer */
+button.pimg{width:100%;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:zoom-in}
 </style>
 </head>
 <body>
@@ -719,7 +760,7 @@ body.scs-on #qstrip{display:none}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 16 · new job from the camera · 2026-12-05';
+var PERCH_BUILD = 'perch 17 · back button and photo viewer · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1008,7 +1049,7 @@ function deskTop(){
     '<span class="dday">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</span>' +
     '</header>';
 }
-function closeOver(keepShot){ njHistOff(); if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
+function closeOver(keepShot){ if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
 /* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
    The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
    (at a computer the Team-only chat). Only the sheet's X and Esc close it. Every other sheet still closes on a tap
@@ -1021,13 +1062,171 @@ function scrim(){ var s = document.createElement('div'); s.className = 'scrim'; 
    comes back from Maps) opens the sheet again (see boot()), and so does a Back after a reload that the browser makes
    by loading the page again; once the sheet is closed, the entry under it is a plain one again */
 var SCGUARD = false, SCPID = '';
-function scGuard(pid){ if(SCGUARD) return; SCPID = pid || ''; try{ var st = { perchShow: 1, pid: SCPID }; history.replaceState(st, ''); history.pushState(st, ''); SCGUARD = true; }catch(e){} }
-function scUnguard(){ if(!SCGUARD) return; SCGUARD = false; try{ if(history.state && history.state.perchShow) history.back(); }catch(e){} }
+function scGuard(pid){ if(SCGUARD) return; SCPID = pid || ''; hShowAt(); try{ var st = { perchShow: 1, pid: SCPID }; history.replaceState(st, ''); history.pushState(st, ''); SCGUARD = true; }catch(e){} }
+function scUnguard(){ if(!SCGUARD) return; SCGUARD = false; try{ if(history.state && history.state.perchShow){ hSelfBack(); history.back(); } }catch(e){} }
 function scBack(){ try{ var st = history.state; return st && st.perchShow ? String(st.pid || '') : null; }catch(e){ return null; } }
 window.addEventListener('popstate', function(){
   var open = !!document.querySelector('#pick.scs') || document.body.classList.contains('scs-on');
   if(SCGUARD && open){ try{ history.pushState({ perchShow: 1, pid: SCPID }, ''); }catch(e){} return; }
-  SCGUARD = false; try{ if(!open && history.state && history.state.perchShow) history.replaceState(null, ''); }catch(e){} });
+  SCGUARD = false; try{ if(!open && history.state && history.state.perchShow) hShown(); }catch(e){} });
+/* ---- perch 17 (5 Dec 2026): Back steps through Perch. Every screen has a history entry, and every layer opened over it
+   (the menu, a sheet, the New job form inside the chooser, the photo viewer, Before and after) one more above it, so
+   Android's Back, iOS's swipe back and the browser's Back close the top-most layer first, then go screen by screen (a
+   photo, its gallery, the client, where the client was opened from), then Home; only from Home can Back leave Perch.
+   A layer closed any other way (its X, Esc, a tap outside, a button) takes its own entry off again, so Back never
+   needs two presses, and going to a screen already in the history steps back to it instead of piling entries up. The
+   page's address never changes; ?p= gets a Home entry under the client it opens. Show a customer keeps its own entries
+   (perch 13g): while it is open, and while its X takes its entry off, this waits. History moves are asynchronous, so
+   Perch waits for one of its own (HEXP) before making the next. Each entry holds { perch: 17, n: its depth, s: the
+   screen, o: the layer or '' } ---- */
+var HB = 0, HOV = [], HS = [], HKEY = '', HINIT = false, HEXP = -1, HEXPT = null, HSC = false, HSCT = null, HPIN = false, PSN = -1, HLAST = '';
+function hDesc(){
+  if(S.pid && document.querySelector('#app > main[data-opening]')) return { v: 'profile', pid: S.pid, from: S.from };   /* a client opening */
+  var v = S.view || 'home', d = { v: v };
+  if(v === 'profile' || v === 'gallery' || v === 'chat'){ d.pid = S.pid; d.from = S.from; if(v === 'gallery') d.gm = S.gmode; }
+  else if(v === 'pastjob'){ d.ppid = S.ppid; d.pfrom = S.pfrom; d.from = S.from; }
+  else if(v === 'soon') d.soon = S.soon;
+  return d;
+}
+function hKeyOf(d){ return d ? [d.v, d.pid || '', d.ppid || '', d.soon || ''].join(':') : ''; }
+function hHold(){ return SCGUARD || HSC || scOpen(); }
+function hLive(){
+  if(!S.user || !app.firstChild || document.querySelector('#app .signin') || document.querySelector('#app [data-retry="clients"]')) return false;
+  var e = document.querySelector('#app > main > .empty:only-child'); return !(e && /^Loading clients/.test(e.textContent || ''));
+}
+/* the layers open, bottom to top; Show a customer and a Before and after opened from it keep to themselves */
+function hOv(){
+  var o = [], p = document.getElementById('pick'), c = document.getElementById('cmp');
+  if(document.getElementById('drawer')) o.push('drawer');
+  if(p && !p.classList.contains('scs')){ o.push('pick'); if(NJ && !NJ.only && document.getElementById('njAddr')) o.push('form'); }
+  if(document.getElementById('viewer')) o.push('viewer');
+  if(c && !c.hasAttribute('data-cust')) o.push('cmp');
+  return o;
+}
+function hRep(){ if(HOV.length) return; var s = { perch: 17, n: HB, s: HS[HB] || { v: 'home' }, o: '' }, j = JSON.stringify(s); if(j === HLAST) return; HLAST = j; try{ history.replaceState(s, ''); }catch(e){} }
+function hPush(o){ var s = { perch: 17, n: HB + HOV.length, s: HS[HB] || { v: 'home' }, o: o || '' }; HLAST = JSON.stringify(s); try{ history.pushState(s, ''); }catch(e){} }
+function hInit(d, k){
+  var st = null; try{ st = history.state; }catch(e){}
+  HINIT = true; HB = st && st.perch ? Math.max(0, +st.n || 0) : 0; HOV = []; HS = []; HS[HB] = d; HKEY = k; HLAST = ''; hRep();
+}
+function hGo(t){
+  var c = HB + HOV.length; if(t >= c) return;
+  HEXP = t; clearTimeout(HEXPT);
+  /* a move that never lands is given up after 1.5 s, and the history is read again from where it is */
+  HEXPT = setTimeout(function(){ if(HEXP !== t) return; HEXP = -1; HINIT = false; HOV = []; hSync(); }, 1500);
+  try{ history.go(t - c); }catch(e){ HEXP = -1; clearTimeout(HEXPT); }
+}
+function hLand(st){
+  var t = HEXP; HEXP = -1; clearTimeout(HEXPT);
+  if(t <= HB){ HB = t; HOV = []; HS.length = t + 1; var d = HS[t] || st.s || { v: 'home' }; HS[t] = d; HKEY = hKeyOf(d); }
+  else HOV = HOV.slice(0, t - HB);
+  HLAST = JSON.stringify(st); hSync();
+}
+function hSync(){
+  if(HEXP >= 0 || hHold() || !hLive()) return;   /* hLand, the X of Show a customer or the next screen calls again */
+  var d = hDesc(), k = hKeyOf(d), opening = !!document.querySelector('#app > main[data-opening]');
+  if(!HINIT) hInit(d, k);
+  if(k !== HKEY && !HPIN){
+    var j = -1; for(var i = HB - 1; i >= 0; i--) if(HS[i] && hKeyOf(HS[i]) === k){ j = i; break; }
+    if(j >= 0){ HS[j] = d; return hGo(j); }   /* back to it */
+    var c = HB + HOV.length;
+    if(c > HB + 1) return hGo(HB + 1);
+    if(c === HB + 1){ HB++; HOV = []; HS.length = HB; HS[HB] = d; HKEY = k; HLAST = ''; hRep(); }   /* the layer that closed with the move hands its entry on */
+    else { HB++; HS.length = HB; HS[HB] = d; HKEY = k; hPush(''); }
+  } else { HS[HB] = d; HKEY = k; if(!opening) HPIN = false; hRep(); }
+  hOvSync();
+}
+function hOvSync(){
+  var D = hOv(), p = 0; while(p < D.length && p < HOV.length && D[p] === HOV[p]) p++;
+  if(HOV.length > p) return hGo(HB + p);
+  while(HOV.length < D.length){ HOV.push(D[HOV.length]); hPush(HOV[HOV.length - 1]); }
+}
+function hClose(k){
+  if(k === 'viewer') return closeViewer();
+  if(k === 'cmp') return closeCompare();
+  var sh = document.getElementById('pick');
+  if(k === 'form'){ if(sh && NJ && !NJ.only) njList(sh, true); return; }
+  if(k === 'pick'){ if(sh && sh.classList.contains('scs')) return; if(NJ){ NJ.seq++; NJ = null; } return closeOver(); }
+  if(k === 'drawer'){ closeOver(); var mb = document.getElementById('menuBtn'); if(mb) try{ mb.focus(); }catch(e){} }
+}
+/* a screen brought back by Back or Forward: its own entry is kept while it opens (HPIN) */
+function hShow(d){
+  if(!S.user) return;   /* after the review: never a signed-in screen with nobody signed in */
+  var v = d.v, has = function(id){ return S.clients.some(function(x){ return x.id === id; }); };
+  if(v === 'profile' || v === 'gallery' || v === 'chat'){
+    if(!d.pid || !has(d.pid)) return go('home');
+    if(d.from) S.from = d.from;
+    if(S.pid === d.pid){ if(v === 'gallery'){ S.gmode = d.gm === 'shot' ? 'shot' : 'day'; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); } return v === 'chat' ? renderChat() : renderProfile(); }
+    return openClient(d.pid);
+  }
+  /* a past job comes back without its Admin details (those open only from the Past jobs list, perch 13e/13f) */
+  if(v === 'pastjob'){ if(d.ppid == null) return go('past'); S.ppid = d.ppid; S.pfrom = d.pfrom || 'past'; S.plist = false; if(d.from) S.from = d.from; return go('pastjob'); }
+  if(v === 'soon') return go('soon', d.soon);
+  return go(['list', 'map', 'recents', 'past', 'took', 'home'].indexOf(v) !== -1 ? v : 'home');
+}
+function hUser(st){
+  if(HEXP >= 0){ HEXP = -1; clearTimeout(HEXPT); }
+  if(!HINIT) return;
+  var ours = !!(st && st.perch), t = ours ? Math.max(0, +st.n || 0) : 0, c = HB + HOV.length, d;
+  HLAST = st ? JSON.stringify(st) : '';
+  if(t > c){   /* Forward to an entry left above: that screen again (a layer's entry brings back its screen only) */
+    while(HOV.length) hClose(HOV.pop());
+    HB = t; d = (ours && st.s) || { v: 'home' }; HS[t] = d; HKEY = hKeyOf(d); HPIN = true;
+    if(ours && st.o){ HLAST = ''; hRep(); }
+    return hShow(d);
+  }
+  while(HOV.length && HB + HOV.length > t) hClose(HOV.pop());   /* the top-most layer first */
+  if(t < HB){
+    d = (ours && st.s) || HS[t] || { v: 'home' };
+    /* an entry for the screen already showing (left over from a reload) is passed over, so one Back always changes something */
+    if(t > 0 && hKeyOf(d) === HKEY){ HB = t; HOV = []; HS.length = t + 1; HS[t] = d; try{ history.back(); }catch(e){} return; }
+    HB = t; HOV = []; HS.length = t + 1; HS[t] = d; HKEY = hKeyOf(d); HPIN = true; hShow(d);
+  }
+}
+/* the deep link (?p=): Home goes under the client it opens (after a reload, the entry it reloaded on stays) */
+function hRoot(){
+  var st = null; try{ st = history.state; }catch(e){} var mine = !!(st && st.perch);
+  HINIT = true; HB = mine ? Math.max(0, +st.n || 0) : 0; HOV = []; HS = []; HS[HB] = (mine && st.s) || { v: 'home' }; HKEY = hKeyOf(HS[HB]); HLAST = ''; hRep();
+}
+/* Show a customer: where its entries sit, kept for a reload; when its X takes its entry off, the entry under it is a
+   plain screen entry again */
+function hShowAt(){ if(!HINIT) return; PSN = HB + HOV.length; try{ sessionStorage.setItem('perch.psn', String(PSN)); }catch(e){} }
+function hShown(){
+  if(!S.user) return;
+  var n = PSN; if(n < 0){ try{ n = parseInt(sessionStorage.getItem('perch.psn') || '', 10); }catch(e){} }
+  if(!(n >= 0)) n = S.view === 'home' ? 0 : 1;
+  HINIT = true; HB = n; HOV = []; HS.length = n + 1; HS[n] = hDesc(); HKEY = hKeyOf(HS[n]); HLAST = ''; hRep();
+}
+function hSelfBack(){ HSC = true; clearTimeout(HSCT); HSCT = setTimeout(function(){ if(!HSC) return; HSC = false; hSync(); }, 1500); }
+/* after the review: Sign out ends the person's history. The entries of their screens are emptied as they are reached
+   and Back goes on down to Perch's first entry, so the next Back leaves Perch and neither Back nor Forward brings a
+   signed-in screen back. A move already on its way lands in the popstate below, which goes on down from there */
+function hOut(){
+  var st = null; try{ st = history.state; }catch(e){}
+  var pend = HEXP >= 0;
+  HINIT = false; HB = 0; HOV = []; HS = []; HKEY = ''; HEXP = -1; clearTimeout(HEXPT); HSC = false; clearTimeout(HSCT); HPIN = false; PSN = -1; HLAST = '';
+  try{ sessionStorage.removeItem('perch.psn'); }catch(e){}
+  try{ history.replaceState(null, ''); }catch(e){}
+  if(!pend && st && st.perch && +st.n > 0) try{ history.go(-(+st.n)); }catch(e){}
+}
+window.addEventListener('popstate', function(e){
+  var st = e.state;
+  /* after the review: nobody signed in, or the sign-in on screen: no screen is drawn; an entry of a screen is emptied
+     and Back goes on down to Perch's first entry */
+  if(!S.user || document.querySelector('#app .signin')){
+    if(document.querySelector('#app .signin')){ try{ history.replaceState(null, ''); }catch(_r){} if(st && st.perch && +st.n > 0) try{ history.go(-(+st.n)); }catch(_g){} }
+    return;
+  }
+  if(HSC){ HSC = false; clearTimeout(HSCT); return hSync(); }
+  /* Show a customer's own entries (perch 13g). One left behind by a reload, reached with Back once the sheet is closed,
+     is a plain entry again (hShown) for the screen already showing, so Back goes on past it */
+  if(st && st.perchShow){ if(HINIT && !SCGUARD && !scOpen() && HB > 0) try{ history.back(); }catch(e){} return; }
+  if(SCGUARD || scOpen()) return;
+  if(HEXP >= 0 && st && st.perch && +st.n === HEXP) return hLand(st);
+  hUser(st);
+});
+['click', 'keydown', 'input'].forEach(function(t){ document.addEventListener(t, function(){ HPIN = false; }, true); });
+try{ var HMO = new MutationObserver(function(){ hSync(); }); HMO.observe(app, { childList: true }); HMO.observe(document.body, { childList: true }); }catch(_h){}
 /* perch 9: one menu, two homes - the slide-out drawer on a phone, a fixed side panel at a desk.
    perch 16, from perch 10a and 10b (Theo, 5 Dec: "there shouldn't be a list of clients on the menu bar", and at his
    computer "No list of clients and addresses"): the menu is the menu on every screen; the full list, its sorting and
@@ -1253,8 +1452,8 @@ function updatesHtml(n){
   var rec = recAll(), tail = S.recents != null ? '' : S.lerr.recents ? failHtml('recents', 'Couldn’t load the updates.') : '<div class="empty" style="padding:22px 8px">Loading…</div>';
   if(!rec || !rec.length) return tail || '<div class="empty" style="padding:22px 8px">No photos yet.</div>';
   return rec.slice(0, n).map(function(g){ var p = byId[g.pid] || {};
-    return '<section class="card rec"><div class="l1"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><div><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, agoShort(g.at)].filter(Boolean).join(' \u00b7 ')) + '</small></div></div>' +
-      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc((p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
+    return '<section class="card rec"><button type="button" class="l1" data-pid="' + esc(g.pid) + '"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><span class="l1t"><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, agoShort(g.at)].filter(Boolean).join(' \u00b7 ')) + '</small></span>' + ICON.chev + '</button>' +
+      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
 }
 async function ensureCovers(){
   var need = []; homeClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
@@ -1508,8 +1707,8 @@ function renderRecents(){
   var rec = recAll(), tail = S.recents != null ? '' : (S.lerr.recents ? failHtml('recents', 'Couldn’t load Recents.') : '<div class="empty">Loading…</div>');
   var body = !rec || !rec.length ? (tail || '<div class="empty">No photos yet.</div>') :
     rec.map(function(g){ var p = byId[g.pid] || {};
-      return '<section class="card rec"><div class="l1"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><div><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</small></div><time>' + esc(agoShort(g.at)) + '</time></div>' +
-        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc((p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
+      return '<section class="card rec"><button type="button" class="l1" data-pid="' + esc(g.pid) + '"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><span class="l1t"><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</small></span><time>' + esc(agoShort(g.at)) + '</time>' + ICON.chev + '</button>' +
+        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
   app.innerHTML = '<main class="wrap"><div class="top"><h1>Recents</h1></div><div id="rec">' + body + '</div></main>' + tabbar();
 }
 function renderSoon(){
@@ -1529,8 +1728,10 @@ function openJobSheet(){
 }
 function renderViewer(id, focusId){
   if(String(id).indexOf('q:') === 0) return qViewer(String(id).slice(2));   /* perch 15: a photo waiting to send */
-  var fx = function(x){ return String(x.id) === String(id); }, ph = (S.filt !== 'all' && S.fp ? S.fp.find(fx) : null) || S.photos.find(fx) || S.shotRows.find(fx); if(!ph) return;
-  var shotLabel = ''; if(ph.shot_key){ var cl = S.clients.find(function(x){ return x.id === S.pid; }); (shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0] || {}).label && (shotLabel = shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0].label); }
+  if(!VSET) VSET = { kind: 'job' };
+  if(VSET.kind === 'past') return vPast(id, focusId);   /* perch 17: a past job's photos */
+  var fx = function(x){ return String(x.id) === String(id); }, ph = (VSET.rows ? VSET.rows.find(fx) : null) || (S.filt !== 'all' && S.fp ? S.fp.find(fx) : null) || S.photos.find(fx) || S.shotRows.find(fx); if(!ph) return;
+  var shotLabel = ''; if(ph.shot_key){ var cl = S.clients.find(function(x){ return x.id === (ph.project_id || S.pid); }); (shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0] || {}).label && (shotLabel = shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0].label); }
   var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo');
   var lib = ph.source === 'library', when = ph.taken_at || ph.created_at;
   el.dataset.ph = String(ph.id);
@@ -1540,20 +1741,192 @@ function renderViewer(id, focusId){
     : '<b>' + (ph.taken_at ? ICON.lock : '') + esc(new Date(when).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</b>' +
       (ph.lat != null ? esc(Math.abs(Number(ph.lat)).toFixed(4) + (ph.lat >= 0 ? ' N, ' : ' S, ') + Math.abs(Number(ph.lng)).toFixed(4) + (ph.lng >= 0 ? ' E' : ' W')) + (ph.place_accuracy_m ? ' · within ' + Math.round(ph.place_accuracy_m) + ' m' : '') + '<br>' : '') +
       (ph.received_at ? 'received ' + esc(new Date(ph.received_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + ' · ' : '') + esc(whoOf(ph));
-  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button><b>' + (vPos(ph) || esc(shotLabel || 'Photo')) + '</b><span style="width:44px"></span></div>' +
-    '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div></div>' +
+  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + vHead(ph, shotLabel) + '<span style="width:44px"></span></div>' +
+    '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"></div><div class="vfoot"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div>' +
     '<div class="cap">' + esc(ph.caption || shotLabel || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>' +
     '<div class="vacts"><button class="vact" id="vShare">' + ICON.share + 'Share clean</button><button class="vact" id="vChat">' + ICON.chat + 'Chat</button><button class="vact soon" data-soon="Adding to a report" aria-disabled="true">' + ICON.doc + 'Report</button>' +
-    '<button class="vact soon" data-soon="Showcase" aria-disabled="true">' + ICON.star + 'Showcase</button><button class="vact soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button></div>';
+    '<button class="vact soon" data-soon="Showcase" aria-disabled="true">' + ICON.star + 'Showcase</button><button class="vact soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button></div></div>';
   document.body.appendChild(el);
   document.getElementById('vClose').onclick = closeViewer;
   document.getElementById('vShare').onclick = function(){ shareClean(ph); };
-  document.getElementById('vChat').onclick = function(){ el.remove(); chatAbout(ph.id); };
+  document.getElementById('vChat').onclick = function(){ vChatAbout(el, ph); };
   el.addEventListener('click', function(e){ var t = e.target.closest('[data-soon]'); if(t) toast(soonSay(t.dataset.soon)); });
   document.getElementById('vClose').focus();
+  vDone(el);
 }
 /* perch 14: where a photo sits in what is shown: the filter's photos when one is on, else the whole job */
 function vPos(ph){ var on = S.filt !== 'all', l = shownRows(), i = l.indexOf(ph); return i === -1 ? '' : (i + 1) + ' of ' + ((on ? S.ftotal : S.total) + qCount(S.pid, S.filt, on ? S.fgen : S.pgen, on ? S.fp : S.photos)); }
+/* ---- perch 17 (5 Dec 2026): the viewer moves through the photos it was opened from (VSET): the job's photos as the page
+   shows them (By day with its filter, By shot, the photos waiting to send among them), Recents or Home's Updates, the
+   job chat's photos, or a past job's. A counter says where ("3 of 12 · Before"); a swipe sideways on a touch screen or
+   the arrow keys at a computer move; a double tap (a click at a computer) zooms in on the display copy (never the
+   original) at that spot, a second one zooms out, two fingers pinch; the next and previous photos are loaded ahead ---- */
+var VSET = null, VPRE = [];
+function vList(){ return VSET && VSET.rows ? VSET.rows : viewerList(); }
+function vIndex(id, l){
+  l = l || vList(); var s = String(id), k;
+  for(k = 0; k < l.length; k++) if(String(l[k].id) === s) return k;
+  /* after the review: a waiting photo that landed while it was open has its place where its saved row now is (the row's
+     files are named after the waiting photo's id) */
+  if(s.indexOf('q:') === 0 && s.length > 2){ var tag = '/' + s.slice(2) + '.';
+    for(k = 0; k < l.length; k++) if(String(l[k].storage_path || '').indexOf(tag) !== -1 || String(l[k].original_path || '').indexOf(tag) !== -1) return k; }
+  return -1;
+}
+/* after the review: at the last photo loaded, the job's set (By day, with or without a filter) has more to read */
+function vHasMore(){
+  if(!VSET || VSET.kind !== 'job' || VSET.rows || S.gmode === 'shot' || !S.pid) return false;
+  var on = S.filt !== 'all', fl = on ? (S.fp || []) : S.photos;
+  return !!fl.length && (on ? S.ftotal : S.total) > fl.length;
+}
+/* ... and the viewer reads the next page itself (what the gallery's Earlier button does), then moves on to it */
+var VMORE = null;
+function vMore(v){
+  if(VMORE || !vHasMore()) return;
+  var fk = S.filt, on = fk !== 'all', fl = on ? S.fp : S.photos, pid = S.pid, set = VSET, id = v.dataset.ph;
+  toast('Loading earlier photos…');
+  VMORE = withTimeout(on ? loadFilt(pid, fk, fl[fl.length - 1].created_at) : loadPhotos(pid, fl[fl.length - 1].created_at))
+    .then(function(){ return true; }, function(){ toast('Could not load earlier photos. Try again.'); return false; })
+    .then(function(got){
+      VMORE = null;
+      if(S.pid !== pid || S.filt !== fk) return;
+      if(S.view === 'gallery') renderGallery(); else galPaint();
+      var w = document.getElementById('viewer'); if(!got || !w || VSET !== set || w.dataset.ph !== id) return;   /* a failed read waits for the next swipe */
+      viewerMove(1);
+    });
+}
+function vWord(ph, shotLabel){
+  if(VSET && VSET.kind === 'past') return ph.label || '';
+  if(VSET && VSET.kind !== 'job') return VSET.label || '';
+  if(S.gmode === 'shot') return shotLabel || 'By shot';
+  return S.filt === 'insp' ? 'Inspection' : MARKS[S.filt] || '';
+}
+function vNum(ph){
+  if(VSET && VSET.kind !== 'job'){ var i = vIndex(ph.id); return i === -1 ? '' : (i + 1) + ' of ' + VSET.rows.length; }
+  if(S.gmode === 'shot'){ var l = viewerList(), j = vIndex(ph.id, l); return j === -1 ? '' : (j + 1) + ' of ' + l.length; }
+  return vPos(ph);
+}
+function vLab(ph, shotLabel){ var w = vWord(ph, shotLabel); return w ? '<span class="vword"> · ' + esc(w) + '</span>' : ''; }
+function vHead(ph, shotLabel){ var num = vNum(ph); return '<span class="vcount" id="vCount"><b>' + (num || esc(shotLabel || 'Photo')) + '</b>' + (num ? vLab(ph, shotLabel) : '') + '</span>'; }
+function vQHead(ph, head){ var num = vNum(ph), w = num ? vWord(ph, '') : ''; return '<span class="vcount two" id="vCount"><b>' + esc(head) + '</b>' + (num ? '<small>' + esc(num + (w ? ' · ' + w : '')) + '</small>' : '') + '</span>'; }
+/* the set a tapped photo belongs to */
+function vFrom(t){
+  if(t && t.closest && t.closest('.mph')){
+    var seen = {}, rows = [];
+    S.chat.forEach(function(m){ if(m.photo_id == null || seen[String(m.photo_id)]) return; var ph = chatPhotoOf(m.photo_id); if(!ph) return; seen[String(m.photo_id)] = 1; rows.push(ph); });
+    VSET = { kind: 'chat', rows: rows, label: 'Chat', from: t };
+  } else VSET = { kind: 'job', from: t };
+}
+function vOpenRec(t){
+  var box = t.closest('#rec,#hupd') || document, by = {};
+  (recAll() || []).forEach(function(g){ g.rows.forEach(function(x){ by[String(x.id)] = x; }); });
+  var rows = [].map.call(box.querySelectorAll('[data-rec]'), function(b){ return by[b.getAttribute('data-rec')]; }).filter(Boolean);
+  VSET = { kind: 'rec', rows: rows, label: box.id === 'hupd' ? 'Updates' : 'Recents', from: t };
+  renderViewer(t.getAttribute('data-rec'));
+}
+function vOpenPast(t){
+  var r = pastById(S.ppid); if(!r) return;
+  var rows = stripPhotos(r).map(function(x, k){ return { id: 'pj:' + k, _src: pastSrc(x.path) || pastThumb(x.path), _alt: pastThumb(x.path), label: x.label || 'Photo', when: photoWhen(r, x) }; }).filter(function(x){ return !!x._src; });
+  VSET = { kind: 'past', rows: rows, label: '', from: t };
+  renderViewer('pj:' + t.getAttribute('data-pjph'));
+}
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-rec],[data-pjph]') : null; if(!t || !S.user) return;
+  if(t.hasAttribute('data-rec')) return vOpenRec(t);
+  vOpenPast(t);
+});
+/* Chat about a photo of another client (from Recents): that client opens first */
+function vChatAbout(el, ph){
+  el.remove(); VSET = null;
+  var pid = ph.project_id;
+  if(pid && pid !== S.pid && S.clients.some(function(x){ return x.id === pid; })){
+    S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list';
+    return Promise.resolve(openClient(pid)).then(function(){ if(S.pid === pid) chatAbout(ph.id); });
+  }
+  chatAbout(ph.id);
+}
+/* a past job's photo, large: its label and when it was taken; at a computer with the arrows and a side panel */
+function vPast(id, focusId){
+  var l = VSET.rows, ph = l.filter(function(x){ return x.id === String(id); })[0]; if(!ph) return;
+  var i = l.indexOf(ph), desk = isDesk(), r = pastById(S.ppid) || {};
+  var el = document.createElement('section'); el.className = 'sheet ' + (desk ? 'dview' : 'vpast'); el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo'); el.dataset.ph = ph.id;
+  var head = '<span class="vcount" id="vCount"><b>' + (i + 1) + ' of ' + l.length + '</b>' + vLab(ph, '') + '</span>';
+  var img = '<img src="' + esc(ph._src) + '"' + (ph._alt && ph._alt !== ph._src ? ' data-full="' + esc(ph._alt) + '" onerror="' + IMGERR + '"' : '') + ' alt="' + esc(ph.label + ' photo') + '">';
+  if(desk) el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button>' + head + '<span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span></div>' +
+      '<div class="pic">' + img + '<button class="vnav prev" id="vPrev" aria-label="Previous photo"' + (i > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>' +
+      '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i < l.length - 1 ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
+    '<aside class="vside" aria-label="Photo details"><h2>' + esc(ph.label) + '</h2><p class="vsub">' + esc([r.street, r.city].filter(Boolean).join(' · ')) + '</p>' +
+      '<dl>' + (ph.when ? '<dt>Taken</dt><dd>' + esc(ph.when) + '</dd>' : '') + '</dl></aside>';
+  else el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + head + '<span style="width:44px"></span></div>' +
+    '<div class="pic">' + img + '</div><div class="vfoot"><div class="cap">' + esc([ph.label, ph.when].filter(Boolean).join(' · ')) + '</div></div>';
+  document.body.appendChild(el);
+  document.getElementById('vClose').onclick = closeViewer;
+  if(desk){ document.getElementById('vPrev').onclick = function(){ viewerMove(-1); }; document.getElementById('vNext').onclick = function(){ viewerMove(1); }; }
+  var f = focusId && document.getElementById(focusId); (f && !f.disabled ? f : document.getElementById('vClose')).focus();
+  vDone(el);
+}
+/* every viewer, once drawn: its gestures, and the photos either side of it loaded ahead (their display copies) */
+function vDone(el){
+  vWire(el);
+  var l = vList(), i = vIndex(el.dataset.ph, l); if(i === -1) return;
+  [l[i + 1], l[i - 1]].forEach(function(x){
+    var u = x && x._src; if(!u || VPRE.some(function(p){ return p.u === u; })) return;
+    var im = new Image(); im.decoding = 'async'; im.src = u; VPRE.push({ u: u, im: im }); if(VPRE.length > 16) VPRE.shift(); });
+}
+function vWire(el){
+  var pic = el.querySelector('.pic'), img = pic && pic.querySelector('img'); if(!img) return;
+  img.draggable = false;
+  var z = { s: 1, x: 0, y: 0 }, pts = {}, st = null, pinch = null, last = null;
+  var paint = function(anim){ img.style.transition = anim ? 'transform .18s ease-out' : 'none';
+    img.style.transform = z.s > 1.001 || z.x || z.y ? 'translate(' + z.x.toFixed(1) + 'px,' + z.y.toFixed(1) + 'px) scale(' + z.s.toFixed(3) + ')' : ''; el.classList.toggle('zoomed', z.s > 1.01); };
+  /* the photo's own rectangle in the img box (object-fit: contain); the zoom keeps it covering the box or centred */
+  var fit = function(){ var W = img.offsetWidth, H = img.offsetHeight, nw = img.naturalWidth || W, nh = img.naturalHeight || H, k = Math.min(W / nw, H / nh) || 1, w = nw * k, h = nh * k; return { W: W, H: H, w: w, h: h, ox: (W - w) / 2, oy: (H - h) / 2 }; };
+  var clamp = function(){ var f = fit(), s = z.s;
+    z.x = s * f.w <= f.W ? (f.W - s * f.w) / 2 - s * f.ox : Math.min(-s * f.ox, Math.max(f.W - s * (f.ox + f.w), z.x));
+    z.y = s * f.h <= f.H ? (f.H - s * f.h) / 2 - s * f.oy : Math.min(-s * f.oy, Math.max(f.H - s * (f.oy + f.h), z.y)); };
+  var origin = function(){ var r = pic.getBoundingClientRect(); return { x: r.left + img.offsetLeft, y: r.top + img.offsetTop }; };
+  var zoomAt = function(cx, cy, s2){ var o = origin(), lx = (cx - o.x - z.x) / z.s, ly = (cy - o.y - z.y) / z.s; z.s = s2; z.x = cx - o.x - s2 * lx; z.y = cy - o.y - s2 * ly; clamp(); };
+  var toggle = function(cx, cy){ if(z.s > 1.01){ z.s = 1; z.x = 0; z.y = 0; } else { var f = fit(), nat = img.naturalWidth && f.w ? img.naturalWidth / f.w : 2; zoomAt(cx, cy, Math.max(2, Math.min(4, nat))); } paint(true); };
+  pic.addEventListener('pointerdown', function(e){
+    if(e.target && e.target.closest && e.target.closest('button')) return;
+    if(e.pointerType === 'mouse'){ if(e.button) return; e.preventDefault(); }
+    pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try{ pic.setPointerCapture(e.pointerId); }catch(_e){}
+    var ids = Object.keys(pts);
+    if(ids.length === 2){ var a = pts[ids[0]], b = pts[ids[1]], o = origin(), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: z.s, lx: (mx - o.x - z.x) / z.s, ly: (my - o.y - z.y) / z.s }; st = null; last = null; return; }
+    if(ids.length > 2) return;
+    /* a swipe that starts at the screen's edge is the phone's own (iOS's swipe back) */
+    st = { x: e.clientX, y: e.clientY, zx: z.x, zy: z.y, moved: false, mouse: e.pointerType === 'mouse', edge: e.clientX < 24 || e.clientX > window.innerWidth - 24 };
+  });
+  pic.addEventListener('pointermove', function(e){
+    if(!pts[e.pointerId]) return;
+    pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(pts);
+    if(pinch && ids.length >= 2){ var a = pts[ids[0]], b = pts[ids[1]], o = origin(), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, s2 = Math.max(1, Math.min(5, pinch.s * (Math.hypot(a.x - b.x, a.y - b.y) || 1) / pinch.d));
+      z.s = s2; z.x = mx - o.x - s2 * pinch.lx; z.y = my - o.y - s2 * pinch.ly; clamp(); paint(false); return; }
+    if(!st) return;
+    var dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if(!st.moved && Math.abs(dx) + Math.abs(dy) > 8) st.moved = true;
+    if(z.s > 1.01){ z.x = st.zx + dx; z.y = st.zy + dy; clamp(); paint(false); return; }
+    if(!st.mouse && !st.edge && Math.abs(dx) > Math.abs(dy)){ img.style.transition = 'none'; img.style.transform = 'translateX(' + Math.round(dx * 0.6) + 'px)'; }
+  });
+  var up = function(e){
+    if(!pts[e.pointerId]) return;
+    delete pts[e.pointerId];
+    if(pinch){ if(Object.keys(pts).length < 2){ pinch = null; st = null; if(z.s < 1.05){ z.s = 1; z.x = 0; z.y = 0; } paint(true); } return; }
+    var s0 = st; st = null; if(!s0) return;
+    var dx = e.clientX - s0.x, dy = e.clientY - s0.y, flat = z.s <= 1.01;
+    if(e.type === 'pointercancel'){ if(flat) paint(true); return; }
+    if(flat && !s0.mouse && !s0.edge && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.2 && viewerMove(dx < 0 ? 1 : -1)) return;
+    if(flat && s0.moved){ paint(true); return; }
+    if(s0.moved) return;
+    if(s0.mouse) return toggle(e.clientX, e.clientY);
+    var now = Date.now();
+    if(last && now - last.t < 320 && Math.abs(e.clientX - last.x) < 40 && Math.abs(e.clientY - last.y) < 40){ last = null; toggle(e.clientX, e.clientY); }
+    else last = { t: now, x: e.clientX, y: e.clientY };
+  };
+  pic.addEventListener('pointerup', up); pic.addEventListener('pointercancel', up);
+}
 /* "Share clean": the display copy, which was re-drawn on a canvas and so carries no location
    or camera details inside the file, and no stamp. */
 /* perch 12: the order the photos are shown in, so the viewer's arrows follow the page */
@@ -1565,33 +1938,36 @@ function viewerList(){
   return out;
 }
 function viewerMove(d){
-  var v = document.getElementById('viewer'); if(!v) return;
-  var list = viewerList(), i = -1; list.forEach(function(x, k){ if(i === -1 && String(x.id) === v.dataset.ph) i = k; });
-  var nx = i === -1 ? null : list[i + d]; if(!nx) return;
+  var v = document.getElementById('viewer'); if(!v) return false;
+  var list = vList(), i = vIndex(v.dataset.ph, list);   /* perch 17: the set the photo was opened from */
+  var nx = i === -1 ? null : list[i + d];
+  if(!nx){ if(d > 0 && i !== -1 && i === list.length - 1) vMore(v); return false; }   /* the last one loaded: the next page */
   v.remove(); renderViewer(nx.id, d > 0 ? 'vNext' : 'vPrev');
+  return !!document.getElementById('viewer');
 }
 function closeViewer(){
   var v = document.getElementById('viewer'); if(!v) return;
-  var id = v.dataset.ph; v.remove();
+  var id = v.dataset.ph, vs = VSET; v.remove(); VSET = null;
   var t = id && document.querySelector('#gal [data-ph="' + String(id).replace(/["\\]/g, '') + '"]'); if(t) try{ t.focus(); }catch(e){}
+  if(!t && vs && vs.from && document.body.contains(vs.from)) try{ vs.from.focus(); }catch(e){}
 }
 /* perch 12: the viewer at a computer - the photo large, with a details panel: proof, place, who, the shot,
    and the team's notes on this photo. Arrow keys move, Esc closes. */
 function viewerDesk(el, ph, shotLabel, lib, focusId){
-  var list = viewerList(), i = -1; list.forEach(function(x, k){ if(i === -1 && String(x.id) === String(ph.id)) i = k; });
-  var n = S.gmode === 'shot' ? list.length : (S.filt === 'all' ? S.total : S.ftotal) + qCount(S.pid, S.filt, S.filt === 'all' ? S.pgen : S.fgen, S.filt === 'all' ? S.photos : S.fp);
-  var p = S.clients.find(function(x){ return x.id === S.pid; }) || {};
+  var list = vList(), i = vIndex(ph.id, list);
+  var n = VSET && VSET.kind !== 'job' ? list.length : S.gmode === 'shot' ? list.length : (S.filt === 'all' ? S.total : S.ftotal) + qCount(S.pid, S.filt, S.filt === 'all' ? S.pgen : S.fgen, S.filt === 'all' ? S.photos : S.fp);
+  var p = S.clients.find(function(x){ return x.id === (ph.project_id || S.pid); }) || {};
   var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; };
   var where = ph.lat != null ? Math.abs(Number(ph.lat)).toFixed(4) + (ph.lat >= 0 ? ' N, ' : ' S, ') + Math.abs(Number(ph.lng)).toFixed(4) + (ph.lng >= 0 ? ' E' : ' W') + (ph.place_accuracy_m ? ', within\u00a0' + Math.round(ph.place_accuracy_m) + '\u00a0m' : '') : '';
-  var notes = S.chat.filter(function(m){ return m.photo_id != null && String(m.photo_id) === String(ph.id); });
+  var notes = ph.project_id && S.pid && String(ph.project_id) !== String(S.pid) ? [] : S.chat.filter(function(m){ return m.photo_id != null && String(m.photo_id) === String(ph.id); });
   var proof = lib ? '<p class="vproof loose">' + ICON.img + 'Not stamped: added from a phone or computer</p>'
     : ph.taken_at ? '<p class="vproof">' + ICON.lock + 'Proof-stamped when it was taken</p>'
     : '<p class="vproof old">' + ICON.info + 'Taken in the Cardinal app, before proof stamps</p>';
   el.className = 'sheet dview';
-  el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button><b>' + (i !== -1 ? (i + 1) + ' of ' + n : esc(shotLabel || 'Photo')) + '</b><span class="vkeys">Arrow keys move \u00b7 Esc closes</span></div>' +
+  el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button><span class="vcount" id="vCount"><b>' + (i !== -1 ? (i + 1) + ' of ' + n : esc(shotLabel || 'Photo')) + '</b>' + (i !== -1 ? vLab(ph, shotLabel) : '') + '</span><span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span></div>' +
     '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '">' +
       '<button class="vnav prev" id="vPrev" aria-label="Previous photo"' + (i > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>' +
-      '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i !== -1 && i < list.length - 1 ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
+      '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i !== -1 && (i < list.length - 1 || vHasMore()) ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
     '<aside class="vside" aria-label="Photo details"><h2>' + esc(shotLabel || ph.caption || 'Photo') + '</h2><p class="vsub">' + esc([p.name, street(p)].filter(Boolean).join(' \u00b7 ')) + '</p>' + proof +
       '<dl>' + row('Taken', ph.taken_at ? fmtTime(ph.taken_at) : '') + row('Place', where) + row(lib ? 'Added' : 'Reached Cardinal', (ph.received_at || ph.created_at) ? fmtTime(ph.received_at || ph.created_at) : '') +
         row('By', whoOf(ph)) + row('Shot', shotLabel) + row('Marked', MARKS[ph.stage_mark] || '') + '</dl>' +
@@ -1608,9 +1984,10 @@ function viewerDesk(el, ph, shotLabel, lib, focusId){
   document.getElementById('vPrev').onclick = function(){ viewerMove(-1); };
   document.getElementById('vNext').onclick = function(){ viewerMove(1); };
   document.getElementById('vShare').onclick = function(){ shareClean(ph, true); };
-  document.getElementById('vChat').onclick = function(){ el.remove(); chatAbout(ph.id); };
+  document.getElementById('vChat').onclick = function(){ vChatAbout(el, ph); };
   el.addEventListener('click', function(e){ var t = e.target.closest('[data-soon]'); if(t) toast(soonSay(t.dataset.soon)); });
   var f = focusId && document.getElementById(focusId); (f && !f.disabled ? f : document.getElementById('vClose')).focus();
+  vDone(el);
 }
 async function shareClean(ph, dl){
   try{
@@ -2074,18 +2451,22 @@ function qVText(m){
   var st = m.gone ? 'dupe' : m.lg ? 'done' : qState(m);
   return { st: st, label: st === 'done' || st === 'dupe' ? 'Photo saved' : 'Photo waiting to send',
     head: st === 'busy' ? 'Sending…' : st === 'bad' ? 'Couldn’t send yet' : st === 'done' ? 'Saved' : st === 'dupe' ? 'Already saved' : 'Waiting to send',
-    cap: st === 'done' ? 'It reached Cardinal.' : st === 'dupe' ? 'That photo was already saved for this client.' : 'Kept on this phone until it reaches Cardinal.' + (st === 'bad' && m.err ? ' Last try: ' + qWhy(m.err) + '.' : '') };
+    cap: st === 'done' ? 'It reached Cardinal.' : st === 'dupe' ? 'That photo was already saved for this client.' : 'Kept on this ' + qDev() + ' until it reaches Cardinal.' + (st === 'bad' && m.err ? ' Last try: ' + qWhy(m.err) + '.' : '') };
 }
-function qVActs(id, st){ if(st === 'dupe') return ''; return (st === 'done' ? '' :'<button class="vact" data-qretry="' + esc(id) + '">' + ICON.retry + 'Retry</button>') + '<button class="vact" data-qsave="' + esc(id) + '">' + ICON.save + 'Save to phone</button>'; }
+function qDev(){ return isDesk() ? 'computer' : 'phone'; }
+function qVActs(id, st, desk){ if(st === 'dupe') return '';
+  if(desk) return (st === 'done' ? '' : '<button class="dbtn solid" data-qretry="' + esc(id) + '">' + ICON.retry + 'Retry</button>') + '<button class="dbtn" data-qsave="' + esc(id) + '">' + ICON.save + 'Download</button>';
+  return (st === 'done' ? '' :'<button class="vact" data-qretry="' + esc(id) + '">' + ICON.retry + 'Retry</button>') + '<button class="vact" data-qsave="' + esc(id) + '">' + ICON.save + 'Save to phone</button>'; }
 function qViewerSync(){
   var v = document.getElementById('viewer'), ph = v ? String(v.dataset.ph || '') : '';
   if(ph.indexOf('q:') !== 0) return;
   var m = QM[ph.slice(2)]; if(!m) return;
   var t = qVText(m), h = v.querySelector('.shead b'), c = v.querySelector('.cap'), a = v.querySelector('.vacts');
   if(v.getAttribute('aria-label') !== t.label) v.setAttribute('aria-label', t.label);
+  var h2 = v.querySelector('.vside h2'); if(h2 && h2.textContent !== t.label) h2.textContent = t.label;
   if(h && h.textContent !== t.head) h.textContent = t.head;
   if(c && c.textContent !== t.cap) c.textContent = t.cap;
-  if(a && a.getAttribute('data-st') !== t.st){ var f = a.contains(document.activeElement); a.setAttribute('data-st', t.st); a.innerHTML = qVActs(m.id, t.st);
+  if(a && a.getAttribute('data-st') !== t.st){ var f = a.contains(document.activeElement); a.setAttribute('data-st', t.st); a.innerHTML = qVActs(m.id, t.st, v.classList.contains('dview'));
     if(f){ var b = a.querySelector('button') || document.getElementById('vClose'); if(b) try{ b.focus(); }catch(e){} } }
 }
 /* the page under the strip is drawn again where a waiting photo shows (never while Show a customer is open) */
@@ -2174,7 +2555,7 @@ async function qSave(which){
   if(coarse && navigator.canShare && navigator.share){ try{ if(navigator.canShare({ files: files })){ await navigator.share({ files: files }); return; } }catch(e){ if(e && e.name === 'AbortError') return; } }
   files.forEach(function(f){ var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.style.display = 'none'; document.body.appendChild(a); a.click();
     setTimeout(function(){ try{ URL.revokeObjectURL(a.href); }catch(e){} a.remove(); }, 60000); });
-  toast(files.length === 1 ? 'Saved to this phone.' : 'Saved ' + files.length + ' photos to this phone.');
+  toast(files.length === 1 ? 'Saved to this ' + qDev() + '.' : 'Saved ' + files.length + ' photos to this ' + qDev() + '.');
 }
 /* the tabs of this phone tell each other when the queue changed */
 try{ QCH = new BroadcastChannel(QDB); QCH.onmessage = function(){ qLoad().then(qKick, function(){}); }; }catch(e){}
@@ -2217,13 +2598,27 @@ function qViewer(id){
   var ph = qRow(m), t = qVText(m);
   var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t.label);
   el.dataset.ph = 'q:' + id;
-  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button><b>' + esc(t.head) + '</b><span style="width:44px"></span></div>' +
-    '<div class="pic"><img src="' + esc(ph._src) + '" alt="Job photo waiting to send"></div>' +
-    '<div class="cap">' + esc(t.cap) + '</div>' +
-    '<div class="vacts" data-st="' + t.st + '">' + qVActs(id, t.st) + '</div>';
-  document.body.appendChild(el);
+  if(isDesk()){
+    var l = vList(), i = vIndex(el.dataset.ph, l), p = S.clients.find(function(x){ return x.id === m.pid; }) || {};
+    el.className = 'sheet dview';
+    el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button>' + vQHead(ph, t.head) + '<span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span></div>' +
+      '<div class="pic"><img src="' + esc(ph._src) + '" alt="Job photo waiting to send">' +
+        '<button class="vnav prev" id="vPrev" aria-label="Previous photo"' + (i > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>' +
+        '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i !== -1 && (i < l.length - 1 || vHasMore()) ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
+      '<aside class="vside" aria-label="Photo details"><h2>' + esc(t.label) + '</h2><p class="vsub">' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</p>' +
+        '<p class="vcap cap">' + esc(t.cap) + '</p><div class="vbtns vacts" data-st="' + t.st + '">' + qVActs(id, t.st, true) + '</div></aside>';
+    document.body.appendChild(el);
+    document.getElementById('vPrev').onclick = function(){ viewerMove(-1); }; document.getElementById('vNext').onclick = function(){ viewerMove(1); };
+  } else {
+    el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + vQHead(ph, t.head) + '<span style="width:44px"></span></div>' +
+      '<div class="pic"><img src="' + esc(ph._src) + '" alt="Job photo waiting to send"></div>' +
+      '<div class="vfoot"><div class="cap">' + esc(t.cap) + '</div>' +
+      '<div class="vacts" data-st="' + t.st + '">' + qVActs(id, t.st) + '</div></div>';
+    document.body.appendChild(el);
+  }
   document.getElementById('vClose').onclick = closeViewer;
   document.getElementById('vClose').focus();
+  vDone(el);
 }
 
 /* 5. no signal: the saved sign-in, the list kept from last time, and the database library loaded again later */
@@ -2332,7 +2727,6 @@ function openChooser(form){
     var box = document.getElementById('chrows'), q = document.getElementById('chq');
     if(box && q){ box.innerHTML = chooserRows(q.value); var nt = document.getElementById('chnote'); if(nt) nt.textContent = chooserNote(q.value); }
   }, function(){}, { timeout: 8000, maximumAge: 60000 });
-  njPush();   /* perch 16, after the review: Back closes the chooser instead of leaving Perch */
   if(form) njShow(p, true);
 }
 /* ---- perch 16 (5 Dec 2026): a new job from the camera. "New job here" at the top of the chooser opens a short form in
@@ -2352,20 +2746,8 @@ function chooserHtml(){
     '<button class="big solid" id="njOpen">' + ICON.plus + (noCam() ? 'New job' : 'New job here') + '</button>' +
     '<label class="search" style="margin-bottom:6px">' + ICON.search + '<input id="chq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label><div id="chrows">' + chooserRows('') + '</div>';
 }
-/* after the review: the browser's Back (Android's back gesture, a swipe back) with the chooser or the form open steps
-   back inside Perch - the form to the chooser, the chooser closed - instead of leaving Perch with what was typed. Each
-   adds one history entry; a sheet closed any other way takes its entries off again (NJSELF: that Back is Perch's own) */
-var NJH = 0, NJSELF = 0;
-function njPush(){ try{ history.pushState({ perchPick: 1 }, ''); NJH++; }catch(e){} }
-function njHistOff(){ if(!NJH) return; var n = NJH; NJH = 0; NJSELF = Date.now() + 1500; try{ history.go(-n); }catch(e){ NJSELF = 0; } }
-window.addEventListener('popstate', function(){
-  if(NJSELF){ var s = NJSELF; NJSELF = 0; if(Date.now() < s) return; }
-  if(!NJH) return;
-  NJH--;
-  var sh = document.getElementById('pick');
-  if(NJH && sh && NJ && !NJ.only) return njList(sh, true);
-  NJH = 0; if(NJ){ NJ.seq++; NJ = null; } closeOver();
-});
+/* after the review: the browser's Back with the chooser or the form open steps back inside Perch - the form to the
+   chooser, the chooser closed. perch 17: both are layers of the one history (hSync), the form one above the chooser */
 /* after the review: a quick second tap (a double tap) on Start job lands on whatever took the sheet's place - the camera
    button, From phone. For a moment after the sheet closes, a tap at the same spot does nothing */
 var NJTAP = null;
@@ -2376,13 +2758,11 @@ window.addEventListener('click', function(e){
   if(Math.abs((e.clientX || 0) - NJTAP.x) <= 40 && Math.abs((e.clientY || 0) - NJTAP.y) <= 40){ e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 function njList(sh, popped){
-  /* the form's own Back takes its history entry off (a Back of the browser's took it already) */
-  if(!popped && NJH > 1){ NJH--; NJSELF = Date.now() + 1500; try{ history.back(); }catch(e){ NJSELF = 0; } }
-  if(NJ) NJ.seq++; NJ = null; sh.setAttribute('aria-label', 'Photos for which client'); sh.innerHTML = chooserHtml(); sh.scrollTop = 0; var b = document.getElementById('njOpen'); if(b) b.focus(); }
+  /* perch 17: the form's history entry is taken off by hSync, however the form was left */
+  if(NJ) NJ.seq++; NJ = null; sh.setAttribute('aria-label', 'Photos for which client'); sh.innerHTML = chooserHtml(); sh.scrollTop = 0; var b = document.getElementById('njOpen'); if(b) b.focus(); hSync(); }
 function njLast(){ try{ var v = localStorage.getItem('perch.lsrc') || ''; return NJSRC.indexOf(v) !== -1 ? v : ''; }catch(e){ return ''; } }
 function njShow(sh, only){
   if(NJ) NJ.seq++;
-  if(!only) njPush();   /* opened from the chooser: one more history entry, so Back returns to the chooser */
   NJ = { only: !!only, seq: 0, fix: null, at: null, fill: '', parts: null, src: njLast(), seen: '', t: null, busy: false };
   var cam = !noCam(), chip = function(attr, v, on){ return '<button type="button" class="chip" ' + attr + '="' + esc(v) + '" aria-pressed="' + on + '">' + esc(v) + '</button>'; };
   sh.setAttribute('aria-label', 'New job');
@@ -2402,6 +2782,7 @@ function njShow(sh, only){
   /* on a phone the keyboard stays down (the address fills itself in); at a computer the typing starts in the address */
   var f = document.getElementById(cam ? 'njBack' : 'njAddr'); if(f) f.focus();
   njLocate(false);
+  hSync();   /* perch 17: opened from the chooser, the form is one more layer, so Back returns to the chooser */
 }
 function njSay(t, bad){ var w = document.getElementById('njWhere'); if(w){ w.textContent = t || ''; w.classList.toggle('bad', !!(t && bad)); } }
 function njErr(t){ var e = document.getElementById('njErr'); if(e) e.textContent = t || ''; }
@@ -2706,7 +3087,7 @@ async function openClient(pid, thenCamera, filt){
   var pj = S.clients.find(function(x){ return x.id === pid; });
   if(pj && pj._q && QM[pj._q] && !QM[pj._q].lg){ S.pbusy = false; S.chatBusy = false; S.pgen = QG; S.sgen = QG;
     ['before', 'build', 'after', 'insp'].forEach(function(k){ S.fc[k] = 0; S.fcg[k] = QG; }); renderProfile(); window.scrollTo(0, 0); return; }
-  app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
+  app.innerHTML = '<main class="wrap" data-opening="1"><div class="empty">Loading…</div></main>';
   /* perch 14: the photos are waited on for about ten seconds at most: then the page opens with a Retry line where they
      go, and if they arrive later the page is drawn again with them. The shot list, the counts, a filter and the chat
      are waited on for 2.5 seconds at most; each fills in when it comes */
@@ -2755,7 +3136,11 @@ async function go(where, what){
     try{ localStorage.removeItem(lk); }catch(e4){}
     S.user = null; S.offline = false; QOUT = false;
     PASTGEN++; PASTP = null; PADING = ''; PSIGN = {}; PSEL = null; S.past = null; S.pastErr = ''; S.padmin = false; S.plist = false; S.ppriv = {}; S.pastUrl = {}; S.asked = {};   /* perch 13 */
-    renderSignIn(); qPaint(); }
+    /* perch 17, after the review: the clients, their photos, Recents and the chat go too (a client page still opening
+       stops), and the person's screens leave the history, so Back never draws them again with nobody signed in */
+    OPENSEQ++; NAVSEQ++; LSEQ.recents = (LSEQ.recents || 0) + 1; RECP = null; VSET = null;
+    S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = '';
+    renderSignIn(); qPaint(); hOut(); }
 }
 function nearby(){
   if(!navigator.geolocation){ toast('This phone did not share its location.'); return; }
@@ -3108,16 +3493,19 @@ function openColourSheet(where){
 /* a past job (deck p17): the photos, Installed, the colour and where it came from, the trade's facts, Directions,
    Open client when its address matched a client, and for an admin who opened it from the Past jobs list a closed
    Admin details card */
-function stripInner(r){
+function stripPhotos(r){
   var ps = pastPhotos(r).filter(function(x){ return x.path; });
-  ps = ps.filter(isAfterP).concat(ps.filter(function(x){ return !isAfterP(x); }));   /* the finished roof leads */
+  return ps.filter(isAfterP).concat(ps.filter(function(x){ return !isAfterP(x); }));   /* the finished roof leads */
+}
+function stripInner(r){
+  var ps = stripPhotos(r);
   if(!ps.length) return '<div class="pnone' + (liteHex(pastHex(r)) ? ' lite' : '') + '" style="background:' + (pastHex(r) || NOHEX) + '">' + ICON.done + '<span>No photos for this job yet</span></div>';
   /* perch 13g: at a computer the first photo spans the photo column, so it is the full photo, not the 512 px tile
      blown up, and if the full photo fails it falls back to its tile (for it data-full, what IMGERR falls back to, is
      the tile; with no tile that is the full photo itself, so it stops); with no full link yet it is the tile. The rest,
      and every photo on a phone, stay tiles that fall back to the full photo */
   return ps.map(function(x, i){ var full = pastSrc(x.path), tile = pastThumb(x.path), hero = i === 0 && isDesk() && !!full, th = hero ? full : tile, back = hero ? tile : full;
-    return '<figure><span class="pimg">' + (th ? '<img src="' + esc(th) + '" data-full="' + esc(back) + '" onerror="' + IMGERR + '" alt="' + esc((x.label || 'Job') + ' photo') + '" loading="lazy">' : '') + '</span>' +
+    return '<figure>' + (th ? '<button type="button" class="pimg" data-pjph="' + i + '" aria-label="' + esc((x.label || 'Job') + ' photo, open large') + '"><img src="' + esc(th) + '" data-full="' + esc(back) + '" onerror="' + IMGERR + '" alt="' + esc((x.label || 'Job') + ' photo') + '" loading="lazy"></button>' : '<span class="pimg"></span>') +
       '<figcaption>' + esc([x.label || 'Photo', photoWhen(r, x)].filter(Boolean).join(' · ')) + '</figcaption></figure>'; }).join('');
 }
 function renderPastJob(){
@@ -3253,7 +3641,7 @@ function padHtml(x){
    perch 13g: cust (opened from Show a customer) leaves out where Cardinal got the colour, a staff line */
 function openCompare(b, a, opener, r, cust){
   closeCompare(); CMPFROM = opener || document.activeElement;
-  var el = document.createElement('section'); el.className = 'sheet cmp'; el.id = 'cmp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Before and after');
+  var el = document.createElement('section'); el.className = 'sheet cmp'; el.id = 'cmp'; if(cust) el.setAttribute('data-cust', '1'); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Before and after');
   var bw = photoWhen(r, b), aw = photoWhen(r, a), lb = capFirst(String(b.label || 'Before').toLowerCase()) + (bw ? ' · ' + bw : ''), la = 'After' + (aw ? ' · ' + aw : '');
   el.innerHTML = '<div class="shead"><button class="iconbtn" id="cmpX" aria-label="Close">' + ICON.x + '</button><b>Before and after</b><span style="width:44px"></span></div>' +
     '<div class="cmpwrap"><div class="cmpbox" id="cmpBox"><img class="cmpa" src="' + esc(pastSrc(a.path)) + '" alt="After"><img class="cmpb" id="cmpB" src="' + esc(pastSrc(b.path)) + '" alt="Before" style="clip-path:inset(0 50% 0 0)">' +
@@ -3578,7 +3966,7 @@ function wireChat(root){
     if(t.dataset.chatx){ S.chatPhoto = null; return chatRepaint(); }
     /* the first tap asks, the second removes, so a stray tap never deletes a note */
     if(t.dataset.mrm){ if(t.dataset.armed) return removeChat(t.dataset.mrm); t.dataset.armed = '1'; t.textContent = 'Tap again to remove'; return; }
-    if(t.dataset.ph && root.id === 'chat') return renderViewer(t.dataset.ph);
+    if(t.dataset.ph && root.id === 'chat'){ vFrom(t); return renderViewer(t.dataset.ph); }
   });
 }
 function chatWanted(){ return isDesk() && !!S.user && !!S.pid && (S.view === 'profile' || S.view === 'gallery'); }
@@ -3640,7 +4028,7 @@ app.addEventListener('click', async function(e){
     if(S.view === 'gallery') renderGallery(); else galPaint(); return; }
   if(t.dataset.cam || t.dataset.pid) S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : S.view === 'map' ? 'map' : 'list';
   if(t.dataset.cam){ var cp = openClient(t.dataset.cam); if(!noCam()) camOpen(); return cp; }   /* perch 15: the camera at once */
-  if(t.dataset.ph) return renderViewer(t.dataset.ph);
+  if(t.dataset.ph){ vFrom(t); return renderViewer(t.dataset.ph); }
   if(t.dataset.pid) return openClient(t.dataset.pid);
   if(t.dataset.filt){ S.filt = t.dataset.filt; var y = window.scrollY; filtSoon(); if(S.view === 'gallery') renderGallery(); else renderProfile(); window.scrollTo(0, y); return; }
   if(t.dataset.sort){ if(t.dataset.sort === 'nearby') return nearby(); S.sort = t.dataset.sort; S.sdir = 0; if(S.sort === 'today') S.stage = ''; return renderList(); }
@@ -3793,7 +4181,7 @@ async function boot(){
   var want = null;
   try{ want = new URLSearchParams(location.search).get('p'); }catch(e){}
   if(back != null && S.clients.some(function(x){ return x.id === back; })){ S.from = 'home'; await openClient(back); return openShowSheet(); }
-  if(back == null && want && S.clients.some(function(x){ return x.id === want; })){ S.from = 'list'; return openClient(want); }
+  if(back == null && want && S.clients.some(function(x){ return x.id === want; })){ S.from = 'list'; hRoot(); return openClient(want); }
   renderHome();   /* it asks for the Updates itself */
   if(back != null) openShowSheet(true);   /* perch 13g: that client is not in the list any more */
 }
