@@ -41,12 +41,20 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--page);color:var(--ink);font:16px/1.4 var(--body)}
 button,input,textarea{font:inherit;color:inherit}
+/* perch 10a (Theo's iPhone, 5 Dec): iOS zooms the page in when a form control under 16px is tapped and leaves it
+   zoomed, so every screen after it was too big and slid sideways. Every control is 16px; double-tap zoom is off
+   (pinch zoom still works); html and body clip sideways overflow, so nothing in the page can slide it sideways
+   (clip, not hidden, so sticky still works). */
+input,select,textarea{font-size:16px}
+html,body{overflow-x:clip}
+/* touch-action on everything: WebKit starts it afresh inside each scroller (the card reel, the chips, the menu, the sheets) */
+*{touch-action:manipulation}
 button{cursor:pointer}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
 svg{flex:none}
 .wrap{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px)) 118px max(16px,env(safe-area-inset-right,0px))}
-h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
+h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
 .top{display:flex;align-items:baseline;gap:8px;padding:calc(16px + env(safe-area-inset-top,0px)) 0 12px}
 .top.back{align-items:center;gap:2px;padding-bottom:6px}
 .top .count{color:var(--muted);font-weight:600;font-size:15px}
@@ -92,7 +100,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .hsec{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
 .hsec h2{font:700 16px var(--body);margin:0}
 .hsec button{min-height:44px;border:0;background:transparent;font-weight:600;font-size:13.5px;padding:0 0 0 12px}
-.reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+/* perch 10a: the snap point is 16px in, where the cards start, so on load the first card lines up with the heading
+   (it snapped to the screen edge, 16px left of everything else on Home) */
+.reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none;scroll-padding:0 16px}
 .reel::-webkit-scrollbar{display:none}
 .pslot{flex:none;width:72%;max-width:300px;position:relative;scroll-snap-align:start}
 .pcard{display:block;width:100%;aspect-ratio:1.38;border:0;padding:0;border-radius:16px;overflow:hidden;position:relative;background:var(--slate);color:#fff;text-align:left}
@@ -110,7 +120,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .empty{padding:32px 8px;text-align:center;color:var(--muted)}
 .more{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600}
 /* profile */
-.addr{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px 0 0 32px;color:var(--ink);font-weight:500;font-size:14.5px;text-decoration:none}
+/* perch 10a: a long address, crew name or detail with no spaces wraps inside its box instead of running off the screen */
+.addr{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px 0 0 32px;color:var(--ink);font-weight:500;font-size:14.5px;text-decoration:none;overflow-wrap:anywhere}
 .addr svg{width:14px;height:14px}
 .acts{display:flex;justify-content:space-around;margin:6px 0 14px}
 .act4{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:transparent;min-width:64px;min-height:72px;font-weight:600;font-size:13px;color:var(--ink);text-decoration:none;position:relative}
@@ -156,7 +167,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .rec .l1{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .rec .l1 .av{width:38px;height:38px;font-size:12.5px}
 .rec .l1 div{flex:1;min-width:0}
-.rec .l1 b{display:block;font-weight:700;font-size:15px}
+.rec .l1 b{display:block;font-weight:700;font-size:15px;overflow-wrap:anywhere}
 .rec .l1 small{display:block;color:var(--ink);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rec .l1 time{font-weight:600;font-size:13px;color:var(--muted)}
 .rec .grid{grid-template-columns:repeat(4,1fr)}
@@ -169,8 +180,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .shoot svg{width:26px;height:26px}
 /* menu drawer */
 .scrim{position:fixed;inset:0;background:rgba(30,35,40,.45);z-index:14}
-.drawer{position:fixed;top:0;bottom:0;left:0;width:min(82vw,330px);background:var(--page);z-index:15;display:flex;flex-direction:column;padding:calc(22px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));box-shadow:8px 0 30px rgba(30,35,40,.2)}
-.drawer{overflow-y:auto;overscroll-behavior:contain;width:min(88vw,360px)}
+.drawer{position:fixed;top:0;bottom:0;left:0;background:var(--page);z-index:15;display:flex;flex-direction:column;padding:calc(22px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));box-shadow:8px 0 30px rgba(30,35,40,.2)}
+.drawer{overflow-y:auto;overscroll-behavior:contain;width:min(78vw,calc(300px + env(safe-area-inset-left,0px)));padding-left:env(safe-area-inset-left,0px)}
 .drawer .who{padding:0 20px 16px}
 @media (min-width:1100px){
   body.has-side{padding-left:340px}
@@ -179,7 +190,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
   body.has-side .tabbar{left:340px;justify-content:center;gap:28px}
   body.has-side #menuBtn{display:none}
   body.has-side .grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
-  body.has-side .reel{margin:0;padding:2px 0 8px;overflow-x:auto}
+  body.has-side .reel{margin:0;padding:2px 0 8px;overflow-x:auto;scroll-padding:0}
   body.has-side .pslot{width:300px}
   body.has-side .marking{left:340px}
   body.has-side [data-menu]{display:none}
@@ -191,7 +202,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 }
 .drawer .dchips{display:flex;gap:6px;padding:2px 14px 8px;flex-wrap:wrap}
 .drawer .dchips .chip{min-height:44px;padding:0 12px;font-size:13.5px}
-.drawer .dchips select{min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:inherit;font:600 13.5px inherit;padding:0 10px;max-width:132px}
+.drawer .dchips select{min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:inherit;font:600 16px var(--body);padding:0 10px;max-width:132px}
 .drow{display:flex;align-items:center;gap:12px;width:calc(100% - 16px);margin:0 8px;min-height:52px;padding:6px 12px;border:0;background:transparent;border-radius:12px;text-align:left}
 .drow i{flex:none;width:10px;height:10px;border-radius:50%}
 .drow b{display:block;font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -273,7 +284,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .pick{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-radius:20px 20px 0 0;border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));box-shadow:0 -8px 30px rgba(30,35,40,.2);max-height:86vh;overflow:auto}
 .pick:before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--wait);margin:0 auto 12px}
-.pick h3{font:800 19px var(--head);margin:0 0 4px}
+.pick h3{font:800 19px var(--head);margin:0 0 4px;overflow-wrap:anywhere}
 .pick p{margin:0 0 12px;color:var(--muted)}
 .pick .big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700}
 .pick .big.solid{background:var(--slate);color:#fff;border-color:var(--slate)}
@@ -281,9 +292,9 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .pick .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;border:0;border-bottom:1px solid var(--line);background:transparent;font-weight:600;text-align:left}
 .pick .opt i{width:10px;height:10px;border-radius:50%}
 .pick .opt span{margin-left:auto;color:var(--muted);font-weight:600}
-.pick dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:15px}
+.pick dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:15px}
 .pick dt{color:var(--muted)}
-.pick dd{margin:0;font-weight:600}
+.pick dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -293,7 +304,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 10 · 2026-12-04';
+var PERCH_BUILD = 'perch 10a · iPhone menu fix · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -533,12 +544,14 @@ function drawerNearby(){
   toast('Finding where you are\u2026');
   navigator.geolocation.getCurrentPosition(function(g){ S.here = { lat: g.coords.latitude, lng: g.coords.longitude }; done(); }, function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
 }
-/* perch 9: one menu, two homes - the slide-out drawer on a phone, a fixed side panel at a desk. */
+/* perch 9: one menu, two homes - the slide-out drawer on a phone, a fixed side panel at a desk.
+   perch 10a (Theo, 5 Dec: "there shouldn't be a list of clients on the menu bar"): the client list, its chips and
+   its stage picker are a computer's side panel only (listInMenu); on a phone or an iPad the menu is the menu itself. */
 function menuHtml(){
   var name = (S.user && S.user.email ? S.user.email.split('@')[0] : 'You'); name = name.charAt(0).toUpperCase() + name.slice(1);
   var row = function(icon, label, attrs, n, cur){ return '<button class="mrow' + (attrs.indexOf('data-soon') !== -1 ? ' soon' : '') + '" ' + attrs + (cur ? ' aria-current="page"' : '') + '>' + icon + label + (n != null ? '<span class="n">' + n + '</span>' : '') + '</button>'; };
   return '<div class="who"><div class="av" aria-hidden="true">' + esc(initials(name)) + '</div><b>' + esc(name) + '</b><small>Cardinal Roofing and Renovations</small></div>' +
-    '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>' +
+    (listInMenu() ? '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>' : '') +
     '<div class="lab">Work</div>' +
     row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon') +
     row(ICON.img, 'Recents', 'data-go="recents"', null, S.view === 'recents') +
@@ -559,6 +572,10 @@ function wireMenu(d){
 }
 var DESK_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px)') : null;
 function isDesk(){ return !!(DESK_MQ && DESK_MQ.matches); }
+/* perch 10a: a computer is a wide screen with a mouse. A touch iPad held sideways (Theo's is 1194px) is wide enough
+   for the side panel, and there the panel is the menu only, as on a phone. */
+var MOUSE_MQ = window.matchMedia ? window.matchMedia('(hover:hover) and (pointer:fine)') : null;
+function listInMenu(){ return isDesk() && !!(MOUSE_MQ && MOUSE_MQ.matches); }
 function paintSide(){
   var want = isDesk() && !!S.user && !document.querySelector('#app .signin'), d = document.getElementById('side');
   document.body.classList.toggle('has-side', want);

@@ -27,6 +27,11 @@ const FAKE = () => {
   photos.push({ id: 'c0', project_id: 'c3', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'crew@cardinal.test', created_at: iso(0.1), source: 'camera', taken_at: iso(0.1) });
   const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
+  if (location.search.indexOf('long') !== -1) {
+    projects.push({ id: 'l8', name: 'Test Longfellow-Featherstonehaugh/Wolfeschlegelsteinhausen and the Abernathy-Kowalczyk Family Trust', address: '12345 Extraordinarily Long Placeholder Boulevard Northwest, Building C, Unit 9876, Testville Heights, OH 45999', street: '12345 Extraordinarily Long Placeholder Boulevard Northwest, Building C, Unit 9876', city: 'Testville Heights', phone: '(937) 555-0199', stage: 'Scheduled', checklist: JSON.stringify({ trades: ['Roofing', 'Siding', 'Gutters', 'Windows'] }), updated_at: iso(0.5) });
+    projects.push({ id: 'l9', name: 'Testnamewithnospacesatallsoitcannotwrapanywhereonthephonescreen', address: '98765Placeholderstreetnamewithnospacesatallanywhereonthisline, Testville, OH', street: '98765Placeholderstreetnamewithnospacesatallanywhereonthisline', city: 'Testville', phone: '(937) 555-0198', stage: 'Approved', checklist: JSON.stringify({ trades: ['Roofing'] }), updated_at: iso(0.4) });
+    photos.push({ id: 'q0', project_id: 'l9', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'testcrewmemberwithaverylongnameandnospacesatall@cardinal.test', created_at: iso(0.05), source: 'camera', taken_at: iso(0.05) });
+  }
   const calls = { inserts: [], uploads: [], removed: [], updates: [] };
   const msgs = [
     { id: 'm1', project_id: 'a1', body: 'Flashing at the chimney looks <b>rough</b>', photo_id: null, created_by: 'crew@cardinal.test', created_at: iso(0.2), deleted: false },
@@ -147,16 +152,22 @@ await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
 ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Cardinal app|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
-/* perch 8: the drawer lists the clients */
-{ const names = (await page.locator('#drawer .drow[data-dpid] b').allInnerTexts()); ok(names.length >= 6 && names.length <= 8, 'the menu lists the clients themselves', names);
-  ok((await page.locator('#drawer [data-dsort]').allInnerTexts()).join('|') === 'Nearby|Recent|A\u2013Z' && await page.locator('#drawer #dStage').count() === 1, 'with Nearby, Recent, A\u2013Z and a stage filter');
-  await page.click('#drawer [data-dsort="az"]'); const az = await page.locator('#drawer .drow[data-dpid] b').allInnerTexts(); ok(az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') && await page.locator('#drawer [data-dsort="az"][aria-pressed="true"]').count() === 1, 'A\u2013Z sorts the drawer by name', az);
-  const all = az.length; await page.selectOption('#drawer #dStage', 'Lost'); const lost = await page.locator('#drawer .drow[data-dpid] b').allInnerTexts(); ok(lost.length >= 1 && lost.length < all && /Test Elm/.test(lost.join('|')), 'the stage filter narrows the drawer', lost);
-  await page.selectOption('#drawer #dStage', ''); await page.click('#drawer [data-dsort="recent"]');
-  const bb = await page.locator('#drawer .drow >> nth=0').boundingBox(); ok(bb && bb.height >= 44, 'a client row is a full-size target');
-  const first = await page.locator('#drawer .drow[data-dpid] >> nth=0').getAttribute('data-dpid'); await page.click('#drawer .drow[data-dpid] >> nth=0'); await page.waitForSelector('.status');
-  ok(await page.locator('#drawer').count() === 0 && !!first, 'tapping a client closes the menu and opens them');
-  await page.click('.top [data-back]'); await page.waitForSelector('#menuBtn, .tab'); await page.click('#menuBtn'); await page.waitForSelector('#drawer'); }
+/* perch 10a (Theo, 5 Dec: "Menu opens too wide and there shouldn't be a list of clients on the menu bar"): on a
+   phone the menu is the menu - no client list - at most 300px and 78% of the screen, so a strip of the page shows
+   to tap and close it. The computer side panel keeps its client list (checked at a desk below). */
+{ const m = await page.evaluate(() => { const d = document.getElementById('drawer'); return { rows: d.querySelectorAll('.drow').length, chips: d.querySelectorAll('[data-dsort]').length, sel: d.querySelectorAll('select').length, lab: [...d.querySelectorAll('.lab')].some(l => l.textContent.trim() === 'Clients') }; });
+  ok(m.rows === 0 && m.chips === 0 && m.sel === 0 && !m.lab, 'the phone menu has no client list: no Clients heading, no Nearby/Recent/A–Z, no stage picker, no client rows (perch 10a)', m);
+  const fit = [];
+  for (const w of [375, 390, 430]) { await page.setViewportSize({ width: w, height: 844 }); await page.waitForTimeout(60);
+    fit.push(await page.evaluate(() => { const d = document.getElementById('drawer'), r = d.getBoundingClientRect(), cut = [];
+      d.querySelectorAll('*').forEach(e => { if (![...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim()) || !e.getClientRects().length) return; const q = e.getBoundingClientRect(); if (q.left < Math.max(0, r.left) - 0.5 || q.right > Math.min(innerWidth, r.right) + 0.5 || (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible')) cut.push(e.textContent.trim().slice(0, 24)); });
+      return { w: innerWidth, left: r.left, width: Math.round(r.width * 10) / 10, cut }; })); }
+  ok(fit.every(f => Math.abs(f.left) < 0.5 && f.width <= 300 && f.width <= f.w * 0.78 + 0.05 && !f.cut.length), 'the phone menu is at most 300px and 78% of the screen at 375, 390 and 430, starts at the left edge and cuts no text off (perch 10a)', fit);
+  ok(/\.drawer\{[^}]*env\(safe-area-inset-left[^}]*\}/.test(src), 'the phone menu makes room for the safe area on the left (perch 10a)');
+  await page.setViewportSize({ width: 375, height: 844 }); await page.mouse.click(375 - 40, 420);
+  let shut = true; try { await page.waitForFunction(() => !document.getElementById('drawer'), null, { timeout: 2000 }); } catch (e) { shut = false; }
+  ok(shut, 'on the narrowest phone a tap on the strip of page beside the menu closes it');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.click('#menuBtn'); await page.waitForSelector('#drawer'); }
 { const l = page.locator('#drawer a#toCrm'); const bb = await l.boundingBox(); ok(await l.getAttribute('href') === '/' && bb && bb.height >= 44, 'the menu has a link back to the Cardinal app, a full-size target'); }
 await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');
 ok(/Rep added \d+ photos/.test(await page.locator('#rec').innerText()) && /Test Alder/.test(await page.locator('#rec').innerText()), 'Recents groups the newest photos by who and client');
@@ -314,11 +325,99 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: getComputedStyle(document.getElementById('menuBtn')).display, scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow[data-dpid]').length }; });
   ok(m.side[0] === 0 && m.side[1] === 340 && m.wrap[0] >= 340 && m.wrap[1] > 2800 && !m.scrim, 'at a desk the menu is a fixed side panel and the page takes the rest of the width', m);
   ok(m.menu === 'none' && m.rows === 7, 'the side panel lists every client and the Menu button is not needed', m);
+  /* perch 10a: the client list left the phone and iPad menus, not the computer side panel (a wide screen with a mouse) */
+  ok((await pg.locator('#side [data-dsort]').allInnerTexts()).join('|') === 'Nearby|Recent|A–Z' && await pg.locator('#side #dStage').count() === 1, 'the computer side panel keeps its client list, with Nearby, Recent, A–Z and a stage filter');
+  await pg.click('#side [data-dsort="az"]'); const az = await pg.locator('#side .drow[data-dpid] b').allInnerTexts();
+  ok(az.length === 7 && az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') && await pg.locator('#side [data-dsort="az"][aria-pressed="true"]').count() === 1, 'A–Z sorts the side panel by name', az);
+  await pg.selectOption('#side #dStage', 'Lost'); const lost = await pg.locator('#side .drow[data-dpid] b').allInnerTexts();
+  ok(lost.length >= 1 && lost.length < az.length && /Test Elm/.test(lost.join('|')), 'the stage filter narrows the side panel', lost);
+  ok(parseFloat(await pg.$eval('#side #dStage', e => getComputedStyle(e).fontSize)) >= 16, 'the side panel stage picker is 16px, so a touch screen never zooms in on it (perch 10a)');
+  await pg.selectOption('#side #dStage', ''); await pg.click('#side [data-dsort="recent"]');
   await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.status');
   ok(await pg.locator('#side').count() === 1 && await pg.locator('#side .drow[data-dpid="c3"][aria-current="true"]').count() === 1, 'opening a client keeps the panel, with that client marked');
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(250);
   ok(await pg.locator('#side').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-side'))), 'narrowed to a phone, the panel is gone');
   await pg.close(); }
+/* perch 10a: "there shouldn't be a list of clients on the menu bar" holds on Theo's iPad too. Held sideways (1194px)
+   a touch iPad is wide enough for the side panel; there the panel is the menu only. Upright (834px) it gets the
+   slide-out menu, also without the list. */
+try { const tctx = await browser.newContext({ viewport: { width: 1194, height: 834 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await tctx.route('**/*', (r) => { const u = r.request().url(); return u.startsWith('file:') || u.startsWith('data:') || u.startsWith('blob:') ? r.continue() : r.fulfill({ status: 200, contentType: u.includes('supabase-js') ? 'application/javascript' : 'text/css', body: '' }); });
+  const pg = await tctx.newPage(); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('ipad: ' + String(e)));
+  const LIST = (id) => { const d = document.getElementById(id); return d && { rows: d.querySelectorAll('.drow').length, chips: d.querySelectorAll('[data-dsort]').length, sel: d.querySelectorAll('select').length, lab: [...d.querySelectorAll('.lab')].some(l => l.textContent.trim() === 'Clients'), mrows: d.querySelectorAll('.mrow').length, width: Math.round(d.getBoundingClientRect().width), side: document.body.classList.contains('has-side') }; };
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
+  const across = await pg.evaluate(LIST, 'side');
+  ok(!!across && across.side && across.rows === 0 && across.chips === 0 && across.sel === 0 && !across.lab && across.mrows >= 6, 'a touch iPad held sideways (1194px) gets the side panel as the menu only: no Clients heading, no chips, no stage picker, no client rows (perch 10a)');
+  await pg.setViewportSize({ width: 834, height: 1194 }); await pg.waitForFunction(() => !document.getElementById('side')); await pg.tap('#menuBtn'); await pg.waitForSelector('#drawer');
+  const upright = await pg.evaluate(LIST, 'drawer');
+  ok(!!upright && upright.rows === 0 && upright.chips === 0 && upright.sel === 0 && !upright.lab && upright.mrows >= 6 && upright.width <= 300, 'turned upright (834px) the iPad gets the slide-out menu, at most 300px, with no client list (perch 10a)');
+  await tctx.close(); } catch (e) { ok(false, 'the perch 10a iPad checks could not run on this build: ' + String(e).slice(0, 160)); }
+/* perch 10a: Theo's iPhone sat zoomed in and slid sideways. iOS zooms in when a form control under 16px gets focus
+   and leaves it zoomed. Checked on a 375px touch phone with made-up clients with very long names (?long). */
+const SIDEWAYS = () => {
+  /* the screen is the layout viewport (clientWidth): a mobile browser zooms OUT to fit a too-wide page, and then
+     innerWidth grows to match it and a too-wide page would measure as fitting */
+  const de = document.documentElement, iw = de.clientWidth, off = [];
+  const free = (e) => { for (let p = e.parentElement; p && p !== document.body && p !== de; p = p.parentElement) { const s = getComputedStyle(p); if (s.overflowX !== 'visible') return false; if (s.position === 'fixed') return true; } return true; };
+  document.querySelectorAll('body *').forEach(e => { const s = getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden' || !e.getClientRects().length) return; const r = e.getBoundingClientRect(); if (r.width && (r.right > iw + 0.5 || r.left < -0.5) && free(e)) off.push(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' [' + Math.round(r.left) + ',' + Math.round(r.right) + ']'); });
+  return { iw, sw: de.scrollWidth, scale: window.visualViewport ? visualViewport.scale : 1, off, ctl: [...document.querySelectorAll('input,select,textarea')].map(c => [c.id || c.tagName.toLowerCase(), parseFloat(getComputedStyle(c).fontSize)]) };
+};
+/* text that runs past the screen or out of the box that clips it (the page's own clip hides it; it is still cut off),
+   and any scroller other than the two sideways rows (the card reel, the chips) that can scroll sideways - the Job
+   details sheet did. An ellipsis is a cut on purpose and is skipped, and so is the client row's one-line meta strip
+   (distance, trades, photo count), which clips by design - with four trades the photo count is cut there, in perch 10
+   too; that is a separate, older item, not this build's. */
+const TEXTPAST = () => {
+  const iw = document.documentElement.clientWidth, out = [], wk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = wk.nextNode(); t; t = wk.nextNode()) {
+    const el = t.parentElement; if (!t.textContent.trim() || !el || !el.getClientRects().length) continue;
+    let lo = 0, hi = iw, skip = false;
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === 'none' || s.visibility === 'hidden' || s.textOverflow === 'ellipsis' || p.matches('.reel,.chips,.client .meta')) { skip = true; break; }
+      if (s.overflowX !== 'visible') { const b = p.getBoundingClientRect(); lo = Math.max(lo, b.left); hi = Math.min(hi, b.right); }
+      if (s.position === 'fixed') break;
+    }
+    if (skip) continue;
+    const r = document.createRange(); r.selectNodeContents(t); const b = r.getBoundingClientRect();
+    if (b.width && (b.right > hi + 0.5 || b.left < lo - 0.5)) out.push(t.textContent.trim().slice(0, 24) + ' [' + Math.round(b.left) + ',' + Math.round(b.right) + ' in ' + Math.round(lo) + ',' + Math.round(hi) + ']');
+  }
+  const side = [...document.querySelectorAll('body *')].filter(e => { const s = getComputedStyle(e); return (s.overflowX === 'auto' || s.overflowX === 'scroll') && !e.matches('.reel,.chips') && e.getClientRects().length && e.scrollWidth > e.clientWidth + 1; }).map(e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' ' + e.scrollWidth + '/' + e.clientWidth);
+  return { out, side };
+};
+try { const mctx = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, geolocation: { latitude: 39.8876, longitude: -84.1994, accuracy: 7 }, permissions: ['geolocation'] });
+  await mctx.route('**/*', (r) => { const u = r.request().url(); return u.startsWith('file:') || u.startsWith('data:') || u.startsWith('blob:') ? r.continue() : r.fulfill({ status: 200, contentType: u.includes('supabase-js') ? 'application/javascript' : 'text/css', body: '' }); });
+  const pg = await mctx.newPage(); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('phone: ' + String(e)));
+  const wide = [], cut = [], sizes = {}; let seen = 0, reelTA = '', reel = null;
+  const look = async (name) => { await pg.evaluate(() => scrollTo(0, 0)); const r = await pg.evaluate(SIDEWAYS); seen++; if (r.sw !== r.iw || r.scale !== 1 || r.off.length) wide.push(name + ': ' + r.sw + '/' + r.iw + ' at ' + r.scale + 'x ' + r.off.join(' ')); r.ctl.forEach(([k, px]) => { sizes[k] = px; });
+    const t = await pg.evaluate(TEXTPAST); if (t.out.length || t.side.length) cut.push(name + ': ' + t.out.concat(t.side).join(' | ')); };
+  /* taps go through the page itself, so a page that is wider than the screen still reports red instead of stalling */
+  const tap = (sel) => pg.evaluate((q) => document.querySelector(q).click(), sel);
+  const step = async (name, fn) => { try { await fn(); await look(name); } catch (e) { wide.push(name + ': could not run - ' + String(e).split('\n')[0].slice(0, 90)); } };
+  await pg.goto(pathToFileURL(file).href + '?long=1');
+  await step('home', async () => { await pg.waitForSelector('#home .pcard'); await pg.waitForFunction(() => /added/.test(document.getElementById('hupd').innerText)); await pg.waitForTimeout(300); reelTA = await pg.$eval('#reel', e => getComputedStyle(e).touchAction);
+    reel = await pg.evaluate(() => ({ head: Math.round(document.querySelector('#home .hsec h2').getBoundingClientRect().left), card: Math.round(document.querySelector('#reel .pslot').getBoundingClientRect().left), x: document.getElementById('reel').scrollLeft })); });
+  await step('menu open', async () => { await tap('#menuBtn'); await pg.waitForSelector('#drawer'); });
+  await step('home after the menu', async () => { await tap('#scrim'); await pg.waitForFunction(() => !document.getElementById('drawer')); });
+  await step('clients list', async () => { await tap('#seeAll'); await pg.waitForSelector('#rows .client'); });
+  await step('camera chooser', async () => { await tap('#shoot'); await pg.waitForSelector('#pick #chq'); });
+  await step('long client page', async () => { await tap('#scrim'); await tap('[data-pid="l8"]'); await pg.waitForSelector('.status'); });
+  await step('job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick'); });
+  await step('chat page', async () => { await tap('#jobClose'); await tap('.chatrow'); await pg.waitForSelector('#chatpage'); });
+  await step('shot list', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('[data-go="shots"]'); await pg.waitForSelector('.seg'); });
+  await step('no-space client page', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('.top [data-back]'); await pg.waitForSelector('#rows .client'); await tap('[data-pid="l9"]'); await pg.waitForSelector('.status'); await pg.waitForSelector('.addr'); });
+  await step('no-space job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick dl'); });
+  await step('no-space gallery', async () => { await tap('#jobClose'); await tap('[data-go="gallery"]'); await pg.waitForSelector('.seg'); });
+  await step('recents', async () => { await tap('#menuBtn'); await pg.waitForSelector('#drawer'); await tap('#drawer [data-go="recents"]'); await pg.waitForSelector('#rec .rec'); });
+  await step('sign in', async () => { await tap('#menuBtn'); await pg.waitForSelector('#drawer'); await tap('#drawer [data-go="signout"]'); await pg.waitForSelector('#si'); });
+  ok(seen === 14 && wide.length === 0, 'on a 375px phone, with very long made-up names and addresses, no page is wider than the screen and nothing runs past its edges, menu open or closed (perch 10a)', wide);
+  ok(seen === 14 && cut.length === 0, 'and no text is cut off at the screen edge or inside its box, and no sheet or menu scrolls sideways, with a name, address and crew name that have no spaces (perch 10a)', cut);
+  ok(Object.keys(sizes).length >= 5 && Object.values(sizes).every(px => px >= 16), 'every input, select and textarea is at least 16px, so iOS never zooms the page in when one is tapped (perch 10a)', sizes);
+  const pc = await pg.evaluate(() => { const h = getComputedStyle(document.documentElement), b = getComputedStyle(document.body); return { ta: [h.touchAction, b.touchAction].join(), ox: [h.overflowX, b.overflowX].join(), vp: document.querySelector('meta[name=viewport]').content }; });
+  ok(pc.ta === 'manipulation,manipulation' && reelTA === 'manipulation' && !/maximum-scale|user-scalable/i.test(pc.vp), 'double-tap zoom is off (touch-action: manipulation) and pinch zoom still works (no maximum-scale, no user-scalable) (perch 10a)', pc);
+  ok(pc.ox === 'clip,clip', 'html and body clip sideways overflow with clip, not hidden, so sticky still works (perch 10a)', pc.ox);
+  ok(!!reel && Math.abs(reel.card - reel.head) <= 1, 'on Home the first client card lines up with the Clients heading instead of snapping to the screen edge (perch 10a)', reel);
+  await mctx.close(); } catch (e) { ok(false, 'the perch 10a phone checks could not run on this build: ' + String(e).slice(0, 160)); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);
