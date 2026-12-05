@@ -180,8 +180,9 @@ setTimeout(async () => {
     check('X2 and Send is off', host.querySelector('[data-act="send"]') && host.querySelector('[data-act="send"]').disabled);
     w.CardinalTeamChat.close(false); MODE = 'ok';
     // F1 wiring that only shows for Scottie, Back, and the buzz link (source checks on the real file)
-    check('F1 a field user keeps the Team Chat row (the 1317 rule)', /:not\(\[data-nav="feedback"\]\):not\(\[data-nav="teamchat"\]\)\{/.test(html));
-    check('F2 Back can land a field user on it', html.indexOf("['production', 'dispatch', 'punchcard', 'route', 'punch', 'teamchat'].indexOf(state.view)") !== -1);
+    /* 1504: membership, not end-of-list - 1504 appended Inventory to both lists after teamchat */
+    check('F1 a field user keeps the Team Chat row (the 1317 rule)', /:not\(\[data-nav="feedback"\]\):not\(\[data-nav="teamchat"\]\)[^{]*\{\s*--cr-stack:"1317 field user/.test(html));
+    check('F2 Back can land a field user on it', /\['production', 'dispatch', 'punchcard', 'route', 'punch', 'teamchat'[^\]]*\]\.indexOf\(state\.view\)/.test(html));
     check('F3 navRestore has the teamchat case', /case 'teamchat':\s+if\(window\.CardinalTeamChat\) window\.CardinalTeamChat\.open\(\); break;/.test(html));
     check('F4 the #teamchat buzz link survives the boot #h rewrite', html.indexOf("window.__crTcLink = location.hash") !== -1);
     check('F5 no new body observer and no scroll lock in the module', (() => {

@@ -3,7 +3,8 @@
  *   B  as Scottie: showHome(), goToLanding() and a Back to "clients" all land on the Production hub
  *   C  as Scottie: openProject() opens no client profile and says why
  *   D  as Scottie: the Front Door does not open; banner, CRM switch, searches, + New are not on screen
- *   E  as Scottie: the menu offers only Production Board, Crew Dispatch, Punch List, Notifications
+ *   E  as Scottie: the menu offers only Production Board, Crew Dispatch, Punch List, Notifications,
+ *      Team Feedback (1411), Team Chat (1499) and Inventory (1518) - each added to the field rule on purpose
  *   F  as Curtis: showHome() shows the home, openProject() opens the profile, the Front Door opens
  * Arg: [index.html] -> negative control (1316: must go RED). */
 import { chromium, launchOpts, SCRIPTS, APP as APP_FILE } from './gate_env.mjs';
@@ -92,13 +93,17 @@ try {
     const left = [...document.querySelectorAll('#navMenu .navopt')].filter(b => !b.matches(rule)).map(b => b.getAttribute('data-nav') || b.id).filter(Boolean).sort();
     return { rule: true, left };
   });
-  ok(m.rule && JSON.stringify(m.left) === JSON.stringify(['dispatch', 'feedback', 'notify', 'prodboard', 'punch']), 'E  Scottie: the menu keeps only Production Board, Dispatch, Punch List, Notifications, Team Feedback (1411)', JSON.stringify(m));
+  /* 1518: the list grew twice on purpose and this gate was not told - Team Chat (1499, its build log:
+     "Scottie can open it") and Inventory (1518: taking materials is production work). Main had been
+     RED here since 1499. Every OTHER row must still be hidden: the list is exact, not a subset. */
+  const FIELD_ROWS = ['dispatch', 'feedback', 'inventory', 'notify', 'prodboard', 'punch', 'teamchat'];
+  ok(m.rule && JSON.stringify(m.left) === JSON.stringify(FIELD_ROWS), 'E  Scottie: the menu keeps only Production Board, Dispatch, Punch List, Notifications, Team Feedback (1411), Team Chat (1499), Inventory (1518)', JSON.stringify(m));
   /* …and what he actually sees when he opens the drawer (sections are a flat list for him) */
   const real = await page.evaluate(async () => { document.getElementById('navBtn').click(); await new Promise(r => setTimeout(r, 600));
     const rows = [...document.querySelectorAll('#navMenu .navopt')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.getAttribute('data-nav')).sort();
     const ts = !!document.querySelector('#navMenu .cr-ts') && getComputedStyle(document.querySelector('#navMenu .cr-ts')).display !== 'none';
     return { rows, ts }; });
-  ok(JSON.stringify(real.rows) === JSON.stringify(['dispatch', 'feedback', 'notify', 'prodboard', 'punch']) && real.ts, 'E  Scottie opens the menu: those five rows and Text size, nothing folded away', JSON.stringify(real));
+  ok(JSON.stringify(real.rows) === JSON.stringify(FIELD_ROWS) && real.ts, 'E  Scottie opens the menu: those seven rows and Text size, nothing folded away', JSON.stringify(real));
   await ctx.close();
 
   ({ ctx, page } = await boot('curtis@cardinalrenovations.net', false));

@@ -4440,6 +4440,10 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
                Every desk sees it, Scottie in the field too (see the 1317 field rule). The unread
                count is a data-tc-unread attribute painted by CSS, so this text stays "Team Chat". -->
           <button class="navopt" data-nav="teamchat" data-cri="teamchat lg">Team Chat</button>
+          <!-- 1518: Inventory - the storage unit's materials with a live count. Daily, after Team
+               Chat: everyone takes and returns materials, and Scottie sees it in the field
+               (the 1317 field rule lists it). Its own tables, inventory_items + inventory_moves. -->
+          <button class="navopt" data-nav="inventory" data-cri="inventory lg">Inventory</button>
 
           <!-- 1510: Perch is a SEPARATE APP in /perch/ (the Visualizer's pattern), not a screen in
                this file. One row for every desk; a rep sees only their own clients there because
@@ -4539,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1517<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-04 build 1518<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -21905,6 +21909,8 @@ function hideAllViews(){
    { id:'cr-rdx', api:window.CardinalRolodex },
    /* 1499: Team Chat - class-shown like the Rolodex; its close(false) also stops the poll. */
    { id:'cr-tchat', api:window.CardinalTeamChat },
+   /* 1518: Inventory - class-shown like the Rolodex; its close(false) also stops the camera. */
+   { id:'cr-stk', api:window.CardinalInventory },
    /* 1022: the Line Item Library (admin) and the contract viewer — both are
       class-shown (.open) full-screen views that write the global scroll lock, and
       both were registered in neither hideAllViews nor navRestore, so navigating
@@ -23387,6 +23393,7 @@ navMenu.addEventListener('click', function(e){
   else if(nav === 'estimates' || nav === 'aiestimates'){ if(window.crOpenEstimates) window.crOpenEstimates(); } else if(nav === 'suppliers'){ if(window.CardinalABC) window.CardinalABC.open(); }
   else if(nav === 'rolodex'){ if(window.CardinalRolodex) window.CardinalRolodex.open(); }   /* 1495 */
   else if(nav === 'teamchat'){ if(window.CardinalTeamChat) window.CardinalTeamChat.open(); }   /* 1499 */
+  else if(nav === 'inventory'){ if(window.CardinalInventory) window.CardinalInventory.open(); }   /* 1518 */
   else if(nav === 'claims'){ if(window.crOpenClaims) window.crOpenClaims(); }
   else if(nav === 'pricing'){ if(window.crOpenPricing) window.crOpenPricing('roofing'); }
   else if(nav === 'coach'){ if(window.CardinalCoach) window.CardinalCoach.open(); }
@@ -26145,7 +26152,9 @@ var CardinalIcons = (function(){
     phone:      "<path d='M6.6 3.5h2.6l1.4 4.2-1.9 1.4a11.6 11.6 0 0 0 6.2 6.2l1.4-1.9 4.2 1.4v2.6a2.1 2.1 0 0 1-2.3 2.1A16.8 16.8 0 0 1 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z'/>",
     rolodex:    "<rect x='3.4' y='7.4' width='17.2' height='10.8' rx='2'/><path d='M8.3 7.4V5.6a1.1 1.1 0 0 1 1.1-1.1h5.2a1.1 1.1 0 0 1 1.1 1.1v1.8M7.2 11.6h5.6M7.2 14.6h9.6M6.4 18.2 5.2 20.6M17.6 18.2l1.2 2.4'/>",
     /* 1499: Team Chat - two speech bubbles */
-    teamchat:   "<path d='M14.8 4.6H5.2A2.2 2.2 0 0 0 3 6.8v6a2.2 2.2 0 0 0 2.2 2.2h1.3v3.2l3.6-3.2h4.7A2.2 2.2 0 0 0 17 12.8v-6a2.2 2.2 0 0 0-2.2-2.2z'/><path d='M17 8.6h1.8A2.2 2.2 0 0 1 21 10.8v5.4a2.2 2.2 0 0 1-2.2 2.2h-.6v2.8l-3.2-2.8H11a2.2 2.2 0 0 1-2-1.3'/>"
+    teamchat:   "<path d='M14.8 4.6H5.2A2.2 2.2 0 0 0 3 6.8v6a2.2 2.2 0 0 0 2.2 2.2h1.3v3.2l3.6-3.2h4.7A2.2 2.2 0 0 0 17 12.8v-6a2.2 2.2 0 0 0-2.2-2.2z'/><path d='M17 8.6h1.8A2.2 2.2 0 0 1 21 10.8v5.4a2.2 2.2 0 0 1-2.2 2.2h-.6v2.8l-3.2-2.8H11a2.2 2.2 0 0 1-2-1.3'/>",
+    /* 1518: Inventory - three stacked boxes, each with its tape */
+    inventory:  "<rect x='3.4' y='12.4' width='8' height='8' rx='1.2'/><rect x='12.6' y='12.4' width='8' height='8' rx='1.2'/><rect x='8' y='3.6' width='8' height='8.8' rx='1.2'/><path d='M10.6 3.6v2.6h2.8V3.6M6 12.4v2.4h2.8v-2.4M15.2 12.4v2.4H18v-2.4'/>"
   };
   function get(name, cls){ return P[name] ? svg(P[name], cls) : ''; }
   /* 686: static markup cannot call get(), and a second pipeline of raw
@@ -32458,7 +32467,7 @@ function __histPush(st){
     __histLock = true;
     try{
       /* 1317: the back button cannot walk a field user out of Production */
-      if((typeof isFieldUser === 'function' && isFieldUser()) && ['production', 'dispatch', 'punchcard', 'route', 'punch', 'teamchat'].indexOf(state.view) === -1){
+      if((typeof isFieldUser === 'function' && isFieldUser()) && ['production', 'dispatch', 'punchcard', 'route', 'punch', 'teamchat', 'inventory'].indexOf(state.view) === -1){
         state = { app: state.app, view: 'production', data: null };
       }
       switch(state.view){
@@ -32499,6 +32508,7 @@ function __histPush(st){
         case 'storm':           if(window.CardinalStorm) window.CardinalStorm.open(); break;
         case 'rolodex':         if(window.CardinalRolodex) window.CardinalRolodex.open(); break;   /* 1495 */
         case 'teamchat':        if(window.CardinalTeamChat) window.CardinalTeamChat.open(); break;   /* 1499 */
+        case 'inventory':       if(window.CardinalInventory) window.CardinalInventory.open(); break;   /* 1518 */
         case 'suppliers':       if(window.CardinalABC) window.CardinalABC.open(); break;
         /* Build 367: views added after this switch was written. */
         case 'communityHub':    if(window.CardinalCommunityHub) window.CardinalCommunityHub.show(); break;
@@ -33642,6 +33652,7 @@ async function enableNotifications(){
   try{ if(/^#(punch$|route\/)/.test(location.hash)) window.__crBootLink = location.hash; }catch(e){}
   try{ if(location.hash === '#feedback') window.__crFbLink = '#feedback'; }catch(e){}   /* 1411: cr-fb-script opens it */
   try{ if(/^#teamchat(\/(team|help|ideas))?$/.test(location.hash)) window.__crTcLink = location.hash; }catch(e){}   /* 1499: cr-tchat-script opens it */
+  try{ if(/^#stock\/[0-9a-f-]{36}$/i.test(location.hash)) window.__crStkLink = location.hash; }catch(e){}   /* 1518: cr-stk-script opens it */
   try{ if(!/^#(p|e|list)\//.test(location.hash) && !/type=recovery/.test(location.hash) && !/^#(leads|reports|clients|feed|audit|board|me|team|settings)/.test(location.hash) && !/^#(punch$|route\/)/.test(location.hash)){ history.replaceState({ v:'home' }, '', '#h'); } }catch(e){}
   var __restored = false, __restoreTries = 0;
   /* 1299: since 1165 sign-in lands on showHome(), and the wrapper above makes
@@ -48017,6 +48028,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1518, d:'2026-12-04', t:'Inventory for the storage unit', s:'Menu \u203a Daily \u203a Inventory. Every material in the storage unit with a live count, its shelf and a reorder number. Full and opened bundles (and rolls, boxes, coils) are counted apart, and a return can bring back both. Take out, Return and Received each record who, how many and which job, and the count changes by itself. Scan a sticker with the camera to go straight to that item, and print QR stickers for the shelves from the same screen. Theo, Joan and Curtis add items and recount; everyone else takes and returns. Activity lists every move. In the Production yellow.' },
   { b: 1517, d:'2026-12-04', t:'Wide screens: clients open in a side drawer', s:'On a very wide monitor, tapping a client in the <b>Clients</b> list now slides their page in over the right half and the list stays on screen, so you can click down the list. <b>Close</b> returns to the list; <b>Open full page</b> gives the client the whole screen, and so does opening a section such as Estimates. Phones, tablets and ordinary screens are unchanged.' },
   { b: 1516, d:'2026-12-04', t:'Labor rate sheet prints again', s:'<b>Print / PDF</b> on a crew\u2019s Labor Rate Schedule was printing a blank page. It prints the sheet again. Printing from the contract screen had the same fault and is fixed with it.' },
   { b: 1514, d:'2026-12-04', t:'Window agreements under + New contract', s:'On a client\u2019s job, <b>+ New contract</b> now offers an <b>Andersen window agreement</b> and a <b>ProVia window agreement</b>, filled in with the client\u2019s name and address. Tap the boxes for the series or line, colors, glass and grids, and have the client sign in person or by share link. The window counts fill in from the job\u2019s <b>Window measure sheet</b>, which now asks <b>Slider (2-lite)</b> or <b>Slider (3-lite)</b>; anything it cannot place is listed for you to add by hand. The Terms &amp; Conditions and both 3-day cancellation notices are the printed master\u2019s own pages: a share link and the signed-copy email carry them; signing in person, hand the client the printed master.' },
@@ -74378,7 +74390,7 @@ body.cr-field #crBanner, body.cr-field #cbSearch, body.cr-field #headSearch,
 body.cr-field #newWrap, body.cr-field #cr-lnav, body.cr-field .pbnavbtn[data-hub="crews"],
 body.cr-field #navMenu #cr-nav-palette-hint,   /* 1430 */
 body.cr-field #navMenu .navsec{ --cr-stack:"1317 field user: Production only"; display:none !important; }
-body.cr-field #navMenu .navopt:not([data-nav="prodboard"]):not([data-nav="dispatch"]):not([data-nav="punch"]):not([data-nav="notify"]):not([data-nav="feedback"]):not([data-nav="teamchat"]){
+body.cr-field #navMenu .navopt:not([data-nav="prodboard"]):not([data-nav="dispatch"]):not([data-nav="punch"]):not([data-nav="notify"]):not([data-nav="feedback"]):not([data-nav="teamchat"]):not([data-nav="inventory"]){
   --cr-stack:"1317 field user: Production only"; display:none !important; }
 body.cr-field #brandTitle{ --cr-stack:"1317 field user: no portal picker"; pointer-events:none; }
 /* A4 (P08.03): with the Crews tile hidden above, Crew Dispatch sat alone in the left half of a 1fr 1fr row */
@@ -79521,6 +79533,7 @@ teamfeedback:'<path d="M4 3.5h16a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-8.6L6.5 21v-4H4
 supplementdesk:'<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="7.4" y="5" width="9.2" height="3.2" fill="#0d0d10"/><circle cx="9.2" cy="12" r="1.2" fill="#0d0d10"/><circle cx="12" cy="12" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="12" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="12" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="12" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="18.8" r="1.2" fill="#0d0d10"/>',
 rolodex:'<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V5.2A1.2 1.2 0 0 1 9.2 4h5.6A1.2 1.2 0 0 1 16 5.2V7z"/><rect x="6.5" y="10.8" width="7" height="1.7" fill="#0d0d10"/><rect x="6.5" y="14.2" width="11" height="1.7" fill="#0d0d10"/><path d="M6 19h2.4l-1.4 2.6H4.6zM15.6 19H18l1.4 2.6H17z"/>',   /* 1495 */
 teamchat:'<path d="M15 3.5H5A2.5 2.5 0 0 0 2.5 6v6.5A2.5 2.5 0 0 0 5 15h1.4v3.6L10.4 15H15a2.5 2.5 0 0 0 2.5-2.5V6A2.5 2.5 0 0 0 15 3.5z"/><path d="M19 8.5h-.5v4a4 4 0 0 1-4 4H11l-.8.7A2.5 2.5 0 0 0 12 18h3.3l3.7 3v-3a2.5 2.5 0 0 0 2.5-2.5V11A2.5 2.5 0 0 0 19 8.5z"/>',   /* 1499 */
+inventory:'<rect x="3" y="12.5" width="8.4" height="8" rx="1.2"/><rect x="12.6" y="12.5" width="8.4" height="8" rx="1.2"/><rect x="7.8" y="3.5" width="8.4" height="8" rx="1.2"/><rect x="10.8" y="3.5" width="2.4" height="2.6" fill="#0d0d10"/><rect x="6" y="12.5" width="2.4" height="2.6" fill="#0d0d10"/><rect x="15.6" y="12.5" width="2.4" height="2.6" fill="#0d0d10"/>',   /* 1518 */
 generic:'<circle cx="12" cy="12" r="4.6"/>'
 };
 var I5 = {
@@ -79562,6 +79575,7 @@ teamfeedback:'<path d="M4 4.5h16v11H11l-4.5 4v-4H4z" class="m"/><path d="M8 9h8M
 supplementdesk:'<rect x="5.5" y="3" width="13" height="18" rx="2" class="m"/><path d="M8.5 6.8h7"/><circle cx="9" cy="12.4" r="1" class="m"/><circle cx="12" cy="12.4" r="1" class="m"/><circle cx="15" cy="12.4" r="1" class="m"/><circle cx="9" cy="16.4" r="1" class="m"/><circle cx="12" cy="16.4" r="1" class="m"/><circle cx="15" cy="16.4" r="1" class="m"/>',
 rolodex:'<rect x="3.5" y="7.5" width="17" height="11" rx="2" class="m"/><path d="M8.5 7.5V5.5h7v2"/><path d="M7 12h6M7 15h9" class="m"/>',   /* 1495 */
 teamchat:'<path d="M14.5 4.5h-9.5a2 2 0 0 0-2 2v5.8a2 2 0 0 0 2 2h1.5v3l3.4-3h4.6a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2z"/><path d="M17.5 9h1.5a2 2 0 0 1 2 2v4.8a2 2 0 0 1-2 2h-.5v2.6l-3-2.6h-4.2a2 2 0 0 1-1.8-1.1" class="m"/>',   /* 1499 */
+inventory:'<rect x="3.5" y="12.5" width="8" height="8" rx="1.2"/><rect x="12.5" y="12.5" width="8" height="8" rx="1.2"/><rect x="8" y="3.5" width="8" height="8" rx="1.2" class="m"/><path d="M11 3.5v2.5h2V3.5" class="m"/>',   /* 1518 */
 generic:'<circle cx="12" cy="12" r="4.2"/>'   /* 1430: the dark dot's shape, not a dash */
 };
 /* the label carries its emoji ("📅 Schedule Board") because the rows
@@ -106721,6 +106735,1218 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
     sync: wmsSync, toggle: wmsToggle, flush: save, order: order, sheetHtml: sheetHtml,
     state: function(){ return { open:S.open, pid:S.pid, cur:S.cur, data:S.data, status:S.state, bad:S.bad }; }
   });
+})();
+</script>
+
+<style id="cr-stk-styles">
+/* ── Inventory (1518) ──────────────────────────────────────────────────────
+   The storage unit's materials with a live count. Theo, 3 Dec 2026: "an app
+   that inventories the materials and has a count, and every time a material
+   gets taken out, it subtracts it". Every take-out, return, delivery and
+   recount is one row in inventory_moves (who, when, how many, which job); a
+   database trigger is the only thing that changes the count.
+
+   Shell copied from the Rolodex (1495), which copied Storm Data (927):
+   class-shown overlay, popstate close, registered in hideAllViews() and
+   navRestore(). Own palette --sk-*, every reference with a literal fallback.
+   Dark is the base; the rb-light twin below follows the app setting, and
+   Sun inherits it.
+
+   PRODUCTION'S LOOK (Theo: "a productions style color theme", then "I meant
+   the yellow in productions"). Two sources, copied not referenced, because
+   neither set of tokens reaches this screen:
+     · the steel: the Production board's ground, cards and tile light, ink,
+       type (#cr-pb, 767 / 1416 T6) - one sans, 800 heading, tracked capitals
+     · the yellow: the Production header's amber (body[data-crm-head=
+       "production"]: --hac #f5a623, --tgrad #f5a623 -> #ffd27a; its light
+       twin's text amber #915D07). Filled controls wear the gradient with dark
+       ink in both themes; amber text is #f5a623 on dark, #915D07 on light.
+   Red is kept for alarms only: LOW, CHECK COUNT, Archive, a take's minus.
+   The board's sky is NOT copied: it is Production's live weather.
+
+   NO SCROLL LOCK and NO document.body OBSERVER. The panel is position:fixed
+   inset:0 with its own scroller and overscroll-behavior:contain. The camera
+   is stopped by every way out: close(), hideAllViews(), popstate, leaving
+   the scan view, and the page going to the background. */
+#cr-stk{
+  --sk-bg:#0c0d0f; --sk-card:#15171a; --sk-card2:#1b1e22; --sk-ink:#eceef0;
+  --sk-mute:#9aa3ab; --sk-mute2:#c3c9cf; --sk-dim:#848c94; --sk-line:rgba(230,235,240,.11);
+  --sk-line2:rgba(230,235,240,.06); --sk-acc:#f5a623; --sk-btn:#c8202e; --sk-btnink:#ffffff;
+  --sk-chip:#1b1e22; --sk-low:#e35c63; --sk-lowbg:rgba(227,92,99,.10); --sk-ok:#6cb98f;
+  --sk-fill:#f5a623; --sk-fill2:#ffd27a; --sk-fillink:#14171b;
+  --sk-sans:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  display:none; position:fixed; inset:0; z-index:9480; overflow-y:auto;
+  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  background:var(--sk-bg,#0c0d0f); color:var(--sk-ink,#eceef0);
+  font-family:var(--sk-sans,-apple-system,'Segoe UI',Roboto,Arial,sans-serif);
+}
+#cr-stk.open{display:block}
+#cr-stk .skw{max-width:860px;margin:0 auto;
+  padding:max(18px,env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom,0px))}
+#cr-stk .sktop{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+#cr-stk .skback{flex:0 0 auto;width:44px;height:44px;border-radius:11px;cursor:pointer;
+  background:transparent;border:1px solid var(--sk-line,rgba(230,235,240,.11));
+  color:var(--sk-mute2,#c3c9cf);font-size:20px;line-height:1;margin-top:2px;font-family:inherit}
+#cr-stk .skhd{flex:1;min-width:0}
+#cr-stk h1{margin:0;font:800 26px/1.15 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:-.01em;
+  color:var(--sk-ink,#eceef0);overflow-wrap:anywhere}
+#cr-stk .sksub{margin:6px 0 0;font:600 11px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;
+  letter-spacing:.28em;text-transform:uppercase;color:var(--sk-mute,#9aa3ab)}
+body.cr-lnav-on #cr-stk h1{font-size:30px}
+#cr-stk .skbtn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
+  padding:0 15px;border-radius:9px;cursor:pointer;font:700 13px/1 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;
+  background:var(--sk-card,#15171a);color:var(--sk-ink,#eceef0);border:1px solid var(--sk-line,rgba(230,235,240,.11));
+  text-decoration:none;white-space:nowrap}
+/* the action: the Production header's amber, dark capitals - the one filled control on each screen */
+#cr-stk .skbtn.pri{background:linear-gradient(100deg,var(--sk-fill,#f5a623),var(--sk-fill2,#ffd27a));border-color:var(--sk-fill,#f5a623);color:var(--sk-fillink,#14171b)}
+/* the ribbon: a strip of the same amber across the top, the Production header's ribbon */
+#cr-stk::before{content:'';position:sticky;top:0;z-index:2;display:block;height:3px;background:linear-gradient(100deg,var(--sk-fill,#f5a623),var(--sk-fill2,#ffd27a))}
+#cr-stk .skbtn.warn{color:var(--sk-low,#e35c63);border-color:var(--sk-low,#e35c63)}
+#cr-stk .skbtn[disabled]{opacity:.55;cursor:default}
+#cr-stk .skbtn .cri{width:18px;height:18px}
+#cr-stk .skscan{display:flex;width:100%;min-height:56px;font-size:16px;margin:0 0 12px}
+#cr-stk .skscan .cri{width:22px;height:22px}
+#cr-stk .sklowbar{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;text-align:left;cursor:pointer;
+  margin:0 0 12px;padding:12px 14px;min-height:48px;border-radius:11px;font:600 14px/1.4 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  background:var(--sk-lowbg,rgba(227,92,99,.10));color:var(--sk-ink,#eceef0);border:1px solid var(--sk-low,#e35c63)}
+#cr-stk .sklowbar b{color:var(--sk-low,#e35c63)}
+#cr-stk .sksearch{display:block;width:100%;box-sizing:border-box;min-height:46px;padding:0 14px;
+  border-radius:11px;border:1px solid var(--sk-line,rgba(230,235,240,.11));
+  background:var(--sk-card,#15171a);color:var(--sk-ink,#eceef0);font-family:inherit;font-size:16px;line-height:1.2}
+#cr-stk .sksearch::placeholder{color:var(--sk-mute,#9aa3ab)}
+#cr-stk .skchips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;margin:0 -16px;padding-left:16px;padding-right:16px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#cr-stk .skchips::-webkit-scrollbar{display:none}
+#cr-stk .skchip{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;
+  background:var(--sk-chip,#1b1e22);border:1px solid var(--sk-line,rgba(230,235,240,.11));
+  color:var(--sk-mute2,#c3c9cf);font:600 13px/1 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;white-space:nowrap}
+#cr-stk .skchip b{font-weight:800;margin-left:6px}
+#cr-stk .skchip.on{background:linear-gradient(100deg,var(--sk-fill,#f5a623),var(--sk-fill2,#ffd27a));border-color:var(--sk-fill,#f5a623);color:var(--sk-fillink,#14171b)}
+#cr-stk .skrule{display:flex;align-items:baseline;gap:12px;margin:22px 0 10px;
+  font:800 11px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--sk-mute,#9aa3ab)}
+#cr-stk .skrule::after{content:'';flex:1;height:1px;background:var(--sk-line,rgba(230,235,240,.11))}
+#cr-stk .skrow{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;text-align:left;cursor:pointer;
+  background:radial-gradient(125% 135% at 28% 16%, var(--sk-card2,#1b1e22) 0%, var(--sk-card,#15171a) 74%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 6px 16px rgba(0,0,0,.3);border:1px solid var(--sk-line,rgba(230,235,240,.11));border-radius:12px;
+  margin-bottom:8px;padding:10px 12px;min-height:58px;color:inherit;font:inherit;-webkit-tap-highlight-color:transparent}
+@media (hover:hover){ #cr-stk .skrow:hover{background:var(--sk-card2,#1b1e22)} }
+#cr-stk .skrow:active{background:var(--sk-card2,#1b1e22)}
+:root[data-theme="rb-light"] #cr-stk :is(.skrow,.skbig){background:var(--sk-card,#15171a);box-shadow:0 2px 10px rgba(25,28,40,.09)}
+:root[data-theme="rb-light"] #cr-stk :is(.skinfo,.skjob,.skpick){box-shadow:0 1px 6px rgba(25,28,40,.06)}
+@media (hover:hover){ :root[data-theme="rb-light"] #cr-stk .skrow:hover{background:var(--sk-card2,#1b1e22)} }
+:root[data-theme="rb-light"] #cr-stk .skrow:active{background:var(--sk-card2,#1b1e22)}
+#cr-stk .skrow.low{border-color:var(--sk-low,#e35c63)}
+#cr-stk .skrow .skmain{flex:1;min-width:0}
+#cr-stk .skname{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-weight:700;font-size:15px;line-height:1.3;
+  overflow:hidden;overflow-wrap:break-word}
+#cr-stk .skmeta{display:block;font-size:13px;line-height:1.4;color:var(--sk-mute,#9aa3ab);margin-top:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr-stk .skqty{flex:0 0 auto;text-align:right;min-width:64px}
+#cr-stk .skqty b{display:block;font:700 22px/1.05 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+#cr-stk .skrow.low .skqty b,#cr-stk .skbig.low .n{color:var(--sk-low,#e35c63)}
+#cr-stk .skqty small{display:block;font-size:12px;color:var(--sk-mute,#9aa3ab);margin-top:2px}
+#cr-stk .skqty small.skop{color:var(--sk-acc,#f5a623);font-weight:700}
+#cr-stk .skbig .skopn{margin-top:8px;font-size:15px;color:var(--sk-mute2,#c3c9cf)}
+#cr-stk .skbig .skopn b{color:var(--sk-acc,#f5a623);font-size:20px;font-variant-numeric:tabular-nums;margin-right:4px}
+#cr-stk .sktag{display:inline-block;vertical-align:1px;margin-left:7px;padding:2px 6px;border-radius:5px;
+  font:700 11px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:.06em;
+  color:var(--sk-low,#e35c63);border:1px solid var(--sk-low,#e35c63)}
+#cr-stk .sktag.off{color:var(--sk-low,#e35c63);border-color:var(--sk-low,#e35c63);background:var(--sk-lowbg,rgba(227,92,99,.10))}
+#cr-stk .sknote{padding:16px 14px;margin-top:8px;text-align:center;color:var(--sk-mute,#9aa3ab);font-size:14px;line-height:1.55;
+  background:var(--sk-card,#15171a);border:1px dashed var(--sk-line,rgba(230,235,240,.11));border-radius:12px}
+#cr-stk .sknote b{color:var(--sk-ink,#eceef0)}
+#cr-stk .skcount{margin:10px 0 0;font-size:13px;color:var(--sk-mute,#9aa3ab)}
+#cr-stk .sklinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+/* item */
+#cr-stk .skbig{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:radial-gradient(125% 135% at 28% 16%, var(--sk-card2,#1b1e22) 0%, var(--sk-card,#15171a) 74%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 6px 16px rgba(0,0,0,.3);border:1px solid var(--sk-line,rgba(230,235,240,.11));border-radius:14px;padding:16px 16px 14px;margin-top:4px}
+#cr-stk .skbig.low{border-color:var(--sk-low,#e35c63)}
+#cr-stk .skbig .n{font:700 48px/1 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+#cr-stk .skbig .u{font-size:15px;color:var(--sk-mute2,#c3c9cf);margin-left:6px}
+#cr-stk .skbig .r{font-size:13px;line-height:1.5;color:var(--sk-mute,#9aa3ab);text-align:right}
+#cr-stk .skacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0 4px}
+#cr-stk .skacts .skbtn{width:100%;min-height:52px}
+#cr-stk .skinfo{background:var(--sk-card,#15171a);border:1px solid var(--sk-line,rgba(230,235,240,.11));
+  border-radius:12px;margin-top:14px;overflow:hidden}
+#cr-stk .ski{padding:11px 14px;border-bottom:1px solid var(--sk-line2,rgba(230,235,240,.06))}
+#cr-stk .ski:last-child{border-bottom:0}
+#cr-stk .ski .l{font:700 11px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--sk-mute,#9aa3ab)}
+#cr-stk .ski .v{margin-top:4px;font-size:15px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+#cr-stk .skbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#cr-stk .skdone{margin:12px 0 0;padding:12px 14px;border-radius:11px;font-size:14px;line-height:1.45;
+  border:1px solid var(--sk-ok,#6cb98f);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#cr-stk .skdone span{flex:1;min-width:180px}
+/* moves */
+#cr-stk .skmv{display:flex;gap:10px;align-items:baseline;padding:10px 2px;border-bottom:1px solid var(--sk-line2,rgba(230,235,240,.06));
+  font-size:14px;line-height:1.4}
+#cr-stk .skmv .d{flex:0 0 auto;min-width:58px;font-weight:800;font-variant-numeric:tabular-nums}
+#cr-stk .skmv .d.neg{color:var(--sk-low,#e35c63)}
+#cr-stk .skmv .d.pos{color:var(--sk-ok,#6cb98f)}
+#cr-stk .skmv .b{flex:1;min-width:0;overflow-wrap:anywhere}
+#cr-stk .skmv .b small{display:block;color:var(--sk-mute,#9aa3ab);font-size:13px;margin-top:2px}
+/* the move sheet */
+#cr-stk .skseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px;margin:4px 0 14px}
+#cr-stk .skseg button{min-height:44px;padding:0 4px;border-radius:10px;cursor:pointer;font:700 12px/1.2 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;
+  background:var(--sk-chip,#1b1e22);border:1px solid var(--sk-line,rgba(230,235,240,.11));color:var(--sk-mute2,#c3c9cf)}
+#cr-stk .skseg button.on{background:linear-gradient(100deg,var(--sk-fill,#f5a623),var(--sk-fill2,#ffd27a));border-color:var(--sk-fill,#f5a623);color:var(--sk-fillink,#14171b)}
+#cr-stk .skhave{font-size:14px;color:var(--sk-mute2,#c3c9cf);margin:0 0 12px}
+#cr-stk .sklab{display:block;margin:16px 0 6px;font:700 11px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--sk-mute,#9aa3ab)}
+#cr-stk .skstep{display:flex;align-items:stretch;gap:8px}
+#cr-stk .skstep button{flex:0 0 auto;width:60px;min-height:60px;border-radius:12px;cursor:pointer;font:700 26px/1 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  background:var(--sk-card2,#1b1e22);border:1px solid var(--sk-line,rgba(230,235,240,.11));color:var(--sk-ink,#eceef0)}
+#cr-stk .skstep input{flex:1;min-width:0;min-height:60px;box-sizing:border-box;text-align:center;border-radius:12px;
+  border:1px solid var(--sk-line,rgba(230,235,240,.11));background:var(--sk-card,#15171a);color:var(--sk-ink,#eceef0);
+  font:800 28px/1 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+#cr-stk .skjob{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;text-align:left;cursor:pointer;
+  background:var(--sk-card,#15171a);border:1px solid var(--sk-line,rgba(230,235,240,.11));border-radius:11px;
+  margin-bottom:6px;padding:10px 12px;min-height:50px;color:inherit;font:inherit;font-size:14px;line-height:1.35}
+#cr-stk .skjob.on{border-color:var(--sk-acc,#f5a623);background:var(--sk-card2,#1b1e22);box-shadow:inset 3px 0 0 var(--sk-fill,#f5a623)}
+#cr-stk .skjob b{display:block;font-size:15px}
+#cr-stk .skjob small{display:block;color:var(--sk-mute,#9aa3ab);font-size:13px;margin-top:1px}
+#cr-stk .skjobs{margin-top:8px}
+#cr-stk .skwarn{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:14px;line-height:1.45;
+  color:var(--sk-acc,#f5a623);border:1px solid var(--sk-acc,#f5a623)}
+#cr-stk .skerr{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:14px;line-height:1.45;
+  color:var(--sk-low,#e35c63);border:1px solid var(--sk-low,#e35c63)}
+#cr-stk .skgo{display:flex;width:100%;min-height:56px;font-size:16px;margin-top:16px}
+/* form */
+#cr-stk .skform{display:grid;grid-template-columns:1fr;gap:12px}
+#cr-stk .skf label{display:block;margin-bottom:5px;font:700 11px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--sk-mute,#9aa3ab)}
+#cr-stk .skf input,#cr-stk .skf select,#cr-stk .skf textarea,#cr-stk .sknoteIn{display:block;width:100%;box-sizing:border-box;min-height:46px;
+  padding:10px 12px;border-radius:10px;border:1px solid var(--sk-line,rgba(230,235,240,.11));
+  background:var(--sk-card,#15171a);color:var(--sk-ink,#eceef0);font-family:inherit;font-size:16px;line-height:1.3}
+#cr-stk .skf textarea,#cr-stk .sknoteIn{min-height:80px;resize:vertical}
+#cr-stk .skf .hint{margin-top:5px;font-size:13px;color:var(--sk-mute,#9aa3ab);line-height:1.4}
+/* stickers */
+#cr-stk .skpick{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;text-align:left;cursor:pointer;
+  background:var(--sk-card,#15171a);border:1px solid var(--sk-line,rgba(230,235,240,.11));border-radius:11px;
+  margin-bottom:6px;padding:10px 12px;min-height:50px;color:inherit;font:inherit;font-size:15px}
+#cr-stk .skpick i{flex:0 0 auto;width:22px;height:22px;border-radius:6px;border:2px solid var(--sk-mute,#9aa3ab);box-sizing:border-box}
+#cr-stk .skpick.on i{background:var(--sk-fill,#f5a623);border-color:var(--sk-fill,#f5a623);
+  box-shadow:inset 0 0 0 3px var(--sk-card,#15171a)}
+/* scanner */
+#cr-stk .skcam{position:relative;width:100%;aspect-ratio:3 / 4;max-height:62vh;border-radius:14px;overflow:hidden;
+  background:#000;border:1px solid var(--sk-line,rgba(230,235,240,.11))}
+#cr-stk .skcam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cr-stk .skcam .fr{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);
+  border:3px solid rgba(255,255,255,.9);border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none}
+#cr-stk .skscanmsg{margin:12px 0 0;font-size:15px;line-height:1.5;color:var(--sk-mute2,#c3c9cf);min-height:22px}
+#cr-stk .skphoto{position:relative;overflow:hidden}
+#cr-stk .skphoto input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
+@media (min-width:640px){
+  #cr-stk .skform{grid-template-columns:1fr 1fr}
+  #cr-stk .skf.full{grid-column:1 / -1}
+}
+@media (min-width:1100px){ body.cr-lnav-on #cr-stk{left:var(--lnav-w,0px)} }
+/* Light mode follows the app setting, the 1231 rule ("Follow the settings"). */
+:root[data-theme="rb-light"] #cr-stk{
+  --sk-bg:#f4f5f6; --sk-card:#ffffff; --sk-card2:#f4f5f7; --sk-ink:#17191c;
+  --sk-mute:#5f6670; --sk-mute2:#3f454d; --sk-dim:#666d77; --sk-line:#e2e4e8;
+  --sk-line2:#eef0f2; --sk-acc:#915d07; --sk-btn:#8f1620; --sk-chip:#eceef1;
+  --sk-low:#8f1620; --sk-lowbg:rgba(143,22,32,.06); --sk-ok:#2f7d55;
+}
+</style>
+
+<script id="cr-stk-script">
+/* 1518: Inventory — the storage unit's materials with a live count. Theo, 3 Dec
+   2026: "an app that inventories the materials and has a count, and every time a
+   material gets taken out, it subtracts it from the material list". Then:
+   "Build it".
+
+   THE COUNTS ARE NEVER WRITTEN HERE. The app only ever inserts rows into
+   inventory_moves (out / return / in / count); the trigger in inventory.sql
+   locks the item, changes the count and stamps the move with both counts after
+   it. on_hand and opened are not even granted to signed-in users. So two phones
+   taking the same item at once cannot lose a take, and the ledger always sums
+   to the count.
+
+   FULL AND OPENED (Theo, 3 Dec: "Also full bundles, opened bundles. Bundles
+   returned."). Each item has two counts: on_hand = full, sealed units, and
+   opened = opened, part-used ones. Every move names its condition. Take out,
+   Return and Recount ask for both when the unit is one that gets opened
+   (bundle, roll, box, coil, pail, bag, tube, gal); the two go up as ONE insert
+   of two rows, so they land together or not at all. Reorder-at watches the full
+   count: a pile of opened bundles is not stock to reorder against.
+
+   Stickers: each item's QR code is a link, app.cardinalroster.com/#stock/<id>.
+   The Scan button reads it with the phone camera (BarcodeDetector where the
+   browser has it, otherwise jsQR, loaded from the CDN only when Scan is used).
+   A phone's own camera app opens the same link (#stock/<id> is stashed at boot
+   like #teamchat). The sticker sheet is drawn with qrcode-generator, also
+   loaded only when it is used, and printed through the document viewer
+   (CardinalDocView -> CardinalPrint), which already knows how to print on an
+   iPhone.
+
+   Who does what mirrors the SQL: everyone on staff takes, returns and receives,
+   as themselves; full access (Theo, Joan, Curtis) adds, edits, recounts and
+   archives. The UI only hides buttons; RLS is the fence.
+
+   Shell = the Rolodex's (1495): class-shown overlay, navSetView('inventory'),
+   popstate close, close(goHome) that hideAllViews() calls with false. No scroll
+   lock, no body observer. */
+(function(){
+'use strict';
+var MOUNT = 'cr-stk';
+var APP_URL = 'https://app.cardinalroster.com/';
+var JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+var QRGEN_URL = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+var UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+var LINK_RE = new RegExp('#stock\\/(' + UUID + ')', 'i');
+var BARE_RE = new RegExp('^(' + UUID + ')$', 'i');
+var el = null, busy = false, loadErr = null, missing = false;
+var items = [], hist = [], histFor = null, histBusy = false;
+var log = [], logBusy = false, logErr = null;
+var jobs = null, jobsBusy = false;
+var pending = /** @type {any} */ (null);   /* an item to open once the list has loaded: { id, kind } */
+var st = /** @type {any} */ ({ view:'list', cat:'all', q:'', id:null, kind:'out', qf:'', qo:'', job:null, jobQ:'', note:'',
+           formErr:'', saving:false, draft:null, editId:null, armArchive:false, done:null, dupOk:false,
+           lastJob:null, logKind:'all', pick:{}, scanMsg:'' });
+/* category is free text in inventory_items (no CHECK): a new category is one line
+   here, not a migration. */
+var CATS = [
+  { k:'roofing', label:'Roofing' },
+  { k:'gutters', label:'Gutters' },
+  { k:'siding',  label:'Siding' },
+  { k:'windows', label:'Windows' },
+  { k:'tools',   label:'Tools & supplies' },
+  { k:'other',   label:'Other' }
+];
+var UNITS = [['bundle','bundles'],['roll','rolls'],['box','boxes'],['ea','ea'],['piece','pieces'],['sheet','sheets'],
+             ['tube','tubes'],['bag','bags'],['coil','coils'],['pail','pails'],['sq','sq'],['lf','lf'],['gal','gal']];
+/* Suggestions for the name box only. Nothing is pre-loaded: an item exists when
+   somebody adds it and counts it (BUG_CLASSES: defaults become data). */
+var SUGGEST = ['Shingles','Hip & ridge cap','Starter strip','Ice & water shield','Synthetic underlayment','Drip edge',
+  'Coil nails','Cap nails','Pipe boots','Box vents','Ridge vent','Step flashing','Roof sealant','Tarps',
+  'Plywood / OSB','Gutter coil','Downspouts','Gutter hangers','End caps','Elbows','J-channel','Siding','Trim coil',
+  'Caulk','Window shims'];
+/* mirrors is_full_access() in SQL — theo@, joan@, curtis@. One grows, both grow. */
+var FULL = ['theo@cardinalrenovations.net','joan@cardinalrenovations.net','curtis@cardinalrenovations.net'];
+/* units that get opened and come back part-used; a sheet or a piece does not */
+var OPENABLE = ['bundle','roll','box','coil','pail','bag','tube','gal'];
+var KIND = {
+  out:      { t:'Take out', verb:'Take',          past:'Took' },
+  'return': { t:'Return',   verb:'Return',        past:'Returned' },
+  'in':     { t:'Received', verb:'Add',           past:'Added' },
+  count:    { t:'Recount',  verb:'Set count to',  past:'Count set to' }
+};
+
+function esc(s){
+  return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
+    return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function trim(v){ v = String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); return v || null; }
+function me(){
+  var e = '';
+  try{ e = (window.my_email && window.my_email()) || ''; }catch(_){}
+  var cu = /** @type {any} */ (window.currentUser);
+  if(!e && cu && cu.email) e = cu.email;
+  return String(e || '').toLowerCase();
+}
+function isFull(){ return FULL.indexOf(me()) !== -1; }
+/* "12", "12.5", "1,200" -> a number; anything else -> NaN */
+function num(v){
+  var s = String(v == null ? '' : v).replace(/,/g, '').replace(/^\s+|\s+$/g, '').replace(/\.$/, '');
+  return /^\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
+}
+function fmt(n){
+  n = Number(n) || 0;
+  var r = Math.round(n * 100) / 100;
+  var t = Math.abs(r).toLocaleString('en-US', { maximumFractionDigits:2 });
+  return (r < 0 ? '−' : '') + t;
+}
+function unitWord(u, n){
+  for(var i = 0; i < UNITS.length; i++) if(UNITS[i][0] === u) return Math.abs(Number(n)) === 1 ? UNITS[i][0] : UNITS[i][1];
+  return u || '';
+}
+function catOf(k){ for(var i = 0; i < CATS.length; i++) if(CATS[i].k === k) return CATS[i]; return CATS[CATS.length - 1]; }
+function itemById(id){ for(var i = 0; i < items.length; i++) if(items[i].id === id) return items[i]; return null; }
+function isLow(it){ return !!it && it.reorder_at != null && Number(it.on_hand) <= Number(it.reorder_at); }
+function isOff(it){ return !!it && (Number(it.on_hand) < 0 || Number(it.opened) < 0); }
+function canOpen(it){ return !!it && (OPENABLE.indexOf(it.unit) !== -1 || Number(it.opened) !== 0); }
+function opn(it){ return Number(it && it.opened) || 0; }
+function who(email){
+  var e = String(email || '').toLowerCase();
+  var r = /** @type {any} */ (window.TEAM_ROSTER) || [];
+  for(var i = 0; i < r.length; i++) if(String(r[i].email || '').toLowerCase() === e) return String(r[i].name || '').split(' ')[0] || r[i].name;
+  return e ? e.split('@')[0] : 'someone';
+}
+function when(iso){
+  var d = iso ? new Date(iso) : null;
+  if(!d || isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric' }) + ', ' +
+         d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+}
+function host(){
+  if(el && el.isConnected) return el;
+  el = document.getElementById(MOUNT);
+  if(!el){
+    el = document.createElement('div');
+    el.id = MOUNT;
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'Inventory');
+    document.body.appendChild(el);
+  }
+  if(!el.dataset.wired){
+    el.addEventListener('click', onClick);
+    el.addEventListener('input', onInput);
+    el.addEventListener('change', onChange);
+    el.dataset.wired = '1';
+  }
+  return el;
+}
+function isOpen(){ var h = document.getElementById(MOUNT); return !!(h && h.classList.contains('open')); }
+function tableMissing(e, name){
+  var m = String((e && (e.message || e.code)) || e) + ' ' + String((e && e.code) || '');
+  return m.indexOf(name) !== -1 && /(does not exist|could not find|schema cache|PGRST205|42P01)/i.test(m);
+}
+
+/* ── data ─────────────────────────────────────────────────────────────── */
+async function load(){
+  busy = true; loadErr = null; missing = false; if(st.view !== 'scan') paint();
+  var cx = window.supa;
+  if(!cx || !cx.from){ busy = false; loadErr = 'You are not signed in.'; paint(); return; }
+  try{
+    var r = await cx.from('inventory_items').select('*').eq('archived', false).order('name').limit(2000);
+    if(r.error) throw r.error;
+    items = r.data || [];
+  }catch(e){
+    items = [];
+    missing = tableMissing(e, 'inventory_items');
+    loadErr = String((e && (e.message || e.code)) || e);
+  }
+  busy = false;
+  if(pending && !missing){
+    var p = pending; pending = null;
+    var it = itemById(p.id);
+    if(it){ openMove(it, p.kind || 'out'); return; }
+    st.view = 'list'; paint();
+    toast('That sticker is not in the inventory. It may have been archived.', true);
+    return;
+  }
+  if(st.view !== 'scan') paint();   /* never re-render over a live camera */
+}
+async function loadHist(id){
+  histBusy = true; histFor = id; hist = [];
+  try{
+    var r = await window.supa.from('inventory_moves')
+      .select('id,item_id,kind,cond,qty,delta,on_hand_after,opened_after,project_id,job_label,note,created_by,created_at')
+      .eq('item_id', id).order('created_at', { ascending:false }).limit(40);
+    if(r.error) throw r.error;
+    if(histFor === id) hist = r.data || [];
+  }catch(_){ if(histFor === id) hist = []; }
+  histBusy = false;
+  if(st.view === 'item' && st.id === id) paint();
+}
+async function loadLog(){
+  logBusy = true; logErr = null; paint();
+  try{
+    var r = await window.supa.from('inventory_moves')
+      .select('id,item_id,kind,cond,qty,delta,on_hand_after,opened_after,project_id,job_label,note,created_by,created_at,inventory_items(name,unit)')
+      .order('created_at', { ascending:false }).limit(200);
+    if(r.error) throw r.error;
+    log = r.data || [];
+  }catch(e){ log = []; logErr = String((e && (e.message || e.code)) || e); }
+  logBusy = false;
+  if(st.view === 'log') paint();
+}
+var STAGE_ORDER = ['Scheduled','Approved','Completed','Invoiced','Prospect','Lead','OnHold','Closed','Lost'];
+async function loadJobs(){
+  if(jobs || jobsBusy) return;
+  jobsBusy = true;
+  try{
+    var r = await window.supa.from('projects').select('id,name,street,address,stage,updated_at')
+      .order('updated_at', { ascending:false }).limit(600);
+    if(r.error) throw r.error;
+    jobs = (r.data || []).filter(function(p){ return p && p.id && (p.name || p.street || p.address); });
+  }catch(_){ jobs = []; }
+  jobsBusy = false;
+  if(st.view === 'move') paintJobs();
+}
+function jobStreet(p){ return trim(p.street) || (trim(p.address) ? String(p.address).split(',')[0] : ''); }
+function jobLabel(p){ var a = jobStreet(p); return (p.name || 'Job') + (a ? ' – ' + a : ''); }
+function stageRank(s){ var i = STAGE_ORDER.indexOf(s); return i === -1 ? 50 : i; }
+
+/* ── pieces ───────────────────────────────────────────────────────────── */
+function toast(m, bad){
+  try{ if(bad){ if(window.crToastErr) window.crToastErr(m); } else if(window.crToastOk) window.crToastOk(m); }catch(_){}
+}
+function top(h1, sub, right){
+  return '<div class="sktop"><button type="button" class="skback" data-act="back" aria-label="Back">‹</button>' +
+    '<div class="skhd"><h1>' + h1 + '</h1>' + (sub ? '<p class="sksub">' + sub + '</p>' : '') + '</div>' +
+    (right || '') + '</div>';
+}
+function tagHTML(it){
+  return isOff(it) ? '<span class="sktag off">CHECK COUNT</span>' : isLow(it) ? '<span class="sktag">LOW</span>' : '';
+}
+function rowHTML(it){
+  var meta = [trim(it.location) ? 'Shelf ' + it.location : '', trim(it.sku) || ''].filter(Boolean).join(' · ');
+  return '<button type="button" class="skrow' + (isLow(it) || isOff(it) ? ' low' : '') + '" data-open="' + esc(it.id) + '">' +
+    '<span class="skmain"><span class="skname">' + esc(it.name) + tagHTML(it) + '</span>' +
+    (meta ? '<span class="skmeta">' + esc(meta) + '</span>' : '') + '</span>' +
+    '<span class="skqty"><b>' + fmt(it.on_hand) + '</b><small>' + esc(unitWord(it.unit, it.on_hand)) + '</small>' +
+    (opn(it) ? '<small class="skop">+' + fmt(opn(it)) + ' opened</small>' : '') + '</span></button>';
+}
+function hay(it){ return [it.name, it.location, it.sku, it.notes, catOf(it.category).label].join(' ').toLowerCase(); }
+function byName(a, b){ var x = String(a.name || '').toLowerCase(), y = String(b.name || '').toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }
+function resultsHTML(){
+  var q = st.q.replace(/^\s+|\s+$/g, '').toLowerCase();
+  var rows = items.filter(function(it){
+    if(st.cat === 'low'){ if(!isLow(it) && !isOff(it)) return false; }
+    else if(st.cat !== 'all' && catOf(it.category).k !== st.cat) return false;
+    return !q || hay(it).indexOf(q) !== -1;
+  });
+  var out = '';
+  CATS.forEach(function(c){
+    var list = rows.filter(function(it){ return catOf(it.category).k === c.k; }).sort(byName);
+    if(!list.length) return;
+    out += '<div class="skrule">' + esc(c.label) + ' · ' + list.length + '</div>' + list.map(rowHTML).join('');
+  });
+  if(!out){
+    if(q) out = '<div class="sknote">Nothing matches “' + esc(st.q) + '”.</div>';
+    else if(st.cat === 'low') out = '<div class="sknote">Nothing is low. Every item is above its reorder number.</div>';
+    else if(!items.length) out = '<div class="sknote"><b>Nothing on the shelf yet.</b><br>' +
+      (isFull() ? 'Tap + Add for each material in the storage unit and enter how many are there.'
+                : 'Theo, Joan or Curtis add the materials. Then the count goes down here every time something is taken.') + '</div>';
+    else out = '<div class="sknote">Nothing in this category.</div>';
+  }
+  return '<p class="skcount">' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + (q ? ' match' : '') + '</p>' + out;
+}
+function chipsHTML(){
+  var counts = {}, low = 0;
+  items.forEach(function(it){ var k = catOf(it.category).k; counts[k] = (counts[k] || 0) + 1; if(isLow(it) || isOff(it)) low++; });
+  function chip(k, label, n){
+    return '<button type="button" class="skchip' + (st.cat === k ? ' on' : '') + '" data-chip="' + k + '" aria-pressed="' + (st.cat === k) + '">' +
+      esc(label) + (n ? '<b>' + n + '</b>' : '') + '</button>';
+  }
+  return '<div class="skchips" role="group" aria-label="Filter">' + chip('all', 'All', items.length) +
+    (low ? chip('low', 'Low', low) : '') +
+    CATS.filter(function(c){ return counts[c.k]; }).map(function(c){ return chip(c.k, c.label, counts[c.k]); }).join('') + '</div>';
+}
+function listHTML(){
+  var add = (!missing && isFull()) ? '<button type="button" class="skbtn pri" data-act="add" aria-label="Add an item">+ Add</button>' : '';
+  var body;
+  if(busy){
+    body = '<div class="sknote">Opening the inventory…</div>';
+  }else if(missing){
+    body = '<div class="skerr" data-sk-missing><b>Inventory isn’t switched on yet.</b> Its tables have not been created, ' +
+      'so nothing can be counted. (inventory.sql runs first.)</div>';
+  }else if(loadErr){
+    body = '<div class="skerr"><b>Couldn’t load the inventory.</b> ' + esc(loadErr) +
+      ' <button type="button" class="skbtn" data-act="retry" style="margin-top:10px">Try again</button></div>';
+  }else{
+    var low = items.filter(function(it){ return isLow(it) || isOff(it); }).length;
+    body = (items.length ? '<button type="button" class="skbtn pri skscan" data-act="scan">' + ICO('camera') + 'Scan a sticker</button>' : '') +
+      (low && st.cat !== 'low' ? '<button type="button" class="sklowbar" data-chip="low"><span><b>' + low + ' item' + (low === 1 ? '' : 's') +
+        '</b> at or below the reorder number. Tap to see ' + (low === 1 ? 'it' : 'them') + '.</span></button>' : '') +
+      '<input type="search" class="sksearch" data-q placeholder="Search material, shelf, item #" value="' + esc(st.q) + '" aria-label="Search the inventory">' +
+      chipsHTML() + '<div data-results>' + resultsHTML() + '</div>' +
+      '<div class="sklinks"><button type="button" class="skbtn" data-act="log">Activity</button>' +
+      (items.length ? '<button type="button" class="skbtn" data-act="labels">Print stickers</button>' : '') + '</div>';
+  }
+  return top('Inventory', 'Storage unit', add) + body;
+}
+function moveLine(m, withItem){
+  var d = Number(m.delta) || 0;
+  var unit = withItem && m.inventory_items ? m.inventory_items.unit : (itemById(m.item_id) || {}).unit;
+  var name = withItem ? ((m.inventory_items && m.inventory_items.name) || (itemById(m.item_id) || {}).name || 'An archived item') : '';
+  var op = m.cond === 'opened';
+  var n = fmt(m.qty) + ' ' + (op ? 'opened ' : '') + unitWord(unit, m.qty);
+  var what = m.kind === 'count' ? 'Recounted: ' + fmt(op ? m.opened_after : m.on_hand_after) + ' ' + (op ? 'opened' : 'full') + ' on the shelf'
+           : m.kind === 'out' ? n + ' taken' + (m.job_label ? ' for ' + m.job_label : '')
+           : m.kind === 'return' ? n + ' returned' + (m.job_label ? ' from ' + m.job_label : '')
+           : n + ' received';
+  var left = fmt(m.on_hand_after) + ' full' + (Number(m.opened_after) ? ', ' + fmt(m.opened_after) + ' opened' : '') + ' after';
+  var sub = [who(m.created_by), when(m.created_at), left].join(' \u00b7 ');
+  return '<div class="skmv"><span class="d ' + (d < 0 ? 'neg' : d > 0 ? 'pos' : '') + '">' + (d > 0 ? '+' : '') + fmt(d) + '</span>' +
+    '<span class="b">' + (withItem ? '<b>' + esc(name) + '</b> \u00b7 ' : '') + esc(what) + (m.note ? ' \u00b7 \u201c' + esc(m.note) + '\u201d' : '') +
+    '<small>' + esc(sub) + '</small></span></div>';
+}
+function itemHTML(it){
+  if(!it) return listHTML();
+  var full = isFull();
+  var big = '<div class="skbig' + (isLow(it) || isOff(it) ? ' low' : '') + '"><div><span class="n">' + fmt(it.on_hand) + '</span>' +
+    '<span class="u">' + (canOpen(it) ? 'full ' : '') + esc(unitWord(it.unit, it.on_hand)) + ' on the shelf</span>' +
+    (canOpen(it) ? '<div class="skopn"><b>' + fmt(opn(it)) + '</b> opened ' + esc(unitWord(it.unit, opn(it))) + '</div>' : '') + '</div>' +
+    '<div class="r">' + (it.reorder_at != null ? 'Reorder at ' + fmt(it.reorder_at) : 'No reorder number') +
+    (isOff(it) ? '<br><b style="color:var(--sk-low,#e35c63)">Below zero: the shelf needs a recount</b>'
+      : isLow(it) ? '<br><b style="color:var(--sk-low,#e35c63)">Low: time to reorder</b>' : '') + '</div></div>';
+  var done = '';
+  if(st.done && st.done.item === it.id){
+    done = '<div class="skdone" role="status"><span>' + esc(st.done.text) + '</span>' +
+      (st.done.undo ? '<button type="button" class="skbtn" data-act="undo">Undo</button>' : '') + '</div>';
+  }
+  var acts = '<div class="skacts">' +
+    '<button type="button" class="skbtn pri" data-move="out">Take out</button>' +
+    '<button type="button" class="skbtn" data-move="return">Return</button>' +
+    '<button type="button" class="skbtn" data-move="in">Received</button>' +
+    (full ? '<button type="button" class="skbtn" data-move="count">Recount</button>' : '') + '</div>';
+  var info = [['Shelf / spot', it.location], ['Unit', unitWord(it.unit, 2)], ['Item #', it.sku],
+              ['Cost per ' + unitWord(it.unit, 1), it.unit_cost != null ? '$' + Number(it.unit_cost).toFixed(2) : ''], ['Notes', it.notes]]
+    .filter(function(x){ return trim(x[1]); })
+    .map(function(x){ return '<div class="ski"><div class="l">' + esc(x[0]) + '</div><div class="v">' + esc(x[1]) + '</div></div>'; }).join('');
+  var bar = '<div class="skbar"><button type="button" class="skbtn" data-act="sticker">Print sticker</button>' +
+    (full ? '<button type="button" class="skbtn" data-act="edit">' + ICO('pencil') + 'Edit</button>' +
+      '<button type="button" class="skbtn warn" data-act="archive">' + (st.armArchive ? 'Tap again to archive' : 'Archive') + '</button>' : '') + '</div>';
+  var h = histBusy && histFor === it.id ? '<div class="sknote">Loading the history…</div>'
+    : hist.length ? hist.map(function(m){ return moveLine(m, false); }).join('')
+    : '<div class="sknote">Nothing has moved yet.</div>';
+  return top(esc(it.name), esc(catOf(it.category).label + (trim(it.location) ? ' · shelf ' + it.location : '')), '') +
+    big + done + acts + (info ? '<div class="skinfo">' + info + '</div>' : '') + bar +
+    '<div class="skrule">History</div>' + h;
+}
+function jobsListHTML(){
+  if(!jobs) return '<div class="sknote">Loading jobs…</div>';
+  var q = st.jobQ.replace(/^\s+|\s+$/g, '').toLowerCase();
+  var list = jobs.filter(function(p){
+    return !q || [p.name, p.street, p.address].join(' ').toLowerCase().indexOf(q) !== -1;
+  }).sort(function(a, b){ return stageRank(a.stage) - stageRank(b.stage); }).slice(0, q ? 12 : 6);
+  /* the picked job always shows, first, even when it is not in the top six */
+  if(st.job && st.job.id){
+    var picked = jobs.filter(function(p){ return p.id === st.job.id; })[0];
+    if(picked) list = [picked].concat(list.filter(function(p){ return p.id !== picked.id; }));
+  }
+  var shop = '<button type="button" class="skjob' + (st.job && !st.job.id ? ' on' : '') + '" data-job="shop">' +
+    '<span><b>No job – shop use</b><small>Tarps, the trailer, a sample</small></span></button>';
+  return list.map(function(p){
+    var on = st.job && st.job.id === p.id;
+    return '<button type="button" class="skjob' + (on ? ' on' : '') + '" data-job="' + esc(p.id) + '">' +
+      '<span><b>' + esc(p.name || 'Job') + '</b><small>' + esc([jobStreet(p), p.stage].filter(Boolean).join(' · ')) + '</small></span></button>';
+  }).join('') + (list.length ? '' : '<div class="sknote">No job matches “' + esc(st.jobQ) + '”.</div>') + shop;
+}
+function paintJobs(){
+  var j = host().querySelector('[data-jobs]');
+  if(j) j.innerHTML = jobsListHTML();
+}
+function moveWarn(it){
+  if(st.kind !== 'out') return '';
+  var f = num(st.qf), o = num(st.qo), w = [];
+  if(!isNaN(f) && f > Number(it.on_hand)) w.push('the count says ' + fmt(it.on_hand) + ' full, so taking ' + fmt(f) + ' leaves ' + fmt(Number(it.on_hand) - f));
+  if(!isNaN(o) && o > opn(it)) w.push('it says ' + fmt(opn(it)) + ' opened, so taking ' + fmt(o) + ' leaves ' + fmt(opn(it) - o));
+  if(!w.length) return '';
+  return '<div class="skwarn">Heads up: ' + w.join('; ') + '. The count is off. Log what you really took; somebody should recount.</div>';
+}
+/* what the two boxes say, in words: "3 full + 1 opened bundles", "3 bundles" */
+function qtyWords(it, f, o){
+  var two = canOpen(it) && st.kind !== 'in';
+  var F = isNaN(f) ? 0 : f, O = isNaN(o) || !two ? 0 : o;
+  if(st.kind === 'count') return fmt(F) + (two ? ' full, ' + fmt(O) + ' opened' : ' ' + unitWord(it.unit, F));
+  if(F && O) return fmt(F) + ' full + ' + fmt(O) + ' opened ' + unitWord(it.unit, 2);
+  if(O) return fmt(O) + ' opened ' + unitWord(it.unit, O);
+  return fmt(F) + ' ' + unitWord(it.unit, F);
+}
+function goLabel(it){
+  var f = num(st.qf), o = num(st.qo);
+  if(st.kind === 'count') return isNaN(f) ? KIND.count.t : 'Set count: ' + qtyWords(it, f, o);
+  if((isNaN(f) || !f) && (isNaN(o) || !o)) return KIND[st.kind].t;
+  return KIND[st.kind].verb + ' ' + qtyWords(it, f, o);
+}
+function moveHTML(it){
+  if(!it) return listHTML();
+  var full = isFull();
+  var seg = '<div class="skseg" role="group" aria-label="What are you doing?">' +
+    ['out','return','in'].concat(full ? ['count'] : []).map(function(k){
+      return '<button type="button" data-kind="' + k + '" class="' + (st.kind === k ? 'on' : '') + '" aria-pressed="' + (st.kind === k) + '">' + KIND[k].t + '</button>';
+    }).join('') + '</div>';
+  var two = canOpen(it) && st.kind !== 'in';
+  var u2 = unitWord(it.unit, 2);
+  var lead = st.kind === 'count' ? (two ? ['Full ' + u2 + ' on the shelf', 'Opened ' + u2 + ' on the shelf'] : ['How many are on the shelf right now?'])
+           : st.kind === 'in' ? ['How many came in?']
+           : st.kind === 'return' ? (two ? ['Full ' + u2 + ' coming back', 'Opened ' + u2 + ' coming back'] : ['How many came back?'])
+           : (two ? ['Full ' + u2 + ' you\u2019re taking', 'Opened ' + u2 + ' you\u2019re taking'] : ['How many are you taking?']);
+  function stepper(which, label){
+    var v = which === 'full' ? st.qf : st.qo;
+    return '<label class="sklab" for="sk-q-' + which + '">' + esc(label) + '</label>' +
+      '<div class="skstep"><button type="button" data-step="' + which + ':-1" aria-label="One less">\u2212</button>' +
+      '<input id="sk-q-' + which + '" data-qty="' + which + '" type="text" inputmode="decimal" autocomplete="off" value="' + esc(v) + '" placeholder="0">' +
+      '<button type="button" data-step="' + which + ':1" aria-label="One more">+</button></div>';
+  }
+  var job = '';
+  if(st.kind === 'out' || st.kind === 'return'){
+    job = '<label class="sklab" for="sk-jobq">' + (st.kind === 'out' ? 'Which job?' : 'From which job? (optional)') + '</label>' +
+      '<input type="search" class="sksearch" id="sk-jobq" data-jobq placeholder="Search client or street" value="' + esc(st.jobQ) + '">' +
+      '<div class="skjobs" data-jobs>' + jobsListHTML() + '</div>';
+  }
+  return top(esc(KIND[st.kind].t), esc(it.name), '') + seg +
+    '<p class="skhave">On the shelf now: <b>' + fmt(it.on_hand) + ' ' + (canOpen(it) ? 'full' : esc(unitWord(it.unit, it.on_hand))) + '</b>' +
+      (canOpen(it) ? ' \u00b7 <b>' + fmt(opn(it)) + ' opened</b>' : '') + '</p>' +
+    stepper('full', lead[0]) + (two ? stepper('opened', lead[1]) : '') +
+    '<div data-warn>' + moveWarn(it) + '</div>' + job +
+    '<label class="sklab" for="sk-note">Note (optional)</label>' +
+    '<textarea id="sk-note" class="sknoteIn" data-note placeholder="' + (st.kind === 'in' ? 'Delivery ticket, supplier' : 'Anything worth knowing') + '">' + esc(st.note) + '</textarea>' +
+    (st.formErr ? '<div class="skerr" role="alert">' + st.formErr + '</div>' : '') +
+    '<button type="button" class="skbtn pri skgo" data-act="savemove"' + (st.saving ? ' disabled' : '') + '>' +
+      (st.saving ? 'Saving…' : esc(goLabel(it))) + '</button>';
+}
+var FIELDS = [
+  ['name','Material','text','e.g. Shingles – Onyx Black', 'full'],
+  ['location','Shelf / spot','text','e.g. B2, back wall, top rack', ''],
+  ['reorder_at','Reorder at','num','Show LOW at this count', ''],
+  ['unit_cost','Cost per unit ($)','num','Optional', ''],
+  ['sku','Item #','text','Supplier item number (optional)', ''],
+  ['notes','Notes','area','Color, size, which supplier', 'full']
+];
+function formHTML(){
+  var d = st.draft || {};
+  var cats = CATS.map(function(c){ return '<option value="' + c.k + '"' + (catOf(d.category).k === c.k ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('');
+  var units = UNITS.map(function(u){ return '<option value="' + u[0] + '"' + ((d.unit || 'bundle') === u[0] ? ' selected' : '') + '>' + esc(u[0]) + '</option>'; }).join('');
+  var f = FIELDS.map(function(x){
+    var id = 'sk-f-' + x[0], v = esc(d[x[0]] == null ? '' : d[x[0]]);
+    var input = x[2] === 'area'
+      ? '<textarea id="' + id + '" data-f="' + x[0] + '" placeholder="' + esc(x[3]) + '">' + v + '</textarea>'
+      : '<input id="' + id + '" data-f="' + x[0] + '" type="text" value="' + v + '" placeholder="' + esc(x[3]) + '"' +
+        (x[2] === 'num' ? ' inputmode="decimal"' : '') + (x[0] === 'name' ? ' list="sk-suggest" autocomplete="off"' : '') + '>';
+    var row = '<div class="skf' + (x[4] ? ' full' : '') + '"><label for="' + id + '">' + esc(x[1]) + '</label>' + input + '</div>';
+    if(x[0] === 'name'){
+      row += '<div class="skf"><label for="sk-f-category">Category</label><select id="sk-f-category" data-f="category">' + cats + '</select></div>' +
+        '<div class="skf"><label for="sk-f-unit">Counted in</label><select id="sk-f-unit" data-f="unit">' + units + '</select></div>';
+      if(!st.editId) row += '<div class="skf"><label for="sk-f-start">Full ones there now</label>' +
+        '<input id="sk-f-start" data-f="start" type="text" inputmode="decimal" value="' + esc(d.start == null ? '' : d.start) + '" placeholder="0">' +
+        '<div class="hint">Sealed, unopened. Saved as the first count.</div></div>' +
+        '<div class="skf"><label for="sk-f-startopen">Opened ones there now</label>' +
+        '<input id="sk-f-startopen" data-f="startopen" type="text" inputmode="decimal" value="' + esc(d.startopen == null ? '' : d.startopen) + '" placeholder="0">' +
+        '<div class="hint">Opened and part-used. Leave empty if none.</div></div>';
+    }
+    return row;
+  }).join('');
+  return top(st.editId ? 'Edit item' : 'New item', 'Cardinal · Inventory', '') +
+    '<datalist id="sk-suggest">' + SUGGEST.map(function(s){ return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
+    '<div class="skform">' + f + '</div>' +
+    (st.formErr ? '<div class="skerr" role="alert">' + st.formErr + '</div>' : '') +
+    '<div class="skbar"><button type="button" class="skbtn pri" data-act="saveitem"' + (st.saving ? ' disabled' : '') + '>' +
+      (st.saving ? 'Saving…' : 'Save') + '</button><button type="button" class="skbtn" data-act="cancel">Cancel</button></div>';
+}
+var LOGK = [['all','All'],['out','Taken'],['return','Returned'],['in','Received'],['count','Recounts']];
+function logHTML(){
+  var chips = '<div class="skchips" role="group" aria-label="Filter">' + LOGK.map(function(k){
+    return '<button type="button" class="skchip' + (st.logKind === k[0] ? ' on' : '') + '" data-lk="' + k[0] + '" aria-pressed="' + (st.logKind === k[0]) + '">' + k[1] + '</button>';
+  }).join('') + '</div>';
+  var body = logBusy ? '<div class="sknote">Loading…</div>'
+    : logErr ? '<div class="skerr"><b>Couldn’t load the activity.</b> ' + esc(logErr) + '</div>'
+    : (function(){
+        var rows = log.filter(function(m){ return st.logKind === 'all' || m.kind === st.logKind; });
+        return rows.length ? rows.map(function(m){ return moveLine(m, true); }).join('') : '<div class="sknote">Nothing yet.</div>';
+      })();
+  return top('Activity', 'Every take, return, delivery and recount', '') + chips + body;
+}
+function labelsHTML(){
+  var sel = items.filter(function(it){ return st.pick[it.id]; }).length;
+  return top('Print stickers', 'One QR sticker per item', '') +
+    '<p class="skhave">Stick each one on the shelf where that material sits. Scanning it in the app opens that item, ready to take out. ' +
+    'Prints ten to a sheet on 2 × 4 in labels (Avery 5163), or on plain paper to cut and tape. Print at 100%.</p>' +
+    '<div class="skbar" style="margin:0 0 12px"><button type="button" class="skbtn" data-act="pickall">All</button>' +
+    '<button type="button" class="skbtn" data-act="picknone">None</button></div>' +
+    items.slice().sort(byName).map(function(it){
+      var on = !!st.pick[it.id];
+      return '<button type="button" class="skpick' + (on ? ' on' : '') + '" data-pick="' + esc(it.id) + '" aria-pressed="' + on + '"><i aria-hidden="true"></i>' +
+        '<span>' + esc(it.name) + (trim(it.location) ? ' <small style="color:var(--sk-mute,#9aa3ad)">· ' + esc(it.location) + '</small>' : '') + '</span></button>';
+    }).join('') +
+    (st.formErr ? '<div class="skerr" role="alert">' + st.formErr + '</div>' : '') +
+    '<button type="button" class="skbtn pri skgo" data-act="printlabels"' + (sel && !st.saving ? '' : ' disabled') + '>' +
+      (st.saving ? 'Making the sheet…' : 'Make ' + sel + ' sticker' + (sel === 1 ? '' : 's')) + '</button>';
+}
+function scanHTML(){
+  return top('Scan a sticker', 'Point the camera at the QR code', '') +
+    '<div class="skcam"><video data-scan playsinline muted autoplay></video><div class="fr"></div></div>' +
+    '<p class="skscanmsg" data-scanmsg role="status">' + esc(st.scanMsg || 'Starting the camera…') + '</p>' +
+    '<div class="skbar"><span class="skbtn skphoto">Use a photo instead<input type="file" accept="image/*" capture="environment" data-scanphoto aria-label="Take a photo of the sticker"></span>' +
+    '<button type="button" class="skbtn" data-act="back">Cancel</button></div>';
+}
+function paint(){
+  var h = host();
+  if(st.view !== 'scan') camStop();
+  var it = st.id ? itemById(st.id) : null;
+  var inner = st.view === 'item' ? itemHTML(it) : st.view === 'move' ? moveHTML(it) : st.view === 'form' ? formHTML()
+            : st.view === 'log' ? logHTML() : st.view === 'labels' ? labelsHTML() : st.view === 'scan' ? scanHTML() : listHTML();
+  h.innerHTML = '<div class="skw">' + inner + '</div>';
+}
+function paintResults(){
+  var r = host().querySelector('[data-results]');
+  if(r) r.innerHTML = resultsHTML(); else paint();
+}
+function go(view){ st.view = view; st.formErr = ''; st.armArchive = false; paint(); host().scrollTop = 0; }
+
+/* ── actions ──────────────────────────────────────────────────────────── */
+function openItem(id){
+  st.id = id; st.armArchive = false;
+  if(!st.done || st.done.item !== id) st.done = null;
+  go('item');
+  loadHist(id);
+}
+function openMove(it, kind){
+  st.id = it.id; st.kind = (kind === 'count' && !isFull()) ? 'out' : (KIND[kind] ? kind : 'out');
+  st.qf = ''; st.qo = ''; st.note = ''; st.jobQ = ''; st.saving = false; st.done = null;
+  if(st.kind === 'count'){ st.qf = String(Number(it.on_hand) || 0); st.qo = String(opn(it)); }
+  /* loading a truck for one job: the next take starts on the job just used, shown first and marked */
+  st.job = st.kind === 'out' && st.lastJob ? st.lastJob : null;
+  go('move');
+  if(st.kind === 'out' || st.kind === 'return') loadJobs();
+  try{ var q = /** @type {HTMLInputElement} */ (host().querySelector('[data-qty="full"]')); if(q && window.matchMedia && window.matchMedia('(hover:hover)').matches) q.focus(); }catch(_){}
+}
+/* the rows one save writes: one per condition with a number in it (a recount writes both) */
+function moveRows(it){
+  var two = canOpen(it) && st.kind !== 'in';
+  var f = num(st.qf), o = two ? num(st.qo) : NaN, rows = [];
+  var base = { item_id: it.id, kind: st.kind, note: trim(st.note),
+               project_id: st.job && st.job.id ? st.job.id : null, job_label: st.job ? st.job.label : null };
+  if(st.kind === 'count'){
+    if(isNaN(f) || (two && isNaN(o))) return null;
+    rows.push(Object.assign({ cond:'full', qty: f }, base));
+    if(two) rows.push(Object.assign({ cond:'opened', qty: o }, base));
+    return rows;
+  }
+  if(!isNaN(f) && f > 0) rows.push(Object.assign({ cond:'full', qty: f }, base));
+  if(!isNaN(o) && o > 0) rows.push(Object.assign({ cond:'opened', qty: o }, base));
+  return rows;
+}
+async function saveMove(){
+  if(st.saving) return;
+  var it = itemById(st.id); if(!it) return;
+  st.formErr = '';
+  var bad = [st.qf, st.qo].some(function(v){ return trim(v) && isNaN(num(v)); });
+  var rows = bad ? null : moveRows(it);
+  if(!rows || !rows.length){
+    st.formErr = st.kind === 'count' ? 'Enter how many are on the shelf' + (canOpen(it) ? ', full and opened (0 is fine).' : '.') : 'Enter how many.';
+    paint(); return;
+  }
+  if(st.kind === 'out' && !st.job){ st.formErr = 'Pick the job it\u2019s going to, or \u201cNo job \u2013 shop use\u201d.'; paint(); return; }
+  var words = qtyWords(it, num(st.qf), num(st.qo));
+  st.saving = true; paint();
+  /* one insert: full and opened land together or not at all */
+  var res;
+  try{ res = await window.supa.from('inventory_moves').insert(rows).select(); }catch(e){ res = { error: e }; }
+  st.saving = false;
+  var got = res && !res.error && res.data ? [].concat(res.data) : [];
+  if(!got.length){
+    var er = (res && res.error) || {};
+    var m = String(er.message || er.code || 'unknown error');
+    st.formErr = /row-level security/i.test(m) && st.kind === 'count' ? 'Only Theo, Joan or Curtis can recount.' : 'Couldn\u2019t save: ' + esc(m);
+    paint(); return;
+  }
+  var lastRow = got[got.length - 1];
+  it.on_hand = lastRow.on_hand_after; it.opened = lastRow.opened_after;
+  if(st.kind === 'out' && st.job) st.lastJob = st.job;
+  var left = fmt(it.on_hand) + (canOpen(it) ? ' full' + (opn(it) ? ', ' + fmt(opn(it)) + ' opened' : '') : '') + ' left.';
+  var text = st.kind === 'count' ? 'Count set: ' + words + '.'
+    : KIND[st.kind].past + ' ' + words + (st.job && st.kind !== 'in' ? (st.kind === 'out' ? ' for ' : ' from ') + st.job.label : '') + '. ' + left;
+  st.done = { item: it.id, text: text, undo: st.kind !== 'count' ? got : null };
+  st.id = it.id; go('item'); loadHist(it.id);
+  toast(text);
+}
+/* Undo writes the opposite move (the ledger is append-only): a take comes back
+   as a return, a return or a delivery goes out again. */
+/* Undo writes the opposite moves (the ledger is append-only): a take comes back
+   as a return, a return or a delivery goes out again, each in its own condition. */
+async function undo(){
+  var d = st.done; if(!d || !d.undo || st.saving) return;
+  var list = [].concat(d.undo), it = itemById(list[0].item_id); if(!it) return;
+  var rows = list.map(function(m){
+    return { item_id: m.item_id, kind: m.kind === 'out' ? 'return' : 'out', cond: m.cond || 'full', qty: Number(m.qty),
+             project_id: m.project_id || null, job_label: m.job_label || null, note: 'Undo' };
+  });
+  st.saving = true;
+  var res;
+  try{ res = await window.supa.from('inventory_moves').insert(rows).select(); }catch(e){ res = { error: e }; }
+  st.saving = false;
+  var got = res && !res.error && res.data ? [].concat(res.data) : [];
+  if(!got.length){ toast('Couldn\u2019t undo: ' + (((res && res.error) || {}).message || 'unknown error'), true); return; }
+  var lastRow = got[got.length - 1];
+  it.on_hand = lastRow.on_hand_after; it.opened = lastRow.opened_after;
+  st.done = { item: it.id, text: 'Undone. ' + fmt(it.on_hand) + (canOpen(it) ? ' full, ' + fmt(opn(it)) + ' opened' : ' ' + unitWord(it.unit, it.on_hand)) + ' on the shelf.', undo: null };
+  paint(); loadHist(it.id);
+}
+function readForm(){
+  var d = {}, h = host();
+  Array.prototype.forEach.call(h.querySelectorAll('[data-f]'), function(i){ d[i.getAttribute('data-f')] = i.value; });
+  return d;
+}
+async function saveItem(){
+  if(st.saving) return;
+  var d = readForm(); st.draft = d; st.formErr = '';
+  if(!trim(d.name)){ st.formErr = 'Name the material.'; paint(); return; }
+  var ro = trim(d.reorder_at), co = trim(d.unit_cost), sv = trim(d.start), so = trim(d.startopen);
+  if(ro && isNaN(num(ro))){ st.formErr = 'Reorder at needs a number.'; paint(); return; }
+  if(co && isNaN(num(String(co).replace(/^\$/, '')))){ st.formErr = 'Cost needs a number, like 32.50.'; paint(); return; }
+  if(sv && isNaN(num(sv))){ st.formErr = 'Full ones there now needs a number.'; paint(); return; }
+  if(so && isNaN(num(so))){ st.formErr = 'Opened ones there now needs a number.'; paint(); return; }
+  var dup = st.editId ? null : items.filter(function(it){ return String(it.name).toLowerCase() === String(trim(d.name)).toLowerCase(); })[0];
+  if(dup && !st.dupOk){ st.dupOk = true; st.formErr = '<b>' + esc(dup.name) + '</b> is already in the inventory. Tap Save again to add a second one.'; paint(); return; }
+  var row = { name: trim(d.name), category: catOf(d.category).k, unit: trim(d.unit) || 'ea', location: trim(d.location), sku: trim(d.sku),
+              notes: trim(d.notes), reorder_at: ro ? num(ro) : null, unit_cost: co ? num(String(co).replace(/^\$/, '')) : null };
+  st.saving = true; paint();
+  var res;
+  try{
+    if(st.editId){
+      row.updated_at = new Date().toISOString(); row.updated_by = me() || null;
+      res = await window.supa.from('inventory_items').update(row).eq('id', st.editId).select().single();
+    }else{
+      res = await window.supa.from('inventory_items').insert(row).select().single();
+    }
+  }catch(e){ res = { error: e }; }
+  if(!res || res.error || !res.data){
+    st.saving = false;
+    var er = (res && res.error) || {};
+    st.formErr = (er.code === 'PGRST116' || /row-level security/i.test(String(er.message || '')))
+      ? 'Only Theo, Joan or Curtis can add or change items.' : 'Couldn’t save: ' + esc(er.message || er.code || 'unknown error');
+    paint(); return;
+  }
+  var saved = res.data;
+  /* the starting count is the item's first move, so the history starts at the real number */
+  var first = [];
+  if(!st.editId && sv && num(sv) > 0) first.push({ item_id: saved.id, kind:'count', cond:'full', qty: num(sv), note:'Starting count' });
+  if(!st.editId && so && num(so) > 0) first.push({ item_id: saved.id, kind:'count', cond:'opened', qty: num(so), note:'Starting count' });
+  if(first.length){
+    try{
+      var m = await window.supa.from('inventory_moves').insert(first).select();
+      var mr = m && !m.error && m.data ? [].concat(m.data) : [];
+      if(mr.length){ saved.on_hand = mr[mr.length - 1].on_hand_after; saved.opened = mr[mr.length - 1].opened_after; }
+      else toast('Saved, but the starting count didn’t save. Use Recount.', true);
+    }catch(_){ toast('Saved, but the starting count didn’t save. Use Recount.', true); }
+  }
+  st.saving = false; st.dupOk = false; st.draft = null;
+  var wasEdit = !!st.editId; st.editId = null;
+  items = items.filter(function(x){ return x.id !== saved.id; }).concat([saved]);
+  openItem(saved.id);
+  toast(wasEdit ? 'Saved' : 'Added to the inventory');
+}
+async function archive(){
+  var it = itemById(st.id); if(!it || !isFull()) return;
+  if(!st.armArchive){ st.armArchive = true; paint(); return; }
+  st.armArchive = false;
+  var res;
+  try{ res = await window.supa.from('inventory_items').update({ archived:true, updated_at:new Date().toISOString(), updated_by: me() || null })
+         .eq('id', it.id).select().single(); }catch(e){ res = { error: e }; }
+  if(!res || res.error || !res.data){ toast('Couldn’t archive: ' + (((res && res.error) || {}).message || 'only Theo, Joan or Curtis can'), true); paint(); return; }
+  items = items.filter(function(x){ return x.id !== it.id; });
+  st.id = null; go('list');
+  toast('Archived');
+}
+
+/* ── stickers ─────────────────────────────────────────────────────────── */
+var LIBS = {};
+function lib(name, url){
+  var w = /** @type {any} */ (window);
+  if(w[name]) return Promise.resolve(w[name]);
+  if(LIBS[url]) return LIBS[url];
+  LIBS[url] = new Promise(function(res, rej){
+    var s = document.createElement('script');
+    s.src = url; s.async = true;
+    s.onload = function(){ if(w[name]) res(w[name]); else { LIBS[url] = null; rej(new Error('it did not load')); } };
+    s.onerror = function(){ LIBS[url] = null; rej(new Error('it could not be downloaded — check the connection')); };
+    document.head.appendChild(s);
+  });
+  return LIBS[url];
+}
+function stockUrl(id){ return APP_URL + '#stock/' + id; }
+/* one <path> of the dark modules, 4-module quiet zone, white ground */
+function qrSvg(qrcode, text){
+  var q = qrcode(0, 'M'); q.addData(text); q.make();
+  var n = q.getModuleCount(), d = '';
+  for(var r = 0; r < n; r++) for(var c = 0; c < n; c++) if(q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ' + (n + 8) + ' ' + (n + 8) + '" shape-rendering="crispEdges">' +
+    '<rect x="-4" y="-4" width="' + (n + 8) + '" height="' + (n + 8) + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
+function stickerDoc(qrcode, list){
+  var labs = list.map(function(it){
+    return '<div class="lab">' + qrSvg(qrcode, stockUrl(it.id)) + '<div class="tx"><div class="t">' + esc(it.name) + '</div>' +
+      (trim(it.location) ? '<div class="s">Shelf ' + esc(it.location) + '</div>' : '') +
+      '<div class="s">' + esc(catOf(it.category).label) + ' · counted in ' + esc(unitWord(it.unit, 2)) + '</div>' +
+      '<div class="f">Cardinal · Inventory — scan in the app to take or return</div></div></div>';
+  }).join('');
+  /* Avery 5163: 2 x 4 in, 2 across, 5 down; 0.5in top and bottom, 0.156in sides, 0.1875in gutter */
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inventory stickers</title><style>' +
+    '@page{size:letter;margin:0.5in 0.156in}html,body{margin:0;padding:0;background:#fff;color:#000}' +
+    'body{font-family:Arial,Helvetica,sans-serif}' +
+    '.sheet{display:grid;grid-template-columns:4in 4in;column-gap:0.1875in;grid-auto-rows:2in}' +
+    '.lab{box-sizing:border-box;height:2in;padding:0.12in 0.14in;display:flex;gap:0.14in;align-items:center;overflow:hidden;' +
+    'break-inside:avoid;page-break-inside:avoid}' +
+    '.lab svg{flex:0 0 auto;width:1.62in;height:1.62in}' +
+    '.tx{flex:1;min-width:0}.t{font-weight:700;font-size:15pt;line-height:1.12;overflow-wrap:anywhere;max-height:3.4em;overflow:hidden}' +
+    '.s{font-size:10.5pt;margin-top:4pt;line-height:1.2}.f{font-size:7.5pt;margin-top:6pt;color:#333;line-height:1.25}' +
+    '@media screen{body{padding:12px}.sheet{grid-template-columns:repeat(auto-fill,4in);gap:10px}.lab{border:1px dashed #999}}' +
+    '</style></head><body><div class="sheet">' + labs + '</div></body></html>';
+}
+async function printStickers(list){
+  if(!list.length) return;
+  st.saving = true; st.formErr = ''; if(st.view === 'labels') paint();
+  try{
+    var qrcode = await lib('qrcode', QRGEN_URL);
+    var doc = stickerDoc(qrcode, list);
+    st.saving = false; if(st.view === 'labels') paint();
+    if(window.CardinalDocView && window.CardinalDocView.open){
+      window.CardinalDocView.open({ title: list.length === 1 ? 'Sticker – ' + list[0].name : 'Inventory stickers', html: doc });
+    }else{
+      toast('The document viewer is not available here.', true);
+    }
+  }catch(e){
+    st.saving = false;
+    st.formErr = 'Couldn’t make the stickers: ' + esc((e && e.message) || e);
+    if(st.view === 'labels') paint(); else toast('Couldn’t make the sticker: ' + ((e && e.message) || e), true);
+  }
+}
+
+/* ── scanning ─────────────────────────────────────────────────────────── */
+var cam = /** @type {any} */ ({ stream:null, timer:null, dec:null, canvas:null, seq:0 });
+function camStop(){
+  cam.seq++;
+  clearTimeout(cam.timer); cam.timer = null;
+  if(cam.stream){ try{ cam.stream.getTracks().forEach(function(t){ t.stop(); }); }catch(_){} }
+  cam.stream = null;
+  var v = el && el.querySelector ? /** @type {any} */ (el.querySelector('video[data-scan]')) : null;
+  if(v){ try{ v.srcObject = null; }catch(_){} }
+}
+function scanMsg(t){
+  st.scanMsg = t;
+  var m = host().querySelector('[data-scanmsg]');
+  if(m) m.textContent = t;
+}
+/* resolves to a function(source) -> Promise<string|null>; BarcodeDetector first, jsQR otherwise */
+function decoder(){
+  if(cam.dec) return Promise.resolve(cam.dec);
+  var w = /** @type {any} */ (window);
+  var viaJsQR = function(){
+    return lib('jsQR', JSQR_URL).then(function(jsQR){
+      cam.dec = function(src){
+        var vw = src.videoWidth || src.naturalWidth || src.width, vh = src.videoHeight || src.naturalHeight || src.height;
+        if(!vw || !vh) return Promise.resolve(null);
+        var k = Math.min(1, 800 / Math.max(vw, vh)), cw = Math.round(vw * k), ch = Math.round(vh * k);
+        var c = cam.canvas || (cam.canvas = document.createElement('canvas'));
+        c.width = cw; c.height = ch;
+        var g = c.getContext('2d', { willReadFrequently:true });
+        if(!g) return Promise.resolve(null);
+        g.drawImage(src, 0, 0, cw, ch);
+        var px = g.getImageData(0, 0, cw, ch);
+        var hit = jsQR(px.data, cw, ch, { inversionAttempts:'dontInvert' });
+        return Promise.resolve(hit && hit.data ? hit.data : null);
+      };
+      return cam.dec;
+    });
+  };
+  if(w.BarcodeDetector){
+    return Promise.resolve().then(function(){
+      return w.BarcodeDetector.getSupportedFormats ? w.BarcodeDetector.getSupportedFormats() : ['qr_code'];
+    }).then(function(f){
+      if(f.indexOf('qr_code') === -1) return viaJsQR();
+      var det = new w.BarcodeDetector({ formats:['qr_code'] });
+      cam.dec = function(src){ return det.detect(src).then(function(r){ return r && r[0] ? r[0].rawValue : null; }); };
+      return cam.dec;
+    }).catch(function(){ return viaJsQR(); });
+  }
+  return viaJsQR();
+}
+function idFrom(text){
+  var t = String(text || '').replace(/^\s+|\s+$/g, '');
+  var m = LINK_RE.exec(t) || BARE_RE.exec(t);
+  return m ? m[1].toLowerCase() : null;
+}
+function gotCode(text){
+  var id = idFrom(text);
+  if(!id){ scanMsg('That QR code is not a Cardinal inventory sticker.'); return false; }
+  var it = itemById(id);
+  if(!it){ scanMsg('That sticker is not in the inventory. It may have been archived.'); return false; }
+  camStop();
+  openMove(it, 'out');
+  return true;
+}
+function scanStart(){
+  st.scanMsg = ''; go('scan');
+  var seq = cam.seq;
+  var v = /** @type {any} */ (host().querySelector('video[data-scan]'));
+  var md = navigator.mediaDevices;
+  if(!v || !md || !md.getUserMedia){ scanMsg('This phone won’t open the camera here. Use a photo instead.'); return; }
+  md.getUserMedia({ video:{ facingMode:{ ideal:'environment' } }, audio:false }).then(function(stream){
+    if(seq !== cam.seq || st.view !== 'scan' || !isOpen()){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    cam.stream = stream;
+    v.srcObject = stream;
+    try{ var p = v.play(); if(p && p.catch) p.catch(function(){}); }catch(_){}
+    scanMsg('Point at the sticker and hold still.');
+    return decoder().then(function(dec){
+      (function tick(){
+        if(seq !== cam.seq || !cam.stream) return;
+        var next = function(){ if(seq === cam.seq && cam.stream) cam.timer = setTimeout(tick, 220); };
+        if(v.readyState < 2){ next(); return; }
+        dec(v).then(function(t){ if(seq !== cam.seq) return; if(!(t && gotCode(t))) next(); }, next);
+      })();
+    }, function(e){ scanMsg('The QR reader didn’t load: ' + ((e && e.message) || e) + '. Search for the item instead.'); });
+  }).catch(function(e){
+    if(seq !== cam.seq) return;
+    var n = e && e.name;
+    scanMsg(n === 'NotAllowedError' ? 'The camera is blocked for this app. Allow it in Settings, or use a photo instead.'
+          : n === 'NotFoundError' ? 'No camera found. Use a photo instead.'
+          : 'Couldn’t open the camera: ' + ((e && e.message) || e) + '. Use a photo instead.');
+  });
+}
+function scanPhoto(file){
+  if(!file) return;
+  scanMsg('Reading the photo…');
+  var url = URL.createObjectURL(file);
+  var img = new Image();
+  img.onload = function(){
+    decoder().then(function(dec){ return dec(img); }).then(function(t){
+      URL.revokeObjectURL(url);
+      if(!t){ scanMsg('No QR code found in that photo. Get closer, so the sticker fills the middle, and try again.'); return; }
+      gotCode(t);
+    }, function(e){ URL.revokeObjectURL(url); scanMsg('Couldn’t read the photo: ' + ((e && e.message) || e)); });
+  };
+  img.onerror = function(){ URL.revokeObjectURL(url); scanMsg('That photo couldn’t be opened.'); };
+  img.src = url;
+}
+document.addEventListener('visibilitychange', function(){ if(document.hidden && cam.stream){ camStop(); if(st.view === 'scan') scanMsg('Camera paused. Tap Cancel, then Scan again.'); } });
+
+/* ── events ───────────────────────────────────────────────────────────── */
+function onInput(e){
+  var t = e.target;
+  if(!t || !t.hasAttribute) return;
+  if(t.hasAttribute('data-q')){ st.q = t.value; paintResults(); }
+  else if(t.hasAttribute('data-jobq')){ st.jobQ = t.value; paintJobs(); }
+  else if(t.hasAttribute('data-qty')){
+    if(t.getAttribute('data-qty') === 'opened') st.qo = t.value; else st.qf = t.value;
+    var it = itemById(st.id), w = host().querySelector('[data-warn]'), g = host().querySelector('[data-act="savemove"]');
+    if(it && w) w.innerHTML = moveWarn(it);
+    if(it && g && !st.saving) g.textContent = goLabel(it);
+  }
+  else if(t.hasAttribute('data-note')){ st.note = t.value; }
+  else if(t.hasAttribute('data-f') && st.dupOk){ st.dupOk = false; }
+}
+function onChange(e){
+  var t = e.target;
+  if(t && t.hasAttribute && t.hasAttribute('data-scanphoto')){ scanPhoto(t.files && t.files[0]); try{ t.value = ''; }catch(_){} }
+}
+function back(){
+  if(st.view === 'move' || st.view === 'form' && st.editId){ st.editId = null; st.draft = null; st.dupOk = false; openItem(st.id); return; }
+  if(st.view === 'item' || st.view === 'log' || st.view === 'labels' || st.view === 'scan' || st.view === 'form'){
+    st.draft = null; st.dupOk = false; st.done = null; go('list'); return;
+  }
+  close();
+}
+function onClick(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-act],[data-chip],[data-open],[data-move],[data-kind],[data-job],[data-step],[data-lk],[data-pick]') : null;
+  if(!t || !host().contains(t)) return;
+  if(t.hasAttribute('data-chip')){ st.cat = t.getAttribute('data-chip'); paint(); return; }
+  if(t.hasAttribute('data-open')){ openItem(t.getAttribute('data-open')); return; }
+  if(t.hasAttribute('data-move')){ var it0 = itemById(st.id); if(it0) openMove(it0, t.getAttribute('data-move')); return; }
+  if(t.hasAttribute('data-kind')){
+    var was = st.kind, itk = itemById(st.id);
+    st.kind = t.getAttribute('data-kind'); st.formErr = '';
+    if(st.kind === 'in' || st.kind === 'count') st.job = null;
+    /* a recount starts on today's numbers; leaving one clears them */
+    if(st.kind === 'count' && was !== 'count' && itk){ st.qf = String(Number(itk.on_hand) || 0); st.qo = String(opn(itk)); }
+    else if(was === 'count' && st.kind !== 'count'){ st.qf = ''; st.qo = ''; }
+    paint();
+    if(st.kind === 'out' || st.kind === 'return') loadJobs();
+    return;
+  }
+  if(t.hasAttribute('data-job')){
+    var j = t.getAttribute('data-job');
+    if(j === 'shop') st.job = { id:null, label:'Shop use' };
+    else{ var p = (jobs || []).filter(function(x){ return x.id === j; })[0]; if(p) st.job = { id:p.id, label:jobLabel(p) }; }
+    st.formErr = ''; paintJobs();
+    var er = host().querySelector('.skerr[role="alert"]'); if(er) er.remove();
+    return;
+  }
+  if(t.hasAttribute('data-step')){
+    var sp = String(t.getAttribute('data-step')).split(':'), which = sp[0] === 'opened' ? 'opened' : 'full';
+    var cur = num(which === 'opened' ? st.qo : st.qf); if(isNaN(cur)) cur = 0;
+    var nx = String(Math.round(Math.max(0, cur + Number(sp[1])) * 100) / 100);
+    var qi = /** @type {HTMLInputElement} */ (host().querySelector('[data-qty="' + which + '"]'));
+    if(qi){ qi.value = nx; onInput({ target: qi }); }
+    return;
+  }
+  if(t.hasAttribute('data-lk')){ st.logKind = t.getAttribute('data-lk'); paint(); return; }
+  if(t.hasAttribute('data-pick')){ var k = t.getAttribute('data-pick'); st.pick[k] = !st.pick[k]; paint(); return; }
+  var a = t.getAttribute('data-act');
+  if(a === 'back'){ back(); return; }
+  if(a === 'cancel'){ back(); return; }
+  if(a === 'retry'){ load(); return; }
+  if(a === 'scan'){ scanStart(); return; }
+  if(a === 'log'){ go('log'); loadLog(); return; }
+  if(a === 'labels'){ st.pick = {}; items.forEach(function(it){ st.pick[it.id] = true; }); go('labels'); return; }
+  if(a === 'pickall'){ items.forEach(function(it){ st.pick[it.id] = true; }); paint(); return; }
+  if(a === 'picknone'){ st.pick = {}; paint(); return; }
+  if(a === 'printlabels'){ printStickers(items.filter(function(it){ return st.pick[it.id]; }).sort(byName)); return; }
+  if(a === 'sticker'){ var one = itemById(st.id); if(one) printStickers([one]); return; }
+  if(a === 'add'){
+    if(!isFull()) return;
+    st.editId = null; st.dupOk = false; st.draft = { category: (st.cat !== 'all' && st.cat !== 'low') ? st.cat : 'roofing', unit:'bundle' };
+    go('form'); return;
+  }
+  if(a === 'edit'){
+    var it = itemById(st.id); if(!it || !isFull()) return;
+    st.editId = it.id; st.dupOk = false;
+    st.draft = { name:it.name, category:it.category, unit:it.unit, location:it.location, reorder_at:it.reorder_at,
+                 unit_cost:it.unit_cost, sku:it.sku, notes:it.notes };
+    go('form'); return;
+  }
+  if(a === 'saveitem'){ saveItem(); return; }
+  if(a === 'savemove'){ saveMove(); return; }
+  if(a === 'undo'){ undo(); return; }
+  if(a === 'archive'){ archive(); return; }
+}
+
+/* ── shell ────────────────────────────────────────────────────────────── */
+/* open(opts): opts.id opens that item's take-out sheet once the list loads
+   (a scanned sticker or a #stock/<id> link). A navRestore re-open of a screen
+   that was already showing keeps the view it was on. */
+function open(opts){
+  var h = host();
+  var keep = h.classList.contains('open') && !(opts && opts.id);
+  if(typeof window.hideAllViews === 'function'){ try{ window.hideAllViews(); }catch(_){} }
+  if(!keep){
+    st.view = 'list'; st.id = null; st.editId = null; st.draft = null; st.formErr = ''; st.armArchive = false; st.done = null; st.dupOk = false;
+  }
+  pending = opts && opts.id ? { id: String(opts.id).toLowerCase(), kind: opts.kind || 'out' } : null;
+  h.classList.add('open');
+  h.scrollTop = 0;
+  if(typeof window.navSetView === 'function'){ try{ window.navSetView('inventory'); }catch(_){} }
+  if(keep && st.view !== 'list' && st.view !== 'scan'){ paint(); return; }
+  if(st.view === 'scan') st.view = 'list';
+  load();
+}
+/* close(goHome): hideAllViews() calls this with false while it is navigating
+   somewhere else, so it MUST be able to close without also sending the user
+   home. Same signature as CardinalRolodex.close. Always stops the camera. */
+function close(goHome){
+  camStop();
+  var h = host();
+  h.classList.remove('open');
+  if(goHome !== false && typeof window.showHome === 'function') window.showHome();
+}
+window.addEventListener('popstate', function(ev){
+  var v = ev.state && ev.state.view;
+  var h = document.getElementById(MOUNT);
+  if(v !== 'inventory' && h && h.classList.contains('open')){ camStop(); h.classList.remove('open'); }
+});
+/* the sticker link: #stock/<id> opens that item once someone is signed in (the #teamchat pattern, 1499) */
+var linkT = null;
+function stkLink(){
+  var h = location.hash || '';
+  if(window.__crStkLink){ h = window.__crStkLink; window.__crStkLink = ''; }
+  var id = idFrom(h);
+  if(!id || !/^#stock\//i.test(h)) return;
+  clearTimeout(linkT);
+  var tries = 0;
+  (function stkLinkGo(){
+    if(!window.currentUser || !window.supa){ if(++tries < 300) linkT = setTimeout(stkLinkGo, 400); return; }
+    try{ if(/^#stock\//i.test(location.hash)) history.replaceState(history.state, '', '#h'); }catch(_){}
+    open({ id: id, kind: 'out' });
+  })();
+}
+window.addEventListener('hashchange', stkLink);
+stkLink();
+
+window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
+  open  : open,
+  close : close,
+  isOpen: isOpen,
+  reload: load,
+  items : function(){ return items.slice(); },
+  stickerUrl: stockUrl
+});
 })();
 </script>
 
