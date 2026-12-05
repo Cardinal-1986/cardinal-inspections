@@ -2,7 +2,7 @@
 
 Claude Haiku writes one plain sentence and fixed tags for every job photo (haiku describe, 5 Dec 2026). The job
 itself lives in the repo's `api/` folder (`photo-describe.js`, `_describe.js`, `_describe_prompt.js`,
-`_describe_tags.js`) and `photo_describe.sql`. This folder holds what checks it and how it is run:
+`_describe_tags.js`, `_describe_words.js`) and `photo_describe.sql`. This folder holds what checks it and how it is run:
 
 | Path | What |
 |---|---|
@@ -40,8 +40,9 @@ A script outside this folder that imports `api/_describe.js` can use it too:
 
 ## After a change
 
-- To the tags, the prompt or `sql/src/`: `npm run gen` (regenerates `sql/*.sql`, the repo's `photo_describe.sql`,
-  `prompt.txt` and `tags.json`), then `npm test`. `tests/drift.test.mjs` fails while they are out of date.
+- To the tags, the prompt, the word lists (`api/_describe.js`, `api/_describe_words.js`) or `sql/src/`: `npm run gen`
+  (regenerates `sql/*.sql`, the repo's `photo_describe.sql`, `prompt.txt` and `tags.json`), then `npm test`.
+  `tests/drift.test.mjs` and `tests/round4.test.mjs` (F6) fail while they are out of date.
 - The repo's `MIGRATIONS.md` lists `photo_describe.sql`: `python -X utf8 -I .claude/skills/cardinal-build/scripts/migration_manifest.py --check`.
 
 ## The local dry run

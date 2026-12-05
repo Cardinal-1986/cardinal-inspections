@@ -7,9 +7,9 @@ set transaction read only;
 -- status: read-only. What the job is doing, what it has cost, and a sample of what it wrote.
 -- It selects no job name, address or client column. It does print the model's own sentences: the pilot's sample
 -- answers (a sentence is kept there only when the database accepted it; a refused answer keeps only its rule) and
--- forty stored descriptions picked at random. Every one of those passed both layers of rules, but a lowercase name
--- with no tell-tale word around it can still get through: read the output in private and count any you find
--- (RUNBOOK step 9).
+-- forty stored descriptions picked at random. Every one of those passed both layers of rules (only plain words), but a
+-- name that is also an ordinary word (brown, stone, main) can still get through: read the output in private and count
+-- any you find (RUNBOOK step 9).
 select public.photo_ai_state('{}'::jsonb) - 'dry_run_report' - 'pilot_report' - 'tick_token' as state;
 select dry_run_report, pilot_report from public.photo_ai_state where id = 1;
 select id, kind, status, n, round(reserved_usd, 4) as reserved_usd, round(cost_usd, 4) as cost_usd,

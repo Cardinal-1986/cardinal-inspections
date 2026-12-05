@@ -21,7 +21,8 @@ export const SYSTEM = [
   'photo is not of a building, say what it is: paperwork, a screenshot, a material label, a sample board, ' +
   'an interior room, a vehicle.',
   'Write the sentence with a capital first letter, then only lowercase letters, spaces, commas, ' +
-  'apostrophes and hyphens, and end it with a full stop.',
+  'apostrophes and hyphens, and end it with a full stop. Use only plain everyday words for what is there: ' +
+  'call a tree a tree, never its kind, and start with a, an, the or the thing shown, never with an order.',
   '',
   'Never write any of these: a number, as a digit or as a word (say several, a few or a pair instead); ' +
   'a house number, street name, licence plate, brand name, or any text you can read in the photo ' +

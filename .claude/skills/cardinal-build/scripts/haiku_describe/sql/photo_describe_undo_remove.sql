@@ -15,6 +15,9 @@ begin
   end if;
 end
 $pre$;
+-- the CHECKs first: two of them call nothing, but they must go before the columns they read
+alter table public.project_photos drop constraint if exists project_photos_ai_text_words;
+alter table public.companycam_photos drop constraint if exists companycam_photos_ai_text_words;
 drop function if exists public.photo_ai_state(jsonb), public.photo_ai_state_set(jsonb), public.photo_ai_claim(jsonb),
   public.photo_ai_unclaim(jsonb), public.photo_ai_batch_open(jsonb), public.photo_ai_batch_sent(jsonb),
   public.photo_ai_batch_abort(jsonb), public.photo_ai_batch_list(jsonb), public.photo_ai_batch_take(jsonb),
@@ -22,7 +25,7 @@ drop function if exists public.photo_ai_state(jsonb), public.photo_ai_state_set(
   public.photo_ai_tick(jsonb), public.photo_ai_text_rule(text, text[]), public.photo_ai_may_send(jsonb),
   public.photo_ai_soft_fail(text, text, text), public.photo_ai_words(text), public.photo_ai_split(text),
   public.photo_ai_pairs(text[]), public.photo_ai_expand(text[]), public.photo_ai_job_text(text, text),
-  public.photo_ai_job_detail(text, text, text);
+  public.photo_ai_job_detail(text, text, text), public.photo_ai_batch_gone(jsonb), public.photo_ai_control(jsonb);
 drop view if exists public.photo_ai_work;
 drop table if exists public.photo_ai_queue, public.photo_ai_batches, public.photo_ai_state;
 drop trigger if exists project_photos_ai_guard on public.project_photos;

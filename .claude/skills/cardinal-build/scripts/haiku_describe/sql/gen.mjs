@@ -5,7 +5,7 @@
 //   <pkg>/sql/photo_describe_setup.sql          (BEGIN ... COMMIT)  - runs only on Theo's yes
 //   <pkg>/sql/photo_describe_setup.dryrun.sql   (BEGIN ... ROLLBACK) - the dry run Theo sees first
 //   <pkg>/sql/photo_describe_<op>.sql + .dryrun.sql for pause, resume, go_full, stop_after_checks, off,
-//     undo_descriptions, undo_remove
+//     abandon_unseen, undo_descriptions, undo_remove
 //   <pkg>/sql/photo_describe_status.sql         (read only, ends ROLLBACK)
 //   <repo>/photo_describe.sql                   (the repo copy of the setup, with the undo steps as comments)
 //   <pkg>/prompt.txt, <pkg>/tags.json
@@ -52,13 +52,38 @@ function wordList(name, words) {
   return out.join(',\n      ');
 }
 const WORD_LISTS = { W_STREET: engine.STREET_WORDS, W_STREET_OK: engine.STREET_OK,
-                     W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_PLAIN: engine.PLAIN_WORDS,
-                     W_COPY: engine.COPY_WORDS, W_NAME: engine.NAME_WORDS };
+                     W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_VOCAB: engine.VOCAB,
+                     W_COPY: engine.COPY_WORDS, W_NAME: engine.NAME_WORDS, W_FIRST_NO: engine.FIRST_NO,
+                     W_PERSON: engine.PERSON_WORDS, W_NUMBER_PART: engine.NUMBER_PARTS, W_NUMBER_LONG: engine.NUMBER_LONG };
+
+// the lists must not let through what another one refuses (the route builds VOCAB that way; this checks it)
+const vocabSet = new Set(engine.VOCAB);
+for (const [name, list] of [['DENY', engine.DENY], ['PERSON_WORDS', engine.PERSON_WORDS], ['NUMBER_PARTS', engine.NUMBER_PARTS],
+                            ['NUMBER_LONG', engine.NUMBER_LONG], ['INSTRUCTION_WORDS', engine.INSTRUCTION_WORDS],
+                            ['COPY_WORDS', engine.COPY_WORDS], ['NAME_WORDS', engine.NAME_WORDS]]) {
+  const both = list.filter(w => vocabSet.has(w));
+  if (both.length) throw new Error('VOCAB holds words of ' + name + ': ' + both.join(' '));
+}
+for (const w of engine.VOCAB) if (engine.numberWordIn(w)) throw new Error('VOCAB holds a number word: ' + w);
+
+// the CHECK patterns (POSIX ARE in the database; the route's NUMBER_FULL_SRC / NUMBER_LONG_SRC are the same, with
+// ^ $ around one word there and \m \M around one word here)
+const BS = String.fromCharCode(92);   // one backslash: \m and \M are the database's word boundaries
+const RE = {
+  RE_NUMBER_WORD: BS + 'm(?:' + engine.NUMBER_PARTS.join('|') + ')+(?:s|th|ths)?' + BS + 'M',
+  RE_NUMBER_LONG: engine.NUMBER_LONG_SRC,
+  RE_PERSON: BS + 'm(?:' + engine.PERSON_WORDS.join('|') + ')' + BS + 'M'
+};
+for (const v of Object.values(RE)) if (!/^[a-zM|()?:+]+$/.test(v.split(BS).join(''))) throw new Error('odd CHECK pattern ' + v);
 
 let setup = read('setup').replace('--@@VOCAB@@', vocab).split('--@@VOCAB_COUNT@@').join(String(rows.length));
 for (const [k, words] of Object.entries(WORD_LISTS)) {
   if (!setup.includes('--@@' + k + '@@')) throw new Error('placeholder missing: ' + k);
   setup = setup.split('--@@' + k + '@@').join(wordList(k, words));
+}
+for (const [k, v] of Object.entries(RE)) {
+  if (!setup.includes('--@@' + k + '@@')) throw new Error('placeholder missing: ' + k);
+  setup = setup.split('--@@' + k + '@@').join(v);
 }
 if (/@@/.test(setup)) throw new Error('placeholder left in setup');
 
@@ -86,7 +111,7 @@ function put(file, text) {
 
 put(path.join(OUT, 'photo_describe_setup.sql'), wrap(setup, 'photo_describe_setup', 'commit'));
 put(path.join(OUT, 'photo_describe_setup.dryrun.sql'), wrap(setup, 'photo_describe_setup', 'dry'));
-for (const op of ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'undo_descriptions', 'undo_remove']) {
+for (const op of ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'abandon_unseen', 'undo_descriptions', 'undo_remove']) {
   const b = read(op);
   put(path.join(OUT, 'photo_describe_' + op + '.sql'), wrap(b, 'photo_describe_' + op, 'commit'));
   put(path.join(OUT, 'photo_describe_' + op + '.dryrun.sql'), wrap(b, 'photo_describe_' + op, 'dry'));

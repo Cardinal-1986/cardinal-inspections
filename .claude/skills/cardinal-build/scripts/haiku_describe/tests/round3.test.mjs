@@ -230,9 +230,10 @@ test('R3b. end to end: a photo whose answers copy a name off a sign twice stores
 
 test('R4. ledger samples keep only answers the database accepted; the status SQL shows no refused text; undo clears them', async () => {
   const w = await world({ seed: { cc: 4, pp: 0, gemini: 0 } });
-  await w.sql(`update public.companycam_photos set project_name = 'Zebulon Fakename Job', project_address = '9 Fakeaddress Rd'`);
+  await w.sql(`update public.companycam_photos set project_name = 'Zebulon Fakename Job', project_address = '9 Valley View Rd'`);
   const [a, b] = w.ids.cc;
-  const leaky = said('A zebulon fakename mailbox beside the roof.');   // passes the route; the database refuses it (job detail)
+  // plain words only, so the route passes it; the database refuses it: 'valley view' is this job's street (job detail)
+  const leaky = said('A grey roof on a house with a valley view.');
   w.anthropic.opts.script = { ['cc-' + a]: [leaky], ['cc-' + b]: [leaky] };
   await startIn(w, 'pilot', { pilot_n: 4, probe_ok: true });
   await w.tick();
@@ -242,7 +243,7 @@ test('R4. ledger samples keep only answers the database accepted; the status SQL
   say('samples:', JSON.stringify(samples));
   assert.equal(samples.length, 4);
   const all = JSON.stringify(rows);
-  for (const t of ['zebulon', 'fakename']) assert.ok(!all.includes(t), 'the ledger samples hold ' + t);
+  for (const t of ['valley view', 'zebulon', 'fakename']) assert.ok(!all.includes(t), 'the ledger samples hold ' + t);
   const refused = samples.filter(s => s.rule === 'database: job detail');
   assert.equal(refused.length, 2);
   for (const s of refused) assert.deepEqual(Object.keys(s).sort(), ['c', 'rule']);
@@ -251,7 +252,7 @@ test('R4. ledger samples keep only answers the database accepted; the status SQL
   // the read-only status SQL, every result set: nothing the database refused
   const res = await w.db.exec(sqlFile('photo_describe_status.sql'));
   const shown = JSON.stringify(res.map(r => r.rows));
-  for (const t of ['zebulon', 'fakename', 'Zebulon', 'Fakename']) assert.ok(!shown.includes(t), 'status.sql shows ' + t);
+  for (const t of ['valley view', 'zebulon', 'fakename', 'Zebulon', 'Fakename']) assert.ok(!shown.includes(t), 'status.sql shows ' + t);
   assert.match(sqlFile('photo_describe_status.sql'), /only when the database accepted/);
 
   // undo level 1 clears every sample in the ledger

@@ -539,11 +539,13 @@ test('M. a metadata-free photo whose image data happens to hold G P S is describ
   assert.deepEqual(await w.leakReport(), []);
 });
 
-test('J. a description that repeats the photo job name is refused by the database and retried with the rule named', async () => {
+test('J. a description that repeats the photo job address is refused by the database and retried with the rule named', async () => {
   const w = await world({ seed: { cc: 0, pp: 3, gemini: 0, inline: 0, cdnPP: 0 } });
+  await w.sql(`update public.projects set address = '9 Valley View Dr'`);
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   const X = w.ids.pp[0];
-  w.anthropic.opts.script = { [key('pp', X)]: [ok(Object.assign({}, GOOD, { description: 'A quimby mailbox beside a black roof.' })), ok()] };
+  // every word is a plain one (the route passes it); only the database knows 'valley view' is this job's street
+  w.anthropic.opts.script = { [key('pp', X)]: [ok(Object.assign({}, GOOD, { description: 'A black roof on a house with a valley view.' })), ok()] };
   await w.runUntilQuiet();
   const r = (await w.sql(`select ai_description from public.project_photos where id = $1`, [X]))[0];
   assert.equal(r.ai_description, GOOD.description);
@@ -551,6 +553,6 @@ test('J. a description that repeats the photo job name is refused by the databas
   say('retry text:', JSON.stringify(retry));
   assert.match(retry[0].text, /never write a name, a street, or any words from signs, papers or labels/);
   const all = (await w.sql(`select string_agg(coalesce(ai_description, ''), ' ') t from public.project_photos`))[0].t;
-  assert.doesNotMatch(all, /quimby/i);
+  assert.doesNotMatch(all, /valley view/i);
   assert.deepEqual(await w.leakReport(), []);
 });

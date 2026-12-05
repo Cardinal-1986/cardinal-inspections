@@ -151,21 +151,28 @@ test('judgeLine: invalid request is final; any other error, expired and canceled
 
 test('the word lists the database also gets are plain a-z words with no banned word', () => {
   for (const [name, list] of Object.entries({ STREET_WORDS: E.STREET_WORDS, STREET_OK: E.STREET_OK,
-                                               INSTRUCTION_WORDS: E.INSTRUCTION_WORDS, PLAIN_WORDS: E.PLAIN_WORDS,
-                                               COPY_WORDS: E.COPY_WORDS, NAME_WORDS: E.NAME_WORDS })) {
+                                               INSTRUCTION_WORDS: E.INSTRUCTION_WORDS, VOCAB: E.VOCAB,
+                                               COPY_WORDS: E.COPY_WORDS, NAME_WORDS: E.NAME_WORDS, FIRST_NO: E.FIRST_NO,
+                                               PERSON_WORDS: E.PERSON_WORDS, NUMBER_PARTS: E.NUMBER_PARTS,
+                                               NUMBER_LONG: E.NUMBER_LONG })) {
     assert.ok(list.length > 0, name);
     for (const w of list) assert.match(w, /^[a-z]+$/, name + ' ' + w);
     assert.ok(!list.some(w => /insurance|retail/.test(w)), name);
   }
   assert.ok(!E.STREET_OK.includes('main'), 'main street must stay a street name');
   assert.ok(!E.INSTRUCTION_WORDS.includes('system'), 'gutter system is plain');
-  assert.ok(E.PLAIN_WORDS.every(w => w.length >= 4));
+  // the allow-list holds the ordinary words a job name or street may share (round 4) and no abbreviation or tree kind
+  for (const w of ['main', 'church', 'center', 'school', 'office', 'commercial', 'apartment', 'storm', 'spring', 'creek',
+                   'cedar', 'pine', 'rear', 'street', 'way']) assert.ok(E.VOCAB.includes(w), w);
+  for (const w of ['st', 'dr', 'ave', 'elm', 'maple', 'meadow', 'reply', 'address', 'list', 'print']) assert.ok(!E.VOCAB.includes(w), w);
+  assert.equal(E.PLAIN_WORDS, E.VOCAB);
 });
 
 test('every rule the filter can name has plain words for the one retry, and none of them says a banned word or a digit', () => {
   const rules = ['bad answer', 'bad side', 'bad stage', 'unknown tag', 'digits', 'number word', 'banned word', 'person',
                  'money', 'quoted text', 'capital letter', 'too short', 'too long', 'more than one sentence', 'side named', 'cut off',
-                 'odd character', 'street name', 'instruction', 'job detail', 'copied text', 'name', 'too many tags'];
+                 'odd character', 'street name', 'instruction', 'job detail', 'copied text', 'name', 'first word', 'unknown word',
+                 'too many tags'];
   for (const r of rules) {
     assert.ok(RULE_WORDS[r], 'no words for ' + r);
     assert.doesNotMatch(RULE_WORDS[r], /insurance|retail|\d/i);

@@ -161,9 +161,13 @@ test('job details of the photo itself: a name, a street or a person from its job
     { source: 'cc', id: cc[2].id, ok: true, text: 'A grey roof on a house with trees and a lawn.', tags: ['roof'] }
   ] });
   say('collect:', JSON.stringify(r));
-  assert.deepEqual([r.written, r.database_refused], [2, 4]);
+  // 'quimby' is not a plain word (the allow-list refuses it before the job is even read); 'valley view' is plain
+  // words that are this job's street (job detail); 'crew member' and 'test patch' are plain words, stored
+  assert.deepEqual([r.written, r.database_refused], [4, 2]);
   const q = Object.fromEntries((await db.query(`select photo_id, last_rule from public.photo_ai_queue`)).rows.map(x => [x.photo_id, x.last_rule]));
-  for (const x of [pp[0], pp[1], cc[0], cc[1]]) assert.equal(q[x.id], 'database: job detail', x.id);
+  assert.equal(q[pp[0].id], 'database: unknown word');
+  assert.equal(q[pp[1].id], 'database: job detail');
+  for (const x of [cc[0], cc[1]]) assert.equal(q[x.id], null, x.id);
 });
 
 test('soft failures: no try used, a wait of 15 minutes doubling to 2 hours, the sixth in a row uses a try', async () => {

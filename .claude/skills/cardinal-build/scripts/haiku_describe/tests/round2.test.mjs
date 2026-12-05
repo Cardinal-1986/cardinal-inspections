@@ -293,6 +293,8 @@ test('2. GET batch answers 404 (another workspace\'s key): pause with the reason
   await startIn(w, 'run', { batch_n: 4, probe_ok: true });
   const a = await w.tick();
   assert.equal(a.run.submitted, 4);
+  // sent by another key (its fingerprint differs): a 404 to the SAME key means gone (round4.test.mjs F2a)
+  await w.sql(`update public.photo_ai_batches set key_tag = 'deadbeef' where batch_id = $1`, [a.run.batch_id]);
   w.anthropic.opts.hidden.add(a.run.batch_id);
   const t1 = await w.tick();
   const S = await w.state();
@@ -318,6 +320,7 @@ test('2. GET batch answers 404 (another workspace\'s key): pause with the reason
   const w2 = await world({ seed: { cc: 2, pp: 0 } });
   await startIn(w2, 'run', { batch_n: 2, probe_ok: true });
   const b = await w2.tick();
+  await w2.sql(`update public.photo_ai_batches set key_tag = 'deadbeef' where batch_id = $1`, [b.run.batch_id]);
   const realHandle = w2.anthropic.handle.bind(w2.anthropic);
   w2.anthropic.handle = async (url, init) => (/\/results$/.test(new URL(url).pathname)
     ? new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'x' } }), { status: 404, headers: { 'content-type': 'application/json' } })
