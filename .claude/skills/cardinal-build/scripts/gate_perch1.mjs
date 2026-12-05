@@ -154,7 +154,7 @@ await page.click('#menuBtn');
 ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Clients|Recents|Map|Checklists|To OK|Showcase|Cardinal app|Sign out', 'the menu lists Clients, Recents, Map, Checklists, To OK, Showcase, Sign out');
 /* perch 10a (Theo, 5 Dec: "Menu opens too wide and there shouldn't be a list of clients on the menu bar"): on a
    phone the menu is the menu - no client list - at most 300px and 78% of the screen, so a strip of the page shows
-   to tap and close it. The computer side panel keeps its client list (checked at a desk below). */
+   to tap and close it. Since perch 10b the computer side panel has no client list either (checked at a desk below). */
 { const m = await page.evaluate(() => { const d = document.getElementById('drawer'); return { rows: d.querySelectorAll('.drow').length, chips: d.querySelectorAll('[data-dsort]').length, sel: d.querySelectorAll('select').length, lab: [...d.querySelectorAll('.lab')].some(l => l.textContent.trim() === 'Clients') }; });
   ok(m.rows === 0 && m.chips === 0 && m.sel === 0 && !m.lab, 'the phone menu has no client list: no Clients heading, no Nearby/Recent/A–Z, no stage picker, no client rows (perch 10a)', m);
   const fit = [];
@@ -308,36 +308,58 @@ try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pagee
   ok((await pg.locator('#chatlist').textContent()).includes('not switched on') && await pg.locator('#chatfoot').isHidden(), 'with no chat table yet the page says so and offers no box to type in');
   await pg.close(); } catch (e) { ok(false, 'the chat checks could not run on this build: ' + String(e).slice(0, 140)); }
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('chat desk: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
   const d0 = await pg.locator('#chat').count();
-  await pg.click('#side .drow[data-dpid="a1"]'); await pg.waitForSelector('#chat .cmsg');
+  /* perch 10b: the panel has no client rows; a client opens from the Clients page, through the panel's Clients row */
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('#rows .client'); await pg.click('[data-pid="a1"]'); await pg.waitForSelector('#chat .cmsg');
   const d1 = await pg.evaluate(() => { const c = document.getElementById('chat').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect(); return { cw: Math.round(c.width), right: Math.round(innerWidth - c.right), wrapClear: w.right <= c.left + 1, tabClear: t.right <= c.left + 1, row: document.querySelectorAll('.chatrow').length, n: document.querySelectorAll('#chat .cmsg').length, wide: document.documentElement.scrollWidth <= innerWidth }; });
   ok(d0 === 0 && d1.cw === 400 && d1.right === 0 && d1.wrapClear && d1.tabClear && d1.row === 0 && d1.n === 2 && d1.wide, 'at a desk a client page has the chat as a panel on the right, and the page and tab bar stop short of it', { d0, d1 });
   await pg.fill('#chatmsg', 'From the desk'); await pg.press('#chatmsg', 'Enter'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 3);
-  await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('#rows .client'); await pg.click('[data-pid="c3"]'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
   ok((await pg.locator('#chat .mtx').textContent()) === 'Other client', 'Enter sends at a desk, and opening another client swaps the panel to that client\'s notes');
   await pg.click('[data-go="home"]'); await pg.waitForSelector('#home .pcard');
   ok(await pg.locator('#chat').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-chat'))), 'away from a client the panel is gone');
   await pg.close(); } catch (e) { ok(false, 'the chat checks could not run on this build: ' + String(e).slice(0, 140)); }
-/* perch 9: the desk layout */
-{ const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk: ' + String(e)));
-  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
-  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: getComputedStyle(document.getElementById('menuBtn')).display, scrim: !!document.getElementById('scrim'), rows: document.querySelectorAll('#side .drow[data-dpid]').length }; });
+/* perch 9: the desk layout.
+   perch 10b (Theo, 5 Dec, at his computer, with a screenshot of a plain left-hand navigation: "If we could have the left
+   side menu like this. No list of clients and addresses."): on a computer too the side panel is the menu only. The 10a
+   checks that it kept the list, its A–Z, its stage filter and its 16px picker retire; the list, its sorting and its
+   stage filter are checked on the Clients page instead, one tap away on the Clients row in the panel. */
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('desk: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
+  const m = await pg.evaluate(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }; return { side: r(document.getElementById('side')), wrap: r(document.querySelector('.wrap')), menu: getComputedStyle(document.getElementById('menuBtn')).display, scrim: !!document.getElementById('scrim') }; });
   ok(m.side[0] === 0 && m.side[1] === 340 && m.wrap[0] >= 340 && m.wrap[1] > 2800 && !m.scrim, 'at a desk the menu is a fixed side panel and the page takes the rest of the width', m);
-  ok(m.menu === 'none' && m.rows === 7, 'the side panel lists every client and the Menu button is not needed', m);
-  /* perch 10a: the client list left the phone and iPad menus, not the computer side panel (a wide screen with a mouse) */
-  ok((await pg.locator('#side [data-dsort]').allInnerTexts()).join('|') === 'Nearby|Recent|A–Z' && await pg.locator('#side #dStage').count() === 1, 'the computer side panel keeps its client list, with Nearby, Recent, A–Z and a stage filter');
-  await pg.click('#side [data-dsort="az"]'); const az = await pg.locator('#side .drow[data-dpid] b').allInnerTexts();
-  ok(az.length === 7 && az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') && await pg.locator('#side [data-dsort="az"][aria-pressed="true"]').count() === 1, 'A–Z sorts the side panel by name', az);
-  await pg.selectOption('#side #dStage', 'Lost'); const lost = await pg.locator('#side .drow[data-dpid] b').allInnerTexts();
-  ok(lost.length >= 1 && lost.length < az.length && /Test Elm/.test(lost.join('|')), 'the stage filter narrows the side panel', lost);
-  ok(parseFloat(await pg.$eval('#side #dStage', e => getComputedStyle(e).fontSize)) >= 16, 'the side panel stage picker is 16px, so a touch screen never zooms in on it (perch 10a)');
-  await pg.selectOption('#side #dStage', ''); await pg.click('#side [data-dsort="recent"]');
-  await pg.click('#side .drow[data-dpid="c3"]'); await pg.waitForSelector('.status');
-  ok(await pg.locator('#side').count() === 1 && await pg.locator('#side .drow[data-dpid="c3"][aria-current="true"]').count() === 1, 'opening a client keeps the panel, with that client marked');
+  /* what the panel holds, at each width, with a mouse (the gate's default context is a mouse, and the check says so) */
+  const PANEL = () => { const d = document.getElementById('side'); if (!d) return null; const t = d.innerText, labs = [...d.querySelectorAll('.lab')].map(l => l.textContent.trim()), first = d.querySelector('.mrow'), who = d.querySelector('.who');
+    return { w: innerWidth, mouse: matchMedia('(hover:hover) and (pointer:fine)').matches, menuBtn: getComputedStyle(document.getElementById('menuBtn')).display, rows: d.querySelectorAll('.drow,[data-dpid]').length, chips: d.querySelectorAll('.chip,[data-dsort]').length, sel: d.querySelectorAll('select,input').length,
+      lab: labs.includes('Clients'), firstLab: labs[0], names: /Test (Alder|Birch|Cedar|Dogwood|Elm|Fir|Gum)/.test(t), addr: /Alder Way|Birch Rd|Cedar Ct|Dayton|Kettering|Vandalia|Troy/.test(t),
+      mrows: [...d.querySelectorAll('.mrow')].map(e => e.textContent.replace(/\d+$/, '').trim()).join('|'), gap: Math.round(first.getBoundingClientRect().top - who.getBoundingClientRect().bottom) }; };
+  const panels = [];
+  for (const [w, h] of [[1194, 834], [1440, 900], [1720, 1000], [3440, 1440]]) { await pg.setViewportSize({ width: w, height: h }); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow'); panels.push(await pg.evaluate(PANEL)); }
+  ok(panels.length === 4 && panels.every(p => p && p.mouse && p.menuBtn === 'none' && p.rows === 0 && p.chips === 0 && p.sel === 0 && !p.lab && !p.names && !p.addr && p.firstLab === 'Work' && p.gap <= 60 && p.mrows === 'Clients|Recents|Map|Checklists|To OK|Showcase|Cardinal app|Sign out'), 'on a computer with a mouse, at 1194, 1440, 1720 and 3440, the side panel is the menu only: no Clients heading, no sort chips, no stage picker, no client names or addresses, and the Work rows sit right under the name (perch 10b)', panels);
+  /* Sign out is on the screen without scrolling the panel, and nothing covers it */
+  const SIGNOUT = () => { const d = document.getElementById('side'), b = d.querySelector('[data-go="signout"]').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { w: innerWidth, h: innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), scrolled: d.scrollTop, hit: !!(at && at.closest('[data-go="signout"]')) }; };
+  const outs = [];
+  for (const [w, h] of [[3440, 1440], [1720, 1000]]) { await pg.setViewportSize({ width: w, height: h }); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow'); outs.push(await pg.evaluate(SIGNOUT)); }
+  ok(outs.length === 2 && outs.every(o => o.scrolled === 0 && o.top >= 0 && o.bottom <= o.h && o.hit), 'Sign out is on the screen without scrolling the panel at 3440x1440 and 1720x1000, and nothing covers it (perch 10b)', outs);
+  /* the Clients row is the way to the full list: every client, once, in the page and not again in the panel */
+  await pg.click('#side [data-go="list"]'); await pg.waitForSelector('#rows .client');
+  const lst = await pg.evaluate(() => ({ h1: document.querySelector('.top h1').textContent, page: document.querySelectorAll('#rows .client').length, panel: document.querySelectorAll('#side .drow,#side [data-dpid]').length, cur: !!document.querySelector('#side [data-go="list"][aria-current="page"]'), n: (document.querySelector('#side [data-go="list"] .n') || {}).textContent }));
+  ok(lst.h1 === 'Clients' && lst.page === 7 && lst.panel === 0 && lst.cur && lst.n === '7', 'at 1720x1000 the Clients row in the panel (with its count, 7) opens the Clients page with all 7 clients, listed once: in the page, not again in the panel (perch 10b)', lst);
+  /* its sorting and stage filter work there, at a desk, and the panel stays the menu while they repaint the page */
+  await pg.click('[data-sort="az"]'); const az = await pg.locator('#rows .client .l1 b').allInnerTexts(); const azOn = await pg.locator('[data-sort="az"][aria-pressed="true"]').count();
+  await pg.click('#stageChip'); await pg.click('#pick [data-stage="Lost"]'); const lost = await pg.locator('#rows .client .l1 b').allInnerTexts();
+  await pg.click('#stageChip'); await pg.click('#pick [data-stage=""]'); const back = await pg.locator('#rows .client').count();
+  const panel2 = await pg.evaluate(() => document.querySelectorAll('#side .drow,#side [data-dpid],#side [data-dsort],#side select').length);
+  ok(az.length === 7 && az.join('|') === az.slice().sort((x, y) => x.localeCompare(y)).join('|') && azOn === 1 && lost.join('|') === 'Test Elm' && back === 7 && panel2 === 0, 'at a desk A–Z sorts the Clients page by name and its Stage sheet narrows it to Lost and back to all 7, while the panel stays the menu only (perch 10b)', { az, azOn, lost, back, panel2 });
+  await pg.click('[data-sort="recent"]');
+  await pg.click('[data-pid="c3"]'); await pg.waitForSelector('.status');
+  const prof = await pg.evaluate(() => ({ side: document.querySelectorAll('#side').length, cur: [...document.querySelectorAll('#side [aria-current]')].map(e => e.textContent.replace(/\d+$/, '').trim()).join('|'), rows: document.querySelectorAll('#side .drow,#side [data-dpid]').length }));
+  ok(prof.side === 1 && prof.cur === 'Clients' && prof.rows === 0, 'opening a client keeps the panel as the menu, with Clients marked and no client rows (perch 10b)', prof);
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(250);
   ok(await pg.locator('#side').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-side'))), 'narrowed to a phone, the panel is gone');
-  await pg.close(); }
+  await pg.close(); } catch (e) { ok(false, 'the perch 10b desk checks could not run on this build: ' + String(e).slice(0, 160)); }
 /* perch 10a: "there shouldn't be a list of clients on the menu bar" holds on Theo's iPad too. Held sideways (1194px)
    a touch iPad is wide enough for the side panel; there the panel is the menu only. Upright (834px) it gets the
    slide-out menu, also without the list. */

@@ -200,16 +200,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
   body.has-side .rec .grid{grid-template-columns:repeat(auto-fill,180px)}
   body.has-side .tabbar .tab{flex:none;min-width:120px}
 }
-.drawer .dchips{display:flex;gap:6px;padding:2px 14px 8px;flex-wrap:wrap}
-.drawer .dchips .chip{min-height:44px;padding:0 12px;font-size:13.5px}
-.drawer .dchips select{min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:inherit;font:600 16px var(--body);padding:0 10px;max-width:132px}
-.drow{display:flex;align-items:center;gap:12px;width:calc(100% - 16px);margin:0 8px;min-height:52px;padding:6px 12px;border:0;background:transparent;border-radius:12px;text-align:left}
-.drow i{flex:none;width:10px;height:10px;border-radius:50%}
-.drow b{display:block;font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.drow small{display:block;color:var(--detail,var(--muted));font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.drow > span{min-width:0;flex:1}
-.drow[aria-current="true"]{background:var(--bg)}
-.drawer .dnone{padding:8px 20px 10px;color:var(--muted);font-size:13.5px}
+/* perch 10b: the menu has no client list on any screen, so the styles for its rows, sort chips and stage picker went with it */
 .drawer .who .av{width:48px;height:48px;font-size:15px;margin-bottom:14px}
 .drawer .who b{display:block;font:800 21px var(--head)}
 .drawer .who small{color:var(--muted);font-size:13.5px}
@@ -304,7 +295,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 10a · iPhone menu fix · 2026-12-05';
+var PERCH_BUILD = 'perch 10b · computer menu without the client list · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -517,41 +508,15 @@ function tabbar(){
 function markWord(){ return (S.view === 'profile' || (S.view === 'gallery' && S.gmode === 'day')) && MARKS[S.filt] ? MARKS[S.filt] : ''; }
 function closeOver(keepShot){ if(!keepShot) S.shot = null; ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); }
 function scrim(){ var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim'; s.onclick = closeOver; document.body.appendChild(s); }
-/* perch 8: the drawer's client rows use the list's own sorter and stage filter (S.sort, S.stage), never
-   its search box, so the drawer and the Clients list always agree. */
-var DRAWER_MAX = 8, DESK_MAX = 60;
-function drawerClientsHtml(){
-  var q = S.q; S.q = ''; var r; try{ r = shownClients(); }finally{ S.q = q; }
-  if(!r.length) return '<div class="dnone">No clients at this stage.</div>';
-  var max = (typeof isDesk === 'function' && isDesk()) ? DESK_MAX : DRAWER_MAX;
-  return r.slice(0, max).map(function(p){
-    var mi = milesTo(p), bits = [place(p) || 'No address yet', stepName(p)]; if(S.sort === 'nearby' && mi != null) bits.unshift(mi < 10 ? mi.toFixed(1) + ' mi' : Math.round(mi) + ' mi');
-    return '<button class="drow" data-dpid="' + esc(p.id) + '"><i style="background:' + stageDot(stepOf(p, S.evidence[p.id])) + '" aria-hidden="true"></i><span><b>' + esc(p.name || 'No name') + '</b><small>' + esc(bits.join(' \u00b7 ')) + '</small></span></button>'; }).join('') +
-    (r.length > max ? '<button class="drow" data-go="list"><span><small>See all ' + r.length + '</small></span></button>' : '');
-}
-function drawerClientsBlock(){
-  var cur = S.sort === 'nearby' && S.here ? 'nearby' : S.sort === 'az' ? 'az' : 'recent';
-  var chip = function(k, label){ return '<button class="chip" data-dsort="' + k + '" aria-pressed="' + (cur === k) + '">' + label + '</button>'; };
-  return '<div class="dchips" role="group" aria-label="Sort and filter clients">' + chip('nearby', 'Nearby') + chip('recent', 'Recent') + chip('az', 'A\u2013Z') +
-    '<select id="dStage" aria-label="Stage"><option value="">All stages</option>' + STEPS.concat(['On hold', 'Lost']).map(function(x){ return '<option' + (S.stage === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
-    '<div id="dlist">' + drawerClientsHtml() + '</div>';
-}
-function drawerRepaint(){ var b = document.getElementById('dclients'); if(b) b.innerHTML = drawerClientsBlock(); }
-function drawerNearby(){
-  var done = function(){ if(!S.clients.some(function(p){ return milesTo(p) != null; })){ toast('No client has a map location saved yet, so Nearby has nothing to sort.'); return; } S.sort = 'nearby'; drawerRepaint(); };
-  if(S.here) return done();
-  if(!navigator.geolocation){ toast('This phone did not share its location.'); return; }
-  toast('Finding where you are\u2026');
-  navigator.geolocation.getCurrentPosition(function(g){ S.here = { lat: g.coords.latitude, lng: g.coords.longitude }; done(); }, function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
-}
 /* perch 9: one menu, two homes - the slide-out drawer on a phone, a fixed side panel at a desk.
-   perch 10a (Theo, 5 Dec: "there shouldn't be a list of clients on the menu bar"): the client list, its chips and
-   its stage picker are a computer's side panel only (listInMenu); on a phone or an iPad the menu is the menu itself. */
+   perch 10a (Theo, 5 Dec: "there shouldn't be a list of clients on the menu bar"): no client list on a phone or an iPad.
+   perch 10b (Theo, 5 Dec, at his computer, with a screenshot of a plain left-hand navigation: "No list of clients and
+   addresses"): none on a computer either. The menu is the menu on every screen; the full list, its sorting and its
+   stage filter live on the Clients page, one tap away on the Clients row. */
 function menuHtml(){
   var name = (S.user && S.user.email ? S.user.email.split('@')[0] : 'You'); name = name.charAt(0).toUpperCase() + name.slice(1);
   var row = function(icon, label, attrs, n, cur){ return '<button class="mrow' + (attrs.indexOf('data-soon') !== -1 ? ' soon' : '') + '" ' + attrs + (cur ? ' aria-current="page"' : '') + '>' + icon + label + (n != null ? '<span class="n">' + n + '</span>' : '') + '</button>'; };
   return '<div class="who"><div class="av" aria-hidden="true">' + esc(initials(name)) + '</div><b>' + esc(name) + '</b><small>Cardinal Roofing and Renovations</small></div>' +
-    (listInMenu() ? '<div class="lab">Clients</div><div id="dclients">' + drawerClientsBlock() + '</div>' : '') +
     '<div class="lab">Work</div>' +
     row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon') +
     row(ICON.img, 'Recents', 'data-go="recents"', null, S.view === 'recents') +
@@ -564,18 +529,12 @@ function menuHtml(){
 }
 function wireMenu(d){
   d.addEventListener('click', function(e){
-    var c = e.target.closest('[data-dsort],[data-dpid]');
-    if(c && c.dataset.dsort){ if(c.dataset.dsort === 'nearby') return drawerNearby(); S.sort = c.dataset.dsort; return drawerRepaint(); }
-    if(c && c.dataset.dpid){ var id = c.dataset.dpid; S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); return openClient(id); }
     var t = e.target.closest('[data-go]'); if(!t) return; closeOver(); go(t.dataset.go, t.dataset.what); });
-  d.addEventListener('change', function(e){ if(e.target && e.target.id === 'dStage'){ S.stage = e.target.value; if(S.stage && S.sort === 'today') S.sort = 'recent'; drawerRepaint(); var n = document.getElementById('dStage'); if(n) n.focus(); } });
 }
 var DESK_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px)') : null;
 function isDesk(){ return !!(DESK_MQ && DESK_MQ.matches); }
-/* perch 10a: a computer is a wide screen with a mouse. A touch iPad held sideways (Theo's is 1194px) is wide enough
-   for the side panel, and there the panel is the menu only, as on a phone. */
-var MOUSE_MQ = window.matchMedia ? window.matchMedia('(hover:hover) and (pointer:fine)') : null;
-function listInMenu(){ return isDesk() && !!(MOUSE_MQ && MOUSE_MQ.matches); }
+/* perch 10b: a touch iPad held sideways (Theo's is 1194px) gets the side panel too; it is the same menu with a mouse or a
+   finger, so 10a's mouse test (which only decided whether the client list showed) is gone. */
 function paintSide(){
   var want = isDesk() && !!S.user && !document.querySelector('#app .signin'), d = document.getElementById('side');
   document.body.classList.toggle('has-side', want);
@@ -584,7 +543,6 @@ function paintSide(){
   if(!d){ d = document.createElement('aside'); d.className = 'drawer side'; d.id = 'side'; d.setAttribute('aria-label', 'Menu'); document.body.appendChild(d); wireMenu(d); }
   var y = d.scrollTop, f = document.activeElement && d.contains(document.activeElement) ? document.activeElement.id : '';
   d.innerHTML = menuHtml(); d.scrollTop = y;
-  var cur = d.querySelector('.drow[data-dpid="' + String(S.pid || '').replace(/"/g, '') + '"]'); if(cur && (S.view === 'profile' || S.view === 'gallery')) cur.setAttribute('aria-current', 'true');
   if(f){ var n = document.getElementById(f); if(n) n.focus(); }
 }
 function openMenu(){
@@ -594,7 +552,7 @@ function openMenu(){
   d.innerHTML = menuHtml();
   document.body.appendChild(d);
   wireMenu(d);
-  (d.querySelector('.drow') || d.querySelector('.mrow')).focus();
+  d.querySelector('.mrow').focus();
 }
 
 /* ---- screens ------------------------------------------------------------------------------- */
