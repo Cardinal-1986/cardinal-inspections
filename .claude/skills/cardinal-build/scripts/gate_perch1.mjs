@@ -135,6 +135,7 @@ ok(await page.locator('.client').count() === 1 && /Test Fir/.test(await page.loc
 await page.click('#stageChip'); await page.click('#pick [data-stage=""]');
 ok(await page.locator('.client').count() === 7, 'All stages brings the list back');
 ok((await page.locator('.tabbar .tab').allInnerTexts()).join('|') === 'Clients|Map|To OK|Menu' && await page.locator('.tabbar #shoot').count() === 1, 'the bar is Clients, Map, camera, To OK, Menu');
+ok(await page.evaluate(() => { const b = document.querySelector('.tabbar [data-what="To OK"]'); return !!b && getComputedStyle(b, '::after').content === '"Soon"' && getComputedStyle(b).opacity === '1'; }), 'the bottom bar marks To OK "Soon", the same as the Home button (and it still opens the page that says what is coming)');
 ok(await page.locator('[data-sort="today"]').count() === 0, 'a rep has no Today chip');
 ok(await page.locator('.client .cardcam').count() === 7 && /Roof \+ gutters/.test(await page.locator('[data-card="a1"] .meta').innerText()) && /130/.test(await page.locator('[data-card="a1"] .meta').innerText()), 'each card has a camera button and a line with the trade and photo count');
 await page.click('#shoot'); await page.waitForSelector('#pick #chq');
@@ -237,6 +238,8 @@ await page.waitForFunction((n) => window.__calls.inserts.length === n + 1, nIns)
 ok((await page.evaluate(() => window.__calls)).inserts[nIns].row.shot_key === 'gutters.hangers-and-spacing', 'the photo is saved against that shot');
 await page.waitForFunction(() => document.querySelectorAll('.takeit').length === 13);
 ok(/Hangers and spacing · 1/.test(await page.locator('#gal').innerText()), 'the shot now shows its photo and 13 are left');
+{ const al = await page.evaluate(() => [...document.querySelectorAll('#gal .ph')].map(b => b.getAttribute('aria-label')));
+  ok(al.length > 0 && al.every(x => /^Photo/.test(x) && /20[0-9][0-9]/.test(x)) && al.some(x => /^Photo: Hangers and spacing, /.test(x)), 'a screen reader hears each photo by its shot, who took it and when, not just "Open photo"', al.slice(0, 2)); }
 await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
 await page.click('.top [data-go="profile"]'); await page.waitForSelector('.clbar');
 ok(/1 of 14 done/.test(await page.locator('.clbar').innerText()), 'the profile bar reads 1 of 14 done');
@@ -275,7 +278,7 @@ const FAKE_L = () => {
 };
 try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); pg.on('pageerror', e => errs.push('map: ' + String(e)));
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
-  ok(await pg.locator('.quick [data-go="map"]').count() === 1 && await pg.locator('.tabbar [data-go="map"]').count() === 1 && await pg.locator('.tabbar .soon, .tabbar [data-what="Map"]').count() === 0, 'Map is a real door on Home and in the tab bar, no longer "Soon"');
+  ok(await pg.locator('.quick [data-go="map"]').count() === 1 && await pg.locator('.tabbar [data-go="map"]').count() === 1 && await pg.locator('.tabbar [data-go="map"].soon, .tabbar [data-what="Map"]').count() === 0, 'Map is a real door on Home and in the tab bar, no longer "Soon"');
   await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L.maps === 1 && /not on the map/.test(document.getElementById('mapnote').textContent));
   const m1 = await pg.evaluate(() => ({ n: window.__L.markers.length, fills: window.__L.markers.map(m => m.o.fillColor), count: document.getElementById('mapcount').textContent, note: document.getElementById('mapnote').textContent, fits: window.__L.fits.length, cur: document.querySelector('.tabbar [data-go="map"]').getAttribute('aria-current'), view: window.Perch.state.view, wide: document.documentElement.scrollWidth <= innerWidth, h: Math.round(document.getElementById('pmap').getBoundingClientRect().height), words: /Insurance|Retail/.test(document.body.innerText) }));
   /* active = a1 (no coordinates), b2 + c3 (the shared cache), f6 (a broken cache entry), g7 (none); the here-dot makes a third marker */
@@ -372,7 +375,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   ok(u.clicked.join() === 'libIn' && !u.sheet, 'Upload opens the file picker straight away (not the camera, no sheet)', u);
   await pg.click('[data-go="shots"]'); await pg.waitForSelector('.takeit');
   const t = await pg.evaluate(() => [...document.querySelectorAll('.takeit')].map(b => b.textContent.trim()));
-  ok(t.length > 0 && t.every(x => x === 'Upload'), 'at a computer an empty shot reads Upload, not Take it', t.slice(0, 3));
+  ok(t.length > 0 && t.every(x => /^Upload/.test(x) && !/Take it/.test(x)), 'at a computer an empty shot reads Upload, not Take it', t.slice(0, 3));
   await pg.click('#side [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.markers.length > 0);
   await pg.evaluate(() => window.__L.markers[0].fire('click')); await pg.waitForSelector('.mapcard');
   ok(await pg.locator('.mapcard [data-cam]').count() === 0 && await pg.locator('.mapcard .go').count() === 1, 'at a computer the map card has Open and no camera');
@@ -416,6 +419,9 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   ok(p.bar === 0 && p.row === 0 && p.job === 0 && p.call === 1 && /Work\|Address\|Phone/.test(p.det) && /130/.test(p.facts) && /Shot list/.test(p.facts) && p.wide, 'a client page: name and buttons on top, a facts strip, and the status bar and job details laid out in the right column (no pop-up)', p);
   ok(p.tabs.length === 2 && p.tabs[0] === 'Photos 130' && p.tabs[1] === 'By shot 0 of 14', 'the photos have tabs: Photos and By shot', p.tabs);
   await pg.click('.dtabs [data-go="shots"]'); await pg.waitForSelector('.takeit');
+  const bs = await pg.evaluate(() => { const t = [...document.querySelectorAll('.takeit')]; const tops = t.map(b => Math.round(b.getBoundingClientRect().top));
+    return { n: t.length, grids: new Set(t.map(b => b.parentElement)).size, row1: tops.filter(x => x === tops[0]).length, named: t.filter(b => b.querySelector('small') && b.querySelector('small').textContent.length > 3).length }; });
+  ok(bs.n === 14 && bs.grids === 2 && bs.row1 >= 3 && bs.named === 14, 'at a computer By shot puts the missing shots side by side in a grid, each tile named, not one tile per row', bs);
   const sh = await pg.evaluate(() => ({ view: window.Perch.state.view, sel: (document.querySelector('.dtab[aria-selected="true"]') || {}).textContent || '' }));
   await pg.click('.dtabs [data-go="gallery"]'); await pg.waitForSelector('#gal .ph');
   ok(sh.view === 'profile' && /By shot/.test(sh.sel), 'By shot opens in place, on the same page', sh);
@@ -467,6 +473,11 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable', { timeout: 5000 });
   ok(await pg.locator('.ctable tbody tr').count() >= 5, 'at a computer an admin\'s Clients row opens the client table, not the Today cards');
   await pg.close(); } catch (e) { ok(false, 'at a computer an admin\'s Clients row opens the client table (could not: ' + String(e).slice(0, 120) + ')'); }
+try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, height: 1440 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('ultrawide: ' + String(e)));
+  await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .drow');
+  const uw = await pg.evaluate(() => { const c = document.querySelector('#home .dcol'), k = document.querySelector('#home .pcard'); if (!c || !k) return { missing: [c ? '' : '.dcol', k ? '' : '.pcard'].filter(Boolean).join() }; return { gap: Math.round(innerWidth - c.getBoundingClientRect().right), card: Math.round(k.getBoundingClientRect().width) }; });
+  ok(!uw.missing && uw.gap <= 40 && uw.card >= 250 && uw.card <= 420, 'on a 3440-wide monitor Home runs the full width (no blank band on the right) and the client cards stay a sensible size', uw);
+  await pg.close(); } catch (e) { ok(false, 'the 3440-wide Home check could not run: ' + String(e).slice(0, 120)); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);

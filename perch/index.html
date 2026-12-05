@@ -82,6 +82,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .clbar .pill.all{background:#DDEFE2;color:#14502A}
 .takeit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:1.18;border:2px dashed #C9A227;background:#FFF8DC;color:var(--amber-ink);border-radius:8px;font-weight:700;font-size:13.5px}
 .takeit svg{width:20px;height:20px}
+.takeit small{display:block;max-width:100%;padding:0 12px;font-weight:600;font-size:13px;line-height:1.3;color:var(--ink);text-align:center}
 .trade{margin:18px 0 0;font:800 17px var(--head)}
 .hello{display:flex;align-items:center;gap:6px;padding:calc(14px + env(safe-area-inset-top,0px)) 0 0}
 .hello h1{font-size:24px}
@@ -205,6 +206,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em}
 .mrow[aria-current="page"]{background:var(--bg)}
 .mrow .n{margin-left:auto;color:var(--muted);font-size:13.5px}
 .mrow.soon:after{top:14px;right:12px}
+.tab.soon{opacity:1;position:relative}
+.tab.soon:after{top:0;right:auto;left:calc(50% + 2px)}
 .drawer .bot{margin-top:auto}
 /* sign in */
 .signin{max-width:420px;margin:0 auto;padding:calc(64px + env(safe-area-inset-top,0px)) 20px 40px}
@@ -311,12 +314,12 @@ body.has-chat .dtop{right:400px}
 @media (hover:hover){ .dbtn:not(.soon):hover{border-color:#C4BDB1} .dbtn.solid:not(.soon):hover{background:#3A4754} }
 /* Home */
 .dsub{margin:2px 0 18px;color:var(--muted);font-size:15px}
-.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start;max-width:2000px}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start}
 .dmain .hsec{margin:0 0 6px;gap:12px}
 .dmain .hsec .chips{padding:0;margin:0 auto 0 4px}
 .dmain .hsec .chips .chip{padding:0 14px;border:1px solid var(--line);background:var(--card)}
 .dmain .hsec .chips .chip[aria-pressed="true"]{background:var(--slate);border-color:var(--slate)}
-body.has-side .dhome .reel{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;overflow:visible;margin:0;padding:4px 0 8px;scroll-snap-type:none}
+body.has-side .dhome .reel{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(250px,13vw,340px),1fr));gap:16px;overflow:visible;margin:0;padding:4px 0 8px;scroll-snap-type:none}
 body.has-side .dhome .pslot{width:auto;max-width:none}
 .dpanel{padding:6px 16px 10px;margin:0 0 16px}
 .dpanel .hsec{margin:4px 0 2px}
@@ -333,6 +336,7 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .trow svg{width:16px;height:16px;color:var(--muted)}
 @media (hover:hover){ .trow:hover b{text-decoration:underline} }
 @media (max-width:1399px){ .dgrid{grid-template-columns:minmax(0,1fr) 320px} }
+@media (min-width:2200px){ .dgrid{grid-template-columns:minmax(0,1fr) 440px} }
 /* Clients as a table */
 .ctable{width:100%;max-width:1680px;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:14.5px}
 .ctable th{background:#F6F4EF;text-align:left;font-weight:600;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line);padding:2px 8px;white-space:nowrap}
@@ -457,6 +461,7 @@ function shotsFor(p){
   (Array.isArray(t) ? t : []).forEach(function(tr){ (SHOTS[tr] || []).forEach(function(label){ out.push({ key: slug(tr) + '.' + slug(label), label: label, trade: tr }); }); });
   return out;
 }
+function shotName(k){ var hit = ''; Object.keys(SHOTS).some(function(tr){ return SHOTS[tr].some(function(l){ if(slug(tr) + '.' + slug(l) === k){ hit = l; return true; } return false; }); }); return hit; }
 function tradesWaiting(p){ var t = p ? ck(p).trades : null; return (Array.isArray(t) ? t : []).filter(function(tr){ return !SHOTS[tr]; }); }
 var S = { user: null, clients: [], q: '', sort: 'recent', stage: '', view: 'list', pid: null, photos: [], total: 0,
           evidence: {}, meta: {}, appts: [], filt: 'all', here: null, recents: null, soon: '', gmode: 'day', shot: null, shotRows: [], hsort: 'recent', from: 'home', covers: {} };
@@ -640,7 +645,7 @@ function tabbar(){
     '<button class="tab" data-go="home"' + on('list') + '>' + ICON.people + 'Clients</button>' +
     '<button class="tab" data-go="map"' + (S.view === 'map' ? ' aria-current="page"' : '') + '>' + ICON.map + 'Map</button>' +
     (noCam() ? '' : '<button class="shoot" id="shoot" aria-label="Take photos">' + ICON.cam + '</button>') +
-    '<button class="tab" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
+    '<button class="tab soon" data-go="soon" data-what="To OK"' + (S.view === 'soon' && S.soon === 'To OK' ? ' aria-current="page"' : '') + '>' + ICON.ok + 'To OK</button>' +
     '<button class="tab" id="menuBtn" aria-haspopup="dialog">' + ICON.menu + 'Menu</button></nav>';
 }
 function markWord(){ return (S.view === 'profile' || (S.view === 'gallery' && S.gmode === 'day')) && MARKS[S.filt] ? MARKS[S.filt] : ''; }
@@ -984,7 +989,8 @@ function galleryHtml(limitDays){
   if(left) html += '<button class="more" id="earlier">Show ' + Math.min(PAGE, left) + ' earlier photo' + (Math.min(PAGE, left) === 1 ? '' : 's') + ' (' + left + ' more)</button>';
   return html;
 }
-function tile(ph){ return '<button class="ph" data-ph="' + esc(ph.id) + '" aria-label="Open photo"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
+function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '';
+  return '<button class="ph" data-ph="' + esc(ph.id) + '" aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
 function mapsUrl(p){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.address || place(p)); }
 function renderProfile(){
   S.view = 'profile';
@@ -1045,12 +1051,17 @@ function byShotHtml(p){
   if(!need.length) return '<div class="empty">' + (wait.length ? 'The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.' : 'This job has no trade set in the Cardinal app, so it has no shot list.') + '</div>';
   var by = {}; S.shotRows.forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
   var html = '', last = '', many = {}; need.forEach(function(x){ many[x.trade] = 1; });
+  var desk = isDesk(), run = [];
+  var flush = function(){ if(!run.length) return; html += '<p class="day">' + (run.length === 1 ? '1 shot' : run.length + ' shots') + ' not taken yet</p><div class="grid">' + run.join('') + '</div>'; run = []; };
   need.forEach(function(x){
-    if(Object.keys(many).length > 1 && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
+    if(Object.keys(many).length > 1 && x.trade !== last){ flush(); html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
     var rows = by[x.key] || [];
+    if(desk && !rows.length){ run.push('<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Upload: ' + esc(x.label) + '">' + ICON.img + 'Upload<small>' + esc(x.label) + '</small></button>'); return; }
+    flush();
     html += '<p class="day">' + esc(x.label) + ' \u00b7 ' + (rows.length || 'missing') + '</p><div class="grid">' +
       (rows.length ? rows.map(tile).join('') : noCam() ? '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Upload: ' + esc(x.label) + '">' + ICON.img + 'Upload</button>' : '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Take it: ' + esc(x.label) + '">' + ICON.cam + 'Take it</button>') + '</div>';
   });
+  flush();
   if(wait.length) html += '<div class="empty">The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.</div>';
   return html;
 }
