@@ -314,6 +314,8 @@ body.has-chat .dtop{right:400px}
 .dgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start;max-width:2000px}
 .dmain .hsec{margin:0 0 6px;gap:12px}
 .dmain .hsec .chips{padding:0;margin:0 auto 0 4px}
+.dmain .hsec .chips .chip{padding:0 14px;border:1px solid var(--line);background:var(--card)}
+.dmain .hsec .chips .chip[aria-pressed="true"]{background:var(--slate);border-color:var(--slate)}
 body.has-side .dhome .reel{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;overflow:visible;margin:0;padding:4px 0 8px;scroll-snap-type:none}
 body.has-side .dhome .pslot{width:auto;max-width:none}
 .dpanel{padding:6px 16px 10px;margin:0 0 16px}
