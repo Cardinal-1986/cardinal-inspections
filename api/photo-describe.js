@@ -1,0 +1,93 @@
+// api/photo-describe.js - describes every job photo with Claude Haiku for Perch 'Ask' (haiku describe, 5 Dec 2026).
+//
+// GET  = the Vercel cron (every 5 minutes, vercel.json). Bearer CRON_SECRET; refused when it is not set.
+//        Each run: collect finished batches and store what passes, then do what photo_ai_state.mode says:
+//          dry_run -> build the requests for the pilot photos in memory, send nothing, report counts + cost
+//          pilot   -> one batch of 200 photos (pilot_n), then the gate (cost projection, pass rate, errors)
+//          run     -> one batch of up to 150 photos per run until none are waiting; then new photos as they come
+//          paused / off -> nothing new is sent (paused still collects batches already sent)
+// POST = admins only (Theo, Joan, or role admin), JSON {action}: 'status' | 'pause' | 'resume'.
+// Off switch without a deploy: PHOTO_DESCRIBE_OFF=1 in Vercel, or photo_describe_off.sql.
+//
+// Writes go ONLY through the photo_ai_* database functions (service role). The only photo columns they
+// write are ai_description, ai_tags, ai_model and ai_captioned_at / ai_described_at.
+// Replies and logs carry counts and batch ids only: never a key, an image URL, a path or a description.
+import { tick, summarize, rpc, setupCtx } from './_describe.js';
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://yipslubcptjoarblzbpl.supabase.co').trim();
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ').trim();
+const FALLBACK_ADMINS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
+
+function cronAuthorised(req) {
+  const secret = (process.env.CRON_SECRET || '').trim();
+  if (!secret) return { ok: false, why: 'CRON_SECRET is not configured in Vercel, so the scheduled door is closed.' };
+  const auth = req.headers.authorization || '';
+  if (auth !== 'Bearer ' + secret) return { ok: false, why: 'Bad cron secret' };
+  return { ok: true };
+}
+
+async function isAdmin(req, service) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!token) return { ok: false, code: 401, error: 'Sign in required' };
+  const who = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } });
+  if (!who.ok) return { ok: false, code: 401, error: 'Invalid session' };
+  const caller = await who.json();
+  const email = ((caller && caller.email) || '').toLowerCase();
+  if (!email) return { ok: false, code: 401, error: 'Invalid session' };
+  if (FALLBACK_ADMINS.includes(email)) return { ok: true, email };
+  const pr = await fetch(SUPABASE_URL + '/rest/v1/team_profiles?email=eq.' + encodeURIComponent(email) + '&select=role',
+    { headers: { apikey: service, Authorization: 'Bearer ' + service } });
+  if (pr.ok) {
+    const rows = await pr.json();
+    if (Array.isArray(rows) && rows[0] && String(rows[0].role).toLowerCase() === 'admin') return { ok: true, email };
+  }
+  return { ok: false, code: 403, error: 'Admins only' };
+}
+
+export default async function handler(req, res) {
+  const isCron = req.method === 'GET';
+  if (!isCron && req.method !== 'POST') { res.status(405).json({ error: 'GET (cron) or POST only' }); return; }
+  const service = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!service) { res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not configured in Vercel' }); return; }
+
+  try {
+    if (isCron) {
+      const c = cronAuthorised(req);
+      if (!c.ok) { res.status(401).json({ error: 'Unauthorized', detail: c.why }); return; }
+      const out = await tick({ fetch: globalThis.fetch, env: process.env });
+      console.log('photo-describe', JSON.stringify({ mode: out.mode, busy: out.busy || undefined, error: out.error || undefined,
+        collected: (out.collected || []).length, run: out.run || undefined, pilot: out.pilot ? Object.keys(out.pilot) : undefined,
+        spent_usd: out.spent_usd }));
+      res.status(out.error ? 500 : 200).json(out);
+      return;
+    }
+
+    const who = await isAdmin(req, service);
+    if (!who.ok) { res.status(who.code).json({ error: who.error }); return; }
+    const ctx = setupCtx({ fetch: globalThis.fetch, env: process.env });
+    const b = req.body || {};
+    const by = who.email.split('@')[0].slice(0, 30);
+    if (b.action === 'status') {
+      res.status(200).json(summarize(await rpc(ctx, 'photo_ai_state', {})));
+      return;
+    }
+    if (b.action === 'pause' || b.action === 'resume') {
+      const S = await rpc(ctx, 'photo_ai_state', {});
+      let patch;
+      if (b.action === 'pause') {
+        patch = S.mode === 'off' ? null : { mode: 'paused', reason: 'paused by ' + by,
+          resume_mode: ['dry_run', 'pilot', 'run'].includes(S.mode) ? S.mode : S.resume_mode };
+      } else {
+        patch = ['paused', 'off'].includes(S.mode) ? { mode: S.resume_mode || 'dry_run', reason: null } : null;
+      }
+      const after = patch ? await rpc(ctx, 'photo_ai_state_set', Object.assign({ updated_by: by }, patch)) : S;
+      res.status(200).json(summarize(after));
+      return;
+    }
+    res.status(400).json({ error: 'Unknown action (status, pause or resume)' });
+  } catch (e) {
+    const msg = String((e && e.message) || e).split(service).join('[redacted]').slice(0, 300);
+    res.status(500).json({ error: msg });
+  }
+}

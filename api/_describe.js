@@ -1,0 +1,1010 @@
+// api/_describe.js - the engine behind api/photo-describe.js: one plain sentence and fixed tags for every
+// job photo (the CompanyCam mirror and Perch's own photos), written by Claude Haiku through the Message
+// Batches API (half price), for Perch 'Ask'.
+//
+// Not a route (the leading underscore keeps Vercel from serving it). Everything that talks to the outside
+// world goes through ctx.fetch, so the gate drives it with a fake database, a fake CDN and a fake Anthropic.
+//
+// THE RULES THIS FILE HOLDS
+// - Pixels only. Each photo goes inline as base64 with the fixed prompt and nothing else: no job name,
+//   address, client, date, place or link. Every JPEG/PNG is walked marker by marker and loses EXIF (GPS),
+//   XMP, IPTC, comments and anything after the image; the pixels are not re-encoded. A JPEG whose EXIF
+//   says "rotated" keeps a 32-byte EXIF block holding the rotation and nothing else.
+// - Money. Every batch is priced from its own results (usage) and written to the ledger. Before any batch
+//   is sent: spent + reserved for batches in flight + this batch's worst case must stay under the cap
+//   (photo_ai_state.cap_usd, which the database keeps at $30 or less). After the pilot, and before every
+//   batch after it, the projected total (spent + waiting photos x measured cost per photo) must stay under
+//   the cap too. Either check failing pauses the job with the reason in plain words.
+// - Text. A model answer is stored only if it passes filterAnswer() here AND photo_ai_text_rule() in the
+//   database. A failed answer is sent once more naming the rule it broke; a second failure stores nothing.
+// - Logs and replies carry counts and batch ids only: never a key, an image URL, a path or a description.
+
+import { SYSTEM, USER_TEXT, retryText } from './_describe_prompt.js';
+import { TAGS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
+
+export const ANTHROPIC_BASE = 'https://api.anthropic.com';
+export const ANTHROPIC_VERSION = '2026-10-21';
+export const SUPABASE_DEFAULT = 'https://yipslubcptjoarblzbpl.supabase.co';
+
+// $ per million tokens at the standard price (Anthropic pricing page, read 5 Dec 2026). Batches are half.
+// A model with no row here is refused: the job never sends what it cannot price.
+export const PRICES = { 'claude-haiku-5-5': { in: 0.10, out: 0.50 } };
+export const BATCH_RATE = 0.5;
+
+export const CFG = {
+  maxTokens: { disabled: 1024, adaptive: 2048 },
+  effort: 'low',
+  fetchConcurrency: 8,
+  fetchTimeoutMs: 15000,
+  maxImageBytes: 5 * 1024 * 1024,
+  maxImageSide: 8000,
+  tickBudgetMs: 50000,       // Vercel gives the route 60 s
+  fetchWindowMs: 35000,      // stop fetching images after this; the rest go back in the queue
+  submitReserveMs: 12000,    // time kept back for the POST
+  collectReserveMs: 20000,   // stop starting new collections when less than this is left
+  takeLeaseMinutes: 10,
+  minBatch: 25,              // once the backlog is done: wait for 25 photos ...
+  maxWaitMinutes: 120,       // ... unless the oldest has waited 2 hours
+  adoptAfterS: 120,          // a ledger row still 'pending' after 2 min: look for its batch at Anthropic
+  giveUpPendingAfterS: 1800, // ... and after 30 min with no match, put its photos back
+  passMin: 0.90,             // pilot gate: share of photos whose answer was stored
+  errorMax: 0.05,            // pilot gate: share of requests that errored
+  dryRunFetchMin: 0.80,      // dry run gate: share of reached photos whose image could be read
+  textTokensGuess: 1300,     // system prompt + structured-output prompt + schema (the pilot measures the real figure)
+  outputTokensGuess: 90,
+  pilotSamples: 30,
+  runSamples: 5,
+  maxTransientPerTick: 5
+};
+
+export const DESC_PATTERN = "^[A-Z][a-z ,'-]*[.]?$";
+
+// ---------------------------------------------------------------- the filter ------------------------
+
+// rule id -> the words sent back to the model with the one retry. Ids are stored in photo_ai_queue.last_rule.
+export const RULE_WORDS = {
+  'bad answer': 'answer only in the given JSON format',
+  'bad side': 'side must be one of the listed choices',
+  'bad stage': 'stage must be one of the listed choices',
+  'unknown tag': 'use only tags from the list',
+  'digits': 'never write a digit',
+  'number word': 'never write a number as a word',
+  'banned word': 'never use the two words the rules forbid',
+  'person': 'call anyone in the photo a worker and never describe who they are',
+  'money': 'never mention prices or money',
+  'quoted text': 'no quotation marks and no text read from the photo',
+  'capital letter': 'only the first letter may be a capital, so no names or text from the photo',
+  'too short': 'write one full sentence',
+  'too long': 'use at most twenty-five words',
+  'more than one sentence': 'write exactly one sentence',
+  'side named': 'name a side of the house only when you chose that side',
+  'cut off': 'finish the answer'
+};
+
+const NUMBER_WORDS = new RegExp('\\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|' +
+  'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|' +
+  'eighty|ninety|hundreds?|thousands?|millions?|dozens?|first|second|third|fourth|fifth|sixth|seventh|' +
+  'eighth|ninth|tenth)\\b', 'i');
+const PERSON_WORDS = new RegExp('\\b(man|men|woman|women|guy|guys|lady|ladies|boy|boys|girl|girls|child|' +
+  'children|kid|kids|he|she|him|her|his|hers|face|faces|homeowners?|owners?|customers?|clients?)\\b', 'i');
+const MONEY = new RegExp('[$' + String.fromCharCode(0x20AC, 0xA3) + ']|\\bprice|\\bcost|\\bdollars?\\b|\\bcents?\\b', 'i');
+const QUOTES = new RegExp('[' + String.fromCharCode(0x22, 0x201C, 0x201D, 0x201E, 0xAB, 0xBB) + ']');
+const DIGITS = /\p{Nd}/u;
+const BANNED = /insurance|retail/i;
+const SIDE_WORDS = /\b(front|back|rear)\b/i;
+const TAG_SET = new Set(TAGS);
+
+// Checks one parsed answer {side, stage, tags, description}. Returns {ok, description, tags} or {ok:false, rule}.
+export function filterAnswer(ans) {
+  if (!ans || typeof ans !== 'object' || Array.isArray(ans)) return { ok: false, rule: 'bad answer' };
+  const { side, stage, tags, description } = ans;
+  if (typeof side !== 'string' || !SIDES.includes(side)) return { ok: false, rule: 'bad side' };
+  if (typeof stage !== 'string' || !STAGES.includes(stage)) return { ok: false, rule: 'bad stage' };
+  if (!Array.isArray(tags) || typeof description !== 'string') return { ok: false, rule: 'bad answer' };
+  const clean = [];
+  for (const t of tags) {
+    if (typeof t !== 'string' || !TAG_SET.has(t)) return { ok: false, rule: 'unknown tag' };
+    if (!clean.includes(t)) clean.push(t);
+  }
+  let d = description.replace(/\s+/g, ' ').trim();
+  if (/[\r\n]/.test(description.trim())) return { ok: false, rule: 'more than one sentence' };
+  const body = d.replace(/[.]$/, '');
+  if (/[.!?]/.test(body)) return { ok: false, rule: 'more than one sentence' };
+  if (DIGITS.test(d)) return { ok: false, rule: 'digits' };
+  if (BANNED.test(d)) return { ok: false, rule: 'banned word' };
+  if (NUMBER_WORDS.test(d)) return { ok: false, rule: 'number word' };
+  if (PERSON_WORDS.test(d)) return { ok: false, rule: 'person' };
+  if (MONEY.test(d)) return { ok: false, rule: 'money' };
+  if (QUOTES.test(d)) return { ok: false, rule: 'quoted text' };
+  if (d.length > 1 && /[A-Z]/.test(d.slice(1))) return { ok: false, rule: 'capital letter' };
+  const words = body.split(' ').filter(Boolean).length;
+  if (words < 3) return { ok: false, rule: 'too short' };
+  if (words > 30 || d.length > 219) return { ok: false, rule: 'too long' };
+  if (side === 'side_unknown' && SIDE_WORDS.test(d)) return { ok: false, rule: 'side named' };
+  d = d.charAt(0).toUpperCase() + d.slice(1);
+  if (!/[.]$/.test(d)) d += '.';
+  const stored = [];
+  if (side !== 'side_unknown') stored.push(side);
+  if (stage !== 'stage_unknown') stored.push(stage);
+  for (const t of clean) if (!stored.includes(t)) stored.push(t);
+  return { ok: true, description: d, tags: stored.slice(0, MAX_TAGS) };
+}
+
+// One Messages API reply (or a batch result's message) -> {ok, description, tags} | {ok:false, rule, retry}
+export function judgeMessage(msg) {
+  if (!msg || typeof msg !== 'object') return { ok: false, rule: 'bad answer', retry: true };
+  if (msg.stop_reason === 'refusal') return { ok: false, rule: 'refused', retry: false };
+  if (msg.stop_reason === 'max_tokens') return { ok: false, rule: 'cut off', retry: true };
+  const text = (Array.isArray(msg.content) ? msg.content : [])
+    .filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('');
+  let ans;
+  try { ans = JSON.parse(text); } catch (e) { return { ok: false, rule: 'bad answer', retry: true }; }
+  const f = filterAnswer(ans);
+  return f.ok ? f : { ok: false, rule: f.rule, retry: true };
+}
+
+// One line of a batch's results JSONL -> {custom_id, kind, ok, ..., usage}
+export function judgeLine(obj) {
+  const r = obj && obj.result;
+  const kind = r && r.type;
+  if (kind === 'succeeded') {
+    const m = r.message || {};
+    return Object.assign({ custom_id: obj.custom_id, kind, usage: m.usage || null }, judgeMessage(m));
+  }
+  if (kind === 'errored') {
+    const e = r.error || {};
+    const type = (e.error && e.error.type) || e.type || 'error';   // both shapes seen in the docs
+    return { custom_id: obj.custom_id, kind, ok: false, retry: true,
+             rule: /invalid_request/.test(String(type)) ? 'request error' : 'server error' };
+  }
+  if (kind === 'expired' || kind === 'canceled') return { custom_id: obj.custom_id, kind, ok: false, rule: kind, retry: true };
+  return { custom_id: obj && obj.custom_id, kind: 'unknown', ok: false, rule: 'no result', retry: true };
+}
+
+// ---------------------------------------------------------------- money ----------------------------
+
+export function usageCost(model, u, batch) {
+  const p = PRICES[model];
+  if (!p || !u) return 0;
+  const inTok = (u.input_tokens || 0) + 1.25 * (u.cache_creation_input_tokens || 0) + 0.1 * (u.cache_read_input_tokens || 0);
+  return (batch ? BATCH_RATE : 1) * (inTok * p.in + (u.output_tokens || 0) * p.out) / 1e6;
+}
+
+// Visual tokens for an image (vision docs: ceil(w/28) x ceil(h/28), long edge capped at 2576 px and
+// 4784 tokens; larger images are scaled down by the API first).
+export function imageTokens(w, h) {
+  if (!w || !h) return 1600;
+  let s = Math.min(1, 2576 / Math.max(w, h));
+  let ww = Math.max(1, Math.round(w * s)), hh = Math.max(1, Math.round(h * s));
+  let t = Math.ceil(ww / 28) * Math.ceil(hh / 28);
+  let k = Math.sqrt(4784 / t);
+  while (t > 4784) {
+    const w2 = Math.max(1, Math.floor(ww * k)), h2 = Math.max(1, Math.floor(hh * k));
+    t = Math.ceil(w2 / 28) * Math.ceil(h2 / 28);
+    k *= 0.99;
+  }
+  return t;
+}
+
+export function requestCost(state, img) {
+  const p = PRICES[state.model];
+  const inTok = img.tokens + CFG.textTokensGuess;
+  const maxOut = CFG.maxTokens[state.thinking] || 1024;
+  return {
+    in_tokens: inTok,
+    typical_usd: BATCH_RATE * (inTok * p.in + CFG.outputTokensGuess * p.out) / 1e6,
+    worst_usd: BATCH_RATE * (inTok * p.in + maxOut * p.out) / 1e6
+  };
+}
+
+// ---------------------------------------------------------------- images ---------------------------
+
+const SOF = new Set([0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF]);
+
+export function sniff(buf) {
+  if (buf && buf.length > 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+  if (buf && buf.length > 8 && buf.readUInt32BE(0) === 0x89504E47 && buf.readUInt32BE(4) === 0x0D0A1A0A) return 'image/png';
+  return null;
+}
+
+// Walks a JPEG's segments. Returns {segs:[{m, start, end}], scanEnds, eoi} or null when it is not a JPEG we understand.
+function walkJpeg(buf) {
+  if (!buf || buf.length < 4 || buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
+  const segs = [];
+  let i = 2;
+  while (i < buf.length) {
+    if (buf[i] !== 0xFF) return null;
+    let m = buf[i + 1];
+    while (m === 0xFF) { i++; m = buf[i + 1]; }
+    if (m === undefined) return null;
+    if (m === 0xD9) return { segs, eoi: i };
+    if ((m >= 0xD0 && m <= 0xD7) || m === 0x01) { segs.push({ m, start: i, end: i + 2 }); i += 2; continue; }
+    if (i + 4 > buf.length) return null;
+    const len = buf.readUInt16BE(i + 2);
+    if (len < 2 || i + 2 + len > buf.length) return null;
+    const seg = { m, start: i, end: i + 2 + len };
+    i += 2 + len;
+    if (m === 0xDA) {   // scan: entropy-coded data runs to the next marker that is not a stuffed byte or a restart
+      let j = i;
+      while (j + 1 < buf.length) {
+        if (buf[j] === 0xFF) {
+          const n = buf[j + 1];
+          if (n === 0x00 || (n >= 0xD0 && n <= 0xD7)) { j += 2; continue; }
+          if (n === 0xFF) { j += 1; continue; }
+          break;
+        }
+        j++;
+      }
+      seg.end = j;
+      i = j;
+    }
+    segs.push(seg);
+  }
+  return null;   // no end-of-image marker
+}
+
+// EXIF orientation (1-8) from a JPEG's APP1 Exif block, or 1.
+function exifOrientation(buf, seg) {
+  const s = seg.start + 4;
+  if (seg.end - s < 14 || buf.toString('latin1', s, s + 6) !== 'Exif\0\0') return 1;
+  const t = s + 6;
+  const bo = buf.toString('latin1', t, t + 2);
+  const le = bo === 'II';
+  if (!le && bo !== 'MM') return 1;
+  const u16 = o => (o + 2 <= seg.end ? (le ? buf.readUInt16LE(o) : buf.readUInt16BE(o)) : 0);
+  const u32 = o => (o + 4 <= seg.end ? (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o)) : 0);
+  const ifd = t + u32(t + 4);
+  const n = u16(ifd);
+  for (let k = 0; k < n && k < 200; k++) {
+    const e = ifd + 2 + 12 * k;
+    if (e + 12 > seg.end) break;
+    if (u16(e) === 0x0112) {
+      const v = u16(e + 8);
+      return v >= 1 && v <= 8 ? v : 1;
+    }
+  }
+  return 1;
+}
+
+export function jpegInfo(buf) {
+  const w = walkJpeg(buf);
+  if (!w) return null;
+  let width = 0, height = 0, orientation = 1;
+  for (const s of w.segs) {
+    if (SOF.has(s.m) && !width) { height = buf.readUInt16BE(s.start + 5); width = buf.readUInt16BE(s.start + 7); }
+    if (s.m === 0xE1 && orientation === 1) orientation = exifOrientation(buf, s);
+  }
+  return { width, height, orientation };
+}
+
+// A 32-byte APP1 holding only the orientation tag (no GPS, no camera, no dates).
+function orientationApp1(o) {
+  const b = Buffer.alloc(36);
+  b.writeUInt16BE(0xFFE1, 0); b.writeUInt16BE(34, 2);
+  b.write('Exif\0\0', 4, 'latin1');
+  b.write('MM', 10, 'latin1'); b.writeUInt16BE(42, 12); b.writeUInt32BE(8, 14);
+  b.writeUInt16BE(1, 18);                                     // one IFD entry
+  b.writeUInt16BE(0x0112, 20); b.writeUInt16BE(3, 22); b.writeUInt32BE(1, 24); b.writeUInt16BE(o, 28);
+  b.writeUInt32BE(0, 32);                                     // no next IFD
+  return b;
+}
+
+// Keeps SOI, APP0 (JFIF), APP2 ICC_PROFILE, tables, frame, scans, EOI; drops APP1 (EXIF incl. GPS, XMP),
+// other APP2 (MPF), APP3-APP15 (APP13 = IPTC), COM, and every byte after EOI. No re-encode.
+export function stripJpeg(buf) {
+  const w = walkJpeg(buf);
+  if (!w) return null;
+  let orientation = 1;
+  const out = [buf.subarray(0, 2)];
+  let afterApp0 = 1;
+  for (const s of w.segs) {
+    const m = s.m;
+    if (m === 0xE1) { if (orientation === 1) orientation = exifOrientation(buf, s); continue; }
+    if (m >= 0xE2 && m <= 0xEF) {
+      if (!(m === 0xE2 && buf.toString('latin1', s.start + 4, s.start + 16) === 'ICC_PROFILE\0')) continue;
+    }
+    if (m === 0xFE) continue;
+    out.push(buf.subarray(s.start, s.end));
+    if (m === 0xE0 && out.length === 2) afterApp0 = 2;
+  }
+  if (orientation !== 1) out.splice(afterApp0, 0, orientationApp1(orientation));
+  out.push(Buffer.from([0xFF, 0xD9]));
+  return { bytes: Buffer.concat(out), orientation };
+}
+
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'IDAT', 'IEND']);
+
+export function stripPng(buf) {
+  if (sniff(buf) !== 'image/png') return null;
+  const out = [buf.subarray(0, 8)];
+  let i = 8, width = 0, height = 0, ended = false;
+  while (i + 12 <= buf.length) {
+    const len = buf.readUInt32BE(i);
+    const type = buf.toString('latin1', i + 4, i + 8);
+    const end = i + 12 + len;
+    if (end > buf.length) return null;
+    if (type === 'IHDR') { width = buf.readUInt32BE(i + 8); height = buf.readUInt32BE(i + 12); }
+    if (PNG_KEEP.has(type)) out.push(buf.subarray(i, end));
+    i = end;
+    if (type === 'IEND') { ended = true; break; }
+  }
+  if (!ended || !width) return null;
+  return { bytes: Buffer.concat(out), width, height };
+}
+
+// What metadata is still in bytes about to leave. Must be [] for anything sent (the gate checks this too).
+export function metadataLeaks(bytes, orientationKept) {
+  const s = bytes.toString('latin1');
+  const found = [];
+  for (const t of ['GPS', 'xmpmeta', 'Photoshop 3.0', '8BIM', 'tEXt', 'iTXt', 'zTXt', 'eXIf']) if (s.includes(t)) found.push(t);
+  const exif = s.split('Exif\0\0').length - 1;
+  if (exif > (orientationKept ? 1 : 0)) found.push('Exif');
+  if (sniff(bytes) === 'image/jpeg') {
+    const w = walkJpeg(bytes);
+    if (!w) found.push('unreadable');
+    else if (w.eoi + 2 !== bytes.length) found.push('bytes after the image');
+  }
+  return found;
+}
+
+// Turns fetched bytes into what is sent: {media_type, b64, bytes, width, height, tokens, orientation}
+export function prepareImage(raw) {
+  const type = sniff(raw);
+  if (type === 'image/jpeg') {
+    const st = stripJpeg(raw);
+    const info = st && jpegInfo(st.bytes);
+    if (!st || !info || !info.width) return { ok: false, rule: 'unreadable image' };
+    if (Math.max(info.width, info.height) > CFG.maxImageSide) return { ok: false, rule: 'image too big' };
+    if (metadataLeaks(st.bytes, st.orientation !== 1).length) return { ok: false, rule: 'metadata left' };
+    return { ok: true, media_type: type, b64: st.bytes.toString('base64'), bytes: st.bytes.length,
+             width: info.width, height: info.height, orientation: st.orientation, tokens: imageTokens(info.width, info.height) };
+  }
+  if (type === 'image/png') {
+    const st = stripPng(raw);
+    if (!st) return { ok: false, rule: 'unreadable image' };
+    if (Math.max(st.width, st.height) > CFG.maxImageSide) return { ok: false, rule: 'image too big' };
+    if (metadataLeaks(st.bytes, false).length) return { ok: false, rule: 'metadata left' };
+    return { ok: true, media_type: type, b64: st.bytes.toString('base64'), bytes: st.bytes.length,
+             width: st.width, height: st.height, orientation: 1, tokens: imageTokens(st.width, st.height) };
+  }
+  return { ok: false, rule: 'unsupported image' };
+}
+
+// The CompanyCam CDN copy at a 1000 px long edge: only static.companycam.com/lambda/projects/..., only d changes.
+export function cdnUrl(u) {
+  let x;
+  try { x = new URL(String(u)); } catch (e) { return null; }
+  if (x.protocol !== 'https:' || x.hostname !== 'static.companycam.com' || !x.pathname.startsWith('/lambda/projects/')) return null;
+  if (x.username || x.password || x.port) return null;
+  const degrade = x.searchParams.get('degrade');
+  x.search = '';
+  x.searchParams.set('d', '1024x1024');
+  if (degrade) x.searchParams.set('degrade', degrade);
+  return x.toString();
+}
+
+export const STORAGE_PATH = /^projects\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+
+// A Perch row whose data column holds a link to this project's own 'photos' bucket -> its storage path.
+export function ownStoragePath(u, supabaseUrl) {
+  const s = String(u || '');
+  const base = supabaseUrl + '/storage/v1/object/';
+  if (!s.startsWith(base)) return null;
+  const rest = s.slice(base.length).split(/[?#]/)[0];
+  const m = /^(?:public|sign|authenticated)\/photos\/(.+)$/.exec(rest);
+  if (!m) return null;
+  let p;
+  try { p = decodeURIComponent(m[1]); } catch (e) { return null; }
+  return STORAGE_PATH.test(p) && !p.includes('..') ? p : null;
+}
+
+async function fetchBytes(ctx, url, headers) {
+  let r;
+  try {
+    r = await ctx.fetch(url, { headers: headers || {}, redirect: 'error', signal: AbortSignal.timeout(CFG.fetchTimeoutMs) });
+  } catch (e) {
+    return { ok: false, transient: true, rule: 'image fetch error' };
+  }
+  if (r.status === 429 || r.status >= 500) return { ok: false, transient: true, rule: 'image fetch error' };
+  if (r.status !== 200) return { ok: false, transient: false, rule: 'image not found' };
+  const len = Number(r.headers && r.headers.get && r.headers.get('content-length'));
+  if (len && len > CFG.maxImageBytes) return { ok: false, transient: false, rule: 'image too big' };
+  let buf;
+  try { buf = Buffer.from(await r.arrayBuffer()); } catch (e) { return { ok: false, transient: true, rule: 'image fetch error' }; }
+  if (buf.length > CFG.maxImageBytes) return { ok: false, transient: false, rule: 'image too big' };
+  return { ok: true, buf };
+}
+
+// item: {source, id, kind: cdn|storage|inline|url, src}
+export async function loadImage(ctx, item) {
+  const sb = ctx.supabaseUrl;
+  let got;
+  let kind = item.kind, src = item.src;
+  if (kind === 'url') {
+    if (cdnUrl(src)) kind = 'cdn';
+    else { const p = ownStoragePath(src, sb); if (p) { kind = 'storage'; src = p; } else return { ok: false, transient: false, rule: 'unsupported source' }; }
+  }
+  if (kind === 'cdn') {
+    const u = cdnUrl(src);
+    if (!u) return { ok: false, transient: false, rule: 'unsupported source' };
+    got = await fetchBytes(ctx, u, {});
+  } else if (kind === 'storage') {
+    if (!STORAGE_PATH.test(String(src || '')) || String(src).includes('..')) return { ok: false, transient: false, rule: 'unsupported source' };
+    const path = String(src).split('/').map(encodeURIComponent).join('/');
+    got = await fetchBytes(ctx, sb + '/storage/v1/object/authenticated/photos/' + path,
+                           { apikey: ctx.serviceKey, Authorization: 'Bearer ' + ctx.serviceKey });
+  } else if (kind === 'inline') {
+    const m = /^data:image\/(jpeg|jpg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(src || ''));
+    if (!m) return { ok: false, transient: false, rule: 'unsupported source' };
+    const buf = Buffer.from(m[2], 'base64');
+    got = buf.length > CFG.maxImageBytes ? { ok: false, transient: false, rule: 'image too big' } : { ok: true, buf };
+  } else {
+    return { ok: false, transient: false, rule: 'unsupported source' };
+  }
+  if (!got.ok) return got;
+  const img = prepareImage(got.buf);
+  return img.ok ? img : Object.assign({ transient: false }, img);
+}
+
+// Loads images with a few in parallel until the window closes. Returns {ready, failed, unreached}.
+export async function loadAll(ctx, items, until) {
+  const ready = [], failed = [], unreached = [];
+  let next = 0, transient = 0;
+  const conc = Math.max(1, Math.min(CFG.fetchConcurrency, items.length));
+  async function worker() {
+    for (;;) {
+      if (ctx.now() >= until || transient >= CFG.maxTransientPerTick) return;
+      const i = next++;
+      if (i >= items.length) return;
+      const it = items[i];
+      const img = await loadImage(ctx, it);
+      if (img.ok) ready.push({ item: it, img });
+      else { if (img.transient) transient++; failed.push({ item: it, rule: img.rule, transient: !!img.transient }); }
+    }
+  }
+  await Promise.all(Array.from({ length: conc }, worker));
+  for (let i = Math.min(next, items.length); i < items.length; i++) unreached.push(items[i]);
+  return { ready, failed, unreached, transient };
+}
+
+// ---------------------------------------------------------------- requests -------------------------
+
+export function schemaFor(usePattern) {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['side', 'stage', 'tags', 'description'],
+    properties: {
+      side: { type: 'string', enum: SIDES.slice() },
+      stage: { type: 'string', enum: STAGES.slice() },
+      tags: { type: 'array', items: { type: 'string', enum: TAGS.slice() } },
+      description: usePattern ? { type: 'string', pattern: DESC_PATTERN } : { type: 'string' }
+    }
+  };
+}
+
+function baseRule(r) { return String(r || '').replace(/^database: /, ''); }
+
+export function buildParams(state, img, lastRule) {
+  const content = [
+    { type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.b64 } },
+    { type: 'text', text: USER_TEXT }
+  ];
+  const words = RULE_WORDS[baseRule(lastRule)];
+  if (words) content.push({ type: 'text', text: retryText(words) });
+  const params = {
+    model: state.model,
+    max_tokens: CFG.maxTokens[state.thinking] || 1024,
+    system: SYSTEM,
+    output_config: { effort: CFG.effort, format: { type: 'json_schema', schema: schemaFor(state.use_pattern !== false) } },
+    messages: [{ role: 'user', content }]
+  };
+  if (state.thinking !== 'adaptive') params.thinking = { type: 'disabled' };
+  return params;
+}
+
+export function customId(item) {
+  return item.source + '-' + item.id + '-a' + ((Number(item.attempts) || 0) + 1);
+}
+
+// ---------------------------------------------------------------- IO -------------------------------
+
+function scrub(text, keys) {
+  let s = String(text == null ? '' : text);
+  for (const k of keys || []) if (k) s = s.split(k).join('[redacted]');
+  return s.slice(0, 300);
+}
+
+export async function rpc(ctx, name, p) {
+  let r;
+  try {
+    r = await ctx.fetch(ctx.supabaseUrl + '/rest/v1/rpc/' + name, {
+      method: 'POST',
+      headers: { apikey: ctx.serviceKey, Authorization: 'Bearer ' + ctx.serviceKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p: p || {} })
+    });
+  } catch (e) {
+    throw new Error('database unreachable (' + name + ')');
+  }
+  const text = await r.text();
+  if (!r.ok) {
+    const e = new Error('database ' + r.status + ' on ' + name + ': ' + scrub(text, [ctx.serviceKey, ctx.anthropicKey]));
+    e.status = r.status;
+    e.notSetUp = r.status === 404 || /PGRST202|Could not find the function/.test(text);
+    throw e;
+  }
+  try { return JSON.parse(text); } catch (e) { throw new Error('database sent no JSON on ' + name); }
+}
+
+export async function anth(ctx, method, path, body, timeoutMs) {
+  let r;
+  try {
+    r = await ctx.fetch(ANTHROPIC_BASE + path, {
+      method,
+      headers: { 'x-api-key': ctx.anthropicKey, 'anthropic-version': ANTHROPIC_VERSION, 'content-type': 'application/json' },
+      body: body == null ? undefined : body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(Math.max(1000, timeoutMs || 20000))
+    });
+  } catch (e) {
+    return { ok: false, status: 0, errType: 'network', errMsg: 'no reply' };
+  }
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch (e) { /* JSONL or an error page */ }
+  const out = { ok: r.ok, status: r.status, json, text };
+  if (!r.ok) {
+    const e = (json && json.error) || {};
+    out.errType = e.type || 'http_' + r.status;
+    out.errMsg = scrub(e.message || text, [ctx.anthropicKey, ctx.serviceKey]);
+  }
+  return out;
+}
+
+async function setState(ctx, patch) {
+  return rpc(ctx, 'photo_ai_state_set', Object.assign({ updated_by: 'describer' }, patch));
+}
+
+function money(x) { const n = Number(x || 0); return '$' + (n < 1 ? n.toFixed(4) : n.toFixed(2)); }
+
+// ---------------------------------------------------------------- collect --------------------------
+
+export function parseResults(text, items, model, samplesWanted) {
+  const byCid = new Map((items || []).map(i => [i.c, i]));
+  const seen = new Set();
+  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  const counts = { n: (items || []).length, succeeded: 0, passed: 0, filtered: 0, refused: 0, cut_off: 0,
+                   errored: 0, expired: 0, canceled: 0, unknown_id: 0, rules: {} };
+  const outcomes = [], samples = [];
+  for (const line of String(text || '').split('\n')) {
+    if (!line.trim()) continue;
+    let obj;
+    try { obj = JSON.parse(line); } catch (e) { continue; }
+    const it = byCid.get(obj.custom_id);
+    if (!it || seen.has(obj.custom_id)) { counts.unknown_id++; continue; }
+    seen.add(obj.custom_id);
+    const j = judgeLine(obj);
+    if (j.kind === 'succeeded') {
+      counts.succeeded++;
+      if (j.usage) for (const k of Object.keys(usage)) usage[k] += Number(j.usage[k] || 0);
+    } else if (j.kind === 'errored') counts.errored++;
+    else if (j.kind === 'expired') counts.expired++;
+    else if (j.kind === 'canceled') counts.canceled++;
+    if (j.ok) {
+      counts.passed++;
+      outcomes.push({ source: it.s, id: it.id, ok: true, text: j.description, tags: j.tags });
+    } else {
+      if (j.rule === 'refused') counts.refused++;
+      else if (j.rule === 'cut off') counts.cut_off++;
+      else if (j.kind === 'succeeded') counts.filtered++;
+      counts.rules[j.rule] = (counts.rules[j.rule] || 0) + 1;
+      outcomes.push({ source: it.s, id: it.id, ok: false, rule: j.rule, retry: j.retry !== false });
+    }
+    if (samples.length < (samplesWanted || 0)) {
+      samples.push(j.ok ? { c: obj.custom_id, description: j.description, tags: j.tags } : { c: obj.custom_id, rule: j.rule });
+    }
+  }
+  const cost = usageCost(model, usage, true);
+  return { outcomes, usage, counts, cost, samples };
+}
+
+// The results file (JSONL). If Anthropic ever answers with a redirect to a download link, that link is
+// fetched with no key attached.
+export async function getResults(ctx, batchId) {
+  const url = ANTHROPIC_BASE + '/v1/messages/batches/' + encodeURIComponent(batchId) + '/results';
+  try {
+    let r = await ctx.fetch(url, {
+      method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(25000),
+      headers: { 'x-api-key': ctx.anthropicKey, 'anthropic-version': ANTHROPIC_VERSION }
+    });
+    if (r.status >= 300 && r.status < 400) {
+      const loc = r.headers && r.headers.get && r.headers.get('location');
+      let u = null;
+      try { u = new URL(loc, url); } catch (e) { u = null; }
+      if (!u || u.protocol !== 'https:') return { ok: false, status: r.status };
+      r = await ctx.fetch(u.toString(), { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(25000) });
+    }
+    if (!r.ok) return { ok: false, status: r.status };
+    return { ok: true, status: r.status, text: await r.text() };
+  } catch (e) {
+    return { ok: false, status: 0 };
+  }
+}
+
+async function deleteAtAnthropic(ctx, row) {
+  const d = await anth(ctx, 'DELETE', '/v1/messages/batches/' + encodeURIComponent(row.batch_id), null, 15000);
+  if (d.ok || d.status === 404) { await rpc(ctx, 'photo_ai_batch_deleted', { ledger_id: row.ledger_id }); return true; }
+  return false;
+}
+
+function batchTotal(b) {
+  const c = (b && b.request_counts) || {};
+  return ['processing', 'succeeded', 'errored', 'canceled', 'expired'].reduce((n, k) => n + (Number(c[k]) || 0), 0);
+}
+
+export async function collectAll(ctx, state, deadline) {
+  const done = [];
+  const list = await rpc(ctx, 'photo_ai_batch_list', {});
+  const known = new Set(list.known_ids || []);
+  let listed = null;
+  for (const row of list.open || []) {
+    if (ctx.now() > deadline - CFG.collectReserveMs) break;
+    if (row.status === 'pending') {
+      if (row.age_s < CFG.adoptAfterS) continue;
+      if (!listed) {
+        const l = await anth(ctx, 'GET', '/v1/messages/batches?limit=100', null, 15000);
+        listed = l.ok && l.json && Array.isArray(l.json.data) ? l.json.data : [];
+      }
+      const created = Date.parse(row.created_at);
+      const hits = listed.filter(b => b && b.id && !known.has(b.id) && batchTotal(b) === row.n &&
+        Date.parse(b.created_at) >= created - 120000 && Date.parse(b.created_at) <= created + 600000);
+      if (hits.length === 1) {
+        const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: row.ledger_id, batch_id: hits[0].id });
+        if (s.ok) { known.add(hits[0].id); done.push({ ledger_id: row.ledger_id, adopted: hits[0].id }); }
+        continue;
+      }
+      if (row.age_s > CFG.giveUpPendingAfterS) {
+        await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: row.ledger_id, note: 'never confirmed at Anthropic; photos put back' });
+        done.push({ ledger_id: row.ledger_id, lost: true });
+      }
+      continue;
+    }
+    if (row.status === 'collected') {   // only a delete at Anthropic is left
+      if (await deleteAtAnthropic(ctx, row)) done.push({ ledger_id: row.ledger_id, deleted: true });
+      continue;
+    }
+    if (row.status === 'collecting' && row.lease_until && Date.parse(row.lease_until) > ctx.now()) continue;
+    const g = await anth(ctx, 'GET', '/v1/messages/batches/' + encodeURIComponent(row.batch_id), null, 15000);
+    let resultsText = null;
+    if (g.ok && g.json) {
+      if (g.json.processing_status !== 'ended') continue;
+    } else if (g.status === 404) {
+      resultsText = '';     // gone at Anthropic: every photo in it uses one try
+    } else {
+      continue;             // try again next tick
+    }
+    const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, lease_minutes: CFG.takeLeaseMinutes });
+    if (!take.ok) continue;
+    if (resultsText === null) {
+      const rr = await getResults(ctx, row.batch_id);
+      if (!rr.ok) continue;   // the lease runs out and the next tick tries again
+      resultsText = rr.text;
+    }
+    const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
+    const parsed = parseResults(resultsText, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
+    const col = await rpc(ctx, 'photo_ai_batch_collect', {
+      ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
+      usage: parsed.usage, counts: parsed.counts, samples: parsed.samples, outcomes: parsed.outcomes
+    });
+    if (!col.ok) continue;
+    const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
+                    gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
+    if (row.batch_id && g.status !== 404) entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
+    done.push(entry);
+  }
+  return done;
+}
+
+// ---------------------------------------------------------------- dry run --------------------------
+
+// Builds every request for these photos in memory and sends nothing. The report holds counts only.
+export async function dryRun(ctx, state, items, until) {
+  const t0 = ctx.now();
+  const res = await loadAll(ctx, items, until);
+  const rules = {};
+  for (const f of res.failed) rules[f.rule] = (rules[f.rule] || 0) + 1;
+  let bytes = 0, tokens = 0, reqBytes = 0, typical = 0, worst = 0, leaks = 0, rotated = 0;
+  const bySource = { cc: 0, pp: 0 };
+  for (const r of res.ready) {
+    const params = buildParams(state, r.img, r.item.last_rule);
+    reqBytes += JSON.stringify({ custom_id: customId(r.item), params }).length;
+    const c = requestCost(state, r.img);
+    bytes += r.img.bytes; tokens += r.img.tokens; typical += c.typical_usd; worst += c.worst_usd;
+    if (metadataLeaks(Buffer.from(r.img.b64, 'base64'), r.img.orientation !== 1).length) leaks++;
+    if (r.img.orientation !== 1) rotated++;
+    bySource[r.item.source] = (bySource[r.item.source] || 0) + 1;
+  }
+  const n = res.ready.length;
+  const reached = n + res.failed.length;
+  return {
+    photos: items.length, reached, read_ok: n, read_ok_by_source: bySource, failed: rules, not_reached: res.unreached.length,
+    transient_errors: res.transient, metadata_leaks: leaks, kept_rotation: rotated,
+    mean_image_kb: n ? Math.round(bytes / n / 1024) : 0,
+    mean_image_tokens: n ? Math.round(tokens / n) : 0,
+    request_mb: Number((reqBytes / 1048576).toFixed(2)),
+    per_photo_typical_usd: n ? Number((typical / n).toFixed(7)) : 0,
+    per_photo_worst_usd: n ? Number((worst / n).toFixed(7)) : 0,
+    assumed: { text_tokens: CFG.textTokensGuess, output_tokens: CFG.outputTokensGuess, max_tokens: CFG.maxTokens[state.thinking] || 1024 },
+    ms: ctx.now() - t0,
+    sent_to_anthropic: 0
+  };
+}
+
+// ---------------------------------------------------------------- submit ---------------------------
+
+async function unclaim(ctx, list) {
+  if (list.length) await rpc(ctx, 'photo_ai_unclaim', { items: list });
+}
+
+async function probe(ctx, state, ready) {
+  const params = buildParams(state, ready.img, null);
+  const r = await anth(ctx, 'POST', '/v1/messages', JSON.stringify(params), 30000);
+  if (r.ok && r.json) {
+    const cost = usageCost(state.model, r.json.usage, false);
+    const j = judgeMessage(r.json);
+    await rpc(ctx, 'photo_ai_probe_log', { ok: true, model: state.model, cost_usd: Number(cost.toFixed(8)), usage: r.json.usage || null,
+      note: j.ok ? 'probe ok' : 'probe ok; its answer broke the rule: ' + j.rule });
+    return { ok: true };
+  }
+  if (r.status === 400 && state.use_pattern !== false && /pattern|regex/i.test(r.errMsg || '')) return { ok: false, patternRefused: true };
+  if (r.status === 0 || r.status === 429 || r.status >= 500) return { ok: false, transient: true };
+  return { ok: false, fatal: true, reason: 'the first test call was refused (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')' };
+}
+
+async function submit(ctx, S, deadline, spec) {
+  const fetchUntil = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - CFG.submitReserveMs);
+  const claim = await rpc(ctx, 'photo_ai_claim', spec.claim);
+  const items = claim.items || [];
+  if (!items.length) return { idle: true, held: !!claim.held };
+  const loaded = await loadAll(ctx, items, fetchUntil);
+  const back = [];
+  for (const it of loaded.unreached) back.push({ source: it.source, id: it.id, outcome: 'release' });
+  for (const f of loaded.failed) {
+    back.push({ source: f.item.source, id: f.item.id, outcome: f.transient ? 'release' : 'fetch_failed', rule: f.rule });
+  }
+  await unclaim(ctx, back);
+  const out = { claimed: items.length, read_ok: loaded.ready.length, image_failed: loaded.failed.length, not_reached: loaded.unreached.length };
+  if (!loaded.ready.length) return out;
+  const releaseReady = () => unclaim(ctx, loaded.ready.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' })));
+
+  // the spend guard, BEFORE anything is sent (the one-off test call included): money already spent + money
+  // held for batches in flight + this batch's worst case (+ the test call's worst case at the standard price)
+  let reserve = 0;
+  for (const r of loaded.ready) reserve += requestCost(S, r.img).worst_usd;
+  const probeWorst = S.probe_ok ? 0 : requestCost(S, loaded.ready[0].img).worst_usd / BATCH_RATE;
+  const spent = Number(S.spent_usd || 0), held = Number(S.reserved_usd || 0), cap = Number(S.cap_usd);
+  if (spent + held + reserve + probeWorst > cap) {
+    await releaseReady();
+    await setState(ctx, { mode: 'paused', resume_mode: S.mode,
+      reason: 'cap: spent ' + money(spent) + ' + in flight ' + money(held) + ' + this batch ' + money(reserve + probeWorst) +
+              ' would pass the ' + money(cap) + ' cap' });
+    return Object.assign(out, { stopped: 'cap' });
+  }
+
+  if (!S.probe_ok) {
+    let pr = await probe(ctx, S, loaded.ready[0]);
+    if (pr.patternRefused) {
+      S = Object.assign({}, S, { use_pattern: false });
+      await setState(ctx, { use_pattern: false });
+      pr = await probe(ctx, S, loaded.ready[0]);
+    }
+    if (!pr.ok) {
+      await releaseReady();
+      if (pr.fatal) await setState(ctx, { mode: 'paused', resume_mode: S.mode, reason: pr.reason });
+      return Object.assign(out, { probe: pr.fatal ? 'refused' : 'try again later' });
+    }
+    out.probe = 'ok';
+  }
+
+  const reqs = [], ledgerItems = [];
+  for (const r of loaded.ready) {
+    const c = customId(r.item);
+    reqs.push({ custom_id: c, params: buildParams(S, r.img, r.item.last_rule) });
+    ledgerItems.push({ s: r.item.source, id: r.item.id, c, a: (Number(r.item.attempts) || 0) + 1 });
+  }
+  // the database checks the same sum again under a lock (two passes can never both squeeze under the cap)
+  // and refuses when the job was paused or switched off while this pass was fetching images
+  const op = await rpc(ctx, 'photo_ai_batch_open', { kind: spec.kind, model: S.model, reserved_usd: Number(reserve.toFixed(6)), items: ledgerItems });
+  if (!op.ok) {
+    await releaseReady();
+    if (op.error === 'cap') {
+      await setState(ctx, { mode: 'paused', resume_mode: S.mode,
+        reason: 'cap: spent ' + money(op.spent_usd) + ' + in flight ' + money(op.reserved_usd) + ' + this batch ' + money(reserve) +
+                ' would pass the ' + money(op.cap_usd) + ' cap' });
+      return Object.assign(out, { stopped: 'cap' });
+    }
+    return Object.assign(out, { error: 'ledger: ' + String(op.error || 'refused') });
+  }
+  const body = JSON.stringify({ requests: reqs });
+  out.request_mb = Number((body.length / 1048576).toFixed(2));
+  const post = await anth(ctx, 'POST', '/v1/messages/batches', body, Math.max(5000, deadline - ctx.now() - 1500));
+  if (post.ok && post.json && post.json.id) {
+    await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: op.ledger_id, batch_id: post.json.id });
+    return Object.assign(out, { submitted: reqs.length, batch_id: post.json.id, reserved_usd: Number(reserve.toFixed(4)) });
+  }
+  if (post.status === 0) {
+    // no reply: Anthropic may or may not have the batch. The ledger row stays 'pending'; the collector
+    // matches it to its batch, or puts the photos back after 30 minutes.
+    return Object.assign(out, { pending: op.ledger_id });
+  }
+  await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: op.ledger_id, note: 'POST refused: HTTP ' + post.status + ' ' + (post.errType || '') });
+  if (post.status !== 429 && post.status < 500) {
+    await setState(ctx, { mode: 'paused', resume_mode: S.mode,
+      reason: 'Anthropic refused the batch (HTTP ' + post.status + ', ' + (post.errType || 'error') + ')' });
+  }
+  return Object.assign(out, { refused: post.status });
+}
+
+// ---------------------------------------------------------------- modes ----------------------------
+
+function measured(S) {
+  const answered = Number(S.answered || 0);
+  const perPhoto = answered ? Number(S.batch_cost_usd || 0) / answered : (S.per_photo_usd == null ? null : Number(S.per_photo_usd));
+  const sent = Number(S.sent || 0);
+  const retryRate = sent ? Math.min(1, Number(S.retried || 0) / sent) : 0.05;
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0);
+  return { perPhoto, retryRate, waiting };
+}
+
+export function projection(S) {
+  const m = measured(S);
+  if (m.perPhoto == null) return null;
+  return Number(S.spent_usd || 0) + Number(S.reserved_usd || 0) + m.waiting * m.perPhoto * (1 + m.retryRate);
+}
+
+async function dryRunMode(ctx, S, deadline) {
+  const claim = await rpc(ctx, 'photo_ai_claim', { n: S.pilot_n, pilot: true, peek: true });
+  const until = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - 3000);
+  const report = await dryRun(ctx, S, claim.items || [], until);
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0);
+  report.waiting = waiting;
+  report.projected_typical_usd = Number((waiting * report.per_photo_typical_usd).toFixed(2));
+  report.projected_worst_usd = Number((waiting * report.per_photo_worst_usd).toFixed(2));
+  const problems = [];
+  if (!report.read_ok) problems.push('no image could be read');
+  else if (report.read_ok < CFG.dryRunFetchMin * report.reached) problems.push('only ' + report.read_ok + ' of ' + report.reached + ' images could be read');
+  if (report.metadata_leaks) problems.push('hidden data left in ' + report.metadata_leaks + ' images');
+  if (report.projected_typical_usd > Number(S.cap_usd)) problems.push('estimated ' + money(report.projected_typical_usd) + ' passes the ' + money(S.cap_usd) + ' cap');
+  if (problems.length) {
+    await setState(ctx, { mode: 'paused', resume_mode: 'dry_run', reason: 'dry run: ' + problems.join('; '), dry_run_report: report });
+  } else if (S.auto_continue) {
+    await setState(ctx, { mode: 'pilot', reason: null, dry_run_report: report });
+  } else {
+    await setState(ctx, { mode: 'paused', resume_mode: 'pilot', reason: 'dry run done; waiting for go', dry_run_report: report });
+  }
+  return report;
+}
+
+async function pilotGate(ctx, S, P) {
+  const c = P.counts || {};
+  const n = Number(c.n || P.n || 0);
+  const answered = Number(c.succeeded || 0);
+  const stored = Number(c.written || 0) + Number(c.already || 0);
+  const cost = Number(P.cost_usd || 0);
+  const perPhoto = answered ? cost / answered : null;
+  const passRate = n ? stored / n : 0;
+  const errRate = n ? Number(c.errored || 0) / n : 1;
+  const retryRate = n ? Math.min(1, (n - stored) / n) : 1;
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0);
+  const projected = perPhoto == null ? null
+    : Number(S.spent_usd || 0) + Number(S.reserved_usd || 0) + waiting * perPhoto * (1 + retryRate);
+  const report = {
+    ledger_id: P.ledger_id, photos: n, answered, stored, pass_rate: Number(passRate.toFixed(3)),
+    error_rate: Number(errRate.toFixed(3)), cost_usd: Number(cost.toFixed(4)),
+    per_photo_usd: perPhoto == null ? null : Number(perPhoto.toFixed(7)),
+    waiting, projected_usd: projected == null ? null : Number(projected.toFixed(2)), cap_usd: Number(S.cap_usd),
+    rules: c.rules || {}
+  };
+  const problems = [];
+  if (!answered) problems.push('no answers came back');
+  if (projected != null && projected > Number(S.cap_usd)) problems.push('projected total ' + money(projected) + ' passes the ' + money(S.cap_usd) + ' cap');
+  if (passRate < CFG.passMin) problems.push('only ' + stored + ' of ' + n + ' answers passed the rules');
+  if (errRate > CFG.errorMax) problems.push(Number(c.errored || 0) + ' of ' + n + ' requests errored');
+  const patch = { pilot_report: report };
+  if (perPhoto != null) patch.per_photo_usd = Number(perPhoto.toFixed(10));
+  if (problems.length) Object.assign(patch, { mode: 'paused', resume_mode: 'run', reason: 'pilot: ' + problems.join('; ') });
+  else if (!S.auto_continue) Object.assign(patch, { mode: 'paused', resume_mode: 'run', reason: 'pilot passed; waiting for go' });
+  else Object.assign(patch, { mode: 'run', reason: null });
+  await setState(ctx, patch);
+  return Object.assign(report, { passed: !problems.length, next: patch.mode });
+}
+
+async function pilotMode(ctx, S, deadline) {
+  const P = S.pilot;
+  if (P && ['pending', 'submitted', 'collecting'].includes(P.status)) return { waiting: 'pilot batch in flight' };
+  // a collected pilot not yet judged -> judge it. One already judged (pilot asked for again) -> a fresh pilot
+  // of photos not yet described.
+  const judged = S.pilot_report && Number(S.pilot_report.ledger_id) === Number(P && P.ledger_id);
+  if (P && P.status === 'collected' && !judged) return { gate: await pilotGate(ctx, S, P) };
+  return submit(ctx, S, deadline, { kind: 'pilot', claim: { n: S.pilot_n, pilot: true } });
+}
+
+async function runMode(ctx, S, deadline) {
+  const proj = projection(S);
+  if (proj != null && proj > Number(S.cap_usd)) {
+    await setState(ctx, { mode: 'paused', resume_mode: 'run',
+      reason: 'projected total ' + money(proj) + ' passes the ' + money(S.cap_usd) + ' cap' });
+    return { stopped: 'projection', projected_usd: Number(proj.toFixed(2)) };
+  }
+  return submit(ctx, S, deadline, { kind: 'run',
+    claim: { n: S.batch_n, pilot: false, min_n: CFG.minBatch, max_wait_minutes: CFG.maxWaitMinutes } });
+}
+
+export function setupCtx(ctx0) {
+  const ctx = Object.assign({ now: () => Date.now() }, ctx0);
+  const env = ctx.env || {};
+  ctx.supabaseUrl = (env.SUPABASE_URL || SUPABASE_DEFAULT).trim().replace(/\/+$/, '');
+  ctx.serviceKey = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  // a key of its own (a workspace with its own spend limit) if Theo made one; otherwise the app's key
+  ctx.anthropicKey = (env.ANTHROPIC_PHOTO_KEY || env.ANTHROPIC_API_KEY || '').trim();
+  return ctx;
+}
+
+// One pass: collect what has finished, then do what the mode says. Only one pass runs at a time (a 75 s
+// lease in photo_ai_state); a second one that starts meanwhile returns at once with busy: true.
+export async function tick(ctx0) {
+  const ctx = setupCtx(ctx0);
+  const env = ctx.env || {};
+  const out = { mode: null };
+  if (/^(1|true|yes|on)$/i.test(String(env.PHOTO_DESCRIBE_OFF || '').trim())) return Object.assign(out, { skipped: 'PHOTO_DESCRIBE_OFF is set' });
+  if (!ctx.serviceKey) return Object.assign(out, { error: 'SUPABASE_SERVICE_ROLE_KEY is not configured' });
+  if (!ctx.anthropicKey) return Object.assign(out, { error: 'ANTHROPIC_API_KEY is not configured' });
+  const deadline = ctx.now() + (ctx.budgetMs || CFG.tickBudgetMs);
+  let lease = null;
+  try {
+    lease = await rpc(ctx, 'photo_ai_tick', { action: 'begin', seconds: 75 });
+    if (!lease.ok) return Object.assign(out, { busy: true, mode: lease.mode || null });
+    let S = await rpc(ctx, 'photo_ai_state', {});
+    if (!S || !S.ok) return Object.assign(out, { error: 'no state row' });
+    out.mode = S.mode;
+    if (S.mode === 'off') return out;
+    if (!PRICES[S.model]) {
+      if (S.mode !== 'paused') await setState(ctx, { mode: 'paused', reason: 'no price is known for the model in photo_ai_state' });
+      return Object.assign(out, { error: 'unpriced model' });
+    }
+    out.collected = await collectAll(ctx, S, deadline);
+    S = await rpc(ctx, 'photo_ai_state', {});
+    out.mode = S.mode;
+    if (S.mode === 'dry_run') out.dry_run = await dryRunMode(ctx, S, deadline);
+    else if (S.mode === 'pilot') out.pilot = await pilotMode(ctx, S, deadline);
+    else if (S.mode === 'run') out.run = await runMode(ctx, S, deadline);
+    out.spent_usd = Number(S.spent_usd || 0);
+    return out;
+  } catch (e) {
+    if (e && e.notSetUp) return Object.assign(out, { error: 'not set up: the photo_describe SQL has not been run' });
+    return Object.assign(out, { error: scrub(e && e.message, [ctx.serviceKey, ctx.anthropicKey]) });
+  } finally {
+    if (lease && lease.ok && lease.token) {
+      try { await rpc(ctx, 'photo_ai_tick', { action: 'end', token: lease.token }); } catch (e) { /* the lease runs out by itself */ }
+    }
+  }
+}
+
+// A short, number-only view of the state for the admin action and the PC's checks.
+export function summarize(S) {
+  if (!S || !S.ok) return { ok: false };
+  const m = measured(S);
+  const proj = projection(S);
+  return {
+    ok: true, mode: S.mode, resume_mode: S.resume_mode, reason: S.reason, auto_continue: S.auto_continue,
+    model: S.model, thinking: S.thinking, use_pattern: S.use_pattern, probe_ok: S.probe_ok,
+    cap_usd: Number(S.cap_usd), spent_usd: Number(Number(S.spent_usd || 0).toFixed(4)),
+    reserved_usd: Number(Number(S.reserved_usd || 0).toFixed(4)), in_flight: S.in_flight,
+    per_photo_usd: m.perPhoto == null ? null : Number(m.perPhoto.toFixed(7)),
+    projected_usd: proj == null ? null : Number(proj.toFixed(2)),
+    waiting: { companycam: S.waiting_cc, perch: S.waiting_pp },
+    described: { companycam: S.described_cc, perch: S.described_pp }, gave_up: S.gave_up,
+    pilot: S.pilot || null, pilot_report: S.pilot_report || null, dry_run_report: S.dry_run_report || null,
+    updated_at: S.updated_at
+  };
+}
