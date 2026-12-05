@@ -9,10 +9,16 @@
 // POST = admins only (Theo, Joan, or role admin), JSON {action}: 'status' | 'pause' | 'resume'.
 // Off switch without a deploy: PHOTO_DESCRIBE_OFF=1 in Vercel, or photo_describe_off.sql.
 //
-// Writes go ONLY through the photo_ai_* database functions (service role). The only photo columns they
-// write are ai_description, ai_tags, ai_model and ai_captioned_at / ai_described_at.
-// Replies and logs carry counts and batch ids only: never a key, an image URL, a path or a description.
-import { tick, summarize, rpc, setupCtx } from './_describe.js';
+// This route holds the Supabase service-role key, which can write any column of any table; only this code keeps
+// it to the photo_ai_* database functions. What guards the photo description columns (ai_description, ai_tags,
+// ai_model, ai_captioned_at / ai_described_at) is the database: a CHECK on each photo table, which holds for every
+// writer, and one writer function, photo_ai_batch_collect(), which re-checks each answer. A bug here could still
+// write other columns with the service key.
+// Anthropic is called through the official SDK (@anthropic-ai/sdk, api/package.json) in _describe.js; a pass runs
+// only on the production deployment (VERCEL_ENV=production) - anywhere else the engine refuses it.
+// Replies and logs carry counts and batch ids only: never a key, an image URL, a path or a description. Errors are
+// cut to a code and a short message with quoted values and digits removed (safeError / redact in _describe.js).
+import { tick, summarize, rpc, setupCtx, safeError } from './_describe.js';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://yipslubcptjoarblzbpl.supabase.co').trim();
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ').trim();
@@ -93,7 +99,8 @@ export default async function handler(req, res) {
     }
     res.status(400).json({ error: 'Unknown action (status, pause or resume)' });
   } catch (e) {
-    const msg = String((e && e.message) || e).split(service).join('[redacted]').slice(0, 300);
+    const msg = safeError(e, [service, process.env.ANTHROPIC_API_KEY, process.env.ANTHROPIC_PHOTO_KEY]);
+    console.log('photo-describe', JSON.stringify({ error: msg }));
     res.status(500).json({ error: msg });
   }
 }

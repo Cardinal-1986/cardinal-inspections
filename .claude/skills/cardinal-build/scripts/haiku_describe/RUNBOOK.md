@@ -1,0 +1,319 @@
+# Haiku photo descriptions - runbook
+
+Theo, 5 Dec 2026: "Can you just do haiku?" This job has Claude Haiku write one plain sentence and a few fixed tags
+for every job photo, so Perch's Ask box can find "the front brick wall before February 10". It covers the CompanyCam
+mirror (66,488 photos) and Perch's own photos (452). After that, it keeps up with new photos.
+
+**Where it lives.** Branch `claude/haiku-describe` in the CRM repo (committed, not pushed):
+- `api/photo-describe.js`, the route plus a 5-minute cron.
+- `api/_describe.js`, the engine.
+- `api/_describe_prompt.js`, the fixed prompt.
+- `api/_describe_tags.js`, the fixed tag list.
+- `photo_describe.sql`, the database part.
+- `vercel.json`, the cron entry.
+- `.claude/skills/cardinal-build/scripts/haiku_describe/`, the test package: the SQL sources and the ready-to-run SQL
+  files, the local dry-run runner, the tests (fake data only) and this runbook. Its README has the run command.
+
+A private copy of the build folder (the same files, outside the repo) is on the office PC in
+`%USERPROFILE%\Projects\haiku-describe-build\`.
+
+**What it sends.** Only the photo's pixels and the fixed prompt in `prompt.txt`, through the official Anthropic SDK
+(`@anthropic-ai/sdk`, the same package the CRM assistant uses):
+- no job name, address, client, date, place or link;
+- for a Perch photo, its 1600 px display copy, never the full-size original in `orig/`; no image over 5 MB as base64,
+  and no single batch upload over 64 MB (the rest wait for the next pass, no try used);
+- GPS, camera and other hidden data are stripped from every image first: only the parts that draw the picture are
+  kept (an allow-list), and a check of the file's structure refuses anything else. That check never searches the
+  compressed image data, where words like "GPS" turn up by chance in about one photo in a hundred.
+
+**What it writes.** The job writes photos only through one database function, `photo_ai_batch_collect`, and that
+function writes only these columns:
+- `companycam_photos.ai_description`, `ai_tags`, `ai_model` and `ai_captioned_at`;
+- `project_photos.ai_description`, `ai_tags`, `ai_model` and `ai_described_at`.
+
+What guards those columns is the database: a CHECK on each photo table (it holds for any writer, tags lowercase only)
+and that one writer function, which checks every answer again. The route itself holds the Supabase service-role key,
+which could write any column of any table: only the route's code keeps it to the `photo_ai_*` functions. A bug in the
+route could write elsewhere; it could not store a description that breaks the CHECKs.
+
+**What it costs.** About $9 for everything: Message Batches at half price, about $0.00014 a photo.
+- Worst case, every answer at its maximum length: about $25.
+- Hard cap: **$30, lifetime**. The database refuses a cap above $30.
+- The job checks the cap before every batch. After the pilot it also checks the projected total, and it pauses
+  itself if either would pass the cap.
+
+**Rules on every answer.** Each answer is checked twice: by the route, then by the database.
+- One plain sentence: a capital letter, then only a-z, spaces, commas, apostrophes and hyphens, and one full stop.
+  This alone keeps out every other alphabet, look-alike letter, numeral (superscript, circled, Roman, fractions) and
+  invisible character.
+- No digits and no numbers written as words.
+- Never "Insurance" or "Retail", in any case, also when split up ("insur-ance", "re tail") - the check reads the
+  letters alone.
+- No people's identity, brand names or money. No street names ("maple avenue"), and no words that talk to the reader
+  ("ignore", "you").
+- The database also refuses any word of the photo's own job name, address or people (CompanyCam: project name,
+  address and who took it; Perch: the job's name, address, street, city and rep), even in lowercase.
+- Tags only from the fixed list. At most 30 words.
+
+If an answer breaks a rule, the photo is sent once more with that rule named. If it breaks a rule again, nothing is
+stored for that photo.
+
+Who does what: **[PC]** is this office PC (Claude Code), **[Theo]** is Theo, **[Auto]** is the cron on its own,
+**[Spark]** is the Spark.
+
+**What is the Mac doing on this?** Nothing. There is no video, sound or finishing work in this job. If Theo wants
+a second pair of eyes on the 30-photo sample in step 9, the PC can send the sample sheet to the Mac as well.
+
+---
+
+## A. Before anything goes live
+
+1. **[PC]** Push the branch `claude/haiku-describe` and open its pull request. Do not merge it.
+   - Before pushing, scan the staged diff for client details. There are none: the tests use made-up jobs only.
+   - **CI must be green.** It checks the syntax gate and that `MIGRATIONS.md` is current.
+2. **[PC]** In Vercel (project settings, names only, never values), confirm that `CRON_SECRET`,
+   `SUPABASE_SERVICE_ROLE_KEY` and `ANTHROPIC_API_KEY` exist for Production.
+   - `CRON_SECRET` is already used by the CompanyCam sync cron.
+   - If `CRON_SECRET` were missing, the route refuses every cron call and nothing would run.
+   - The job runs a pass only when `VERCEL_ENV` is `production`, which Vercel sets on the production deployment
+     itself. Anywhere else (the PC, the Spark, a preview deployment, a script) it answers `refused: a pass runs only
+     as the deployed Vercel production cron` and sends nothing. If the first cron reply after publishing says that,
+     turn on "Automatically expose System Environment Variables" in the Vercel project settings and redeploy.
+3. **[Theo] (optional, recommended)** Give the job its own Anthropic key:
+   1. In the Anthropic Console, make a workspace called "Photo describe".
+   2. Give that workspace a **monthly spend limit of $30**.
+   3. Create a key in it.
+   4. In Vercel, add the key as `ANTHROPIC_PHOTO_KEY` (Production).
+
+   This puts a second, outside wall behind the job's own $30 cap. It also keeps this spending apart from the CRM
+   assistant on the Console's usage page. If you skip it, the job uses the existing `ANTHROPIC_API_KEY`.
+4. **[Theo] (optional)** Do you want to see the dry run and the pilot before the full run starts? The default is no:
+   the automatic checks decide, which fits "just do haiku". To stop at each check:
+   - **[PC]** runs `photo_describe_stop_after_checks.sql` right after step 6. Use its `.dryrun.sql` first, as always.
+
+## B. The database part (SQL)
+
+5. **[PC]** Run `sql/photo_describe_setup.dryrun.sql` on the live database. It ends in ROLLBACK, so it changes
+   nothing.
+   - Don't run it around 03:00 UTC (22:00 Eastern), when the CompanyCam mirror cron runs.
+   - It takes a short lock on the two photo tables, a few seconds, and fails rather than waits if they are busy.
+   - It must print two NOTICE lines and no ERROR:
+     - `self-test passed (...)`
+     - `photo_describe checks passed`
+
+   Show Theo those two lines.
+6. **[Theo]** One word to run it, e.g. "run photo SQL".
+   **[PC]** then runs `sql/photo_describe_setup.sql`, the same text ending in COMMIT. It prints the same two lines.
+   - The job is now set up but idle, in mode `dry_run`, because the route is not deployed yet.
+   - The repo's `photo_describe.sql` is the same text. The undo steps are written at its foot as comments.
+
+## C. Going live
+
+7. **[Theo]** One word to publish, e.g. "publish haiku".
+   **[PC]** merges the pull request. Vercel deploys and the cron starts calling `/api/photo-describe` every
+   5 minutes.
+8. **[Auto]** The checks run by themselves, one step per 5-minute pass:
+   1. **Dry run.** It reads 200 spread-out photos, one per job:
+      - up to 30 Perch photos;
+      - the rest from CompanyCam.
+
+      It strips them and builds every request in memory. **It sends nothing.** It records the counts and the cost
+      estimate in `photo_ai_state.dry_run_report`. It moves on only if:
+      - at least 80% of the images could be read;
+      - no hidden data was left in any image;
+      - the estimate is under the cap.
+
+      Otherwise it pauses with the reason.
+   2. **One test call.** A normal call (about $0.0003) proves the request shape. Right before it, the job checks
+      again, under a lock, that it is still in the same mode and within the cap, so a pause or "off" given while
+      it was reading images always wins. If Anthropic refuses the sentence pattern in the schema, the job turns the
+      pattern off and **pauses** with that reason; it never carries on by itself. The route and the database still
+      enforce the same sentence shape. **[PC]** tells Theo, then runs `photo_describe_resume.sql` (dry run first).
+   3. **Pilot.** One batch of those 200 photos, about $0.03. It usually comes back within minutes, and at most within
+      24 hours.
+   4. **Gate.** The run starts only if all three hold:
+      - at least 90% of the answers passed the rules and were stored;
+      - at most 5% of the requests errored;
+      - the **projected total** stays within $30. That is the money spent so far, plus every waiting photo times the
+        measured cost per photo, plus the measured retry rate.
+
+      Otherwise it pauses with the reason in plain words. The report is in `photo_ai_state.pilot_report`.
+
+## D. Checking the sample
+
+9. **[PC]** As soon as the pilot is collected, run `sql/photo_describe_status.sql` (read only). Read:
+   - the state: mode, reason, spent, waiting, described and gave up;
+   - the last 20 batches with their counts;
+   - which rules failed, and how often;
+   - the pilot's 30 sample answers;
+   - 30 random stored descriptions.
+
+   **Look for:**
+   - a side named that you can't see;
+   - colours that are wrong;
+   - "worker" lines where no one is in the photo;
+   - any text copied off a sign;
+   - tags that don't fit.
+
+   **Count** the names written in lowercase in the 30 samples and the 30 stored lines: a person, family, business,
+   street or town name ("a mailbox reading smith", "near oakwood"), read off a sign, a truck or a paper. The checks
+   cannot know every name. One in 60 or more: pause and tell Theo, with the count.
+
+   If anything is wrong, run `photo_describe_pause.sql` at once. Pausing is always safe and needs no one's word.
+   Then tell Theo what you saw.
+
+   **(optional)** For Theo's phone, make a sheet of 30 pilot photos, each with its sentence and tags. Use no job
+   names or addresses, only the photo.
+10. **[Theo]** If you asked to see it (step 4): look, and say "go".
+    **[PC]** runs `photo_describe_go_full.sql` (dry run first).
+
+## E. The full run
+
+11. **[Auto]** Each 5-minute pass:
+    - collects finished batches and stores what passes;
+    - deletes each collected batch at Anthropic;
+    - sends the next batch of up to 150 photos: Perch photos first, then CompanyCam newest first.
+
+    That is about 1,800 photos an hour, so **about 37 hours** for the backlog.
+    - Photos whose image is missing or can't be read use one of their two tries.
+    - **Soft failures use no try:** the image host errors or times out, or Anthropic answers a request with a server
+      error, or it expires or is canceled. The photo goes back with a wait: 15 minutes, doubling each time to
+      2 hours, so a photo that always fails never blocks the queue. The sixth soft failure in a row uses one try; with
+      both tries used the photo is given up.
+    - If more than half of a pass's image fetches fail (8 or more), the pass stops fetching: the host is down. The
+      photos it did not reach go back untouched.
+    - An "invalid request" for one photo is final for that photo. Three or more in one batch mean the request itself
+      is wrong: those photos go back unused and the job pauses.
+    - A run batch where more than half the requests errored, expired or were canceled pauses the job.
+12. **[PC]** Twice a day while it runs, run `photo_describe_status.sql`. Check:
+    - spent is rising by about $0.25 an hour, and the projection stays well under $30;
+    - waiting is falling;
+    - "gave up" stays small, under 1-2%;
+    - "backing off" (photos waiting out a soft failure) stays small; the soft-failure table says why;
+    - no batch is stuck in `pending` or `collecting` for more than an hour.
+
+    The job sorts out stuck batches itself:
+    - A batch upload that got no clear answer (no reply, a timeout, a 5xx or 529) leaves its ledger row `pending`
+      with its photos. After 2 minutes the job lists the batches at Anthropic and finds this row's batch by the
+      ledger id that every request's `custom_id` carries (`-l<id>`), never by its size.
+    - After 30 minutes with no batch found, the photos go back (no try used), but only if the list could be read
+      and no batch that might be this one (same size, made near the same time) is still running. A batch that turns
+      up later is still collected for its cost and deleted, so none is left unpaid or forgotten at Anthropic.
+    - A collector that died lets go after 10 minutes.
+13. **[PC]** When "waiting" and "backing off" both reach 0, tell Theo (a few photos backing off can take some hours
+    to finish or give up):
+    - the total spent;
+    - how many photos were described, and how many gave up (with the rule counts).
+
+    Ask works on CompanyCam photos at once: perch 21's `find_photos` already reads `ai_description`. Perch photos need
+    the small follow-up build, (E) in perch 21's args (`args21.haiku.json`, in the private build folder).
+
+## F. Every day after that
+
+14. **[Auto]** The same cron keeps going. Two things bring in new photos:
+    - the 03:00 UTC CompanyCam mirror top-up;
+    - new Perch photos.
+
+    They are described once 25 are waiting, or once the oldest has waited 2 hours. Typically that is within 2 hours,
+    at about $0.014 per 100 photos. Nothing for anyone to do.
+15. **[PC]** Once a week, run `photo_describe_status.sql`. The $30 cap is **lifetime**: after the backlog (about $9)
+    there is about $21 left, roughly 150,000 more photos, which is years at today's pace. When the cap is reached,
+    the job pauses with a "cap:" reason. Raising the cap past $30 needs a reviewed SQL change and Theo's word.
+
+## G. Pause, resume, switch off
+
+Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes nothing.
+
+| What | File | Effect |
+|---|---|---|
+| Pause | `photo_describe_pause.sql` | No new batch. Batches already at Anthropic are still collected and stored (cents). |
+| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). |
+| Go | `photo_describe_go_full.sql` | Full run now (after a pilot that waited for "go"). |
+| Stop after checks | `photo_describe_stop_after_checks.sql` | Pause after the dry run and after the pilot, for a look. |
+| Off | `photo_describe_off.sql` | Does nothing at all, not even collect. |
+
+- A switch always wins over a pass that is already running: the job changes its own mode only from the mode it
+  started the pass in, checked under a lock, and reads "stop after checks" at the moment it would move on.
+- **[Theo] or Joan** can also pause, resume or read the status while signed in. Send POST `/api/photo-describe` with
+  `{"action":"pause"|"resume"|"status"}`. Only admins can do this. If the mode changed between reading and
+  switching, nothing is changed and the reply carries a `note` saying so: look at the mode and ask again.
+- **[PC]** A Vercel env `PHOTO_DESCRIBE_OFF=1` also switches it off. Vercel only reads env changes on the next
+  deploy, so the SQL `off` is the quick way.
+
+## H. Undo
+
+16. **[PC]** Run `photo_describe_off.sql`.
+17. **[PC]** Run `photo_describe_undo_descriptions.dryrun.sql` and show Theo the line
+    `undo_descriptions checks passed`. **[Theo]** says yes. **[PC]** runs `photo_describe_undo_descriptions.sql`.
+    That:
+    - clears every description the job wrote, on both tables;
+    - puts the 107 July Gemini captions back exactly;
+    - empties the queue;
+    - changes nothing else. A check proves this.
+18. **[Theo] (only to remove it completely)** Say yes.
+    **[PC]** runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
+    columns, tables, functions, trigger, CHECKs and tag list. `photo_ai_gemini_backup` is kept until someone drops it
+    by hand.
+    **[PC]** then reverts the branch's commit on main, and Theo gives the publish word.
+19. Anthropic side:
+    - batches are deleted there as soon as their answers are stored;
+    - any still in flight when the job was switched off are simply never read, and Anthropic drops them after 29 days;
+    - **[Theo]** can delete them sooner in the Console under Batches.
+
+## I. The Spark
+
+20. **[Spark]** Nothing. **Do not build or start `describe_photos.py` or the Qwen3-VL reader for this.** It was
+    perch 21's plan (A), now replaced (see `args21.haiku.json` in the private build folder), and it would write the same columns.
+21. **[PC] / [Spark]** No key goes into a shell on either machine for this job: not the service-role key, not an
+    Anthropic key. Nothing that can spend money runs anywhere but the deployed Vercel cron. The engine refuses a pass
+    off production, and the runner can only do a local dry run:
+
+    ```
+    node cli/describe.mjs --dry-run --photos photos.json [--waiting 66940]
+    ```
+
+    `photos.json` lists local files, `[{"source": "cc", "id": "x1", "file": "x1.jpg"}]`. The runner reads no keys
+    and its network is switched off; it builds every request exactly as the job would and prints the counts and the
+    cost estimate. The old `--pilot`, `--full`, `--resume`, `--status` and `--cap-usd` options are gone: start, pause
+    and resume with the SQL files or the admin POST, each on Theo's word.
+
+## When it pauses by itself (`photo_ai_state.reason`)
+
+| Reason starts with | Means | Do |
+|---|---|---|
+| `dry run: only N of M images could be read` | CompanyCam's image links or storage changed. | [PC] check one link by hand; fix the allow-list in `api/_describe.js` (new build). |
+| `dry run: estimated $X passes the $30 cap` | Images are bigger than expected. | [PC] report to Theo; nothing was spent. |
+| `the first test call was refused (HTTP 4xx ...)` | The key cannot use `claude-haiku-5-5`, or the request shape changed. | [PC] read the Vercel log line, fix, resume. |
+| `the first test call refused the sentence pattern ...` | Anthropic will not take the regex in the answer format. The job has turned it off. | [PC] tell Theo; `photo_describe_resume.sql` (dry run first). The route and database still enforce the sentence shape. |
+| `run batch: N of M requests errored, expired or were canceled (...)` | Anthropic trouble (overloaded, outage). The photos went back unused. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. |
+| `run batch: N of M requests were refused as invalid (...)` | The request itself is wrong (a change at Anthropic, or a bug). The photos went back unused. | [PC] read the Vercel log, fix (new build), resume. |
+| `pilot: only N of 200 answers passed the rules` | The model keeps breaking a rule. | [PC] status.sql: which rule; adjust the prompt (new build), resume. |
+| `pilot: projected total $X passes the $30 cap` / `projected total ...` | It would cost more than $30. | [PC] tell Theo the measured cost per photo. |
+| `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
+| `Anthropic refused the batch (HTTP 413 ...)` | A batch is too big (the job keeps each upload under 64 MB, so this should not happen). | [PC] `update photo_ai_state set batch_n = 75` (SQL, Theo's word), resume. |
+| `Anthropic refused the batch (HTTP 400 / 401 / 403 / 404 ...)` | Anthropic said no to the upload, so no batch was made; the photos went back unused. (A 429, too many requests, does not pause: the next pass tries again.) | [PC] read the Vercel log line (code and a short message only), fix, resume. |
+| `Anthropic cannot see a batch this job sent (HTTP 404 ...)` | The Anthropic key in Vercel is not the one that sent the batch: another workspace's key, or it was changed. Nothing was booked and no try was used; the photos stay with the batch. | [Theo] put back the key that sent it (Vercel, Production, redeploy); then [PC] `photo_describe_resume.sql`. The batch is collected on the next pass. |
+
+The route's reply to the cron says `not set up`: the SQL (step 6) has not run yet. It says `refused: a pass runs
+only as the deployed Vercel production cron`: see step 2.
+
+Errors in the cron reply and the Vercel log are cut to a code and a short message: every quoted or bracketed value
+and every digit is taken out (`database 400 on photo_ai_batch_collect: 23514 new row for relation "?" violates check
+constraint "?"`). Postgres's "Failing row contains (...)" detail is never read.
+
+## Tests
+
+In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its README):
+- `npm install` once (dev dependencies only: PGlite and `@anthropic-ai/sdk`; `node_modules` is not committed).
+- `npm test` runs 90 tests with Node's test runner, a stand-in Postgres (PGlite) carrying the real setup SQL, and the
+  real Anthropic SDK pointed at an in-process **fake** Anthropic API (`ANTHROPIC_BASE_URL`), with a fake CDN and
+  storage. The global fetch is switched off, so nothing can leave the machine. The last output is in
+  `tests/last_run.txt`. They include the review cases of 5 Dec: switches given during a pass (B, B2, B3, B4), photos
+  whose host always fails (C, C2), a refused schema pattern (P), a clean photo with "GPS" in its image data (M), a
+  description naming the photo's own job (J), errored / expired / canceled / invalid results (2, 2b), and the round-2
+  cases in `tests/round2.test.mjs` (lost replies found by marker, a 404 that pauses, the SDK's headers and request,
+  capitals, display copies and size limits, redacted errors, the retired caption sample).
+- `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
+  with "GPS" in its image data, if it is ever lost.
+- `node sql/gen.mjs` regenerates every SQL file, `prompt.txt` and `tags.json` from the code. Run it after any change
+  to the tags, the prompt or `sql/src/`.

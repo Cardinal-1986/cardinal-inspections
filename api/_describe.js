@@ -4,6 +4,13 @@
 //
 // Not a route (the leading underscore keeps Vercel from serving it). Everything that talks to the outside
 // world goes through ctx.fetch, so the gate drives it with a fake database, a fake CDN and a fake Anthropic.
+// Every Anthropic call is made by the official SDK (@anthropic-ai/sdk), with ctx.fetch as its fetch.
+//
+// WHAT GUARDS WHAT. The route runs with the Supabase service-role key, and that key can write any column of
+// any table: only this code keeps it to the photo_ai_* functions. What guards the description columns is the
+// database: a CHECK on each photo table (holds for every writer) and one writer function,
+// photo_ai_batch_collect(), which writes only those columns and re-checks every answer. A bug here could still
+// write elsewhere with the service key; it could not store a description that breaks the CHECKs.
 //
 // THE RULES THIS FILE HOLDS
 // - Pixels only. Each photo goes inline as base64 with the fixed prompt and nothing else: no job name,
@@ -35,13 +42,22 @@
 //   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
 //   Anthropic calls invalid is final for that photo, unless many in one batch are (then it is the request,
 //   not the photo: they go back unused and the job pauses).
-// - Logs and replies carry counts and batch ids only: never a key, an image URL, a path or a description.
+// - Every batch is found again. Each request's custom_id carries its ledger row's id (-l<id>), so a batch
+//   whose POST reply was lost (no answer, a timeout, a 5xx or 529) is matched to its row by the custom_ids in
+//   its results, never by its size; its photos stay with it until the list at Anthropic shows that no such
+//   batch exists. A batch Anthropic will not show (404: another workspace's key) pauses the job, photos kept.
+// - Pixels only, and small: Perch sends its 1600 px display copy (never orig/), no image over 5 MB as base64,
+//   and one batch POST stays at or under 64 MiB.
+// - Logs and replies carry counts and batch ids only: never a key, an image URL, a path or a description;
+//   a database or API error is cut to its code and a short message with every quoted or bracketed value and
+//   every digit taken out (PostgREST's details, where "Failing row contains (...)" lives, is never read).
+// - Runs only as the deployed Vercel production cron (VERCEL_ENV=production); anything else is refused.
 
+import Anthropic, { APIError, AnthropicError } from '@anthropic-ai/sdk';
 import { SYSTEM, USER_TEXT, retryText } from './_describe_prompt.js';
 import { TAGS, ALL_TAGS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
 
 export const ANTHROPIC_BASE = 'https://api.anthropic.com';
-export const ANTHROPIC_VERSION = '2026-10-21';
 export const SUPABASE_DEFAULT = 'https://yipslubcptjoarblzbpl.supabase.co';
 
 // $ per million tokens at the standard price (Anthropic pricing page, read 5 Dec 2026). Batches are half.
@@ -54,8 +70,11 @@ export const CFG = {
   effort: 'low',
   fetchConcurrency: 8,
   fetchTimeoutMs: 15000,
-  maxImageBytes: 5 * 1024 * 1024,
+  maxImageBytes: 5 * 1024 * 1024,   // the most read from an image host
+  maxImageB64: 5000000,             // the most one image may be as base64 (the API takes up to 5 MB an image)
   maxImageSide: 8000,
+  maxPostBytes: 64 * 1024 * 1024,   // one batch POST stays at or under this (the API's limit is 256 MB); the
+                                    // photos that do not fit wait for the next pass with no try used
   tickBudgetMs: 50000,       // Vercel gives the route 60 s
   fetchWindowMs: 35000,      // stop fetching images after this; the rest go back in the queue
   submitReserveMs: 12000,    // time kept back for the POST
@@ -63,8 +82,11 @@ export const CFG = {
   takeLeaseMinutes: 10,
   minBatch: 25,              // once the backlog is done: wait for 25 photos ...
   maxWaitMinutes: 120,       // ... unless the oldest has waited 2 hours
-  adoptAfterS: 120,          // a ledger row still 'pending' after 2 min: look for its batch at Anthropic
-  giveUpPendingAfterS: 1800, // ... and after 30 min with no match, put its photos back
+  adoptAfterS: 120,          // a ledger row still 'pending' after 2 min: look for its batch at Anthropic (by the
+                             // ledger id in the custom_ids of each batch the list shows)
+  giveUpPendingAfterS: 1800, // ... and after 30 min, put its photos back - only if the list could be read and no
+                             // batch that might be this one (same size, near the same time) is unaccounted for
+  markerReadsPerPass: 12,    // at most this many unknown batches' results are opened per pass to read their marker
   passMin: 0.90,             // pilot gate: share of photos whose answer was stored
   errorMax: 0.05,            // pilot gate: share of requests that errored
   dryRunFetchMin: 0.80,      // dry run gate: share of reached photos whose image could be read
@@ -194,16 +216,20 @@ const QUOTES = new RegExp('[' + String.fromCharCode(0x22, 0x201C, 0x201D, 0x201E
 const DIGITS = /\p{N}/u;     // every numeral: digits in any script, superscripts, circled, Roman, fractions
 const SIDE_WORDS = /\b(front|back|rear)\b/i;
 const TAG_SET = new Set(TAGS);
+// side, stage and tags are compared without regard to case and stored lowercase ('Front' -> 'front')
+const low = v => (typeof v === 'string' ? v.trim().toLowerCase() : v);
 
 // Checks one parsed answer {side, stage, tags, description}. Returns {ok, description, tags} or {ok:false, rule}.
 export function filterAnswer(ans) {
   if (!ans || typeof ans !== 'object' || Array.isArray(ans)) return { ok: false, rule: 'bad answer' };
-  const { side, stage, tags, description } = ans;
+  const { description } = ans;
+  const side = low(ans.side), stage = low(ans.stage), tags = ans.tags;
   if (typeof side !== 'string' || !SIDES.includes(side)) return { ok: false, rule: 'bad side' };
   if (typeof stage !== 'string' || !STAGES.includes(stage)) return { ok: false, rule: 'bad stage' };
   if (!Array.isArray(tags) || typeof description !== 'string') return { ok: false, rule: 'bad answer' };
   const clean = [];
-  for (const t of tags) {
+  for (const t0 of tags) {
+    const t = low(t0);
     if (typeof t !== 'string' || !TAG_SET.has(t)) return { ok: false, rule: 'unknown tag' };
     if (!clean.includes(t)) clean.push(t);
   }
@@ -425,17 +451,36 @@ function jfifHeader(buf, s) {
   return b;
 }
 
-// Keeps SOI, the JFIF header (no thumbnail), APP2 ICC_PROFILE, tables, frame, scans, EOI. No re-encode.
+// The APP2 ICC_PROFILE segments are kept only when, together, they are a real colour profile: chunks 1..n in
+// order, the profile's own size field equal to its bytes, and 'acsp' at offset 36 (the ICC signature). Anything
+// else under that label (a review found text with coordinates riding in a fake one) is dropped with the rest.
+function iccValid(buf, segs) {
+  const parts = segs.filter(s => jpegKind(buf, s) === 'icc');
+  if (!parts.length) return true;
+  const count = buf[parts[0].start + 17];
+  if (count !== parts.length) return false;
+  const data = [];
+  for (let k = 0; k < parts.length; k++) {
+    const s = parts[k];
+    if (s.end - s.start < 19 || buf[s.start + 16] !== k + 1 || buf[s.start + 17] !== count) return false;
+    data.push(buf.subarray(s.start + 18, s.end));
+  }
+  const p = Buffer.concat(data);
+  return p.length >= 132 && p.readUInt32BE(0) === p.length && p.toString('latin1', 36, 40) === 'acsp';
+}
+
+// Keeps SOI, the JFIF header (no thumbnail), a real APP2 ICC_PROFILE, tables, frame, scans, EOI. No re-encode.
 export function stripJpeg(buf) {
   const w = walkJpeg(buf);
   if (!w) return null;
   let orientation = 1;
   const out = [buf.subarray(0, 2)];
   let afterApp0 = 1;
+  const keepIcc = iccValid(buf, w.segs);
   for (const s of w.segs) {
     if (s.m === 0xE1) { if (orientation === 1) orientation = exifOrientation(buf, s); continue; }
     const kind = jpegKind(buf, s);
-    if (!kind) continue;
+    if (!kind || (kind === 'icc' && !keepIcc)) continue;
     out.push(kind === 'jfif' ? jfifHeader(buf, s) : buf.subarray(s.start, s.end));
     if (kind === 'jfif' && out.length === 2) afterApp0 = 2;
   }
@@ -444,8 +489,9 @@ export function stripJpeg(buf) {
   return { bytes: Buffer.concat(out), orientation };
 }
 
-// Only the chunks that draw the picture (no text, time, EXIF or other ancillary chunk).
-const PNG_KEEP = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'IDAT', 'IEND']);
+// Only the chunks that draw the picture (no text, time, EXIF or other ancillary chunk). iCCP is dropped too: its
+// profile name is up to 79 bytes of free text.
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'IDAT', 'IEND']);
 
 export function stripPng(buf) {
   if (sniff(buf) !== 'image/png') return null;
@@ -488,6 +534,7 @@ export function metadataLeaks(bytes, orientationKept) {
     if (!w) return ['unreadable'];
     const found = [];
     if (w.eoi + 2 !== bytes.length) found.push('bytes after the image');
+    if (!iccValid(bytes, w.segs)) found.push('ICC segment that is not a colour profile');
     let rot = 0;
     for (const s of w.segs) {
       if (s.m === 0xE1) {
@@ -524,6 +571,9 @@ export function metadataLeaks(bytes, orientationKept) {
   return ['not a JPEG or PNG'];
 }
 
+// the length of n bytes written as base64
+export const b64Length = n => 4 * Math.ceil(n / 3);
+
 // Turns fetched bytes into what is sent: {media_type, b64, bytes, width, height, tokens, orientation}
 export function prepareImage(raw) {
   const type = sniff(raw);
@@ -532,6 +582,7 @@ export function prepareImage(raw) {
     const info = st && jpegInfo(st.bytes);
     if (!st || !info || !info.width) return { ok: false, rule: 'unreadable image' };
     if (Math.max(info.width, info.height) > CFG.maxImageSide) return { ok: false, rule: 'image too big' };
+    if (b64Length(st.bytes.length) > CFG.maxImageB64) return { ok: false, rule: 'image too big' };
     if (metadataLeaks(st.bytes, st.orientation !== 1).length) return { ok: false, rule: 'metadata left' };
     return { ok: true, media_type: type, b64: st.bytes.toString('base64'), bytes: st.bytes.length,
              width: info.width, height: info.height, orientation: st.orientation, tokens: imageTokens(info.width, info.height) };
@@ -540,6 +591,7 @@ export function prepareImage(raw) {
     const st = stripPng(raw);
     if (!st) return { ok: false, rule: 'unreadable image' };
     if (Math.max(st.width, st.height) > CFG.maxImageSide) return { ok: false, rule: 'image too big' };
+    if (b64Length(st.bytes.length) > CFG.maxImageB64) return { ok: false, rule: 'image too big' };
     if (metadataLeaks(st.bytes, false).length) return { ok: false, rule: 'metadata left' };
     return { ok: true, media_type: type, b64: st.bytes.toString('base64'), bytes: st.bytes.length,
              width: st.width, height: st.height, orientation: 1, tokens: imageTokens(st.width, st.height) };
@@ -560,7 +612,18 @@ export function cdnUrl(u) {
   return x.toString();
 }
 
+// A Perch photo's display copy: projects/<job>/<name>.jpg, one level, never a folder below (orig/ holds the
+// full-size original, which is never sent). Measured read-only 5 Dec: all 437 Perch storage paths are this shape.
 export const STORAGE_PATH = /^projects\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+const ORIG_PATH = /^projects\/([A-Za-z0-9_-]{1,64})\/orig\/([A-Za-z0-9_-]{1,200})\.[A-Za-z0-9]{2,5}$/;
+
+// Perch uploads two copies of each photo: the original as projects/<job>/orig/<name>.<ext> and the 1600 px display
+// copy as projects/<job>/<name>.jpg (perch/index.html addPhotos). A path into orig/ becomes its display copy.
+export function displayPath(p) {
+  const s = String(p || '');
+  const m = ORIG_PATH.exec(s);
+  return m ? 'projects/' + m[1] + '/' + m[2] + '.jpg' : s;
+}
 
 // A Perch row whose data column holds a link to this project's own 'photos' bucket -> its storage path.
 export function ownStoragePath(u, supabaseUrl) {
@@ -571,7 +634,7 @@ export function ownStoragePath(u, supabaseUrl) {
   const m = /^(?:public|sign|authenticated)\/photos\/(.+)$/.exec(rest);
   if (!m) return null;
   let p;
-  try { p = decodeURIComponent(m[1]); } catch (e) { return null; }
+  try { p = displayPath(decodeURIComponent(m[1])); } catch (e) { return null; }
   return STORAGE_PATH.test(p) && !p.includes('..') ? p : null;
 }
 
@@ -606,6 +669,7 @@ export async function loadImage(ctx, item) {
     if (!u) return { ok: false, transient: false, rule: 'unsupported source' };
     got = await fetchBytes(ctx, u, {});
   } else if (kind === 'storage') {
+    src = displayPath(src);
     if (!STORAGE_PATH.test(String(src || '')) || String(src).includes('..')) return { ok: false, transient: false, rule: 'unsupported source' };
     const path = String(src).split('/').map(encodeURIComponent).join('/');
     got = await fetchBytes(ctx, sb + '/storage/v1/object/authenticated/photos/' + path,
@@ -684,8 +748,20 @@ export function buildParams(state, img, lastRule) {
   return params;
 }
 
-export function customId(item) {
-  return item.source + '-' + item.id + '-a' + ((Number(item.attempts) || 0) + 1);
+// custom_id = <source>-<photo id>-a<try>-l<ledger id>. The ledger id (written by photo_ai_batch_open, which
+// makes the ids) is the marker that ties a batch at Anthropic to its ledger row: a batch whose POST reply was
+// lost is matched by the custom_ids in its results, never by its size. A Perch id (a uuid) with a 12-digit ledger id
+// makes 56 characters; the limit is 64, which photo_ai_batch_open checks again.
+export const CUSTOM_ID = /^[a-zA-Z0-9_-]{1,64}$/;
+export const LEDGER_PLACEHOLDER = '999999999999';   // sizes are measured with an id this long before the real one exists
+export function customId(item, ledgerId) {
+  if (!/^[0-9]{1,18}$/.test(String(ledgerId))) throw new Error('customId needs the ledger id');
+  return item.source + '-' + item.id + '-a' + ((Number(item.attempts) || 0) + 1) + '-l' + ledgerId;
+}
+// the ledger id a custom_id carries (a string), or null when it is not one of this job's
+export function markerOf(cid) {
+  const m = /^(?:cc|pp)-[A-Za-z0-9_-]+-a[0-9]{1,2}-l([0-9]{1,18})$/.exec(String(cid || ''));
+  return m && CUSTOM_ID.test(String(cid)) ? m[1] : null;
 }
 
 // ---------------------------------------------------------------- IO -------------------------------
@@ -694,6 +770,26 @@ function scrub(text, keys) {
   let s = String(text == null ? '' : text);
   for (const k of keys || []) if (k) s = s.split(k).join('[redacted]');
   return s.slice(0, 300);
+}
+
+// Error text made safe for a log line or a reply: its first line only, every quoted, bracketed or braced value and
+// every digit taken out, plain characters only, at most 80. Used on every database and Anthropic error message.
+export function redact(s) {
+  return String(s == null ? '' : s).split(/[\r\n]/)[0]
+    .replace(/"[^"]*"?/g, '"?"').replace(/'[^']*'?/g, "'?'")
+    .replace(/\([^)]*\)?/g, '(?)').replace(/\[[^\]]*\]?/g, '[?]').replace(/\{[^}]*\}?/g, '{?}')
+    .replace(/[0-9]+/g, '#')
+    .replace(/[^A-Za-z#?:;,.'"()[\]{} _-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+// A PostgREST error body -> '<code> <short message>'. Only `code` and `message` are read; `details` and `hint`
+// (where Postgres puts "Failing row contains (...)" and key values) never are.
+export function dbBrief(text, keys) {
+  let j = null;
+  try { j = JSON.parse(String(text == null ? '' : text)); } catch (e) { j = null; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return 'no readable detail';
+  const code = /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(String(j.code || '')) ? String(j.code) : '';
+  return (code + ' ' + redact(scrub(j.message, keys))).trim() || 'no readable detail';
 }
 
 export async function rpc(ctx, name, p) {
@@ -705,41 +801,101 @@ export async function rpc(ctx, name, p) {
       body: JSON.stringify({ p: p || {} })
     });
   } catch (e) {
-    throw new Error('database unreachable (' + name + ')');
+    const err = new Error('database unreachable (' + name + ')');
+    err.safe = true;
+    throw err;
   }
   const text = await r.text();
   if (!r.ok) {
-    const e = new Error('database ' + r.status + ' on ' + name + ': ' + scrub(text, [ctx.serviceKey, ctx.anthropicKey]));
+    const e = new Error('database ' + r.status + ' on ' + name + ': ' + dbBrief(text, [ctx.serviceKey, ctx.anthropicKey]));
     e.status = r.status;
     e.notSetUp = r.status === 404 || /PGRST202|Could not find the function/.test(text);
+    e.safe = true;
     throw e;
   }
-  try { return JSON.parse(text); } catch (e) { throw new Error('database sent no JSON on ' + name); }
+  try { return JSON.parse(text); } catch (e) { const err = new Error('database sent no JSON on ' + name); err.safe = true; throw err; }
 }
 
-export async function anth(ctx, method, path, body, timeoutMs) {
-  let r;
+// Any error, as one safe line (see redact): the ones this file makes are already safe; anything else is cut down.
+export function safeError(e, keys) {
+  if (e && e.safe) return String(e.message).slice(0, 200);
+  return 'internal error: ' + redact(scrub(e && e.message ? e.message : e, keys));
+}
+
+// ---- Anthropic, through the official SDK -------------------------------------------------------------------
+
+// The API base: https://api.anthropic.com unless ANTHROPIC_BASE_URL (the SDK's own setting, which the CRM's
+// assistant route honours too) or the test harness names another. https only (http only for this machine).
+export function apiBase(u) {
+  if (!u) return ANTHROPIC_BASE;
+  let x;
+  try { x = new URL(String(u).trim()); } catch (e) { return ANTHROPIC_BASE; }
+  const local = x.protocol === 'http:' && (x.hostname === '127.0.0.1' || x.hostname === 'localhost');
+  if ((x.protocol !== 'https:' && !local) || x.username || x.password || x.search || x.hash) return ANTHROPIC_BASE;
+  return (x.origin + x.pathname).replace(/\/+$/, '');
+}
+
+// The fetch the SDK is given: the job's own fetch, except that the key (x-api-key, Authorization) goes only to
+// the API's own origin, and a redirect is never followed with it: a GET is followed once, with no key and no
+// other header but Accept; anything else is handed back as it came.
+export function keySafeFetch(baseFetch, apiOrigin) {
+  return async function keySafe(url, init) {
+    const u = new URL(String(url));
+    const opts = Object.assign({}, init || {});
+    const headers = new Headers(opts.headers || {});
+    if (u.origin !== apiOrigin) { headers.delete('x-api-key'); headers.delete('authorization'); }
+    opts.headers = headers;
+    opts.redirect = 'manual';
+    const r = await baseFetch(u.toString(), opts);
+    if (r.status < 300 || r.status >= 400 || r.status === 304) return r;
+    let to = null;
+    try { to = new URL(r.headers.get('location') || '', u); } catch (e) { to = null; }
+    const method = String(opts.method || 'GET').toUpperCase();
+    if (method !== 'GET' || !to || !(to.protocol === 'https:' || (to.protocol === 'http:' && u.protocol === 'http:'))) return r;
+    return baseFetch(to.toString(), { method: 'GET', headers: new Headers({ accept: headers.get('accept') || '*/*' }),
+                                      redirect: 'error', signal: opts.signal });
+  };
+}
+
+// One client per pass. maxRetries 0: the job retries on its own schedule, and a retried batch POST could make a
+// second batch. authToken null: only the key given here is ever sent (never ANTHROPIC_AUTH_TOKEN from the env).
+// The SDK's own anthropic-version header (2023-06-01) is kept, as in api/assistant.js; the request fields used
+// here (output_config effort and json_schema format, thinking disabled, one base64 image) are the same in it.
+export function anthropicClient(ctx) {
+  if (!ctx._anthropic) {
+    ctx._anthropic = new Anthropic({ apiKey: ctx.anthropicKey, authToken: null, baseURL: ctx.anthropicBase, maxRetries: 0,
+      timeout: 20000, logLevel: 'off', fetch: keySafeFetch(ctx.fetch, new URL(ctx.anthropicBase).origin) });
+  }
+  return ctx._anthropic;
+}
+
+// An SDK error -> {ok:false, status (0 = no answer: connection error, timeout, abort), errType, errMsg}, all safe
+// to log. Anything that is not an SDK error is a bug here and is thrown on.
+function apiFail(e, ctx) {
+  if (!(e instanceof AnthropicError)) throw e;
+  const status = e instanceof APIError && typeof e.status === 'number' ? e.status : 0;
+  const body = e instanceof APIError && e.error && typeof e.error === 'object' ? e.error : null;
+  const inner = body && body.error && typeof body.error === 'object' ? body.error : body;
+  const type = (inner && typeof inner.type === 'string' && inner.type) || (status ? 'http_' + status : 'no_answer');
+  return { ok: false, status, errType: type.replace(/[^a-z_]/g, '').slice(0, 40) || 'error',
+           errMsg: redact(scrub(inner && inner.message, [ctx.anthropicKey, ctx.serviceKey])) };
+}
+export async function api(ctx, call) {
+  try { return { ok: true, data: await call(anthropicClient(ctx)) }; } catch (e) { return apiFail(e, ctx); }
+}
+
+// A batch's results, every line parsed (the SDK's JSONL reader). A line that is not JSON (a cut-off download)
+// fails the whole read, so nothing is booked from half a file; the next pass reads it again.
+export async function readResults(ctx, batchId) {
   try {
-    r = await ctx.fetch(ANTHROPIC_BASE + path, {
-      method,
-      headers: { 'x-api-key': ctx.anthropicKey, 'anthropic-version': ANTHROPIC_VERSION, 'content-type': 'application/json' },
-      body: body == null ? undefined : body,
-      redirect: 'error',
-      signal: AbortSignal.timeout(Math.max(1000, timeoutMs || 20000))
-    });
+    const lines = [];
+    const dec = await anthropicClient(ctx).messages.batches.results(batchId, { timeout: 25000, signal: AbortSignal.timeout(40000) });
+    for await (const obj of dec) lines.push(obj);
+    return { ok: true, lines };
   } catch (e) {
-    return { ok: false, status: 0, errType: 'network', errMsg: 'no reply' };
+    if (e instanceof SyntaxError) return { ok: false, status: 0, errType: 'unreadable_line' };
+    return apiFail(e, ctx);
   }
-  const text = await r.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch (e) { /* JSONL or an error page */ }
-  const out = { ok: r.ok, status: r.status, json, text };
-  if (!r.ok) {
-    const e = (json && json.error) || {};
-    out.errType = e.type || 'http_' + r.status;
-    out.errMsg = scrub(e.message || text, [ctx.anthropicKey, ctx.serviceKey]);
-  }
-  return out;
 }
 
 async function setState(ctx, patch) {
@@ -750,17 +906,18 @@ function money(x) { const n = Number(x || 0); return '$' + (n < 1 ? n.toFixed(4)
 
 // ---------------------------------------------------------------- collect --------------------------
 
-export function parseResults(text, items, model, samplesWanted) {
+// input: the parsed result lines (readResults), or the JSONL text itself
+export function parseResults(input, items, model, samplesWanted) {
   const byCid = new Map((items || []).map(i => [i.c, i]));
   const seen = new Set();
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   const counts = { n: (items || []).length, succeeded: 0, passed: 0, filtered: 0, refused: 0, cut_off: 0,
                    errored: 0, request_errors: 0, expired: 0, canceled: 0, unknown_id: 0, rules: {}, error_types: {} };
   const outcomes = [], samples = [];
-  for (const line of String(text || '').split('\n')) {
-    if (!line.trim()) continue;
-    let obj;
-    try { obj = JSON.parse(line); } catch (e) { continue; }
+  const objs = Array.isArray(input) ? input : String(input || '').split('\n').filter(l => l.trim())
+    .map(l => { try { return JSON.parse(l); } catch (e) { return null; } });
+  for (const obj of objs) {
+    if (!obj || typeof obj !== 'object') continue;
     const it = byCid.get(obj.custom_id);
     if (!it || seen.has(obj.custom_id)) { counts.unknown_id++; continue; }
     seen.add(obj.custom_id);
@@ -796,90 +953,149 @@ export function parseResults(text, items, model, samplesWanted) {
   return { outcomes, usage, counts, cost, samples };
 }
 
-// The results file (JSONL). If Anthropic ever answers with a redirect to a download link, that link is
-// fetched with no key attached.
-export async function getResults(ctx, batchId) {
-  const url = ANTHROPIC_BASE + '/v1/messages/batches/' + encodeURIComponent(batchId) + '/results';
-  try {
-    let r = await ctx.fetch(url, {
-      method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(25000),
-      headers: { 'x-api-key': ctx.anthropicKey, 'anthropic-version': ANTHROPIC_VERSION }
-    });
-    if (r.status >= 300 && r.status < 400) {
-      const loc = r.headers && r.headers.get && r.headers.get('location');
-      let u = null;
-      try { u = new URL(loc, url); } catch (e) { u = null; }
-      if (!u || u.protocol !== 'https:') return { ok: false, status: r.status };
-      r = await ctx.fetch(u.toString(), { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(25000) });
-    }
-    if (!r.ok) return { ok: false, status: r.status };
-    return { ok: true, status: r.status, text: await r.text() };
-  } catch (e) {
-    return { ok: false, status: 0 };
-  }
-}
-
+// After its answers are stored. A 404 here means it is already gone (deleted, or past Anthropic's 29 days).
 async function deleteAtAnthropic(ctx, row) {
-  const d = await anth(ctx, 'DELETE', '/v1/messages/batches/' + encodeURIComponent(row.batch_id), null, 15000);
+  const d = await api(ctx, c => c.messages.batches.delete(row.batch_id, { timeout: 15000 }));
   if (d.ok || d.status === 404) { await rpc(ctx, 'photo_ai_batch_deleted', { ledger_id: row.ledger_id }); return true; }
   return false;
 }
 
-function batchTotal(b) {
+export function batchTotal(b) {
   const c = (b && b.request_counts) || {};
   return ['processing', 'succeeded', 'errored', 'canceled', 'expired'].reduce((n, k) => n + (Number(c[k]) || 0), 0);
+}
+
+// Every batch Anthropic lists that was created at or after sinceMs (the list is newest first and paged; paging
+// stops at the first older one). null when the list could not be read - then nothing is concluded from it.
+async function batchesSince(ctx, sinceMs) {
+  const out = [];
+  try {
+    for await (const b of anthropicClient(ctx).messages.batches.list({ limit: 100 }, { timeout: 15000 })) {
+      if (Date.parse(b && b.created_at) < sinceMs) break;
+      out.push(b);
+      if (out.length >= 5000) break;
+    }
+    return out;
+  } catch (e) {
+    apiFail(e, ctx);   // throws on anything that is not an SDK error
+    return null;
+  }
+}
+
+// The ledger id an ENDED batch carries (every custom_id of a batch carries the same one), read from the first line
+// of its results: {ok:true, ledger:'12'} / {ok:true, ledger:null} (not this job's) / {ok:false} (could not read).
+async function batchMarker(ctx, batchId) {
+  try {
+    const dec = await anthropicClient(ctx).messages.batches.results(batchId, { timeout: 25000, signal: AbortSignal.timeout(30000) });
+    for await (const line of dec) return { ok: true, ledger: markerOf(line && line.custom_id) };
+    return { ok: true, ledger: null };
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) apiFail(e, ctx);
+    return { ok: false };
+  }
+}
+
+// Ledger rows still 'pending' (the POST got no clear answer, or the pass died before writing batch_sent): find
+// their batches at Anthropic by marker. A row is given up (its photos go back, no try used) only after 30 minutes,
+// and only when the list was read and no batch that could be it - same size, made near the same time - is still
+// running or could not be read. So a batch is never left uncollected, undeleted or unbilled: a row given up this
+// way stays on the database's watch list for 26 hours, and a batch that turns up for it is still collected for its
+// cost (its answers are not used) and deleted. (A batch is only looked for while some row is pending or watched;
+// the normal pass never lists Anthropic's batches.)
+async function recoverPending(ctx, open, watch, known, done, deadline) {
+  const pend = open.filter(r => r.status === 'pending' && Number(r.age_s) >= CFG.adoptAfterS);
+  const lookFor = pend.concat(watch || []);
+  if (!lookFor.length) return;
+  const created = r => Date.parse(r.created_at);
+  const seen = await batchesSince(ctx, Math.min(...lookFor.map(created)) - 120000);
+  if (!seen) {
+    for (const r of pend) done.push({ ledger_id: r.ledger_id, lookup: 'the batch list could not be read; still waiting' });
+    return;
+  }
+  const wanted = new Set(lookFor.map(r => String(r.ledger_id)));
+  const adopted = new Set(), unexplained = [];
+  let reads = 0;
+  for (const b of seen) {
+    if (!b || !b.id || known.has(b.id)) continue;
+    if (b.processing_status !== 'ended' || reads >= CFG.markerReadsPerPass || ctx.now() > deadline - CFG.collectReserveMs) {
+      unexplained.push(b);   // its results cannot be read yet: it might be one of the pending rows
+      continue;
+    }
+    reads++;
+    const m = await batchMarker(ctx, b.id);
+    if (!m.ok) { unexplained.push(b); continue; }
+    if (m.ledger == null || !wanted.has(m.ledger)) continue;   // not one this job is looking for
+    const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: Number(m.ledger), batch_id: b.id, adopt: true });
+    if (s.ok) {
+      known.add(b.id);
+      adopted.add(m.ledger);
+      done.push(Object.assign({ ledger_id: Number(m.ledger), adopted: b.id }, s.orphan ? { orphan: true } : {}));
+    }
+  }
+  for (const r of pend) {
+    if (adopted.has(String(r.ledger_id)) || Number(r.age_s) <= CFG.giveUpPendingAfterS) continue;
+    const t = created(r);
+    const maybe = unexplained.some(b => batchTotal(b) === Number(r.n) &&
+      Date.parse(b.created_at) >= t - 120000 && Date.parse(b.created_at) <= t + 600000);
+    if (maybe) { done.push({ ledger_id: r.ledger_id, lookup: 'a batch of the same size has not ended yet; still waiting' }); continue; }
+    // 'lost:' marks the row for photo_ai_batch_list's watch list: its batch is still looked for for 26 hours
+    const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id,
+      note: 'lost: no batch at Anthropic carries this ledger id (list read); photos put back, no try used' });
+    if (a.ok) done.push({ ledger_id: r.ledger_id, lost: true });
+  }
+}
+
+// Anthropic will not show a batch this job sent (404; 401 / 403 the same): the key in use is not the one that sent
+// it (another workspace, or it was changed). Nothing is booked and no try is used: the photos stay with the batch
+// and the job pauses until the right key is back.
+async function keyCannotSee(ctx, state, status, flags) {
+  if (flags.paused) return;
+  flags.paused = true;
+  if (!['dry_run', 'pilot', 'run'].includes(state.mode)) return;   // already paused (or off): nothing to change
+  await setState(ctx, { expect_mode: state.mode, mode: 'paused', resume_mode: state.mode,
+    reason: 'Anthropic cannot see a batch this job sent (HTTP ' + status + '): the Anthropic key in Vercel is probably ' +
+            'from another workspace, or it was changed. Its photos stay with the batch (no try used). Put back the key ' +
+            'that sent it, then resume' });
 }
 
 export async function collectAll(ctx, state, deadline) {
   const done = [];
   const list = await rpc(ctx, 'photo_ai_batch_list', {});
   const known = new Set(list.known_ids || []);
-  let listed = null;
-  for (const row of list.open || []) {
+  const open = list.open || [];
+  await recoverPending(ctx, open, list.watch || [], known, done, deadline);
+  const flags = { paused: false };
+  for (const row of open) {
     if (ctx.now() > deadline - CFG.collectReserveMs) break;
-    if (row.status === 'pending') {
-      if (row.age_s < CFG.adoptAfterS) continue;
-      if (!listed) {
-        const l = await anth(ctx, 'GET', '/v1/messages/batches?limit=100', null, 15000);
-        listed = l.ok && l.json && Array.isArray(l.json.data) ? l.json.data : [];
-      }
-      const created = Date.parse(row.created_at);
-      const hits = listed.filter(b => b && b.id && !known.has(b.id) && batchTotal(b) === row.n &&
-        Date.parse(b.created_at) >= created - 120000 && Date.parse(b.created_at) <= created + 600000);
-      if (hits.length === 1) {
-        const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: row.ledger_id, batch_id: hits[0].id });
-        if (s.ok) { known.add(hits[0].id); done.push({ ledger_id: row.ledger_id, adopted: hits[0].id }); }
-        continue;
-      }
-      if (row.age_s > CFG.giveUpPendingAfterS) {
-        await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: row.ledger_id, note: 'never confirmed at Anthropic; photos put back' });
-        done.push({ ledger_id: row.ledger_id, lost: true });
-      }
-      continue;
-    }
+    if (row.status === 'pending') continue;          // recoverPending's job
     if (row.status === 'collected') {   // only a delete at Anthropic is left
       if (await deleteAtAnthropic(ctx, row)) done.push({ ledger_id: row.ledger_id, deleted: true });
       continue;
     }
     if (row.status === 'collecting' && row.lease_until && Date.parse(row.lease_until) > ctx.now()) continue;
-    const g = await anth(ctx, 'GET', '/v1/messages/batches/' + encodeURIComponent(row.batch_id), null, 15000);
-    let resultsText = null;
-    if (g.ok && g.json) {
-      if (g.json.processing_status !== 'ended') continue;
-    } else if (g.status === 404) {
-      resultsText = '';     // gone at Anthropic: every photo in it uses one try
-    } else {
-      continue;             // try again next tick
+    const g = await api(ctx, c => c.messages.batches.retrieve(row.batch_id, { timeout: 15000 }));
+    if (!g.ok) {
+      // 404 (or 401 / 403): this key cannot see the batch. Not "gone": nothing is booked, no try is used, the
+      // photos stay with the batch and the job pauses. Anything else (no answer, 5xx): the next pass asks again.
+      if ([401, 403, 404].includes(g.status)) {
+        await keyCannotSee(ctx, state, g.status, flags);
+        done.push({ ledger_id: row.ledger_id, not_visible: g.status });
+      }
+      continue;
     }
+    if (!g.data || g.data.processing_status !== 'ended') continue;
     const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, lease_minutes: CFG.takeLeaseMinutes });
     if (!take.ok) continue;
-    if (resultsText === null) {
-      const rr = await getResults(ctx, row.batch_id);
-      if (!rr.ok) continue;   // the lease runs out and the next tick tries again
-      resultsText = rr.text;
+    const rr = await readResults(ctx, row.batch_id);
+    if (!rr.ok) {   // the lease runs out and a later pass reads it again
+      if ([401, 403, 404].includes(rr.status)) {
+        await keyCannotSee(ctx, state, rr.status, flags);
+        done.push({ ledger_id: row.ledger_id, not_visible: rr.status });
+      }
+      continue;
     }
     const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
-    const parsed = parseResults(resultsText, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
+    const parsed = parseResults(rr.lines, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
     const c = parsed.counts;
     // many 'invalid request' results in one batch: the request is wrong, not the photos - none of them uses a try
     const systemic = c.request_errors >= CFG.requestErrorStop ||
@@ -892,7 +1108,7 @@ export async function collectAll(ctx, state, deadline) {
     if (!col.ok) continue;
     const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
                     released: col.released || 0, gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
-    if (row.batch_id && g.status !== 404) entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
+    entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
     // a run batch that went badly pauses the job (the pilot has its own gate)
     const bad = c.errored + c.expired + c.canceled;
     if (take.kind === 'run' && (systemic || (c.n >= CFG.runErrorMinN && bad / c.n > CFG.runErrorMax))) {
@@ -920,7 +1136,7 @@ export async function dryRun(ctx, state, items, until) {
   const bySource = { cc: 0, pp: 0 };
   for (const r of res.ready) {
     const params = buildParams(state, r.img, r.item.last_rule);
-    reqBytes += JSON.stringify({ custom_id: customId(r.item), params }).length;
+    reqBytes += Buffer.byteLength(JSON.stringify({ custom_id: customId(r.item, LEDGER_PLACEHOLDER), params }));
     const c = requestCost(state, r.img);
     bytes += r.img.bytes; tokens += r.img.tokens; typical += c.typical_usd; worst += c.worst_usd;
     if (metadataLeaks(Buffer.from(r.img.b64, 'base64'), r.img.orientation !== 1).length) leaks++;
@@ -951,11 +1167,11 @@ async function unclaim(ctx, list) {
 
 async function probe(ctx, state, ready) {
   const params = buildParams(state, ready.img, null);
-  const r = await anth(ctx, 'POST', '/v1/messages', JSON.stringify(params), 30000);
-  if (r.ok && r.json) {
-    const cost = usageCost(state.model, r.json.usage, false);
-    const j = judgeMessage(r.json);
-    await rpc(ctx, 'photo_ai_probe_log', { ok: true, model: state.model, cost_usd: Number(cost.toFixed(8)), usage: r.json.usage || null,
+  const r = await api(ctx, c => c.messages.create(params, { timeout: 30000 }));
+  if (r.ok && r.data) {
+    const cost = usageCost(state.model, r.data.usage, false);
+    const j = judgeMessage(r.data);
+    await rpc(ctx, 'photo_ai_probe_log', { ok: true, model: state.model, cost_usd: Number(cost.toFixed(8)), usage: r.data.usage || null,
       note: j.ok ? 'probe ok' : 'probe ok; its answer broke the rule: ' + j.rule });
     return { ok: true };
   }
@@ -977,19 +1193,36 @@ async function submit(ctx, S, deadline, spec) {
     // an image that is missing or cannot be read: one try used
     back.push({ source: f.item.source, id: f.item.id, outcome: f.transient ? 'transient' : 'fetch_failed', rule: f.rule });
   }
+  // one POST stays at or under CFG.maxPostBytes (counted as sent, custom_id at its longest): the photos past it go
+  // back with no try used and lead the next pass. A photo whose id cannot make a valid custom_id uses a try.
+  const ready = [];
+  let postBytes = 15, overSize = 0;   // 15 = {"requests":[ ... ]}
+  for (const r of loaded.ready) {
+    const c = customId(r.item, LEDGER_PLACEHOLDER);
+    if (!CUSTOM_ID.test(c)) { back.push({ source: r.item.source, id: r.item.id, outcome: 'fetch_failed', rule: 'bad id' }); continue; }
+    const n = Buffer.byteLength(JSON.stringify({ custom_id: c, params: buildParams(S, r.img, r.item.last_rule) })) + 1;
+    if (ready.length && postBytes + n > CFG.maxPostBytes) {
+      overSize++;
+      back.push({ source: r.item.source, id: r.item.id, outcome: 'release' });
+      continue;
+    }
+    ready.push(r);
+    postBytes += n;
+  }
   await unclaim(ctx, back);
   const out = { claimed: items.length, read_ok: loaded.ready.length, image_failed: loaded.failed.length, not_reached: loaded.unreached.length };
+  if (overSize) out.next_pass = overSize;
   if (loaded.outage) out.host_errors = loaded.transient;
-  if (!loaded.ready.length) return out;
-  const releaseReady = () => unclaim(ctx, loaded.ready.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' })));
+  if (!ready.length) return out;
+  const releaseReady = () => unclaim(ctx, ready.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' })));
   const pauseCap = (sp, hd, cp, mine) => setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
     reason: 'cap: spent ' + money(sp) + ' + in flight ' + money(hd) + ' + this batch ' + money(mine) + ' would pass the ' + money(cp) + ' cap' });
 
   // the spend guard, BEFORE anything is sent (the one-off test call included): money already spent + money
   // held for batches in flight + this batch's worst case (+ the test call's worst case at the standard price)
   let reserve = 0;
-  for (const r of loaded.ready) reserve += requestCost(S, r.img).worst_usd;
-  const probeWorst = S.probe_ok ? 0 : requestCost(S, loaded.ready[0].img).worst_usd / BATCH_RATE;
+  for (const r of ready) reserve += requestCost(S, r.img).worst_usd;
+  const probeWorst = S.probe_ok ? 0 : requestCost(S, ready[0].img).worst_usd / BATCH_RATE;
   const spent = Number(S.spent_usd || 0), held = Number(S.reserved_usd || 0), cap = Number(S.cap_usd);
   if (spent + held + reserve + probeWorst > cap) {
     await releaseReady();
@@ -1006,7 +1239,7 @@ async function submit(ctx, S, deadline, spec) {
       if (may.error === 'cap') { await pauseCap(may.spent_usd, may.reserved_usd, may.cap_usd, reserve + probeWorst); return Object.assign(out, { stopped: 'cap' }); }
       return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
     }
-    const pr = await probe(ctx, S, loaded.ready[0]);
+    const pr = await probe(ctx, S, ready[0]);
     if (pr.patternRefused) {
       // never carry on silently with a weaker request: the route filter and the database still enforce the
       // same sentence shape, but a person resumes knowingly (photo_describe_resume.sql)
@@ -1024,17 +1257,11 @@ async function submit(ctx, S, deadline, spec) {
     out.probe = 'ok';
   }
 
-  const reqs = [], ledgerItems = [];
-  for (const r of loaded.ready) {
-    const c = customId(r.item);
-    reqs.push({ custom_id: c, params: buildParams(S, r.img, r.item.last_rule) });
-    ledgerItems.push({ s: r.item.source, id: r.item.id, c, a: (Number(r.item.attempts) || 0) + 1 });
-  }
-  // the database checks the same sum again under a lock (two passes can never both squeeze under the cap)
-  // and refuses unless the job is still in the mode this pass started in (paused, stopped or switched off
-  // while this pass was fetching images, or while the test call ran)
+  // The ledger row first (the database checks the money again under a lock, refuses unless the job is still in
+  // the mode this pass started in, and writes each request's custom_id with this row's id in it), then the POST.
   const op = await rpc(ctx, 'photo_ai_batch_open', { kind: spec.kind, model: S.model, expect_mode: S.mode,
-    reserved_usd: Number(reserve.toFixed(6)), items: ledgerItems });
+    reserved_usd: Number(reserve.toFixed(6)),
+    items: ready.map(r => ({ s: r.item.source, id: r.item.id, a: (Number(r.item.attempts) || 0) + 1 })) });
   if (!op.ok) {
     await releaseReady();
     if (op.error === 'cap') {
@@ -1043,20 +1270,33 @@ async function submit(ctx, S, deadline, spec) {
     }
     return Object.assign(out, { error: 'ledger: ' + String(op.error || 'refused') });
   }
-  const body = JSON.stringify({ requests: reqs });
-  out.request_mb = Number((body.length / 1048576).toFixed(2));
-  const post = await anth(ctx, 'POST', '/v1/messages/batches', body, Math.max(5000, deadline - ctx.now() - 1500));
-  if (post.ok && post.json && post.json.id) {
-    await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: op.ledger_id, batch_id: post.json.id });
-    return Object.assign(out, { submitted: reqs.length, batch_id: post.json.id, reserved_usd: Number(reserve.toFixed(4)) });
+  const cids = new Map((op.items || []).map(x => [x.s + ' ' + x.id, x.c]));
+  const reqs = ready.map(r => {
+    const c = cids.get(r.item.source + ' ' + r.item.id);
+    if (c !== customId(r.item, op.ledger_id) || !CUSTOM_ID.test(c)) {
+      // a bug, not a photo problem: the row stays pending with nothing sent, and is given up after 30 minutes
+      const e = new Error('the ledger and the request disagree on a custom_id; nothing sent');
+      e.safe = true;
+      throw e;
+    }
+    return { custom_id: c, params: buildParams(S, r.img, r.item.last_rule) };
+  });
+  out.request_mb = Number((postBytes / 1048576).toFixed(2));
+  const post = await api(ctx, c => c.messages.batches.create({ requests: reqs },
+    { timeout: Math.max(5000, deadline - ctx.now() - 1500) }));
+  if (post.ok && post.data && post.data.id) {
+    await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: op.ledger_id, batch_id: post.data.id });
+    return Object.assign(out, { submitted: reqs.length, batch_id: post.data.id, reserved_usd: Number(reserve.toFixed(4)) });
   }
-  if (post.status === 0) {
-    // no reply: Anthropic may or may not have the batch. The ledger row stays 'pending'; the collector
-    // matches it to its batch, or puts the photos back after 30 minutes.
-    return Object.assign(out, { pending: op.ledger_id });
+  if (post.status === 0 || post.status === 408 || post.status === 409 || post.status >= 500) {
+    // no answer, a timeout, or a server error (500, 529 overloaded, ...): Anthropic may have made the batch anyway.
+    // Nothing is released: the ledger row stays 'pending' with its photos, and the collector finds the batch by
+    // the ledger id in its custom_ids - or, after 30 minutes, puts the photos back once the list shows no such batch.
+    return Object.assign(out, { pending: op.ledger_id, post_status: post.status });
   }
+  // a definite refusal (400, 401, 403, 404, 413, 429, ...): no batch was made, so the photos go back now
   await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: op.ledger_id, note: 'POST refused: HTTP ' + post.status + ' ' + (post.errType || '') });
-  if (post.status !== 429 && post.status < 500) {
+  if (post.status !== 429) {
     await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
       reason: 'Anthropic refused the batch (HTTP ' + post.status + ', ' + (post.errType || 'error') + ')' });
   }
@@ -1165,16 +1405,22 @@ export function setupCtx(ctx0) {
   ctx.serviceKey = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   // a key of its own (a workspace with its own spend limit) if Theo made one; otherwise the app's key
   ctx.anthropicKey = (env.ANTHROPIC_PHOTO_KEY || env.ANTHROPIC_API_KEY || '').trim();
+  ctx.anthropicBase = apiBase(env.ANTHROPIC_BASE_URL);
   return ctx;
 }
 
 // One pass: collect what has finished, then do what the mode says. Only one pass runs at a time (a 75 s
 // lease in photo_ai_state); a second one that starts meanwhile returns at once with busy: true.
+// Only the deployed Vercel production cron may run a pass (VERCEL_ENV=production, set by Vercel itself): a pass
+// is what can spend money, so it is refused on the PC, the Spark, a preview deployment or a script.
 export async function tick(ctx0) {
   const ctx = setupCtx(ctx0);
   const env = ctx.env || {};
   const out = { mode: null };
   if (/^(1|true|yes|on)$/i.test(String(env.PHOTO_DESCRIBE_OFF || '').trim())) return Object.assign(out, { skipped: 'PHOTO_DESCRIBE_OFF is set' });
+  if (String(env.VERCEL_ENV || '').trim() !== 'production') {
+    return Object.assign(out, { error: 'refused: a pass runs only as the deployed Vercel production cron (VERCEL_ENV is not production)' });
+  }
   if (!ctx.serviceKey) return Object.assign(out, { error: 'SUPABASE_SERVICE_ROLE_KEY is not configured' });
   if (!ctx.anthropicKey) return Object.assign(out, { error: 'ANTHROPIC_API_KEY is not configured' });
   const deadline = ctx.now() + (ctx.budgetMs || CFG.tickBudgetMs);
@@ -1203,7 +1449,7 @@ export async function tick(ctx0) {
     return out;
   } catch (e) {
     if (e && e.notSetUp) return Object.assign(out, { error: 'not set up: the photo_describe SQL has not been run' });
-    return Object.assign(out, { error: scrub(e && e.message, [ctx.serviceKey, ctx.anthropicKey]) });
+    return Object.assign(out, { error: safeError(e, [ctx.serviceKey, ctx.anthropicKey]) });
   } finally {
     if (lease && lease.ok && lease.token) {
       try { await rpc(ctx, 'photo_ai_tick', { action: 'end', token: lease.token }); } catch (e) { /* the lease runs out by itself */ }
