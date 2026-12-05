@@ -75,8 +75,8 @@
 import { createHash } from 'node:crypto';
 import Anthropic, { APIError, AnthropicError } from '@anthropic-ai/sdk';
 import { SYSTEM, USER_TEXT, retryText } from './_describe_prompt.js';
-import { TAGS, ALL_TAGS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
-import { WORDS, FIRST_NO, DENY_WORDS } from './_describe_words.js';
+import { TAGS, ALL_TAGS, TAG_GROUPS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
+import { WORDS, FIRST_NO, VERB_BASE, DENY_WORDS } from './_describe_words.js';
 
 export const ANTHROPIC_BASE = 'https://api.anthropic.com';
 export const SUPABASE_DEFAULT = 'https://yipslubcptjoarblzbpl.supabase.co';
@@ -92,7 +92,8 @@ export const CFG = {
   fetchConcurrency: 8,
   fetchTimeoutMs: 15000,
   maxImageBytes: 5 * 1024 * 1024,   // the most read from an image host
-  maxImageB64: 5000000,             // the most one image may be as base64 (the API takes up to 5 MB an image)
+  maxImageB64: 5000000,             // the most one image may be as base64: our own conservative cap, well under the
+                                    // Claude API's 10 MB base64 limit per image (Amazon Bedrock's is 5 MB)
   maxImageSide: 8000,
   maxPostBytes: 64 * 1024 * 1024,   // one batch POST stays at or under this (the API's limit is 256 MB); the
                                     // photos that do not fit wait for the next pass with no try used
@@ -117,9 +118,15 @@ export const CFG = {
   runSamples: 5,
   transientStopMin: 8,       // stop fetching for this pass once at least 8 image fetches failed softly AND they are
                              // more than half of the fetches done (a host outage); a few bad photos never stop a pass
-  requestErrorStop: 3,       // this many 'invalid request' results in one batch (or two or more that are over errorMax of
-                             // it) means the request is wrong, not the photos: those photos go back unused and the job
-                             // pauses. A single one is that photo's own problem: final for it, the job carries on
+  requestErrorStop: 3,       // this many 'invalid request' results in one batch (or, in a batch of at least runErrorMinN
+                             // requests, two or more that are over errorMax of it) may mean the request is wrong, not the
+                             // photos: those photos go back unused and the job pauses. Only photos not put back that way
+                             // before are counted: one that comes back invalid AGAIN is that photo's own problem (final for
+                             // it, rule 'request error'), and photo_ai_claim sends at most one such photo per batch. A
+                             // single one is that photo's own problem as well: final for it, the job carries on
+  probeTries: 3,             // the one-off test call: a photo refused as invalid (400 invalid_request_error) is that photo's
+                             // own problem and the next photo is tried, up to this many; the job pauses only when two
+                             // different photos are refused the same way (or on any other refusal: 401, 403, 404, ...)
   runErrorMax: 0.5,          // a run batch where more than half came back errored / expired / canceled pauses the job
   runErrorMinN: 10,          // ... when the batch had at least this many requests
   runPassMin: 0.5,           // the latest run batches since the job last switched into run, newest first until they hold at
@@ -191,29 +198,40 @@ export const NUMBER_LONG = ['three', 'seven', 'eleven', 'twelve', 'thirteen', 'f
 export const NUMBER_FULL_SRC = '^(?:' + NUMBER_PARTS.join('|') + ')+(?:s|th|ths)?$';
 export const NUMBER_LONG_SRC = '(?:' + NUMBER_LONG.join('|') + ')';
 const NUMBER_FULL_RE = new RegExp(NUMBER_FULL_SRC), NUMBER_LONG_RE = new RegExp(NUMBER_LONG_SRC);
-// true when a text writes a number as a word (it reads the text as given: filterAnswer passes the final string)
+// true when a text writes a number as a word (it reads the text as given: filterAnswer passes the final string).
+// Three readings: each word; each run between spaces and stops with what is inside it joined ('s-e-v-e-n'); and each
+// two neighbouring runs joined ('s even' -> seven: both halves are plain words). A possessive stays inside its run
+// ("the house's even slope" -> 'houses' + 'even'), so it is not read as a split number.
 export function numberWordIn(text) {
   const t = String(text || '').toLowerCase();
   for (const w of t.split(/[^a-z]+/)) if (w && (NUMBER_FULL_RE.test(w) || NUMBER_LONG_RE.test(w))) return true;
-  for (const tok of t.split(/[\s,.!?;:]+/)) { const j = tok.replace(/[^a-z]+/g, ''); if (j && NUMBER_FULL_RE.test(j)) return true; }
+  const runs = t.split(/[\s,.!?;:]+/).map(tok => tok.replace(/[^a-z]+/g, '')).filter(Boolean);
+  for (const j of runs) if (NUMBER_FULL_RE.test(j)) return true;
+  for (let i = 0; i + 1 < runs.length; i++) if (NUMBER_FULL_RE.test(runs[i] + runs[i + 1])) return true;
   return false;
 }
 
 // ---- word lists, shared with the database (sql/gen.mjs writes them into photo_ai_words()) ----
-// Street-type words: one that follows a word outside STREET_OK (the tag words, small linking words and a few
-// plain adjectives) reads as a street name ("maple avenue", "oak st", "birch way") and is refused. The sentence
-// shape forces lowercase, so a capital never gives a copied name away; and the job-detail check in the database
-// knows only the photo's own job, not the street on a sign two doors down. So way, place, circle, terrace and trail
-// are street words too: "the way", "in place", "a long way", "a stone terrace" and "a chalk circle" still pass,
-// because the word before them is in STREET_OK.
-export const STREET_WORDS = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike',
-  'highway', 'way', 'place', 'circle', 'terrace', 'trail', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy', 'dr', 'ct',
-  'pl', 'cir', 'trl', 'ter'];
+// Street-type words: one that follows a word outside its allowed list reads as a street name ("maple avenue",
+// "oak st", "birch way") and is refused. The sentence shape forces lowercase, so a capital never gives a copied name
+// away; and the job-detail check in the database knows only the photo's own job, not the street on a sign two doors
+// down or a cross street.
+// - The STRONG street types (street, avenue, road, drive, lane, court, boulevard, parkway, pike, highway and their
+//   abbreviations) may follow only a small linking word or a surface word (STREET_STRONG_OK: "the street", "a gravel
+//   drive", "a paved road", "the side street", "a back lane", "a basketball court"). Never a tag word, a colour or a
+//   terrain word: "valley drive", "ridge road", "water street", "green court", "stone court", "brick lane", "red road",
+//   "front street" are among the commonest street names there are.
+// - way, place, circle, terrace and trail may follow a wider list (STREET_OK: tag words, linking words and plain
+//   adjectives), so "the way", "in place", "a long way", "a stone terrace" and "a chalk circle" pass - but not a
+//   colour or a terrain word ("ridge way", "valley circle", "green way").
+export const STREET_STRONG = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike',
+  'highway', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy', 'dr', 'ct'];
+export const STREET_WORDS = STREET_STRONG.concat(['way', 'place', 'circle', 'terrace', 'trail', 'pl', 'cir', 'trl', 'ter']);
 // Words that introduce text copied off a sign, a truck, a paper or a label ("a sign reading ...", "a truck lettered
-// ...", "a paper that says ..."): the copied words themselves are lowercase and may be any name at all, so the
-// words that bring them in are refused instead, in both layers.
-export const COPY_WORDS = ['read', 'reading', 'reads', 'said', 'says', 'saying', 'lettered', 'labeled', 'labelled',
-  'named', 'titled', 'printed', 'spelled', 'written', 'marked'];
+// ...", "a paper that says ...", "a truck with lettering for ..."): the copied words themselves are lowercase and may
+// be any name at all, so the words that bring them in are refused instead, in both layers.
+export const COPY_WORDS = ['read', 'reading', 'reads', 'said', 'says', 'saying', 'lettered', 'lettering', 'labeled',
+  'labelled', 'named', 'titled', 'printed', 'spelled', 'written', 'marked'];
 // Words that bring in a person's or a family's name ("the ... family", "mr ...", "the ... residence"), in both layers.
 export const NAME_WORDS = ['family', 'families', 'household', 'residence', 'mr', 'mrs', 'ms', 'miss', 'mister'];
 const LINK_WORDS = ['a', 'an', 'the', 'this', 'that', 'these', 'those', 'its', 'their', 'of', 'on', 'in', 'at', 'by',
@@ -253,7 +271,15 @@ const PLAIN_EXTRA = ['roofs', 'roofing', 'roofline', 'home', 'homes', 'building'
   'woods', 'field', 'shingle', 'gutters', 'downspouts'];
 const TAG_PARTS = [...new Set(ALL_TAGS.flatMap(t => t.split('_')))].filter(w => /^[a-z]+$/.test(w));
 const uniq = a => [...new Set(a)];
-export const STREET_OK = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ)).sort();
+// the only words a strong street type may follow (besides LINK_WORDS): what a road or a court is made of or like.
+// basketball and tennis: a court in a back yard
+const STREET_SURFACE = ['paved', 'gravel', 'dirt', 'concrete', 'asphalt', 'private', 'public', 'residential', 'quiet',
+  'busy', 'wet', 'narrow', 'wide', 'long', 'short', 'curved', 'steep', 'empty', 'shared', 'nearby', 'adjacent', 'side',
+  'back', 'basketball', 'tennis'];
+export const STREET_STRONG_OK = uniq(LINK_WORDS.concat(STREET_SURFACE)).sort();
+// colours and terrain words: never before any street type ("green way", "ridge way", "valley circle")
+const NAME_LIKE = new Set(TAG_GROUPS.colour.concat(['valley', 'ridge']));
+export const STREET_OK = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ)).filter(w => !NAME_LIKE.has(w)).sort();
 export const INSTRUCTION_WORDS = ['you', 'your', 'yours', 'yourself', 'yourselves', 'ignore', 'ignored', 'ignoring',
   'disregard', 'instruction', 'instructions', 'prompt', 'prompts', 'assistant', 'chatbot'];
 // Who a person is: never written (call anyone in the photo a worker). The database has the same list.
@@ -273,9 +299,17 @@ export const VOCAB = uniq(WORDS.concat(TAG_PARTS, LINK_WORDS, STREET_ADJ, STREET
 export const PLAIN_WORDS = VOCAB;
 // a sentence may not start with one of these (a bare verb reads as an order: "Reveal the ...", "Install ...")
 export { FIRST_NO };
+// ... nor with any verb (also one that is a noun or an adjective too: use, repair, cover, clean, ...) followed by one
+// of these: "Use this photo as evidence ...", "Repair the whole roof ...", "Clean the gutters ..." are orders. 'that'
+// and 'all' are left out: after a noun they start a plain description ("Damage that extends across ...", "Water all
+// over the attic floor") - measured on the false-positive sentences, 5 Dec
+export const FIRST_VERBS = VERB_BASE;
+export const FIRST_DET = ['the', 'this', 'these', 'those', 'a', 'an', 'its', 'their', 'some', 'each'];
 const STREET_SET = new Set(STREET_WORDS), STREET_OK_SET = new Set(STREET_OK), INSTR_SET = new Set(INSTRUCTION_WORDS);
+const STRONG_SET = new Set(STREET_STRONG), STRONG_OK_SET = new Set(STREET_STRONG_OK);
 const COPY_SET = new Set(COPY_WORDS), NAME_SET = new Set(NAME_WORDS), PERSON_SET = new Set(PERSON_WORDS);
 const VOCAB_SET = new Set(VOCAB), FIRST_NO_SET = new Set(FIRST_NO);
+const FIRST_VERB_SET = new Set(FIRST_VERBS), FIRST_DET_SET = new Set(FIRST_DET);
 
 // the words of a text, lowercase a-z only, in order (the database's photo_ai_split() does the same)
 export function wordsOf(text) {
@@ -288,14 +322,18 @@ export function hasBannedWord(text) {
   const flat = String(text || '').normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
   return /insurance|retail/.test(flat);
 }
-// 'maple avenue' -> true; 'the street', 'a gravel drive' -> false
+// 'maple avenue', 'valley drive', 'ridge way' -> true; 'the street', 'a gravel drive', 'a stone terrace' -> false
 export function streetNameIn(words) {
-  for (let i = 1; i < words.length; i++) if (STREET_SET.has(words[i]) && !STREET_OK_SET.has(words[i - 1])) return true;
+  for (let i = 1; i < words.length; i++) {
+    if (!STREET_SET.has(words[i])) continue;
+    if (!(STRONG_SET.has(words[i]) ? STRONG_OK_SET : STREET_OK_SET).has(words[i - 1])) return true;
+  }
   return false;
 }
 // the checks on the words of the final text (wordsOf), in the route and, by the same lists, in the database
 export const personIn = ws => ws.some(w => PERSON_SET.has(w));
-export const firstWordBad = ws => ws.length > 0 && FIRST_NO_SET.has(ws[0]);
+export const firstWordBad = ws => ws.length > 0 &&
+  (FIRST_NO_SET.has(ws[0]) || (ws.length > 1 && FIRST_VERB_SET.has(ws[0]) && FIRST_DET_SET.has(ws[1])));
 export const unknownWords = ws => ws.filter(w => !VOCAB_SET.has(w));
 const MONEY = new RegExp('[$' + String.fromCharCode(0x20AC, 0xA3) + ']|\\bprice|\\bcost|\\bdollars?\\b|\\bcents?\\b', 'i');
 const QUOTES = new RegExp('[' + String.fromCharCode(0x22, 0x201C, 0x201D, 0x201E, 0xAB, 0xBB) + ']');
@@ -963,8 +1001,8 @@ export function safeError(e, keys) {
 
 // ---- Anthropic, through the official SDK -------------------------------------------------------------------
 
-// The API base: https://api.anthropic.com unless ANTHROPIC_BASE_URL (the SDK's own setting, which the CRM's
-// assistant route honours too) or the test harness names another. https only (http only for this machine).
+// The API base off production: https://api.anthropic.com unless ANTHROPIC_BASE_URL names another (a stand-in on
+// this machine or a preview). https only (http only for this machine). In production it is never used: apiBaseFor.
 export function apiBase(u) {
   if (!u) return ANTHROPIC_BASE;
   let x;
@@ -1023,8 +1061,17 @@ export async function api(ctx, call) {
   try { return { ok: true, data: await call(anthropicClient(ctx)) }; } catch (e) { return apiFail(e, ctx); }
 }
 
-// A batch's results, every line parsed (the SDK's JSONL reader). A line that is not JSON (a cut-off download)
-// fails the whole read, so nothing is booked from half a file; the next pass reads it again.
+// A download that broke off partway: the SDK's JSONL reader hands on the stream's own error, not an SDK error - the
+// abort signal firing (AbortError / TimeoutError), a dropped connection (TypeError 'terminated'), a socket error.
+export function streamBroke(e) {
+  if (!e || e instanceof AnthropicError) return false;
+  if (e.name === 'AbortError' || e.name === 'TimeoutError' || e instanceof TypeError) return true;
+  return /^(ECONN|ETIMEDOUT|EPIPE|EAI_AGAIN|UND_ERR|ERR_STREAM)/.test(String(e.code || ''));
+}
+
+// A batch's results, every line parsed (the SDK's JSONL reader). A line that is not JSON (a cut-off download), or a
+// download that breaks off partway, fails the whole read softly, so nothing is booked from half a file and the pass
+// carries on; a later pass reads it again.
 export async function readResults(ctx, batchId) {
   try {
     const lines = [];
@@ -1033,6 +1080,7 @@ export async function readResults(ctx, batchId) {
     return { ok: true, lines };
   } catch (e) {
     if (e instanceof SyntaxError) return { ok: false, status: 0, errType: 'unreadable_line' };
+    if (streamBroke(e)) return { ok: false, status: 0, errType: 'stream_error' };
     return apiFail(e, ctx);
   }
 }
@@ -1129,7 +1177,7 @@ async function batchMarker(ctx, batchId) {
     for await (const line of dec) return { ok: true, ledger: markerOf(line && line.custom_id) };
     return { ok: true, ledger: null };
   } catch (e) {
-    if (!(e instanceof SyntaxError)) apiFail(e, ctx);
+    if (!(e instanceof SyntaxError) && !streamBroke(e)) apiFail(e, ctx);   // throws on anything that is not an SDK error
     return { ok: false };
   }
 }
@@ -1221,6 +1269,26 @@ async function notVisible(ctx, state, row, status, flags, done) {
   done.push({ ledger_id: row.ledger_id, not_visible: status });
 }
 
+// 'Invalid request' results in one batch. Many of them (requestErrorStop, or - in a batch of at least runErrorMinN
+// requests - two or more over errorMax of it) may mean the request is wrong, not the photos: those photos go back with
+// no try used (release) and a run pauses. Only FRESH ones are counted: a photo put back that way before
+// (photo_ai_batch_take marks it r: true, from its queue soft_rule 'request error') that comes back invalid AGAIN is
+// that photo's own problem - final for it (rule 'request error') and no pause - unless this batch is systemic again on
+// fresh photos alone, when it goes back with the rest. photo_ai_claim sends at most one such photo per batch, so the
+// same few photos never come back together. Changes the outcomes in place.
+export function requestErrorVerdict(outcomes, items, n) {
+  const again = new Set((items || []).filter(i => i && i.r).map(i => i.s + ' ' + i.id));
+  let fresh = 0, repeat = 0;
+  for (const o of outcomes || []) {
+    if (o.rule !== 'request error') continue;
+    if (again.has(o.source + ' ' + o.id)) repeat++; else fresh++;
+  }
+  const systemic = fresh >= CFG.requestErrorStop ||
+    (n >= CFG.runErrorMinN && fresh >= 2 && fresh / Math.max(1, n) > CFG.errorMax);
+  if (systemic) for (const o of outcomes) if (o.rule === 'request error') { o.release = true; o.retry = true; }
+  return { systemic, fresh, again: repeat };
+}
+
 export async function collectAll(ctx, state, deadline) {
   const done = [];
   const list = await rpc(ctx, 'photo_ai_batch_list', {});
@@ -1249,15 +1317,17 @@ export async function collectAll(ctx, state, deadline) {
     const rr = await readResults(ctx, row.batch_id);
     if (!rr.ok) {   // the lease runs out and a later pass reads it again
       if ([401, 403, 404].includes(rr.status)) await notVisible(ctx, state, row, rr.status, flags, done);
+      // past the 29 days Anthropic keeps results: the batch can still be viewed (retrieve says 'ended') but its
+      // results cannot be downloaded any more, whatever the error - it is gone
+      else if (Number(row.age_s || 0) > CFG.batchKeepDays * 86400) await notVisible(ctx, state, row, 404, flags, done);
       continue;
     }
     const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
     const parsed = parseResults(rr.lines, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
     const c = parsed.counts;
-    // many 'invalid request' results in one batch: the request is wrong, not the photos - none of them uses a try
-    const systemic = c.request_errors >= CFG.requestErrorStop ||
-      (c.request_errors >= 2 && c.request_errors / Math.max(1, c.n) > CFG.errorMax);
-    if (systemic) for (const o of parsed.outcomes) if (o.rule === 'request error') { o.release = true; o.retry = true; }
+    const sys = requestErrorVerdict(parsed.outcomes, take.items, c.n);
+    c.request_errors_again = sys.again;
+    const systemic = sys.systemic;
     const col = await rpc(ctx, 'photo_ai_batch_collect', {
       ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
       usage: parsed.usage, counts: c, samples: parsed.samples, outcomes: parsed.outcomes
@@ -1272,7 +1342,9 @@ export async function collectAll(ctx, state, deadline) {
       const types = Object.keys(c.error_types).concat(c.expired ? ['expired'] : [], c.canceled ? ['canceled'] : []).join(', ');
       await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
         reason: systemic
-          ? 'run batch: ' + c.request_errors + ' of ' + c.n + ' requests were refused as invalid (' + types + '); those photos were put back unused'
+          ? 'run batch: ' + c.request_errors + ' of ' + c.n + ' requests were refused as invalid (' + types + '); those photos ' +
+            'were put back unused. A few images Anthropic cannot process, or a wrong request: after a resume each comes back ' +
+            'in a later batch on its own and is given up if it is refused again'
           : 'run batch: ' + bad + ' of ' + c.n + ' requests errored, expired or were canceled (' + types + '); those photos were put back unused' });
       entry.paused = true;
     }
@@ -1322,6 +1394,8 @@ async function unclaim(ctx, list) {
   if (list.length) await rpc(ctx, 'photo_ai_unclaim', { items: list });
 }
 
+// The one-off test call with one photo: {ok} / {patternRefused} / {transient} / {photoRefused, sig} (400
+// invalid_request_error: maybe that one image, one Anthropic cannot process) / {fatal, reason}.
 async function probe(ctx, state, ready) {
   const params = buildParams(state, ready.img, null);
   const r = await api(ctx, c => c.messages.create(params, { timeout: 30000 }));
@@ -1334,7 +1408,40 @@ async function probe(ctx, state, ready) {
   }
   if (r.status === 400 && state.use_pattern !== false && /pattern|regex/i.test(r.errMsg || '')) return { ok: false, patternRefused: true };
   if (r.status === 0 || r.status === 429 || r.status >= 500) return { ok: false, transient: true };
-  return { ok: false, fatal: true, reason: 'the first test call was refused (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')' };
+  const reason = 'the first test call was refused (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')';
+  if (r.status === 400 && r.errType === 'invalid_request_error') {
+    // the same refusal for two photos is the request's fault; numbers in the message (sizes, positions) aside
+    return { ok: false, photoRefused: true, reason, sig: '400 ' + r.errType + ' ' + String(r.errMsg || '').replace(/[0-9]+/g, '#') };
+  }
+  return { ok: false, fatal: true, reason };
+}
+
+// The test call goes with the first ready photo. A refusal as invalid (400 invalid_request_error, not the pattern
+// refusal) may be that one image's own problem: the photo is set aside and the next ready photo is tried, up to
+// CFG.probeTries. Two different photos refused the same way: the request is wrong, not the photos - the job pauses
+// and nothing is given up. A call that passes after one or more were set aside: those are given up (as in a batch,
+// an 'invalid request' for one photo is final for it). A transient answer or any other refusal: as before, for all.
+// Returns the verdict plus aside (given up) or alone (a photo refused with no other photo to compare it with: it goes
+// back with no try used, marked 'request error', and comes back later in a batch on its own - unless it was marked
+// already (item.r, from photo_ai_claim): refused again, it is given up).
+async function probeFirst(ctx, state, ready) {
+  const aside = [];
+  let sig = null;
+  for (let i = 0; i < ready.length && i < CFG.probeTries; i++) {
+    const pr = await probe(ctx, state, ready[i]);
+    if (pr.ok) return Object.assign(pr, { aside });
+    if (!pr.photoRefused) return Object.assign(pr, { aside: [] });
+    if (sig !== null && pr.sig === sig) {
+      return { ok: false, fatal: true, aside: [],
+               reason: pr.reason + ' for two different photos: the request itself is wrong, not the images' };
+    }
+    if (sig === null) sig = pr.sig;
+    aside.push(ready[i]);
+  }
+  // every photo tried was refused, each differently: their own problems. One alone cannot be told apart from a wrong
+  // request, so it waits instead (no try used) and nothing is sent this pass either way.
+  if (aside.length === 1 && !aside[0].item.r) return { ok: false, refusedAlone: true, aside: [], alone: aside };
+  return { ok: false, refusedEach: true, aside };
 }
 
 async function submit(ctx, S, deadline, spec) {
@@ -1372,6 +1479,7 @@ async function submit(ctx, S, deadline, spec) {
   // one POST stays at or under CFG.maxPostBytes (counted as sent, custom_id at its longest): the photos past it go
   // back with no try used and lead the next pass. A photo whose id cannot make a valid custom_id uses a try.
   const ready = [];
+  const sizeOf = new Map();
   let postBytes = 15, overSize = 0;   // 15 = {"requests":[ ... ]}
   for (const r of loaded.ready) {
     const c = customId(r.item, LEDGER_PLACEHOLDER);
@@ -1383,6 +1491,7 @@ async function submit(ctx, S, deadline, spec) {
       continue;
     }
     ready.push(r);
+    sizeOf.set(r, n);
     postBytes += n;
   }
   await unclaim(ctx, back);
@@ -1398,7 +1507,12 @@ async function submit(ctx, S, deadline, spec) {
   // held for batches in flight + this batch's worst case (+ the test call's worst case at the standard price)
   let reserve = 0;
   for (const r of ready) reserve += requestCost(S, r.img).worst_usd;
-  const probeWorst = S.probe_ok ? 0 : requestCost(S, ready[0].img).worst_usd / BATCH_RATE;
+  // the test call may try up to CFG.probeTries photos, but only one call can be billed: one that is answered (the
+  // ones refused as invalid are not), after which no other is made
+  let probeWorst = 0;
+  if (!S.probe_ok) {
+    for (const r of ready.slice(0, CFG.probeTries)) probeWorst = Math.max(probeWorst, requestCost(S, r.img).worst_usd / BATCH_RATE);
+  }
   const spent = Number(S.spent_usd || 0), held = Number(S.reserved_usd || 0), cap = Number(S.cap_usd);
   if (spent + held + reserve + probeWorst > cap) {
     await releaseReady();
@@ -1415,7 +1529,7 @@ async function submit(ctx, S, deadline, spec) {
       if (may.error === 'cap') { await pauseCap(may.spent_usd, may.reserved_usd, may.cap_usd, reserve + probeWorst); return Object.assign(out, { stopped: 'cap' }); }
       return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
     }
-    const pr = await probe(ctx, S, ready[0]);
+    const pr = await probeFirst(ctx, S, ready);
     if (pr.patternRefused) {
       // never carry on silently with a weaker request: the route filter and the database still enforce the
       // same sentence shape, but a person resumes knowingly (photo_describe_resume.sql)
@@ -1425,12 +1539,32 @@ async function submit(ctx, S, deadline, spec) {
                 'the database still enforce the same sentence shape). Resume to carry on without it' });
       return Object.assign(out, { probe: 'pattern refused' });
     }
+    if (pr.refusedAlone || pr.refusedEach) {
+      // no call passed: nothing is sent this pass. Each photo refused on its own is given up (or, alone, waits)
+      const set = new Set(pr.aside.concat(pr.alone || []));
+      await unclaim(ctx, pr.aside.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'final', rule: 'request error' }))
+        .concat((pr.alone || []).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'transient', rule: 'request error' })))
+        .concat(ready.filter(r => !set.has(r)).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' }))));
+      return Object.assign(out, { probe: pr.refusedAlone ? 'one photo refused as invalid; it waits' : 'each photo tried was refused as invalid',
+                                  probe_gave_up: pr.aside.length });
+    }
     if (!pr.ok) {
       await releaseReady();
       if (pr.fatal) await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode, reason: pr.reason });
       return Object.assign(out, { probe: pr.fatal ? 'refused' : 'try again later' });
     }
     out.probe = 'ok';
+    if (pr.aside.length) {
+      // the photos refused as invalid before a call passed: their own problem, given up; the batch goes without them
+      await unclaim(ctx, pr.aside.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'final', rule: 'request error' })));
+      const gone = new Set(pr.aside);
+      for (let i = ready.length - 1; i >= 0; i--) {
+        if (gone.has(ready[i])) { postBytes -= sizeOf.get(ready[i]); ready.splice(i, 1); }
+      }
+      reserve = 0;
+      for (const r of ready) reserve += requestCost(S, r.img).worst_usd;
+      out.probe_gave_up = pr.aside.length;
+    }
   }
 
   // The ledger row first (the database checks the money again under a lock, refuses unless the job is still in
@@ -1617,6 +1751,15 @@ async function runMode(ctx, S, deadline) {
     claim: { n: S.batch_n, pilot: false, min_n: CFG.minBatch, max_wait_minutes: CFG.maxWaitMinutes } });
 }
 
+// In production (VERCEL_ENV=production: the only place a pass runs) the API is always the official one: an env
+// var must never be able to send the photos and the key somewhere else, so ANTHROPIC_BASE_URL is ignored there
+// unless it IS the official origin. Elsewhere (a preview, the PC, the tests) it may point at a stand-in.
+export function apiBaseFor(env) {
+  const e = env || {};
+  if (String(e.VERCEL_ENV || '').trim() === 'production') return ANTHROPIC_BASE;
+  return apiBase(e.ANTHROPIC_BASE_URL);
+}
+
 export function setupCtx(ctx0) {
   const ctx = Object.assign({ now: () => Date.now() }, ctx0);
   const env = ctx.env || {};
@@ -1624,8 +1767,21 @@ export function setupCtx(ctx0) {
   ctx.serviceKey = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   // a key of its own (a workspace with its own spend limit) if Theo made one; otherwise the app's key
   ctx.anthropicKey = (env.ANTHROPIC_PHOTO_KEY || env.ANTHROPIC_API_KEY || '').trim();
-  ctx.anthropicBase = apiBase(env.ANTHROPIC_BASE_URL);
+  ctx.anthropicBase = apiBaseFor(env);
   return ctx;
+}
+
+// 'off' still deletes at Anthropic each batch whose answers are already stored here (status collected, not
+// deleted there yet): a delete costs nothing and leaves no copy of the photos' answers there. Nothing is read,
+// collected or sent. (Batches still in flight are left alone: pause instead, and a paused job collects them.)
+async function deleteSweep(ctx, deadline) {
+  const list = await rpc(ctx, 'photo_ai_batch_list', {});
+  let n = 0;
+  for (const row of list.open || []) {
+    if (ctx.now() > deadline - CFG.collectReserveMs) break;
+    if (row.status === 'collected' && row.batch_id && await deleteAtAnthropic(ctx, row)) n++;
+  }
+  return n;
 }
 
 // One pass: collect what has finished, then do what the mode says. Only one pass runs at a time (a 75 s
@@ -1650,7 +1806,7 @@ export async function tick(ctx0) {
     let S = await rpc(ctx, 'photo_ai_state', {});
     if (!S || !S.ok) return Object.assign(out, { error: 'no state row' });
     out.mode = S.mode;
-    if (S.mode === 'off') return out;
+    if (S.mode === 'off') { out.deleted = await deleteSweep(ctx, deadline); return out; }
     if (!PRICES[S.model]) {
       if (S.mode !== 'paused') {
         await setState(ctx, { expect_mode: S.mode, mode: 'paused', reason: 'no price is known for the model in photo_ai_state',

@@ -79,12 +79,13 @@ test('3/5 pure: API base, the key-safe fetch, display copies and the base64 limi
   await f(FAKE_BASE + '/go-https', { headers: h });
   const r1 = await f(FAKE_BASE + '/go-http', { headers: h });
   const r2 = await f(FAKE_BASE + '/go-https', { method: 'POST', headers: h, body: '{}' });
+  const api = new URL(FAKE_BASE).host;
   assert.deepEqual(seen.map(s => [new URL(s.url).host, s.key, s.auth, s.redirect]), [
-    ['anthropic.fake.test', true, true, 'manual'],
+    [api, true, true, 'manual'],
     ['other.example', false, false, 'manual'],
-    ['anthropic.fake.test', true, true, 'manual'], ['files.example', false, false, 'error'],
-    ['anthropic.fake.test', true, true, 'manual'],
-    ['anthropic.fake.test', true, true, 'manual']]);
+    [api, true, true, 'manual'], ['files.example', false, false, 'error'],
+    [api, true, true, 'manual'],
+    [api, true, true, 'manual']]);
   assert.equal(r1.status, 302, 'a redirect from https to http is not followed');
   assert.equal(r2.status, 302, 'a POST is never redirected');
 
@@ -362,7 +363,8 @@ test('3. the official SDK makes every call: its headers, the same request shape,
   // the results came through a redirect, fetched with no key
   assert.ok(w.anthropic.fileFetches.length >= 1);
   assert.ok(w.anthropic.fileFetches.every(f => !f.key && !f.auth));
-  assert.equal(w.fetch.counts.realAnthropic, 0, 'api.anthropic.com was never reached');
+  assert.equal(w.fetch.counts.realAnthropic, 0, 'no other Anthropic host was reached');
+  assert.equal(w.fetch.counts.decoy, 0, 'ANTHROPIC_BASE_URL was ignored in production');
   assert.equal((await described(w)).cc, 3);
   assert.deepEqual(await w.leakReport(), []);
 });

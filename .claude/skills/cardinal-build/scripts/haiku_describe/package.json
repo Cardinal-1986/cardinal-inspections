@@ -5,7 +5,7 @@
   "description": "Gate for api/photo-describe.js (Claude Haiku photo descriptions): a stand-in Postgres, a fake Anthropic and fake data only. Sends nothing anywhere.",
   "scripts": {
     "gen": "node sql/gen.mjs",
-    "test": "node --test --test-reporter=spec --test-concurrency=1 tests/filter.test.mjs tests/strip.test.mjs tests/drift.test.mjs tests/sql.test.mjs tests/engine.test.mjs tests/round2.test.mjs tests/round3.test.mjs tests/round4.test.mjs tests/cli.test.mjs tests/route.test.mjs"
+    "test": "node --test --test-reporter=spec --test-concurrency=1 tests/filter.test.mjs tests/strip.test.mjs tests/drift.test.mjs tests/sql.test.mjs tests/engine.test.mjs tests/round2.test.mjs tests/round3.test.mjs tests/round4.test.mjs tests/round5.test.mjs tests/cli.test.mjs tests/route.test.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.117.1",

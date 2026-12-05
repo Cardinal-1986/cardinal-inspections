@@ -1,7 +1,8 @@
 // fakes.mjs - a fake Anthropic (Message Batches + Messages), a fake CompanyCam CDN and fake Supabase storage,
 // plus PostgREST RPC routed into PGlite. Nothing here touches the network: the job's Anthropic calls are made by
-// the real SDK (@anthropic-ai/sdk), pointed at FAKE_BASE through ANTHROPIC_BASE_URL, and given the job's fetch,
-// which is the makeFetch() below.
+// the real SDK (@anthropic-ai/sdk) at the official origin (in production the job ignores ANTHROPIC_BASE_URL), and
+// given the job's fetch, which is the makeFetch() below: it answers https://api.anthropic.com itself, in process.
+// ENV sets ANTHROPIC_BASE_URL to a decoy host, and reaching it is reported as a leak.
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXTURES, WT } from './paths.mjs';
@@ -9,11 +10,12 @@ import { SUPABASE_URL } from './db.mjs';
 
 const E = await import(WT + '/api/_describe.js');
 
-export const FAKE_BASE = 'https://anthropic.fake.test';
+export const FAKE_BASE = 'https://api.anthropic.com';   // answered by the fake below, never the network
+export const DECOY_HOST = 'gateway.decoy.test';          // ENV's ANTHROPIC_BASE_URL: production must not follow it
 export const FILES_HOST = 'files.fake.test';           // where a redirected results download lands
 export const KEYS = { service: 'svc-test-key-DO-NOT-LEAK', anthropic: 'sk-ant-test-key-DO-NOT-LEAK' };
 export const ENV = { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: KEYS.service, ANTHROPIC_API_KEY: KEYS.anthropic,
-                     ANTHROPIC_BASE_URL: FAKE_BASE, VERCEL_ENV: 'production' };
+                     ANTHROPIC_BASE_URL: 'https://' + DECOY_HOST, VERCEL_ENV: 'production' };
 
 const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: Object.assign({ 'content-type': 'application/json' }, headers) });
 const apiErr = (status, type, message) => json({ type: 'error', error: { type, message: message || type } }, status);
@@ -203,16 +205,21 @@ export function fixture(name) { return fs.readFileSync(path.join(FIXTURES, name)
 // cdn: Map pathname -> Buffer | status number. storage: Map path -> Buffer | status. rpcFaults: { fn: count }.
 // rpcBodies: { fn: [ {status, body} ] } - a reply PostgREST could give, used once each, in order.
 export function makeFetch({ db, anthropic, cdn = new Map(), storage = new Map(), rpcFaults = {}, rpcBodies = {}, log = [] }) {
-  const counts = { rpc: {}, cdn: 0, storage: 0, realAnthropic: 0 };
+  const counts = { rpc: {}, cdn: 0, storage: 0, realAnthropic: 0, decoy: 0 };
   async function f(url, init = {}) {
     const u = new URL(url);
     log.push(((init && init.method) || 'GET') + ' ' + u.host);
     if (u.origin === FAKE_BASE) return anthropic.handle(url, init);
     if (u.host === FILES_HOST) return anthropic.handleFile(url, init);
-    if (/(^|\.)anthropic\.com$/.test(u.hostname)) {
+    if (u.hostname === DECOY_HOST) {
+      counts.decoy++;
+      anthropic.leaks.push('ANTHROPIC_BASE_URL was followed: ' + u.hostname);
+      return new Response('decoy reached', { status: 599 });
+    }
+    if (/(^|\.)anthropic\.com$/.test(u.hostname)) {   // any other Anthropic host (or plain http)
       counts.realAnthropic++;
-      anthropic.leaks.push('the real Anthropic host was reached: ' + u.hostname);
-      return new Response('real Anthropic host reached', { status: 599 });
+      anthropic.leaks.push('an unexpected Anthropic host was reached: ' + u.origin);
+      return new Response('unexpected Anthropic host reached', { status: 599 });
     }
     if (u.origin === SUPABASE_URL && u.pathname.startsWith('/rest/v1/rpc/')) {
       const name = u.pathname.slice('/rest/v1/rpc/'.length);

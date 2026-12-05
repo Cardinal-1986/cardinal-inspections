@@ -28,10 +28,11 @@ Pillow) for the pixel-for-pixel check.
 
 What the tests run against:
 - a stand-in Postgres (PGlite) carrying the real setup SQL from `sql/`;
-- the real `@anthropic-ai/sdk`, pointed through `ANTHROPIC_BASE_URL` at an in-process fake Anthropic API
-  (`tests/lib/fakes.mjs`), with a fake CompanyCam CDN and fake Supabase storage;
+- the real `@anthropic-ai/sdk` at `https://api.anthropic.com`, which the job's own fetch answers in process with a
+  fake Anthropic API (`tests/lib/fakes.mjs`), with a fake CompanyCam CDN and fake Supabase storage. In production the
+  job ignores `ANTHROPIC_BASE_URL`; the tests set it to a decoy host, and reaching that host is recorded as a failure;
 - the global `fetch` switched off (`tests/lib/harness.mjs`), so nothing can leave the machine. A request to any
-  `anthropic.com` host is recorded as a failure.
+  other `anthropic.com` host is recorded as a failure.
 
 The repo keeps no `node_modules`, so `api/_describe.js`'s `import '@anthropic-ai/sdk'` is resolved from this
 folder's `node_modules` by a small resolve hook (`tests/lib/sdk_resolve.mjs`, registered by `tests/lib/paths.mjs`).

@@ -329,6 +329,13 @@ test('undo: level 1 takes the descriptions back and restores the Gemini captions
   assert.equal((await db.query(`select count(*)::int n from public.project_photos where ai_description is not null`)).rows[0].n, 0);
   assert.equal((await db.query(`select mode from public.photo_ai_state`)).rows[0].mode, 'off');
 
+  // the batch is still at Anthropic (collected, not deleted there yet): undo_remove refuses and names it, so its
+  // id is never lost; once deleted (the paused job's next pass does it) it goes through
+  await assert.rejects(execNotices(db, sqlFile('photo_describe_undo_remove.sql')),
+    e => /batches still at Anthropic, not deleted there yet: msgbatch_test[0-9]+ \(ledger [0-9]+, collected\)/.test(e.message));
+  await db.exec('rollback');   // the file's own transaction stopped at the refusal
+  assert.equal((await db.query(`select count(*)::int n from public.photo_ai_batches`)).rows[0].n > 0, true, 'nothing was removed');
+  await svc(db, 'photo_ai_batch_deleted', { ledger_id: f.ledger });
   const n2 = await execNotices(db, sqlFile('photo_describe_undo_remove.sql'));
   say('undo level 2:', n2.join(' | '));
   assert.ok(n2.includes('undo_remove checks passed'));

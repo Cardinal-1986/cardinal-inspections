@@ -52,8 +52,10 @@ function wordList(name, words) {
   return out.join(',\n      ');
 }
 const WORD_LISTS = { W_STREET: engine.STREET_WORDS, W_STREET_OK: engine.STREET_OK,
+                     W_STREET_STRONG: engine.STREET_STRONG, W_STREET_STRONG_OK: engine.STREET_STRONG_OK,
                      W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_VOCAB: engine.VOCAB,
                      W_COPY: engine.COPY_WORDS, W_NAME: engine.NAME_WORDS, W_FIRST_NO: engine.FIRST_NO,
+                     W_FIRST_VERB: engine.FIRST_VERBS, W_FIRST_DET: engine.FIRST_DET,
                      W_PERSON: engine.PERSON_WORDS, W_NUMBER_PART: engine.NUMBER_PARTS, W_NUMBER_LONG: engine.NUMBER_LONG };
 
 // the lists must not let through what another one refuses (the route builds VOCAB that way; this checks it)

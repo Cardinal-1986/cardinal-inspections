@@ -219,7 +219,7 @@ const REFUSED = [
   ['A roof with fourty nails near the ridge.', 'number word'],
   ['A trillion granules in the gutter.', 'number word'],
   ['A roof with s-e-v-e-n vents near the ridge.', 'number word'],
-  ['A roof with se ven vents near the ridge.', 'unknown word'],
+  ['A roof with se ven vents near the ridge.', 'number word'],   // two neighbouring runs joined (round 5)
   ['A roof with seventeen vents near the ridge.', 'number word'],
   ['A ninth vent near the ridge of a grey roof.', 'number word']
 ];
@@ -278,6 +278,13 @@ test('F6. the database gets the same lists as the route (generated), and the CHE
   assert.deepEqual(await words('number_long'), E.NUMBER_LONG);
   assert.deepEqual(await words('person'), E.PERSON_WORDS);
   assert.deepEqual(await words('first_no'), E.FIRST_NO);
+  assert.deepEqual(await words('first_verb'), E.FIRST_VERBS);
+  assert.deepEqual(await words('first_det'), E.FIRST_DET);
+  assert.deepEqual(await words('street'), E.STREET_WORDS);
+  assert.deepEqual(await words('street_ok'), E.STREET_OK);
+  assert.deepEqual(await words('street_strong'), E.STREET_STRONG);
+  assert.deepEqual(await words('street_strong_ok'), E.STREET_STRONG_OK);
+  assert.deepEqual(await words('copy'), E.COPY_WORDS);
   assert.deepEqual(await words('vocab'), E.VOCAB);
   assert.ok(E.NUMBER_PARTS.includes('fourty') && E.NUMBER_PARTS.includes('trillion'));
   const con = (await db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname = 'companycam_photos_ai_text_words'`)).rows[0].d;

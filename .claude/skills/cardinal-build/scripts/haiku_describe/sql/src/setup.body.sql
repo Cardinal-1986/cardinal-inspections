@@ -69,6 +69,8 @@ comment on column public.companycam_photos.ai_model is
 --    (ai_model null) are not in that sentence shape; all 107 pass every other rule here (measured 5 Dec).
 do $rules$
 begin
+  -- the tag clause refuses a NULL element too: array_to_string() skips a NULL, so '{roof,NULL}' would pass the
+  -- pattern alone (section 10 checks that the CHECK in place has this clause)
   if not exists (select 1 from pg_constraint where conname = 'project_photos_ai_text_rules'
                    and conrelid = 'public.project_photos'::regclass) then
     alter table public.project_photos add constraint project_photos_ai_text_rules check (
@@ -81,6 +83,7 @@ begin
          and (ai_model is null or ai_description ~ '^[A-Z][a-z ,''-]*[.]$')))
       and (ai_tags is null or (
          cardinality(ai_tags) <= 12
+         and array_position(ai_tags, null) is null
          and array_to_string(ai_tags, ',') ~ '^([a-z][a-z_]*(,[a-z][a-z_]*)*)?$'))) not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'companycam_photos_ai_text_rules'
@@ -95,6 +98,7 @@ begin
          and (ai_model is null or ai_description ~ '^[A-Z][a-z ,''-]*[.]$')))
       and (ai_tags is null or (
          cardinality(ai_tags) <= 12
+         and array_position(ai_tags, null) is null
          and array_to_string(ai_tags, ',') ~ '^([a-z][a-z_]*(,[a-z][a-z_]*)*)?$'))) not valid;
   end if;
 end
@@ -260,11 +264,13 @@ revoke all on public.photo_ai_state, public.photo_ai_batches, public.photo_ai_qu
 revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authenticated;
 
 -- 7. the work list: photos with no description yet that are not in flight, not waiting out a soft failure
---    (not_before), and have not used both tries
+--    (not_before), and have not used both tries. marked: put back after a batch with many 'invalid request'
+--    results (soft_rule 'request error'): photo_ai_claim takes at most one such photo per batch
 create or replace view public.photo_ai_work with (security_invoker = true) as
   select 'pp'::text as source, p.id::text as photo_id, p.project_id::text as project_key,
          p.created_at as arrived_at, p.created_at as order_at,
-         coalesce(q.attempts, 0)::int as attempts, q.last_rule
+         coalesce(q.attempts, 0)::int as attempts, q.last_rule,
+         coalesce(q.soft_rule = 'request error', false) as marked
     from public.project_photos p
     left join public.photo_ai_queue q on q.source = 'pp' and q.photo_id = p.id::text
    where p.ai_model is null
@@ -274,7 +280,7 @@ create or replace view public.photo_ai_work with (security_invoker = true) as
           and not (q.status in ('claimed', 'sending', 'submitted') and q.lease_until > now())))
   union all
   select 'cc'::text, c.id, c.project_id, c.synced_at, c.captured_at,
-         coalesce(q.attempts, 0)::int, q.last_rule
+         coalesce(q.attempts, 0)::int, q.last_rule, coalesce(q.soft_rule = 'request error', false)
     from public.companycam_photos c
     left join public.photo_ai_queue q on q.source = 'cc' and q.photo_id = c.id
    where c.ai_model is null and c.preview_url is not null
@@ -285,9 +291,10 @@ revoke all on public.photo_ai_work from public, anon, authenticated;
 
 -- 8. functions. Each RPC takes one jsonb argument (p) and returns jsonb.
 
--- the word lists the text rules use, generated from api/_describe.js (STREET_WORDS, STREET_OK,
--- INSTRUCTION_WORDS, VOCAB - the plain words a description may use, from api/_describe_words.js - COPY_WORDS,
--- NAME_WORDS, FIRST_NO, PERSON_WORDS, NUMBER_PARTS, NUMBER_LONG) so the route and the database apply the same lists
+-- the word lists the text rules use, generated from api/_describe.js (STREET_WORDS, STREET_OK, STREET_STRONG,
+-- STREET_STRONG_OK, INSTRUCTION_WORDS, VOCAB - the plain words a description may use, from api/_describe_words.js -
+-- COPY_WORDS, NAME_WORDS, FIRST_NO, FIRST_VERBS, FIRST_DET, PERSON_WORDS, NUMBER_PARTS, NUMBER_LONG) so the route
+-- and the database apply the same lists
 create or replace function public.photo_ai_words(p_kind text)
 returns text[]
 language sql
@@ -300,6 +307,12 @@ as $fn$
     ]::text[]
     when 'street_ok' then array[
       --@@W_STREET_OK@@
+    ]::text[]
+    when 'street_strong' then array[
+      --@@W_STREET_STRONG@@
+    ]::text[]
+    when 'street_strong_ok' then array[
+      --@@W_STREET_STRONG_OK@@
     ]::text[]
     when 'instruction' then array[
       --@@W_INSTRUCTION@@
@@ -315,6 +328,12 @@ as $fn$
     ]::text[]
     when 'first_no' then array[
       --@@W_FIRST_NO@@
+    ]::text[]
+    when 'first_verb' then array[
+      --@@W_FIRST_VERB@@
+    ]::text[]
+    when 'first_det' then array[
+      --@@W_FIRST_DET@@
     ]::text[]
     when 'person' then array[
       --@@W_PERSON@@
@@ -434,9 +453,15 @@ begin
   if t ~ '[0-9]' then return 'digits'; end if;
   if lower(regexp_replace(t, '[^A-Za-z]', '', 'g')) ~ '(insurance|retail)' then return 'banned word'; end if;
   -- a word made of number parts or holding a long one; also each run between spaces and stops read joined up
+  -- ('s-e-v-e-n'), and each two neighbouring runs joined ('s even')
   if exists (select 1 from unnest(regexp_split_to_array(lower(t), '[^a-z]+')) as x where x ~ v_num or x ~ v_long)
      or exists (select 1 from unnest(regexp_split_to_array(lower(t), '[[:space:],.!?;:]+')) as x
-                 where regexp_replace(x, '[^a-z]+', '', 'g') ~ v_num) then
+                 where regexp_replace(x, '[^a-z]+', '', 'g') ~ v_num)
+     or exists (select 1 from (select r.x, lead(r.x) over (order by r.i) as y
+                                 from (select regexp_replace(u.x, '[^a-z]+', '', 'g') as x, u.i
+                                         from unnest(regexp_split_to_array(lower(t), '[[:space:],.!?;:]+')) with ordinality as u(x, i)) r
+                                where r.x <> '') j
+                 where j.y is not null and j.x || j.y ~ v_num) then
     return 'number word';
   end if;
   w := public.photo_ai_split(t);
@@ -445,14 +470,23 @@ begin
   if length(t) < 3 then return 'too short'; end if;
   if length(t) > 220 or coalesce(array_length(regexp_split_to_array(t, ' '), 1), 0) > 30 then return 'too long'; end if;
   if w && public.photo_ai_words('instruction') then return 'instruction'; end if;
+  -- a strong street type (street, road, drive, court, ...) may follow only a linking or a surface word
+  -- (street_strong_ok); way, place, circle, terrace and trail the wider street_ok list
   if exists (select 1 from generate_subscripts(w, 1) as i
               where i > 1 and w[i] = any(public.photo_ai_words('street'))
-                and not (w[i - 1] = any(public.photo_ai_words('street_ok')))) then
+                and not (w[i - 1] = any(case when w[i] = any(public.photo_ai_words('street_strong'))
+                                             then public.photo_ai_words('street_strong_ok')
+                                             else public.photo_ai_words('street_ok') end))) then
     return 'street name';
   end if;
   if w && public.photo_ai_words('copy') then return 'copied text'; end if;
   if w && public.photo_ai_words('name') then return 'name'; end if;
-  if w[1] = any(public.photo_ai_words('first_no')) then return 'first word'; end if;
+  -- a bare verb first, or any verb first followed by a determiner ('Use this photo ...', 'Repair the roof ...')
+  if w[1] = any(public.photo_ai_words('first_no'))
+     or (cardinality(w) > 1 and w[1] = any(public.photo_ai_words('first_verb'))
+         and w[2] = any(public.photo_ai_words('first_det'))) then
+    return 'first word';
+  end if;
   if exists (select unnest(w) except select unnest(public.photo_ai_words('vocab'))) then return 'unknown word'; end if;
   if p_tags is not null then
     if cardinality(p_tags) > 12 then return 'too many tags'; end if;
@@ -586,6 +620,8 @@ declare
   v_oldest timestamptz;
   v_pp     jsonb;
   v_cc     jsonb;
+  v_one    jsonb;
+  v_room   int;
   v_pick   jsonb;
   v_got    jsonb;
   v_out    jsonb;
@@ -598,36 +634,45 @@ begin
     end if;
   end if;
 
+  -- at most ONE photo per batch that was put back after a batch with many 'invalid request' results (marked), and
+  -- it goes last (the one-off test call uses the first): a few images Anthropic cannot process never come back
+  -- together, and each is given up if it is refused again (api/_describe.js requestErrorVerdict)
+  select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
+                  'last_rule', y.last_rule)), '[]'::jsonb) into v_one
+    from (select w.* from public.photo_ai_work w where w.marked
+           order by w.attempts, w.order_at desc nulls last, w.source, w.photo_id limit 1) y;
+  v_room := greatest(v_n - jsonb_array_length(v_one), 0);
   if v_pilot then
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.attempts, y.h), '[]'::jsonb) into v_pp
       from (select z.* from (select distinct on (w.project_key) w.*, md5(w.photo_id) as h
-                               from public.photo_ai_work w where w.source = 'pp'
+                               from public.photo_ai_work w where w.source = 'pp' and not w.marked
                               order by w.project_key, w.attempts, md5(w.photo_id)) z
-             order by z.attempts, z.h limit least(30, v_n)) y;
+             order by z.attempts, z.h limit least(30, v_room)) y;
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.attempts, y.h), '[]'::jsonb) into v_cc
       from (select z.* from (select distinct on (w.project_key) w.*, md5(w.photo_id) as h
-                               from public.photo_ai_work w where w.source = 'cc'
+                               from public.photo_ai_work w where w.source = 'cc' and not w.marked
                               order by w.project_key, w.attempts, md5(w.photo_id)) z
-             order by z.attempts, z.h limit greatest(v_n - jsonb_array_length(v_pp), 0)) y;
+             order by z.attempts, z.h limit greatest(v_room - jsonb_array_length(v_pp), 0)) y;
   else
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.order_at desc), '[]'::jsonb) into v_pp
-      from (select w.* from public.photo_ai_work w where w.source = 'pp' order by w.order_at desc limit v_n) y;
+      from (select w.* from public.photo_ai_work w where w.source = 'pp' and not w.marked
+             order by w.order_at desc limit v_room) y;
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.order_at desc nulls last), '[]'::jsonb) into v_cc
-      from (select w.* from public.photo_ai_work w where w.source = 'cc'
-             order by w.order_at desc nulls last limit greatest(v_n - jsonb_array_length(v_pp), 0)) y;
+      from (select w.* from public.photo_ai_work w where w.source = 'cc' and not w.marked
+             order by w.order_at desc nulls last limit greatest(v_room - jsonb_array_length(v_pp), 0)) y;
   end if;
-  v_pick := v_pp || v_cc;
+  v_pick := v_pp || v_cc || v_one;
 
   if v_peek then
     v_got := v_pick;
   else
     -- the upsert re-checks the queue condition, so a photo another tick claimed a moment ago drops out here
     with want as (
-      select x->>'source' as s, x->>'id' as i from jsonb_array_elements(v_pick) as x
+      select e.x->>'source' as s, e.x->>'id' as i, e.o from jsonb_array_elements(v_pick) with ordinality as e(x, o)
     ), up as (
       insert into public.photo_ai_queue as q (source, photo_id, status, lease_until, updated_at)
       select s, i, 'claimed', now() + interval '15 minutes', now() from want
@@ -636,11 +681,16 @@ begin
         where q.status <> 'gave_up' and q.attempts < 2
           and (q.not_before is null or q.not_before <= now())
           and not (q.status in ('claimed', 'sending', 'submitted') and q.lease_until > now())
-      returning q.source, q.photo_id, q.attempts, q.last_rule
+      returning q.source, q.photo_id, q.attempts, q.last_rule, q.soft_rule
     )
+    -- r: true = put back before after a batch with many 'invalid request' results (the route gives it up if the
+    -- test call refuses it again on its own)
+    -- in the order chosen above (the one-off test call uses the first photo)
     select coalesce(jsonb_agg(jsonb_build_object('source', up.source, 'id', up.photo_id,
-                    'attempts', up.attempts, 'last_rule', up.last_rule)), '[]'::jsonb)
-      into v_got from up;
+                    'attempts', up.attempts, 'last_rule', up.last_rule)
+                    || case when up.soft_rule = 'request error' then '{"r": true}'::jsonb else '{}'::jsonb end
+                    order by want.o), '[]'::jsonb)
+      into v_got from up join want on want.s = up.source and want.i = up.photo_id;
   end if;
 
   -- where each photo's bytes are: CompanyCam -> its stored preview URL (the route asks the CDN for a
@@ -652,9 +702,9 @@ begin
                         else 'url' end,
            'src',  case when g.x->>'source' = 'cc' then cc.preview_url
                         when pp.storage_path is not null then pp.storage_path
-                        else pp.data end)), '[]'::jsonb)
+                        else pp.data end) order by g.o), '[]'::jsonb)
     into v_out
-    from jsonb_array_elements(v_got) as g(x)
+    from jsonb_array_elements(v_got) with ordinality as g(x, o)
     left join public.companycam_photos cc on g.x->>'source' = 'cc' and cc.id = g.x->>'id'
     left join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id';
   return jsonb_build_object('ok', true, 'items', v_out, 'peek', v_peek);
@@ -691,14 +741,22 @@ $fn$;
 -- unclaim: 'release' puts a photo back with no try used (not fetched in time, nothing sent);
 -- 'transient' is a soft failure (the image host errored or timed out: see photo_ai_soft_fail);
 -- 'fetch_failed' uses one try (the image is missing or could not be read); two tries and it is given up.
+-- 'final' gives the photo up now (the one-off test call was refused as invalid for this one image, and a call
+-- with another photo then passed: as in a batch, an 'invalid request' for one photo is final for it).
 create or replace function public.photo_ai_unclaim(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
-declare v_rel int; v_fail int; v_soft int := 0; v_soft_try int := 0; s record; v_st text;
+declare v_rel int; v_fail int; v_final int; v_soft int := 0; v_soft_try int := 0; s record; v_st text;
 begin
+  update public.photo_ai_queue q
+     set attempts = least(q.attempts + 1, 10), last_rule = left(coalesce(x.rule, 'request error'), 80), status = 'gave_up',
+         lease_until = null, ledger_id = null, updated_at = now()
+    from jsonb_to_recordset(coalesce(p->'items', '[]'::jsonb)) as x(source text, id text, outcome text, rule text)
+   where q.source = x.source and q.photo_id = x.id and x.outcome = 'final' and q.status in ('claimed', 'sending');
+  get diagnostics v_final = row_count;
   update public.photo_ai_queue q
      set status = 'waiting', lease_until = null, ledger_id = null, updated_at = now()
     from jsonb_to_recordset(coalesce(p->'items', '[]'::jsonb)) as x(source text, id text, outcome text, rule text)
@@ -721,7 +779,8 @@ begin
       if v_st = 'waiting' then v_soft := v_soft + 1; else v_soft_try := v_soft_try + 1; end if;
     end if;
   end loop;
-  return jsonb_build_object('ok', true, 'released', v_rel, 'failed', v_fail + v_soft_try, 'backing_off', v_soft);
+  return jsonb_build_object('ok', true, 'released', v_rel, 'failed', v_fail + v_soft_try, 'backing_off', v_soft,
+                            'gave_up', v_final);
 end
 $fn$;
 
@@ -812,10 +871,14 @@ begin
   values (p->>'kind', 'pending', v_n, '[]'::jsonb, left(p->>'model', 60), v_res,
           case when p->>'key_tag' ~ '^[0-9a-f]{8}$' then p->>'key_tag' end)
   returning id into v_id;
+  -- r: true marks a photo put back after a batch with many 'invalid request' results (its soft_rule): if it is
+  -- refused as invalid again, that is its own problem (final for it), not a reason to pause again
   select coalesce(jsonb_agg(jsonb_build_object('s', e.v->>'s', 'id', e.v->>'id', 'a', (e.v->>'a')::int,
-           'c', (e.v->>'s') || '-' || (e.v->>'id') || '-a' || ((e.v->>'a')::int)::text || '-l' || v_id::text) order by e.o), '[]'::jsonb)
+           'c', (e.v->>'s') || '-' || (e.v->>'id') || '-a' || ((e.v->>'a')::int)::text || '-l' || v_id::text)
+           || case when q.soft_rule = 'request error' then '{"r": true}'::jsonb else '{}'::jsonb end order by e.o), '[]'::jsonb)
     into v_items
-    from jsonb_array_elements(p->'items') with ordinality as e(v, o);
+    from jsonb_array_elements(p->'items') with ordinality as e(v, o)
+    left join public.photo_ai_queue q on q.source = e.v->>'s' and q.photo_id = e.v->>'id';
   if exists (select 1 from jsonb_array_elements(v_items) as x
               where coalesce(x->>'c', '') !~ '^[a-zA-Z0-9_-]{1,64}$' or (x->>'a')::int is null or (x->>'a')::int not between 1 and 10) then
     raise exception 'photo_ai_batch_open: an item cannot make a valid custom_id';
@@ -1046,10 +1109,12 @@ begin
       continue;
     end if;
     if coalesce(o.ok, false) then
-      -- tags are compared without regard to case and stored lowercase, each once, in their first order
+      -- tags are compared without regard to case and stored lowercase, each once, in their first order (a NULL
+      -- element is dropped here; the CHECKs refuse one from any other writer)
       select coalesce(array_agg(t order by ord), '{}'::text[]) into v_tags
         from (select lower(btrim(t)) as t, min(ord) as ord
-                from unnest(coalesce(o.tags, '{}'::text[])) with ordinality as u(t, ord) group by lower(btrim(t))) d;
+                from unnest(coalesce(o.tags, '{}'::text[])) with ordinality as u(t, ord)
+               where u.t is not null group by lower(btrim(t))) d;
       v_rule := public.photo_ai_text_rule(o.text, v_tags);
       if v_rule is null and public.photo_ai_job_detail(o.source, o.id, o.text) then v_rule := 'job detail'; end if;
       if v_rule is null then
@@ -1300,6 +1365,13 @@ begin
    where conname in ('project_photos_ai_text_rules', 'companycam_photos_ai_text_rules',
                      'project_photos_ai_text_words', 'companycam_photos_ai_text_words') and convalidated;
   if v_n <> 4 then raise exception 'all four rule CHECKs must exist and be validated (found %)', v_n; end if;
+  select count(*) into v_n from pg_constraint
+   where conname in ('project_photos_ai_text_rules', 'companycam_photos_ai_text_rules')
+     and pg_get_constraintdef(oid) like '%array_position%';
+  if v_n <> 2 then
+    raise exception using message = 'an older copy of the *_ai_text_rules CHECKs is in place (it lets a NULL tag '
+      || 'through): drop those two constraints by hand, then run this file again';
+  end if;
   if not exists (select 1 from pg_trigger where tgname = 'project_photos_ai_guard' and not tgisinternal) then
     raise exception 'guard trigger missing';
   end if;
@@ -1333,6 +1405,11 @@ begin
      or public.photo_ai_text_rule('She stands on the roof with a harness.', array['roof']) is distinct from 'person'
      or public.photo_ai_text_rule('A white van with zorvex roofing on the side.', array['roof']) is distinct from 'unknown word'
      or public.photo_ai_text_rule('Remove the old shingles near the ridge.', array['roof']) is distinct from 'first word'
+     or public.photo_ai_text_rule('Repair the whole roof and replace the gutters.', array['roof']) is distinct from 'first word'
+     or public.photo_ai_text_rule('A street sign at valley drive and ridge road near the front of the house.', array['roof']) is distinct from 'street name'
+     or public.photo_ai_text_rule('A roof with s even vents near the ridge.', array['roof']) is distinct from 'number word'
+     or public.photo_ai_text_rule('A truck with lettering for green construction in the driveway.', array['roof']) is distinct from 'copied text'
+     or public.photo_ai_text_rule('The brick chimney on the back slope.', array['roof']) is not null
      or public.photo_ai_text_rule('A grey shingle roof beside a gravel drive.', array['roof']) is not null then
     raise exception 'text rules do not behave as written';
   end if;

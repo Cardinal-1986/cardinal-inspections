@@ -221,4 +221,10 @@ const nounOrAdj = new Set(nouns.concat(adjs, others.filter(w => !['is', 'are', '
 export const FIRST_NO = [...new Set(verbs.filter(w => !nounOrAdj.has(w)).concat(['is', 'are', 'was', 'were', 'be',
   'been', 'being', 'has', 'have', 'had', 'and', 'or', 'but', 'nor', 'yet', 'than', 'then', 'so', 'not', 's']))].sort();
 
+// every verb above as written, also the ones that are nouns or adjectives too (use, repair, cover, clean, ...): a
+// sentence that starts with one of these AND goes on with a determiner or a pronoun ("Use this photo ...", "Repair
+// the whole roof ...", "Cover the hole ...") is an order, refused in both layers; "Patch of new shingles ..." and
+// "Open rafters ..." are not
+export const VERB_BASE = [...new Set(verbs)].sort();
+
 export const DENY_WORDS = split(DENY);

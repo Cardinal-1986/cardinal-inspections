@@ -9,7 +9,19 @@ begin;
 -- (ai_description, ai_captioned_at) with the Gemini captions in them.
 set local lock_timeout = '5s';
 do $pre$
+declare v_open text;
 begin
+  -- a batch Anthropic may still hold (sent, not deleted there yet): removing the ledger would forget its id. Pause
+  -- (a paused job still collects and deletes; nothing is written back, the queue is empty after undo_descriptions),
+  -- wait until photo_describe_status.sql shows none, then off, undo_descriptions again and this file.
+  select string_agg(b.batch_id || ' (ledger ' || b.id || ', ' || b.status || ')', ', ' order by b.id) into v_open
+    from public.photo_ai_batches b
+   where b.batch_id is not null and b.deleted_at is null and b.status <> 'failed';
+  if v_open is not null then
+    raise exception using message = 'batches still at Anthropic, not deleted there yet: ' || v_open ||
+      '. Run photo_describe_pause.sql, wait for the passes to collect and delete them (photo_describe_status.sql), ' ||
+      'then photo_describe_off.sql, photo_describe_undo_descriptions.sql again and this file';
+  end if;
   if exists (select 1 from public.companycam_photos where ai_model is not null)
      or exists (select 1 from public.project_photos where ai_model is not null or ai_description is not null) then
     raise exception 'descriptions are still stored: run undo_descriptions first';
