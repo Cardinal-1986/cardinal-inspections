@@ -81,8 +81,14 @@ export default async function handler(req, res) {
       } else {
         patch = ['paused', 'off'].includes(S.mode) ? { mode: S.resume_mode || 'dry_run', reason: null } : null;
       }
-      const after = patch ? await rpc(ctx, 'photo_ai_state_set', Object.assign({ updated_by: by }, patch)) : S;
-      res.status(200).json(summarize(after));
+      // only from the mode just read: if the job moved on in between, nothing is changed and the reply says so
+      let after = patch ? await rpc(ctx, 'photo_ai_state_set', Object.assign({ updated_by: by, expect_mode: S.mode }, patch)) : S;
+      let note = null;
+      if (!after || after.ok === false) {
+        after = await rpc(ctx, 'photo_ai_state', {});
+        note = 'the job changed mode meanwhile; nothing was changed - look at the mode and ask again';
+      }
+      res.status(200).json(note ? Object.assign(summarize(after), { note }) : summarize(after));
       return;
     }
     res.status(400).json({ error: 'Unknown action (status, pause or resume)' });

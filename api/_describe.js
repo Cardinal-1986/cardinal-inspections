@@ -7,20 +7,38 @@
 //
 // THE RULES THIS FILE HOLDS
 // - Pixels only. Each photo goes inline as base64 with the fixed prompt and nothing else: no job name,
-//   address, client, date, place or link. Every JPEG/PNG is walked marker by marker and loses EXIF (GPS),
-//   XMP, IPTC, comments and anything after the image; the pixels are not re-encoded. A JPEG whose EXIF
-//   says "rotated" keeps a 32-byte EXIF block holding the rotation and nothing else.
+//   address, client, date, place or link. Every JPEG/PNG is walked marker by marker (chunk by chunk) and
+//   only an allow-list survives: for a JPEG the JFIF header (its thumbnail dropped), the colour profile,
+//   the 12-byte Adobe colour block (CMYK files need it), the tables, the frame and the image data; for a PNG
+//   the chunks that draw the picture. EXIF (GPS), XMP,
+//   IPTC, comments and anything after the image are gone; the pixels are not re-encoded. A JPEG whose
+//   EXIF says "rotated" keeps a 32-byte EXIF block holding the rotation and nothing else. The check before
+//   sending walks the same structure again; it never searches the image data itself (those bytes are
+//   close to random and would match short strings such as GPS by chance).
+// - The job's mode is changed only from the mode the pass started in (compare-and-set in the database), so
+//   a pause, stop or off that lands while a pass is fetching images always wins; and the database confirms
+//   the mode under a lock right before the one-off test call and again right before each batch is sent.
 // - Money. Every batch is priced from its own results (usage) and written to the ledger. Before any batch
 //   is sent: spent + reserved for batches in flight + this batch's worst case must stay under the cap
 //   (photo_ai_state.cap_usd, which the database keeps at $30 or less). After the pilot, and before every
 //   batch after it, the projected total (spent + waiting photos x measured cost per photo) must stay under
 //   the cap too. Either check failing pauses the job with the reason in plain words.
 // - Text. A model answer is stored only if it passes filterAnswer() here AND photo_ai_text_rule() in the
-//   database. A failed answer is sent once more naming the rule it broke; a second failure stores nothing.
+//   database (plus, there, a check against the photo's own job name, address and people). Both layers
+//   require the same plain shape - a capital, then only a-z, spaces, commas, apostrophes and hyphens, one
+//   full stop - so no digit or look-alike letter in any script can pass either one, and both look for
+//   Insurance / Retail in the letters alone (so spaces, hyphens or invisible characters inside the word
+//   do not hide it). A failed answer is sent once more naming the rule it broke; a second failure stores
+//   nothing.
+// - Soft failures use no try: an image host that errors or times out, or a batch result that errored on
+//   Anthropic's side, expired or was canceled, puts the photo back with a growing wait (15 minutes doubling
+//   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
+//   Anthropic calls invalid is final for that photo, unless many in one batch are (then it is the request,
+//   not the photo: they go back unused and the job pauses).
 // - Logs and replies carry counts and batch ids only: never a key, an image URL, a path or a description.
 
 import { SYSTEM, USER_TEXT, retryText } from './_describe_prompt.js';
-import { TAGS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
+import { TAGS, ALL_TAGS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
 
 export const ANTHROPIC_BASE = 'https://api.anthropic.com';
 export const ANTHROPIC_VERSION = '2026-10-21';
@@ -54,10 +72,20 @@ export const CFG = {
   outputTokensGuess: 90,
   pilotSamples: 30,
   runSamples: 5,
-  maxTransientPerTick: 5
+  transientStopMin: 8,       // stop fetching for this pass once at least 8 image fetches failed softly AND they are
+                             // more than half of the fetches done (a host outage); a few bad photos never stop a pass
+  requestErrorStop: 3,       // this many 'invalid request' results in one batch (or two or more that are over errorMax of
+                             // it) means the request is wrong, not the photos: those photos go back unused and the job
+                             // pauses. A single one is that photo's own problem: final for it, the job carries on
+  runErrorMax: 0.5,          // a run batch where more than half came back errored / expired / canceled pauses the job
+  runErrorMinN: 10           // ... when the batch had at least this many requests
 };
 
+// The JSON-schema pattern sent while use_pattern is on (the full stop may be left off; the filter adds it).
 export const DESC_PATTERN = "^[A-Z][a-z ,'-]*[.]?$";
+// What may be STORED, checked in the route and (as the same regex) in the database, pattern or no pattern.
+export const STORED_SHAPE = "^[A-Z][a-z ,'-]*[.]$";
+const STORED_RE = new RegExp(STORED_SHAPE);
 
 // ---------------------------------------------------------------- the filter ------------------------
 
@@ -78,19 +106,92 @@ export const RULE_WORDS = {
   'too long': 'use at most twenty-five words',
   'more than one sentence': 'write exactly one sentence',
   'side named': 'name a side of the house only when you chose that side',
-  'cut off': 'finish the answer'
+  'cut off': 'finish the answer',
+  'odd character': 'use only plain letters, spaces, commas, apostrophes and hyphens, and end with one full stop',
+  'street name': 'never write a street name or any other name; say the street or the road',
+  'instruction': 'describe only what the photo shows and never speak to the reader',
+  'job detail': 'never write a name, a street, or any words from signs, papers or labels',
+  'too many tags': 'use at most twelve tags'
 };
 
 const NUMBER_WORDS = new RegExp('\\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|' +
   'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|' +
-  'eighty|ninety|hundreds?|thousands?|millions?|dozens?|first|second|third|fourth|fifth|sixth|seventh|' +
-  'eighth|ninth|tenth)\\b', 'i');
+  'eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|first|second|third|fourth|fifth|sixth|seventh|' +
+  'eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|' +
+  'nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredths?|' +
+  'thousandths?|millionths?|twice|thrice)\\b', 'i');
+
+// ---- word lists, shared with the database (build/sql/gen.mjs writes them into photo_ai_words()) ----
+// Street-type words: one that follows a word outside STREET_OK (the tag words, small linking words and a few
+// plain adjectives) reads as a street name ("maple avenue", "oak st") and is refused. Words with common other
+// meanings in a photo (way, place, circle, terrace, crossing, route, alley, trail) are left out on purpose: a
+// photo's OWN street is caught whatever its type by the job-detail check in the database.
+export const STREET_WORDS = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike',
+  'highway', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy'];
+const LINK_WORDS = ['a', 'an', 'the', 'this', 'that', 'these', 'those', 'its', 'their', 'of', 'on', 'in', 'at', 'by',
+  'to', 'from', 'near', 'along', 'across', 'over', 'under', 'beside', 'behind', 'toward', 'towards', 'down', 'up',
+  'into', 'onto', 'past', 'and', 'or', 'with', 'without', 'for', 'above', 'below', 'around', 'through', 'between',
+  'beyond', 'off', 'out', 'inside', 'outside', 'upon', 'against', 'beneath', 'about', 'some', 'several', 'each',
+  'both', 'other', 'another', 'same', 'few', 'more', 'most', 'also', 'very', 'just', 'while', 'where', 'which',
+  'what', 'when', 'as', 'is', 'are', 'was', 'be', 'been', 'being', 'has', 'have', 'it', 'there', 'than', 'then',
+  'so', 'not', 'no', 'partly', 'partially', 'mostly', 'fully', 'still', 'only'];
+const STREET_ADJ = ['paved', 'gravel', 'dirt', 'concrete', 'asphalt', 'private', 'public', 'residential', 'quiet',
+  'busy', 'wet', 'dry', 'snowy', 'icy', 'narrow', 'wide', 'long', 'short', 'curved', 'steep', 'sloped', 'empty',
+  'shared', 'nearby', 'neighboring', 'neighbouring', 'adjacent', 'circular', 'round', 'half', 'wooden', 'muddy',
+  'cobblestone', 'winding', 'country', 'rural', 'city', 'town', 'dead', 'basketball', 'tennis', 'hard', 'gravelled',
+  'brick', 'stone', 'cracked', 'new', 'old', 'sloping', 'uphill', 'downhill', 'side', 'back', 'front'];
+// Words a plain description uses that may also be part of a job's name or address. A word of four letters or
+// more from the photo's own job name, address or people that is NOT in this list may not appear in its
+// description (checked in the database, which alone knows the job).
+const PLAIN_EXTRA = ['roofs', 'roofing', 'roofline', 'home', 'homes', 'building', 'buildings', 'walls', 'sides',
+  'upper', 'lower', 'left', 'right', 'north', 'south', 'east', 'west', 'ridges', 'valleys', 'gable', 'gables',
+  'eave', 'eaves', 'dormer', 'dormers', 'slope', 'slopes', 'pitch', 'edge', 'edges', 'corner', 'corners', 'peak',
+  'line', 'lines', 'area', 'section', 'sections', 'part', 'parts', 'view', 'pair', 'little', 'large', 'small',
+  'tall', 'high', 'open', 'closed', 'finished', 'worn', 'damaged', 'broken', 'rusted', 'rusty', 'stained',
+  'faded', 'dirty', 'clean', 'bare', 'covered', 'light', 'dark', 'pale', 'bright', 'color', 'colour', 'colors',
+  'colours', 'gray', 'beige', 'cream', 'yellow', 'orange', 'gold', 'silver', 'copper', 'charcoal', 'wooden',
+  'steel', 'iron', 'plastic', 'rubber', 'tree', 'trees', 'branch', 'branches', 'leaves', 'grass', 'lawn',
+  'garden', 'bush', 'bushes', 'shrub', 'shrubs', 'hedge', 'fence', 'gate', 'driveway', 'sidewalk', 'walkway',
+  'path', 'patio', 'steps', 'stairs', 'railing', 'rail', 'post', 'posts', 'column', 'columns', 'doors',
+  'windows', 'frames', 'screen', 'sill', 'shutters', 'barn', 'carport', 'fireplace', 'vents', 'pipes', 'cable',
+  'cables', 'wire', 'wires', 'lights', 'sign', 'mailbox', 'truck', 'trailer', 'nails', 'bundle', 'bundles',
+  'pallet', 'sheet', 'sheets', 'boards', 'panel', 'panels', 'piece', 'pieces', 'snow', 'rain', 'cloud', 'clouds',
+  'sunny', 'cloudy', 'morning', 'evening', 'room', 'kitchen', 'bathroom', 'bedroom', 'basement', 'floor',
+  'floors', 'stain', 'mold', 'moss', 'lichen', 'algae', 'rust', 'crack', 'cracks', 'hole', 'holes', 'patch',
+  'patches', 'repair', 'repairs', 'replacement', 'install', 'installed', 'installation', 'inspection', 'work',
+  'workers', 'crew', 'site', 'jobsite', 'photo', 'picture', 'paperwork', 'paper', 'papers', 'form', 'forms',
+  'labels', 'samples', 'phone', 'table', 'desk', 'laptop', 'park', 'parked', 'pond', 'lake', 'hill', 'hills',
+  'woods', 'field', 'shingle', 'gutters', 'downspouts'];
+const TAG_PARTS = [...new Set(ALL_TAGS.flatMap(t => t.split('_')))].filter(w => /^[a-z]+$/.test(w));
+const uniq = a => [...new Set(a)];
+export const STREET_OK = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ)).sort();
+export const INSTRUCTION_WORDS = ['you', 'your', 'yours', 'yourself', 'yourselves', 'ignore', 'ignored', 'ignoring',
+  'disregard', 'instruction', 'instructions', 'prompt', 'prompts', 'assistant', 'chatbot'];
+export const PLAIN_WORDS = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ, STREET_WORDS, PLAIN_EXTRA))
+  .filter(w => w.length >= 4).sort();
+const STREET_SET = new Set(STREET_WORDS), STREET_OK_SET = new Set(STREET_OK), INSTR_SET = new Set(INSTRUCTION_WORDS);
+
+// the words of a text, lowercase a-z only, in order (the database's photo_ai_split() does the same)
+export function wordsOf(text) {
+  const s = String(text || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  return s ? s.split(' ') : [];
+}
+// Insurance / Retail in the letters alone: NFKC first (full-width letters), then every non a-z character
+// dropped, so 'insur-ance', 're tail', soft hyphens and zero-width spaces cannot hide the word.
+export function hasBannedWord(text) {
+  const flat = String(text || '').normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
+  return /insurance|retail/.test(flat);
+}
+// 'maple avenue' -> true; 'the street', 'a gravel drive' -> false
+export function streetNameIn(words) {
+  for (let i = 1; i < words.length; i++) if (STREET_SET.has(words[i]) && !STREET_OK_SET.has(words[i - 1])) return true;
+  return false;
+}
 const PERSON_WORDS = new RegExp('\\b(man|men|woman|women|guy|guys|lady|ladies|boy|boys|girl|girls|child|' +
   'children|kid|kids|he|she|him|her|his|hers|face|faces|homeowners?|owners?|customers?|clients?)\\b', 'i');
 const MONEY = new RegExp('[$' + String.fromCharCode(0x20AC, 0xA3) + ']|\\bprice|\\bcost|\\bdollars?\\b|\\bcents?\\b', 'i');
 const QUOTES = new RegExp('[' + String.fromCharCode(0x22, 0x201C, 0x201D, 0x201E, 0xAB, 0xBB) + ']');
-const DIGITS = /\p{Nd}/u;
-const BANNED = /insurance|retail/i;
+const DIGITS = /\p{N}/u;     // every numeral: digits in any script, superscripts, circled, Roman, fractions
 const SIDE_WORDS = /\b(front|back|rear)\b/i;
 const TAG_SET = new Set(TAGS);
 
@@ -111,18 +212,24 @@ export function filterAnswer(ans) {
   const body = d.replace(/[.]$/, '');
   if (/[.!?]/.test(body)) return { ok: false, rule: 'more than one sentence' };
   if (DIGITS.test(d)) return { ok: false, rule: 'digits' };
-  if (BANNED.test(d)) return { ok: false, rule: 'banned word' };
+  if (hasBannedWord(d)) return { ok: false, rule: 'banned word' };
   if (NUMBER_WORDS.test(d)) return { ok: false, rule: 'number word' };
   if (PERSON_WORDS.test(d)) return { ok: false, rule: 'person' };
   if (MONEY.test(d)) return { ok: false, rule: 'money' };
   if (QUOTES.test(d)) return { ok: false, rule: 'quoted text' };
   if (d.length > 1 && /[A-Z]/.test(d.slice(1))) return { ok: false, rule: 'capital letter' };
-  const words = body.split(' ').filter(Boolean).length;
-  if (words < 3) return { ok: false, rule: 'too short' };
-  if (words > 30 || d.length > 219) return { ok: false, rule: 'too long' };
-  if (side === 'side_unknown' && SIDE_WORDS.test(d)) return { ok: false, rule: 'side named' };
   d = d.charAt(0).toUpperCase() + d.slice(1);
   if (!/[.]$/.test(d)) d += '.';
+  // the one shape that may be stored (the database checks the same regex): this alone keeps out every
+  // non-ASCII letter, look-alike, numeral and invisible character, with or without the schema pattern
+  if (!STORED_RE.test(d)) return { ok: false, rule: 'odd character' };
+  const ws = wordsOf(d);
+  if (ws.some(w => INSTR_SET.has(w))) return { ok: false, rule: 'instruction' };
+  if (streetNameIn(ws)) return { ok: false, rule: 'street name' };
+  const words = body.split(' ').filter(Boolean).length;
+  if (words < 3) return { ok: false, rule: 'too short' };
+  if (words > 30 || d.length > 220) return { ok: false, rule: 'too long' };
+  if (side === 'side_unknown' && SIDE_WORDS.test(d)) return { ok: false, rule: 'side named' };
   const stored = [];
   if (side !== 'side_unknown') stored.push(side);
   if (stage !== 'stage_unknown') stored.push(stage);
@@ -144,6 +251,10 @@ export function judgeMessage(msg) {
 }
 
 // One line of a batch's results JSONL -> {custom_id, kind, ok, ..., usage}
+//   invalid request (the request must be changed before it is sent again): final for that photo, no resend -
+//     unless collectAll finds many in one batch, which means the request is wrong, not the photo
+//   any other error (overloaded, api_error, ...), expired, canceled: not billed and safe to send again as it
+//     was, so 'release' - the photo goes back with no try used (counted, with a growing wait)
 export function judgeLine(obj) {
   const r = obj && obj.result;
   const kind = r && r.type;
@@ -153,11 +264,11 @@ export function judgeLine(obj) {
   }
   if (kind === 'errored') {
     const e = r.error || {};
-    const type = (e.error && e.error.type) || e.type || 'error';   // both shapes seen in the docs
-    return { custom_id: obj.custom_id, kind, ok: false, retry: true,
-             rule: /invalid_request/.test(String(type)) ? 'request error' : 'server error' };
+    const type = String((e.error && e.error.type) || e.type || 'error');   // both shapes seen in the docs
+    if (/invalid_request/.test(type)) return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'request error', retry: false };
+    return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'server error', release: true };
   }
-  if (kind === 'expired' || kind === 'canceled') return { custom_id: obj.custom_id, kind, ok: false, rule: kind, retry: true };
+  if (kind === 'expired' || kind === 'canceled') return { custom_id: obj.custom_id, kind, ok: false, rule: kind, release: true };
   return { custom_id: obj && obj.custom_id, kind: 'unknown', ok: false, rule: 'no result', retry: true };
 }
 
@@ -289,8 +400,32 @@ function orientationApp1(o) {
   return b;
 }
 
-// Keeps SOI, APP0 (JFIF), APP2 ICC_PROFILE, tables, frame, scans, EOI; drops APP1 (EXIF incl. GPS, XMP),
-// other APP2 (MPF), APP3-APP15 (APP13 = IPTC), COM, and every byte after EOI. No re-encode.
+// The segments that may leave, by kind. Everything else is dropped: APP1 (EXIF incl. GPS, XMP), other APP2
+// (MPF), APP3-APP15 (APP13 = IPTC), COM, unknown markers, and every byte after EOI.
+const JPEG_TABLES = new Set([0xC4 /* DHT */, 0xCC /* DAC */, 0xDB /* DQT */, 0xDC /* DNL */, 0xDD /* DRI */]);
+function jpegKind(buf, s) {
+  const m = s.m;
+  if (m === 0xE0) return buf.toString('latin1', s.start + 4, s.start + 9) === 'JFIF\0' && s.end - s.start >= 18 ? 'jfif' : null;
+  if (m === 0xE2) return buf.toString('latin1', s.start + 4, s.start + 16) === 'ICC_PROFILE\0' ? 'icc' : null;
+  // APP14 'Adobe': 12 fixed bytes (version, flags, colour transform) a CMYK or YCCK JPEG needs to decode in the
+  // right colours; exactly that length, so it can carry nothing else
+  if (m === 0xEE) return s.end - s.start === 16 && buf.toString('latin1', s.start + 4, s.start + 9) === 'Adobe' ? 'adobe' : null;
+  if (JPEG_TABLES.has(m)) return 'table';
+  if (SOF.has(m)) return 'frame';
+  if (m === 0xDA) return 'scan';
+  if (m >= 0xD0 && m <= 0xD7) return 'restart';
+  return null;
+}
+// The JFIF header with its optional thumbnail dropped: identifier, version, units and density, thumbnail 0 x 0.
+function jfifHeader(buf, s) {
+  const b = Buffer.alloc(18);
+  b.writeUInt16BE(0xFFE0, 0); b.writeUInt16BE(16, 2);
+  buf.copy(b, 4, s.start + 4, s.start + 16);   // 'JFIF\0', version (2), units (1), x density (2), y density (2)
+  b[16] = 0; b[17] = 0;
+  return b;
+}
+
+// Keeps SOI, the JFIF header (no thumbnail), APP2 ICC_PROFILE, tables, frame, scans, EOI. No re-encode.
 export function stripJpeg(buf) {
   const w = walkJpeg(buf);
   if (!w) return null;
@@ -298,20 +433,18 @@ export function stripJpeg(buf) {
   const out = [buf.subarray(0, 2)];
   let afterApp0 = 1;
   for (const s of w.segs) {
-    const m = s.m;
-    if (m === 0xE1) { if (orientation === 1) orientation = exifOrientation(buf, s); continue; }
-    if (m >= 0xE2 && m <= 0xEF) {
-      if (!(m === 0xE2 && buf.toString('latin1', s.start + 4, s.start + 16) === 'ICC_PROFILE\0')) continue;
-    }
-    if (m === 0xFE) continue;
-    out.push(buf.subarray(s.start, s.end));
-    if (m === 0xE0 && out.length === 2) afterApp0 = 2;
+    if (s.m === 0xE1) { if (orientation === 1) orientation = exifOrientation(buf, s); continue; }
+    const kind = jpegKind(buf, s);
+    if (!kind) continue;
+    out.push(kind === 'jfif' ? jfifHeader(buf, s) : buf.subarray(s.start, s.end));
+    if (kind === 'jfif' && out.length === 2) afterApp0 = 2;
   }
   if (orientation !== 1) out.splice(afterApp0, 0, orientationApp1(orientation));
   out.push(Buffer.from([0xFF, 0xD9]));
   return { bytes: Buffer.concat(out), orientation };
 }
 
+// Only the chunks that draw the picture (no text, time, EXIF or other ancillary chunk).
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'IDAT', 'IEND']);
 
 export function stripPng(buf) {
@@ -332,19 +465,63 @@ export function stripPng(buf) {
   return { bytes: Buffer.concat(out), width, height };
 }
 
+// looked for only inside the kept JFIF and ICC header segments (never in image data); four letters or more,
+// so a binary colour profile cannot match by chance the way a three-letter word can
+const META_TOKENS = ['Exif', 'xmpmeta', 'Photoshop 3.0', '8BIM'];
+
+function isOrientationApp1(buf, s) {
+  if (s.end - s.start !== 36) return false;
+  const o = buf.readUInt16BE(s.start + 28);
+  return o >= 2 && o <= 8 && buf.subarray(s.start, s.end).equals(orientationApp1(o));
+}
+
 // What metadata is still in bytes about to leave. Must be [] for anything sent (the gate checks this too).
+// It checks STRUCTURE, never the image data: a JPEG may hold only the kinds stripJpeg keeps (and at most the
+// exact 36-byte rotation block when a rotation was kept), ending at EOI; a PNG only the PNG_KEEP chunks, ending
+// at IEND. Only the kept header segments that carry free bytes (JFIF, ICC) are also searched for metadata
+// words. Entropy-coded scan data and IDAT are close to random, so a 3-letter search there matches by chance
+// (about 1 photo in 100) and must never decide anything.
 export function metadataLeaks(bytes, orientationKept) {
-  const s = bytes.toString('latin1');
-  const found = [];
-  for (const t of ['GPS', 'xmpmeta', 'Photoshop 3.0', '8BIM', 'tEXt', 'iTXt', 'zTXt', 'eXIf']) if (s.includes(t)) found.push(t);
-  const exif = s.split('Exif\0\0').length - 1;
-  if (exif > (orientationKept ? 1 : 0)) found.push('Exif');
-  if (sniff(bytes) === 'image/jpeg') {
+  const type = sniff(bytes);
+  if (type === 'image/jpeg') {
     const w = walkJpeg(bytes);
-    if (!w) found.push('unreadable');
-    else if (w.eoi + 2 !== bytes.length) found.push('bytes after the image');
+    if (!w) return ['unreadable'];
+    const found = [];
+    if (w.eoi + 2 !== bytes.length) found.push('bytes after the image');
+    let rot = 0;
+    for (const s of w.segs) {
+      if (s.m === 0xE1) {
+        rot++;
+        if (!orientationKept || rot > 1 || !isOrientationApp1(bytes, s)) found.push('APP1');
+        continue;
+      }
+      const kind = jpegKind(bytes, s);
+      if (!kind) { found.push('segment ' + s.m.toString(16).toUpperCase()); continue; }
+      if (kind === 'jfif' && s.end - s.start !== 18) found.push('JFIF thumbnail');
+      if (kind === 'jfif' || kind === 'icc') {
+        const t = bytes.toString('latin1', s.start + 4, s.end);
+        for (const k of META_TOKENS) if (t.includes(k)) found.push(k);
+      }
+    }
+    return found;
   }
-  return found;
+  if (type === 'image/png') {
+    const found = [];
+    let i = 8, ended = false;
+    while (i + 12 <= bytes.length) {
+      const len = bytes.readUInt32BE(i);
+      const t = bytes.toString('latin1', i + 4, i + 8);
+      const end = i + 12 + len;
+      if (end > bytes.length) return ['unreadable'];
+      if (!PNG_KEEP.has(t)) found.push('chunk ' + t.replace(/[^A-Za-z]/g, '?'));
+      i = end;
+      if (t === 'IEND') { ended = true; break; }
+    }
+    if (!ended) return ['unreadable'];
+    if (i !== bytes.length) found.push('bytes after the image');
+    return found;
+  }
+  return ['not a JPEG or PNG'];
 }
 
 // Turns fetched bytes into what is sent: {media_type, b64, bytes, width, height, tokens, orientation}
@@ -447,24 +624,28 @@ export async function loadImage(ctx, item) {
 }
 
 // Loads images with a few in parallel until the window closes. Returns {ready, failed, unreached}.
+// A host outage (at least transientStopMin soft failures, and more than half of the fetches done) ends the
+// fetching for this pass; a few photos that always fail never do - they go back with a growing wait instead.
 export async function loadAll(ctx, items, until) {
   const ready = [], failed = [], unreached = [];
-  let next = 0, transient = 0;
+  let next = 0, transient = 0, done = 0;
   const conc = Math.max(1, Math.min(CFG.fetchConcurrency, items.length));
+  const outage = () => transient >= CFG.transientStopMin && transient * 2 > done;
   async function worker() {
     for (;;) {
-      if (ctx.now() >= until || transient >= CFG.maxTransientPerTick) return;
+      if (ctx.now() >= until || outage()) return;
       const i = next++;
       if (i >= items.length) return;
       const it = items[i];
       const img = await loadImage(ctx, it);
+      done++;
       if (img.ok) ready.push({ item: it, img });
       else { if (img.transient) transient++; failed.push({ item: it, rule: img.rule, transient: !!img.transient }); }
     }
   }
   await Promise.all(Array.from({ length: conc }, worker));
   for (let i = Math.min(next, items.length); i < items.length; i++) unreached.push(items[i]);
-  return { ready, failed, unreached, transient };
+  return { ready, failed, unreached, transient, outage: outage() };
 }
 
 // ---------------------------------------------------------------- requests -------------------------
@@ -574,7 +755,7 @@ export function parseResults(text, items, model, samplesWanted) {
   const seen = new Set();
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   const counts = { n: (items || []).length, succeeded: 0, passed: 0, filtered: 0, refused: 0, cut_off: 0,
-                   errored: 0, expired: 0, canceled: 0, unknown_id: 0, rules: {} };
+                   errored: 0, request_errors: 0, expired: 0, canceled: 0, unknown_id: 0, rules: {}, error_types: {} };
   const outcomes = [], samples = [];
   for (const line of String(text || '').split('\n')) {
     if (!line.trim()) continue;
@@ -587,7 +768,12 @@ export function parseResults(text, items, model, samplesWanted) {
     if (j.kind === 'succeeded') {
       counts.succeeded++;
       if (j.usage) for (const k of Object.keys(usage)) usage[k] += Number(j.usage[k] || 0);
-    } else if (j.kind === 'errored') counts.errored++;
+    } else if (j.kind === 'errored') {
+      counts.errored++;
+      if (j.rule === 'request error') counts.request_errors++;
+      const t = String(j.errType || 'error').replace(/[^a-z_]/g, '').slice(0, 40) || 'error';
+      counts.error_types[t] = (counts.error_types[t] || 0) + 1;
+    }
     else if (j.kind === 'expired') counts.expired++;
     else if (j.kind === 'canceled') counts.canceled++;
     if (j.ok) {
@@ -598,7 +784,9 @@ export function parseResults(text, items, model, samplesWanted) {
       else if (j.rule === 'cut off') counts.cut_off++;
       else if (j.kind === 'succeeded') counts.filtered++;
       counts.rules[j.rule] = (counts.rules[j.rule] || 0) + 1;
-      outcomes.push({ source: it.s, id: it.id, ok: false, rule: j.rule, retry: j.retry !== false });
+      const o = { source: it.s, id: it.id, ok: false, rule: j.rule, retry: j.retry !== false };
+      if (j.release) o.release = true;
+      outcomes.push(o);
     }
     if (samples.length < (samplesWanted || 0)) {
       samples.push(j.ok ? { c: obj.custom_id, description: j.description, tags: j.tags } : { c: obj.custom_id, rule: j.rule });
@@ -692,14 +880,29 @@ export async function collectAll(ctx, state, deadline) {
     }
     const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
     const parsed = parseResults(resultsText, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
+    const c = parsed.counts;
+    // many 'invalid request' results in one batch: the request is wrong, not the photos - none of them uses a try
+    const systemic = c.request_errors >= CFG.requestErrorStop ||
+      (c.request_errors >= 2 && c.request_errors / Math.max(1, c.n) > CFG.errorMax);
+    if (systemic) for (const o of parsed.outcomes) if (o.rule === 'request error') { o.release = true; o.retry = true; }
     const col = await rpc(ctx, 'photo_ai_batch_collect', {
       ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
-      usage: parsed.usage, counts: parsed.counts, samples: parsed.samples, outcomes: parsed.outcomes
+      usage: parsed.usage, counts: c, samples: parsed.samples, outcomes: parsed.outcomes
     });
     if (!col.ok) continue;
     const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
-                    gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
+                    released: col.released || 0, gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
     if (row.batch_id && g.status !== 404) entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
+    // a run batch that went badly pauses the job (the pilot has its own gate)
+    const bad = c.errored + c.expired + c.canceled;
+    if (take.kind === 'run' && (systemic || (c.n >= CFG.runErrorMinN && bad / c.n > CFG.runErrorMax))) {
+      const types = Object.keys(c.error_types).concat(c.expired ? ['expired'] : [], c.canceled ? ['canceled'] : []).join(', ');
+      await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
+        reason: systemic
+          ? 'run batch: ' + c.request_errors + ' of ' + c.n + ' requests were refused as invalid (' + types + '); those photos were put back unused'
+          : 'run batch: ' + bad + ' of ' + c.n + ' requests errored, expired or were canceled (' + types + '); those photos were put back unused' });
+      entry.paused = true;
+    }
     done.push(entry);
   }
   return done;
@@ -770,12 +973,17 @@ async function submit(ctx, S, deadline, spec) {
   const back = [];
   for (const it of loaded.unreached) back.push({ source: it.source, id: it.id, outcome: 'release' });
   for (const f of loaded.failed) {
-    back.push({ source: f.item.source, id: f.item.id, outcome: f.transient ? 'release' : 'fetch_failed', rule: f.rule });
+    // a host error or timeout: back with a growing wait and counted (no try until the sixth in a row);
+    // an image that is missing or cannot be read: one try used
+    back.push({ source: f.item.source, id: f.item.id, outcome: f.transient ? 'transient' : 'fetch_failed', rule: f.rule });
   }
   await unclaim(ctx, back);
   const out = { claimed: items.length, read_ok: loaded.ready.length, image_failed: loaded.failed.length, not_reached: loaded.unreached.length };
+  if (loaded.outage) out.host_errors = loaded.transient;
   if (!loaded.ready.length) return out;
   const releaseReady = () => unclaim(ctx, loaded.ready.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' })));
+  const pauseCap = (sp, hd, cp, mine) => setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
+    reason: 'cap: spent ' + money(sp) + ' + in flight ' + money(hd) + ' + this batch ' + money(mine) + ' would pass the ' + money(cp) + ' cap' });
 
   // the spend guard, BEFORE anything is sent (the one-off test call included): money already spent + money
   // held for batches in flight + this batch's worst case (+ the test call's worst case at the standard price)
@@ -785,22 +993,32 @@ async function submit(ctx, S, deadline, spec) {
   const spent = Number(S.spent_usd || 0), held = Number(S.reserved_usd || 0), cap = Number(S.cap_usd);
   if (spent + held + reserve + probeWorst > cap) {
     await releaseReady();
-    await setState(ctx, { mode: 'paused', resume_mode: S.mode,
-      reason: 'cap: spent ' + money(spent) + ' + in flight ' + money(held) + ' + this batch ' + money(reserve + probeWorst) +
-              ' would pass the ' + money(cap) + ' cap' });
+    await pauseCap(spent, held, cap, reserve + probeWorst);
     return Object.assign(out, { stopped: 'cap' });
   }
 
   if (!S.probe_ok) {
-    let pr = await probe(ctx, S, loaded.ready[0]);
+    // the mode and the money again, under a lock, right before the test call: a pause, stop or off that
+    // landed while this pass was fetching images wins, and nothing reaches Anthropic
+    const may = await rpc(ctx, 'photo_ai_may_send', { expect_mode: S.mode, need_usd: Number((reserve + probeWorst).toFixed(6)) });
+    if (!may.ok) {
+      await releaseReady();
+      if (may.error === 'cap') { await pauseCap(may.spent_usd, may.reserved_usd, may.cap_usd, reserve + probeWorst); return Object.assign(out, { stopped: 'cap' }); }
+      return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
+    }
+    const pr = await probe(ctx, S, loaded.ready[0]);
     if (pr.patternRefused) {
-      S = Object.assign({}, S, { use_pattern: false });
-      await setState(ctx, { use_pattern: false });
-      pr = await probe(ctx, S, loaded.ready[0]);
+      // never carry on silently with a weaker request: the route filter and the database still enforce the
+      // same sentence shape, but a person resumes knowingly (photo_describe_resume.sql)
+      await releaseReady();
+      await setState(ctx, { expect_mode: S.mode, use_pattern: false, mode: 'paused', resume_mode: S.mode,
+        reason: 'the first test call refused the sentence pattern in the answer format; it is now off (the route and ' +
+                'the database still enforce the same sentence shape). Resume to carry on without it' });
+      return Object.assign(out, { probe: 'pattern refused' });
     }
     if (!pr.ok) {
       await releaseReady();
-      if (pr.fatal) await setState(ctx, { mode: 'paused', resume_mode: S.mode, reason: pr.reason });
+      if (pr.fatal) await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode, reason: pr.reason });
       return Object.assign(out, { probe: pr.fatal ? 'refused' : 'try again later' });
     }
     out.probe = 'ok';
@@ -813,14 +1031,14 @@ async function submit(ctx, S, deadline, spec) {
     ledgerItems.push({ s: r.item.source, id: r.item.id, c, a: (Number(r.item.attempts) || 0) + 1 });
   }
   // the database checks the same sum again under a lock (two passes can never both squeeze under the cap)
-  // and refuses when the job was paused or switched off while this pass was fetching images
-  const op = await rpc(ctx, 'photo_ai_batch_open', { kind: spec.kind, model: S.model, reserved_usd: Number(reserve.toFixed(6)), items: ledgerItems });
+  // and refuses unless the job is still in the mode this pass started in (paused, stopped or switched off
+  // while this pass was fetching images, or while the test call ran)
+  const op = await rpc(ctx, 'photo_ai_batch_open', { kind: spec.kind, model: S.model, expect_mode: S.mode,
+    reserved_usd: Number(reserve.toFixed(6)), items: ledgerItems });
   if (!op.ok) {
     await releaseReady();
     if (op.error === 'cap') {
-      await setState(ctx, { mode: 'paused', resume_mode: S.mode,
-        reason: 'cap: spent ' + money(op.spent_usd) + ' + in flight ' + money(op.reserved_usd) + ' + this batch ' + money(reserve) +
-                ' would pass the ' + money(op.cap_usd) + ' cap' });
+      await pauseCap(op.spent_usd, op.reserved_usd, op.cap_usd, reserve);
       return Object.assign(out, { stopped: 'cap' });
     }
     return Object.assign(out, { error: 'ledger: ' + String(op.error || 'refused') });
@@ -839,7 +1057,7 @@ async function submit(ctx, S, deadline, spec) {
   }
   await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: op.ledger_id, note: 'POST refused: HTTP ' + post.status + ' ' + (post.errType || '') });
   if (post.status !== 429 && post.status < 500) {
-    await setState(ctx, { mode: 'paused', resume_mode: S.mode,
+    await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
       reason: 'Anthropic refused the batch (HTTP ' + post.status + ', ' + (post.errType || 'error') + ')' });
   }
   return Object.assign(out, { refused: post.status });
@@ -852,7 +1070,8 @@ function measured(S) {
   const perPhoto = answered ? Number(S.batch_cost_usd || 0) / answered : (S.per_photo_usd == null ? null : Number(S.per_photo_usd));
   const sent = Number(S.sent || 0);
   const retryRate = sent ? Math.min(1, Number(S.retried || 0) / sent) : 0.05;
-  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0);
+  // photos put back with a wait (host errors, Anthropic errors) are still to be paid for
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
   return { perPhoto, retryRate, waiting };
 }
 
@@ -866,7 +1085,7 @@ async function dryRunMode(ctx, S, deadline) {
   const claim = await rpc(ctx, 'photo_ai_claim', { n: S.pilot_n, pilot: true, peek: true });
   const until = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - 3000);
   const report = await dryRun(ctx, S, claim.items || [], until);
-  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0);
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
   report.waiting = waiting;
   report.projected_typical_usd = Number((waiting * report.per_photo_typical_usd).toFixed(2));
   report.projected_worst_usd = Number((waiting * report.per_photo_worst_usd).toFixed(2));
@@ -875,13 +1094,12 @@ async function dryRunMode(ctx, S, deadline) {
   else if (report.read_ok < CFG.dryRunFetchMin * report.reached) problems.push('only ' + report.read_ok + ' of ' + report.reached + ' images could be read');
   if (report.metadata_leaks) problems.push('hidden data left in ' + report.metadata_leaks + ' images');
   if (report.projected_typical_usd > Number(S.cap_usd)) problems.push('estimated ' + money(report.projected_typical_usd) + ' passes the ' + money(S.cap_usd) + ' cap');
-  if (problems.length) {
-    await setState(ctx, { mode: 'paused', resume_mode: 'dry_run', reason: 'dry run: ' + problems.join('; '), dry_run_report: report });
-  } else if (S.auto_continue) {
-    await setState(ctx, { mode: 'pilot', reason: null, dry_run_report: report });
-  } else {
-    await setState(ctx, { mode: 'paused', resume_mode: 'pilot', reason: 'dry run done; waiting for go', dry_run_report: report });
-  }
+  // only from dry_run (a pause, stop or off that landed during this pass wins), and the database reads
+  // auto_continue at the moment of the change, so a "stop after checks" set during the pass is honoured
+  const set = problems.length
+    ? await setState(ctx, { expect_mode: 'dry_run', mode: 'paused', resume_mode: 'dry_run', reason: 'dry run: ' + problems.join('; '), dry_run_report: report })
+    : await setState(ctx, { expect_mode: 'dry_run', advance_to: 'pilot', hold_reason: 'dry run done; waiting for go', dry_run_report: report });
+  if (set && set.ok === false) report.not_applied = 'mode changed to ' + String(set.mode) + ' during the dry run';
   return report;
 }
 
@@ -895,7 +1113,7 @@ async function pilotGate(ctx, S, P) {
   const passRate = n ? stored / n : 0;
   const errRate = n ? Number(c.errored || 0) / n : 1;
   const retryRate = n ? Math.min(1, (n - stored) / n) : 1;
-  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0);
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
   const projected = perPhoto == null ? null
     : Number(S.spent_usd || 0) + Number(S.reserved_usd || 0) + waiting * perPhoto * (1 + retryRate);
   const report = {
@@ -910,13 +1128,13 @@ async function pilotGate(ctx, S, P) {
   if (projected != null && projected > Number(S.cap_usd)) problems.push('projected total ' + money(projected) + ' passes the ' + money(S.cap_usd) + ' cap');
   if (passRate < CFG.passMin) problems.push('only ' + stored + ' of ' + n + ' answers passed the rules');
   if (errRate > CFG.errorMax) problems.push(Number(c.errored || 0) + ' of ' + n + ' requests errored');
-  const patch = { pilot_report: report };
+  const patch = { expect_mode: 'pilot', pilot_report: report };
   if (perPhoto != null) patch.per_photo_usd = Number(perPhoto.toFixed(10));
   if (problems.length) Object.assign(patch, { mode: 'paused', resume_mode: 'run', reason: 'pilot: ' + problems.join('; ') });
-  else if (!S.auto_continue) Object.assign(patch, { mode: 'paused', resume_mode: 'run', reason: 'pilot passed; waiting for go' });
-  else Object.assign(patch, { mode: 'run', reason: null });
-  await setState(ctx, patch);
-  return Object.assign(report, { passed: !problems.length, next: patch.mode });
+  else Object.assign(patch, { advance_to: 'run', hold_reason: 'pilot passed; waiting for go' });
+  const after = await setState(ctx, patch);
+  const next = after && after.ok === false ? 'unchanged (' + String(after.mode) + ')' : after && after.mode;
+  return Object.assign(report, { passed: !problems.length, next });
 }
 
 async function pilotMode(ctx, S, deadline) {
@@ -932,7 +1150,7 @@ async function pilotMode(ctx, S, deadline) {
 async function runMode(ctx, S, deadline) {
   const proj = projection(S);
   if (proj != null && proj > Number(S.cap_usd)) {
-    await setState(ctx, { mode: 'paused', resume_mode: 'run',
+    await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
       reason: 'projected total ' + money(proj) + ' passes the ' + money(S.cap_usd) + ' cap' });
     return { stopped: 'projection', projected_usd: Number(proj.toFixed(2)) };
   }
@@ -969,7 +1187,10 @@ export async function tick(ctx0) {
     out.mode = S.mode;
     if (S.mode === 'off') return out;
     if (!PRICES[S.model]) {
-      if (S.mode !== 'paused') await setState(ctx, { mode: 'paused', reason: 'no price is known for the model in photo_ai_state' });
+      if (S.mode !== 'paused') {
+        await setState(ctx, { expect_mode: S.mode, mode: 'paused', reason: 'no price is known for the model in photo_ai_state',
+          resume_mode: ['dry_run', 'pilot', 'run'].includes(S.mode) ? S.mode : S.resume_mode });
+      }
       return Object.assign(out, { error: 'unpriced model' });
     }
     out.collected = await collectAll(ctx, S, deadline);
@@ -1002,7 +1223,7 @@ export function summarize(S) {
     reserved_usd: Number(Number(S.reserved_usd || 0).toFixed(4)), in_flight: S.in_flight,
     per_photo_usd: m.perPhoto == null ? null : Number(m.perPhoto.toFixed(7)),
     projected_usd: proj == null ? null : Number(proj.toFixed(2)),
-    waiting: { companycam: S.waiting_cc, perch: S.waiting_pp },
+    waiting: { companycam: S.waiting_cc, perch: S.waiting_pp }, backing_off: S.backing_off,
     described: { companycam: S.described_cc, perch: S.described_pp }, gave_up: S.gave_up,
     pilot: S.pilot || null, pilot_report: S.pilot_report || null, dry_run_report: S.dry_run_report || null,
     updated_at: S.updated_at
