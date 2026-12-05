@@ -644,6 +644,36 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 @media (max-width:369px){ .step{white-space:nowrap} .step:nth-child(even){padding-top:40px} }
 @media (max-width:379px){ .sheet .vacts .vact{flex:1 1 0;min-width:0} }
 #chatcount.u{display:none}
+/* ---- perch 15 (5 Dec 2026): never lose a photo. The strip above the bottom bar while photos wait (navy, the brand
+   yellow when there is no signal, red-ink after 5 failed tries), the Waiting tag on a photo, and room under the page
+   so the strip never covers it */
+body{--qh:0px}
+.qstrip{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--navy);color:#fff;font:600 14px/1.3 var(--body);box-shadow:0 -4px 14px rgba(20,35,52,.18)}
+.qstrip.low{padding-bottom:env(safe-area-inset-bottom,0px)}
+.qnet{margin:0;padding:10px 16px;background:var(--yellow);color:var(--ink);font-weight:600}
+.qnote{margin:0;padding:4px 16px 10px;font-size:13px;color:#fff}
+.qnote:first-child{padding-top:10px}
+.qrow{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px max(12px,env(safe-area-inset-right,0px)) 4px max(16px,env(safe-area-inset-left,0px))}
+.qtx{flex:0 1 auto;min-width:0;color:#fff}
+.qrow.bad .qtx{flex:1 1 auto}
+.qdot{flex:none;color:#fff}
+.qbtn{flex:none;min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:var(--r);background:#fff;color:var(--navy);font:700 14px var(--body)}
+.qrow.bad{background:var(--red-ink)}
+.qrow.bad .qbtn{color:var(--red-ink)}
+.ph .qb{position:absolute;left:5px;top:5px;font:600 11px var(--body);background:rgba(20,35,52,.88);color:#fff;border-radius:6px;padding:2px 6px;pointer-events:none}
+.ph .qb.bad{background:var(--red-ink)}
+body.has-q .wrap{padding-bottom:calc(118px + var(--qh))}
+body.has-q .marking{bottom:calc(96px + var(--qh) + env(safe-area-inset-bottom,0px))}
+body.has-q .toast{bottom:calc(104px + var(--qh) + env(safe-area-inset-bottom,0px))}
+body.has-q .chatfoot{bottom:calc(74px + var(--qh) + env(safe-area-inset-bottom,0px))}
+body.scs-on #qstrip{display:none}
+/* after the review: on a phone the strip is one row with no signal (the waiting row says "No signal ·" itself in the
+   brand yellow) and the no-signal line alone is short */
+.qn-short,.qoff{display:none}
+.qoff{color:var(--yellow)}
+@media (max-width:599px){ .qn-long,.qnet.qn-row{display:none} .qn-short,.qoff{display:inline} }
+@media (min-width:1100px){ body.has-side #qstrip{left:340px} body.has-side.has-q .wrap{padding-bottom:calc(48px + var(--qh))} body.has-chat #qstrip{right:400px} }
+@media (min-width:1100px) and (hover:hover) and (pointer:fine){ body.has-q .toast{bottom:calc(28px + var(--qh))} }
 </style>
 </head>
 <body>
@@ -653,11 +683,13 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 14 · colours and fixes · 2026-12-05';
+var PERCH_BUILD = 'perch 15 · never lose a photo · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
-var sb = window.PERCH_TEST_CLIENT || window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } });
+/* perch 15: when the database library could not load (no signal and not kept yet) a stand-in answers "no signal" to
+   every read until it loads (sbLoad), so Perch still opens on the list kept from last time */
+var sb = window.PERCH_TEST_CLIENT || (window.supabase && window.supabase.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } }) : sbOff());
 
 var PAGE = 50;                       /* photos per load, the same as the Cardinal album (build 1509) */
 var DISP = { max: 1600, q: 0.82 };   /* the display copy, the Cardinal app's own numbers */
@@ -754,7 +786,9 @@ var ICON = {
   home: svg('<path d="M4 11.500 12 4l8 7.500V20h-5.500v-5.500h-5V20H4z"/>'),
   done: svg('<path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6 9.8V20h12V9.8"/><path d="m9.2 14.6 2 2 3.8-3.9"/>'),
   cmp: svg('<path d="M12 4v16"/><path d="M8 8.5 4.5 12 8 15.5M16 8.5l3.5 3.5-3.5 3.5"/>'),
-  tick: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>')
+  tick: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  retry: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
+  save: svg('<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>')
 };
 
 /* ---- the status bar: one rule for every job --------------------------------------------- */
@@ -779,6 +813,9 @@ function stepName(p){ return offWord(p) || STEPS[stepOf(p, S.evidence[p.id])]; }
 /* ---- perch 14: no screen sticks on "Loading…". A load that fails, or takes longer than about ten seconds, shows a
    plain line with Retry (failHtml); a later success replaces the line. S.lerr says which loads show that line */
 S.lerr = {}; S.fc = {}; S.fp = null; S.ftotal = 0; S.pbusy = false; S.chatBusy = false;
+/* perch 15: QG when each list was read from the database (a photo that landed after that is still shown from the
+   queue), and whether Perch opened with no signal on the list kept from last time */
+S.fcg = {}; S.pgen = null; S.fgen = null; S.sgen = null; S.rgen = null; S.cgen = null; S.offline = false;
 var LSEQ = {}, RECP = null, BOOTSEQ = 0, OPENSEQ = 0, FSEQ = 0, NAVSEQ = 0;
 function loadMs(){ return +window.PERCH_LOAD_MS || 10000; }
 function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
@@ -798,6 +835,7 @@ function soonSay(x){ x = String(x || '').trim(); return 'Coming soon: ' + x.char
 
 /* ---- data --------------------------------------------------------------------------------- */
 async function loadClients(){
+  var g0 = QG;
   var r = await sb.from('projects').select('id,name,address,street,city,phone,stage,checklist,updated_at,created_at').order('updated_at', { ascending: false }).limit(1000);
   if(r.error) throw r.error;
   S.clients = r.data || [];
@@ -826,6 +864,7 @@ async function loadClients(){
       if(x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5) ev.crewStarted = true;
     });
   }catch(e){}
+  S.cgen = g0;
   try{
     var a = await sb.from('appointments').select('project_id,appt_date,appt_time,kind,title,created_by').eq('appt_date', localDay()).limit(200);
     if(!a.error) S.appts = (a.data || []).filter(function(x){ return x.project_id && S.evidence[x.project_id]; });
@@ -847,17 +886,21 @@ async function sign(rows){
     if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, i){ if(d && d.signedUrl && !d.error) by[d.path || paths[i]] = d.signedUrl; });
   }
   rows.forEach(function(r){ r._src = (by && by[r.storage_path]) || r.data || ''; r._thumb = (by && by[thumbOf(r.storage_path)]) || r._src; });
+  /* perch 15: a photo just sent from this phone keeps its copy on the phone as its tile for a minute, so it is never
+     drawn empty while its tile comes down */
+  rows.forEach(function(r){ if(r.storage_path && QURL[r.storage_path]) r._thumb = QURL[r.storage_path]; });
   return rows;
 }
-var PCOLS = 'id,project_id,data,storage_path,created_by,created_at,section,caption,taken_at,received_at,lat,lng,place_accuracy_m,heading_deg,taken_by,source,stage_mark,shot_key';
+var PCOLS = 'id,project_id,data,storage_path,created_by,created_at,section,caption,taken_at,received_at,lat,lng,place_accuracy_m,heading_deg,taken_by,source,stage_mark,shot_key,original_path';
 async function loadPhotos(pid, before){
+  var g0 = QG;
   var q = sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid);
   if(before) q = q.lte('created_at', before);
   var r = await q.order('created_at', { ascending: false }).limit(before ? PAGE + 5 : PAGE);
   if(r.error) throw r.error;
   var rows = await sign(r.data || []);
   if(pid !== S.pid) return;   /* perch 12: another client was opened meanwhile; never show these under its name */
-  if(!before){ S.photos = rows; S.total = typeof r.count === 'number' ? r.count : rows.length; }
+  if(!before){ S.photos = rows; S.total = typeof r.count === 'number' ? r.count : rows.length; S.pgen = g0; }
   else {
     var have = {}; S.photos.forEach(function(x){ have[x.id] = 1; });
     var older = rows.filter(function(x){ return !have[x.id]; }).slice(0, PAGE);
@@ -868,20 +911,24 @@ async function loadPhotos(pid, before){
      takes over when the crew link ships) */
   var ev = S.evidence[pid] || (S.evidence[pid] = {});
   ev.crewStarted = ev.crewStarted || S.photos.some(function(x){ return x.source === 'camera' && (Date.now() - new Date(x.created_at)) < 14 * 864e5; });
-  var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.n = S.total;
+  var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.n = S.total; if(!before) m.g = g0;
   if(S.photos.some(function(x){ return x.stage_mark === 'after' || /\.finished/.test(x.shot_key || ''); })) m.after = true;
 }
 /* every photo of this job that answers a shot, whatever page of the album it is on */
 async function loadShots(pid){
+  var g0 = QG;
   var r = await sb.from('project_photos').select(PCOLS).eq('project_id', pid).not('shot_key', 'is', null).order('created_at', { ascending: false }).limit(500);
   if(r.error) throw r.error;
   var srows = await sign(r.data || []); if(pid !== S.pid) return;
-  S.shotRows = srows;
+  S.shotRows = srows; S.sgen = g0;
   var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.shots = {};
   S.shotRows.forEach(function(x){ m.shots[x.shot_key] = 1; });
 }
-function shotCount(p){ var need = shotsFor(p), have = (S.meta[p.id] || {}).shots || {}; return { need: need.length, got: need.filter(function(x){ return have[x.key]; }).length }; }
+function shotCount(p){ var need = shotsFor(p), have = Object.assign({}, (S.meta[p.id] || {}).shots || {});
+  qItems(p.id).forEach(function(m){ if(m.shot && !m.gone) have[m.shot] = 1; });   /* perch 15: a shot waiting to send counts */
+  return { need: need.length, got: need.filter(function(x){ return have[x.key]; }).length }; }
 async function loadRecents(){
+  var g0 = QG;
   var r = await sb.from('project_photos').select(PCOLS).order('created_at', { ascending: false }).limit(160);
   if(r.error) throw r.error;
   var rows = await sign((r.data || []).filter(function(x){ return S.evidence[x.project_id]; }));
@@ -891,7 +938,7 @@ async function loadRecents(){
     if(!by[k]){ by[k] = { pid: x.project_id, who: whoOf(x), at: x.created_at, rows: [] }; groups.push(by[k]); }
     by[k].rows.push(x);
   });
-  S.recents = groups;
+  S.recents = groups; S.rgen = g0;
 }
 function recentsPaint(){ var u = document.getElementById('hupd'); if(u && S.view === 'home') u.innerHTML = updatesHtml(5); if(S.view === 'recents') renderRecents(); }
 /* perch 14: Home and Recents ask for the newest photos when they have none; after a failure only Retry (or opening
@@ -1038,7 +1085,7 @@ function renderSignIn(msg){
     e.preventDefault();
     var m = document.getElementById('siMsg'); m.textContent = '';
     var r = await sb.auth.signInWithPassword({ email: document.getElementById('siEmail').value.trim(), password: document.getElementById('siPass').value });
-    if(r.error){ m.textContent = 'That email and password did not sign in. Check them and try again.'; return; }
+    if(r.error){ m.textContent = sb.off || navigator.onLine === false ? 'No signal. Sign in when the phone is back online.' : 'That email and password did not sign in. Check them and try again.'; return; }
     boot();
   });
 }
@@ -1078,7 +1125,7 @@ function cardHtml(p, line){
   var bits = [];
   if(mi != null) bits.push(ICON.pin + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi');
   if(tr) bits.push(esc(tr));
-  bits.push(ICON.img + m.n);
+  bits.push(ICON.img + mN(p.id));
   return '<div class="card client" data-card="' + esc(p.id) + '"><button class="open" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '"></button>' +
     '<span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
     '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
@@ -1131,7 +1178,7 @@ function tableHtml(){
       return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span><span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + '</button></td>' +
         '<td>' + esc(place(p) || 'No address yet') + (mi != null ? '<span class="mut"> \u00b7 ' + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi</span>' : '') + '</td>' +
         '<td><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
-        '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + (m.n || 0) + '</td>' +
+        '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + mN(p.id) + '</td>' +
         '<td' + (m.last ? '' : ' class="mut"') + '>' + esc(m.last ? ago(m.last) : 'None yet') + '</td><td class="mut">' + esc(p.updated_at ? fmtDay(p.updated_at) : '') + '</td></tr>'; }).join('') +
     '</tbody></table>' + (r.length > 500 ? '<div class="empty">Showing the first 500. Search to narrow it down.</div>' : '');
 }
@@ -1193,11 +1240,12 @@ function reelHtml(){
 }
 function updatesHtml(n){
   var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
-  if(S.recents == null) return S.lerr.recents ? failHtml('recents', 'Couldn’t load the updates.') : '<div class="empty" style="padding:22px 8px">Loading…</div>';
-  if(!S.recents.length) return '<div class="empty" style="padding:22px 8px">No photos yet.</div>';
-  return S.recents.slice(0, n).map(function(g){ var p = byId[g.pid] || {};
+  /* perch 15: photos waiting to send are among the updates at once */
+  var rec = recAll(), tail = S.recents != null ? '' : S.lerr.recents ? failHtml('recents', 'Couldn’t load the updates.') : '<div class="empty" style="padding:22px 8px">Loading…</div>';
+  if(!rec || !rec.length) return tail || '<div class="empty" style="padding:22px 8px">No photos yet.</div>';
+  return rec.slice(0, n).map(function(g){ var p = byId[g.pid] || {};
     return '<section class="card rec"><div class="l1"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><div><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, agoShort(g.at)].filter(Boolean).join(' \u00b7 ')) + '</small></div></div>' +
-      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc(p.name || 'client') + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy"></button>'; }).join('') + '</div></section>'; }).join('');
+      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc((p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
 }
 async function ensureCovers(){
   var need = []; homeClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
@@ -1289,15 +1337,15 @@ function filtered(){
 }
 function filtWord(){ return S.filt === 'insp' ? 'inspection' : MARKS[S.filt] || ''; }
 /* the whole-job total, or nothing while the photos are loading or failed (never a 0 that is not known) */
-function ptot(){ return S.pbusy || S.lerr.photos ? null : S.total; }
+function ptot(){ return S.pbusy || S.lerr.photos ? null : S.total + qCount(S.pid, 'all', S.pgen, S.photos); }
 function filtChips(){
-  var c = function(k, label){ var n = k === 'all' ? ptot() : S.fc[k]; return '<button class="chip" data-filt="' + k + '" aria-pressed="' + (S.filt === k) + '">' + label + (n != null ? ' ' + n : '') + '</button>'; };
+  var c = function(k, label){ var n = k === 'all' ? ptot() : S.fc[k] == null ? null : S.fc[k] + qCount(S.pid, k, S.fcg[k]); return '<button class="chip" data-filt="' + k + '" aria-pressed="' + (S.filt === k) + '">' + label + (n != null ? ' ' + n : '') + '</button>'; };
   return '<div class="chips" id="filts" role="group" aria-label="Show">' + c('all', 'All') + c('before', 'Before') + c('build', 'Build') + c('after', 'After') + c('insp', 'Insp.') + '</div>';
 }
 /* photo ids are uuids; an inspection-photo id that is not one is never sent to the database */
 function uuidish(x){ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x)); }
 async function loadCounts(pid){
-  var ids = inspIds().filter(uuidish), ks = ['before', 'build', 'after', 'insp'];
+  var g0 = QG, ids = inspIds().filter(uuidish), ks = ['before', 'build', 'after', 'insp'];
   var one = async function(k){
     if(k === 'insp' && !ids.length) return 0;
     var q = sb.from('project_photos').select('id', { count: 'exact', head: true }).eq('project_id', pid);
@@ -1307,10 +1355,10 @@ async function loadCounts(pid){
   };
   var out = await Promise.all(ks.map(function(k){ return one(k).catch(function(){ return null; }); }));
   if(pid !== S.pid) return;
-  ks.forEach(function(k, i){ S.fc[k] = out[i]; });
+  ks.forEach(function(k, i){ S.fc[k] = out[i]; S.fcg[k] = g0; });
 }
 async function loadFilt(pid, k, before){
-  var seq = FSEQ, ids = k === 'insp' ? inspIds().filter(uuidish) : null;
+  var g0 = QG, seq = FSEQ, ids = k === 'insp' ? inspIds().filter(uuidish) : null;
   if(k === 'insp' && !ids.length){ if(!before && pid === S.pid && S.filt === k && seq === FSEQ){ S.fp = []; S.ftotal = 0; S.fc.insp = 0; } return; }
   var q = sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid);
   q = k === 'insp' ? q.in('id', ids) : q.eq('stage_mark', k);
@@ -1319,7 +1367,7 @@ async function loadFilt(pid, k, before){
   if(r.error) throw r.error;
   var rows = await sign(r.data || []);
   if(pid !== S.pid || S.filt !== k || seq !== FSEQ) return;
-  if(!before){ S.fp = rows; S.ftotal = typeof r.count === 'number' ? r.count : rows.length; S.fc[k] = S.ftotal; return; }
+  if(!before){ S.fp = rows; S.ftotal = typeof r.count === 'number' ? r.count : rows.length; S.fc[k] = S.ftotal; S.fgen = g0; S.fcg[k] = g0; return; }
   var have = {}; (S.fp || []).forEach(function(x){ have[x.id] = 1; });
   var older = rows.filter(function(x){ return !have[x.id]; }).slice(0, PAGE);
   if(!older.length) S.ftotal = (S.fp || []).length;
@@ -1327,7 +1375,7 @@ async function loadFilt(pid, k, before){
 }
 function filtSoon(){
   var pid = S.pid, k = S.filt; if(!pid || k === 'all') return Promise.resolve();
-  FSEQ++; S.fp = null; S.ftotal = 0; delete S.lerr.filt;
+  FSEQ++; S.fp = null; S.ftotal = 0; S.fgen = null; delete S.lerr.filt;
   return track('filt', loadFilt(pid, k), function(){ if(pid === S.pid && S.filt === k) galPaint(); });
 }
 /* the photo grid and its chips, drawn again where they are (the phone's client page and gallery, the computer's Photos tab) */
@@ -1336,10 +1384,11 @@ function galPaint(){
   var f = document.getElementById('filts'); if(f) f.outerHTML = filtChips();
 }
 function galleryHtml(limitDays){
-  if(S.lerr.photos && !S.photos.length) return failHtml('photos', 'Couldn’t load the photos.');
-  if(S.pbusy && !S.photos.length) return '<div class="empty">Loading the photos…</div>';
-  if(S.filt !== 'all' && S.fp == null) return S.lerr.filt ? failHtml('filt', 'Couldn’t load the ' + filtWord() + ' photos.') : '<div class="empty">Loading the ' + filtWord() + ' photos…</div>';
-  var rows = filtered();
+  /* perch 15: photos waiting to send show even when the album could not be read (no signal) */
+  if(S.lerr.photos && !S.photos.length) return qWaitHtml() + failHtml('photos', 'Couldn’t load the photos.');
+  if(S.pbusy && !S.photos.length) return qWaitHtml() + '<div class="empty">Loading the photos…</div>';
+  if(S.filt !== 'all' && S.fp == null) return qWaitHtml() + (S.lerr.filt ? failHtml('filt', 'Couldn’t load the ' + filtWord() + ' photos.') : '<div class="empty">Loading the ' + filtWord() + ' photos…</div>');
+  var rows = shownRows();
   if(!S.photos.length && !rows.length) return '<div class="empty">' + (noCam() ? 'No photos yet. Upload them, or drop them on this page.' : 'No photos yet. Tap the camera to take the first one.') + '</div>';
   if(!rows.length) return '<div class="empty">' + (S.filt === 'insp' ? 'No Inspection Photos picked for this client yet.' : 'No photos marked ' + MARKS[S.filt] + ' yet. With this on, the camera marks new photos ' + MARKS[S.filt] + '.') + '</div>';
   var groups = [], by = {};
@@ -1351,12 +1400,12 @@ function galleryHtml(limitDays){
   var html = groups.map(function(g){
     return '<p class="day">' + esc(fmtDay(g.iso)) + ' · ' + esc(Object.keys(g.who).join(', ')) + ' · ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</p><div class="grid">' + g.rows.map(tile).join('') + '</div>';
   }).join('');
-  var left = S.filt === 'all' ? Math.max(0, S.total - S.photos.length) : Math.max(0, S.ftotal - rows.length);
+  var left = S.filt === 'all' ? Math.max(0, S.total - S.photos.length) : Math.max(0, S.ftotal - (S.fp || []).length);
   if(left) html += '<button class="more" id="earlier">Show ' + Math.min(PAGE, left) + ' earlier photo' + (Math.min(PAGE, left) === 1 ? '' : 's') + ' (' + left + ' more)</button>';
   return html;
 }
 function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '';
-  return '<button class="ph" data-ph="' + esc(ph.id) + '" aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
+  return '<button class="ph" data-ph="' + esc(ph.id) + '" aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
 function mapsUrl(p){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.address || place(p)); }
 function renderProfile(){
   S.view = 'profile';
@@ -1376,15 +1425,16 @@ function renderProfile(){
       '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button><button id="jobBtn">' + ICON.info + 'Job details</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
     (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.chat + '<b>Team chat</b><small class="staffonly">Staff only</small><span id="chatcount" class="' + chatCls() + '">' + chatNum() + '</span>' + ICON.chev + '</button>') +
     shotBar(p) +
-    '<div class="ghead"><h2>Photos' + (ptot() == null ? '' : ' <span>' + S.total + '</span>') + '</h2><div class="gbtns">' + (noCam() ? '<button id="upBtn">Upload</button>' : '') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
+    '<div class="ghead"><h2>Photos' + (ptot() == null ? '' : ' <span>' + ptot() + '</span>') + '</h2><div class="gbtns">' + (noCam() ? '<button id="upBtn">Upload</button>' : '<button id="libBtn">From phone</button>') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
     filtChips() + '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
 }
 /* perch 12: a client at a computer. Name and buttons on top, a strip of facts, then the photos with tabs
    (Photos, By shot). The status bar, the job details and the chat sit in the right-hand column. */
 function renderProfileDesk(p){
   var has = !!place(p), c = shotCount(p), wait = tradesWaiting(p), td = new Date().toDateString();
-  var last = S.photos.length ? (S.photos[0].taken_at || S.photos[0].created_at) : '';
-  var today = S.photos.filter(function(x){ return new Date(x.created_at).toDateString() === td; }).length;
+  var qd = qShown(S.pid, S.photos, 'all', S.pgen).concat(S.photos);   /* perch 15: photos waiting to send count too */
+  var last = qd.length ? (qd[0].taken_at || qd[0].created_at) : '';
+  var today = qd.filter(function(x){ return new Date(x.created_at).toDateString() === td; }).length;
   if(S.gmode === 'shot' && !c.need && !wait.length) S.gmode = 'day';
   var fact = function(k, v){ return '<div class="fact"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; };
   var tab = function(k, label, n){ return '<button class="dtab" role="tab" data-go="' + (k === 'shot' ? 'shots' : 'gallery') + '" aria-selected="' + (S.gmode === k) + '">' + label + (n != null ? ' <span>' + n + '</span>' : '') + '</button>'; };
@@ -1394,7 +1444,7 @@ function renderProfileDesk(p){
       '<button class="dbtn soon" data-soon="Texting from the company number" aria-disabled="true">' + ICON.text + 'Text</button>' +
       '<button class="dbtn soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button>' +
       (has ? '<a class="dbtn" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') + '</div></div>' +
-    '<div class="facts">' + fact('Photos', S.lerr.photos ? 'Not loaded yet' : S.pbusy ? 'Loading…' : String(S.total)) + (c.need ? fact('Shot list', c.got + ' of ' + c.need + ' done') : '') + fact('Last photo', last ? ago(last) : 'None yet') + fact('Added today', String(today)) + '</div>' +
+    '<div class="facts">' + fact('Photos', S.lerr.photos ? 'Not loaded yet' : S.pbusy ? 'Loading…' : String(ptot())) + (c.need ? fact('Shot list', c.got + ' of ' + c.need + ' done') : '') + fact('Last photo', last ? ago(last) : 'None yet') + fact('Added today', String(today)) + '</div>' +
     '<div class="dtabs" role="tablist" aria-label="Photos">' + tab('day', 'Photos', ptot()) + (c.need || wait.length ? tab('shot', 'By shot', c.got + ' of ' + c.need) : '') + '<span class="sp"></span>' +
       '<button class="dbtn" id="upBtn">' + ICON.img + 'Upload</button><span class="dhint">or drop photos on this page</span></div>' +
     (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
@@ -1415,7 +1465,7 @@ function shotBar(p){
 function byShotHtml(p){
   var need = shotsFor(p), wait = tradesWaiting(p);
   if(!need.length) return '<div class="empty">' + (wait.length ? 'The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.' : 'This job has no trade set in the Cardinal app, so it has no shot list.') + '</div>';
-  var by = {}; S.shotRows.forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
+  var by = {}; shotAll().forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
   var html = '', last = '', many = {}; need.forEach(function(x){ many[x.trade] = 1; });
   var desk = isDesk(), run = [];
   var flush = function(){ if(!run.length) return; html += '<p class="day">' + (run.length === 1 ? '1 shot' : run.length + ' shots') + ' not taken yet</p><div class="grid">' + run.join('') + '</div>'; run = []; };
@@ -1439,16 +1489,17 @@ function renderGallery(){
   app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back to ' + esc(p.name || 'client') + '">' + ICON.back + '</button><h1>Photos</h1></div>' +
     '<span class="addr" style="min-height:24px">' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</span>' +
     '<div class="gbar"><div class="seg" role="group" aria-label="Group photos"><button data-gmode="day" aria-pressed="' + (S.gmode === 'day') + '">By day</button><button data-gmode="shot" aria-pressed="' + (S.gmode === 'shot') + '">By shot</button></div>' +
-    '<span class="count" style="color:var(--muted);font-weight:600;font-size:14px">' + (ptot() == null ? '' : S.total > S.photos.length ? S.photos.length + ' of ' + S.total : S.total + (S.total === 1 ? ' photo' : ' photos')) + '</span></div>' +
+    '<span class="count" style="color:var(--muted);font-weight:600;font-size:14px">' + galCount() + '</span></div>' +
     (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
 }
 function renderRecents(){
   S.view = 'recents';
   var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
-  var body = S.recents == null ? (S.lerr.recents ? failHtml('recents', 'Couldn’t load Recents.') : '<div class="empty">Loading…</div>') : !S.recents.length ? '<div class="empty">No photos yet.</div>' :
-    S.recents.map(function(g){ var p = byId[g.pid] || {};
+  var rec = recAll(), tail = S.recents != null ? '' : (S.lerr.recents ? failHtml('recents', 'Couldn’t load Recents.') : '<div class="empty">Loading…</div>');
+  var body = !rec || !rec.length ? (tail || '<div class="empty">No photos yet.</div>') :
+    rec.map(function(g){ var p = byId[g.pid] || {};
       return '<section class="card rec"><div class="l1"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><div><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</small></div><time>' + esc(agoShort(g.at)) + '</time></div>' +
-        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc(p.name || 'client') + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy"></button>'; }).join('') + '</div></section>'; }).join('');
+        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-pid="' + esc(g.pid) + '" aria-label="Open ' + esc((p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
   app.innerHTML = '<main class="wrap"><div class="top"><h1>Recents</h1></div><div id="rec">' + body + '</div></main>' + tabbar();
 }
 function renderSoon(){
@@ -1461,12 +1512,13 @@ function openJobSheet(){
   closeOver(); scrim();
   var el = document.createElement('section'); el.className = 'pick'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Job details');
   var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; };
-  el.innerHTML = '<h3>Job details</h3><dl>' + row('Status', offWord(p) || STEPS[stepOf(p, S.evidence[p.id])]) + row('Work', tradeOf(p)) + row('Address', p.address || place(p)) + row('Phone', p.phone) + row('Photos', String(S.total)) +
+  el.innerHTML = '<h3>Job details</h3><dl>' + row('Status', offWord(p) || STEPS[stepOf(p, S.evidence[p.id])]) + row('Work', tradeOf(p)) + row('Address', p.address || place(p)) + row('Phone', p.phone) + row('Photos', String(ptot() != null ? ptot() : S.total)) +
     row('Added', p.created_at ? fmtDay(p.created_at) : '') + row('Last change', p.updated_at ? fmtDay(p.updated_at) : '') + '</dl><button class="big" id="jobClose" style="margin-top:16px">Close</button>';
   document.body.appendChild(el);
   document.getElementById('jobClose').onclick = closeOver; document.getElementById('jobClose').focus();
 }
 function renderViewer(id, focusId){
+  if(String(id).indexOf('q:') === 0) return qViewer(String(id).slice(2));   /* perch 15: a photo waiting to send */
   var fx = function(x){ return String(x.id) === String(id); }, ph = (S.filt !== 'all' && S.fp ? S.fp.find(fx) : null) || S.photos.find(fx) || S.shotRows.find(fx); if(!ph) return;
   var shotLabel = ''; if(ph.shot_key){ var cl = S.clients.find(function(x){ return x.id === S.pid; }); (shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0] || {}).label && (shotLabel = shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0].label); }
   var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo');
@@ -1491,14 +1543,14 @@ function renderViewer(id, focusId){
   document.getElementById('vClose').focus();
 }
 /* perch 14: where a photo sits in what is shown: the filter's photos when one is on, else the whole job */
-function vPos(ph){ var on = S.filt !== 'all', l = on ? (S.fp || []) : S.photos, i = l.indexOf(ph); return i === -1 ? '' : (i + 1) + ' of ' + (on ? S.ftotal : S.total); }
+function vPos(ph){ var on = S.filt !== 'all', l = shownRows(), i = l.indexOf(ph); return i === -1 ? '' : (i + 1) + ' of ' + ((on ? S.ftotal : S.total) + qCount(S.pid, S.filt, on ? S.fgen : S.pgen, on ? S.fp : S.photos)); }
 /* "Share clean": the display copy, which was re-drawn on a canvas and so carries no location
    or camera details inside the file, and no stamp. */
 /* perch 12: the order the photos are shown in, so the viewer's arrows follow the page */
 function viewerList(){
-  if(S.gmode !== 'shot') return filtered();
+  if(S.gmode !== 'shot') return shownRows();
   var p = S.clients.find(function(x){ return x.id === S.pid; }), by = {}, out = [];
-  S.shotRows.forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
+  shotAll().forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
   shotsFor(p).forEach(function(s){ (by[s.key] || []).forEach(function(x){ out.push(x); }); });
   return out;
 }
@@ -1517,7 +1569,7 @@ function closeViewer(){
    and the team's notes on this photo. Arrow keys move, Esc closes. */
 function viewerDesk(el, ph, shotLabel, lib, focusId){
   var list = viewerList(), i = -1; list.forEach(function(x, k){ if(i === -1 && String(x.id) === String(ph.id)) i = k; });
-  var n = S.gmode === 'shot' ? list.length : S.filt === 'all' ? S.total : S.ftotal;
+  var n = S.gmode === 'shot' ? list.length : (S.filt === 'all' ? S.total : S.ftotal) + qCount(S.pid, S.filt, S.filt === 'all' ? S.pgen : S.fgen, S.filt === 'all' ? S.photos : S.fp);
   var p = S.clients.find(function(x){ return x.id === S.pid; }) || {};
   var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; };
   var where = ph.lat != null ? Math.abs(Number(ph.lat)).toFixed(4) + (ph.lat >= 0 ? ' N, ' : ' S, ') + Math.abs(Number(ph.lng)).toFixed(4) + (ph.lng >= 0 ? ' E' : ' W') + (ph.place_accuracy_m ? ', within\u00a0' + Math.round(ph.place_accuracy_m) + '\u00a0m' : '') : '';
@@ -1578,50 +1630,649 @@ async function sha256(file){
   var buf = await file.arrayBuffer(), h = await crypto.subtle.digest('SHA-256', buf);
   return Array.prototype.map.call(new Uint8Array(h), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
 }
-function whereAmI(){
-  return new Promise(function(resolve){
-    if(!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(function(g){ resolve({ lat: g.coords.latitude, lng: g.coords.longitude, acc: g.coords.accuracy }); }, function(){ resolve(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
+/* ---- perch 15: never lose a photo -----------------------------------------------------------------------------------
+   Every photo goes into a queue on this phone (IndexedDB) before anything is sent: the original file, who took it (the
+   signed-in email), the source, when, where, the mark, the shot and an id made here. One item at a time per phone, also
+   across tabs (navigator.locks, or a lease kept in the queue), sends the original to projects/<client>/orig/<id>.<ext>,
+   then the display copy and the tile, then the project_photos row. The paths come from the id, so a second try writes
+   the same files; a file already there counts once it is checked by name and size; before the row is written the album
+   is asked for one with the same path or the same fingerprint; an item leaves the queue only when its row is in, and is
+   never sent under anyone else's sign-in. Items carry kind 'photo' and needs [] (ids of items that must go first).
+   Waiting photos show at once from the copy on the phone, tagged Waiting. QG counts the photos that landed: a list read
+   from the database after one landed hides its waiting copy (S.pgen and the others keep QG from when each read began),
+   and a copy whose file is in the list read is hidden too */
+var QDB = window.PERCH_QUEUE_DB || 'perch-queue';
+var QBACK = [2000, 5000, 15000, 60000], QEVERY = 120000, QFAIL = 5;
+var QM = {}, QURL = {}, QR = {}, QG = 0, QAS = 0, QBUSY = '', QRUN = null, QAGAIN = false, QT = null, QTAT = 0, QSEQ = 0, QDBP = null, QMEM = null, QCH = null, QSYNC = {}, QAUTH = false, QSIG = '', QONL = false, SBLOADING = false;
+/* after the review: QEPOCH moves on at every sign-out (a send under way stops before its next step) and QOUT is set
+   while one runs; QPICK is the client (with its mark and shot) a camera or the phone's photos were opened for */
+var QEPOCH = 0, QOUT = false, QPICK = null, QTOASTS = [], QTOASTT = null;
+var QNET = /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout/i;
+/* errors that do not go away by trying again: the database or storage refusing the photo, a file the phone cannot open
+   or that is gone. Such a photo says Couldn't send at once and is tried again only when Retry is pressed */
+var QPERM = /row-level security|42501|could not open the photo|missing on this phone/i;
+function qScale(){ return +window.PERCH_Q_SCALE || 1; }
+function qId(){
+  try{ if(window.crypto && crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+  var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  var x = Array.prototype.map.call(b, function(v){ return ('0' + v.toString(16)).slice(-2); }).join('');
+  return x.slice(0, 8) + '-' + x.slice(8, 12) + '-' + x.slice(12, 16) + '-' + x.slice(16, 20) + '-' + x.slice(20);
+}
+var QTAB = qId();
+function myEmail(){ return String((S.user && S.user.email) || '').toLowerCase(); }
+function qErrText(e){ return String((e && (e.message || e.error_description || e.error)) || e || 'unknown'); }
+async function qSha(blob){ try{ return await sha256(blob); }catch(e){ return null; } }
+
+/* the queue's own database: items (what to send), blobs (the original files), meta (the lease). With no IndexedDB the
+   queue lives in memory for this tab only. A database that is there but would not open is a failure (false), not
+   "no database" (null), so a read of it never comes back empty */
+function qMem(){ return QMEM || (QMEM = { items: {}, blobs: {} }); }
+function qOpen(){
+  if(QDBP) return QDBP;
+  var p = QDBP = new Promise(function(res){
+    if(!window.indexedDB) return res(null);
+    var go = function(v){
+      try{
+        var rq = v ? indexedDB.open(QDB, v) : indexedDB.open(QDB);
+        rq.onupgradeneeded = function(){ var d = rq.result;
+          ['items', 'blobs'].forEach(function(n){ if(!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); });
+          if(!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'k' }); };
+        rq.onsuccess = function(){ var d = rq.result;
+          if(!d.objectStoreNames.contains('items') || !d.objectStoreNames.contains('blobs') || !d.objectStoreNames.contains('meta')){ var nv = d.version + 1; d.close(); return v ? res(false) : go(nv); }
+          d.onversionchange = function(){ try{ d.close(); }catch(e){} QDBP = null; };
+          res(d); };
+        rq.onerror = function(){ res(false); };
+      }catch(e){ res(false); }
+    };
+    go(0);
+  });
+  p.then(function(d){ if(!d && QDBP === p) QDBP = null; });
+  return p;
+}
+function qTx(names, mode, fn){
+  return qOpen().then(function(d){
+    if(d === false) throw new Error('The queue on this phone could not be opened.');
+    if(!d){ var o = {}; fn(null, o); return o.v; }
+    return new Promise(function(res, rej){
+      var out = {}, t;
+      try{ t = d.transaction(names, mode); }catch(e){ QDBP = null; return rej(e); }
+      t.oncomplete = function(){ res(out.v); }; t.onerror = function(){ rej(t.error); }; t.onabort = function(){ rej(t.error || new Error('aborted')); };
+      try{ fn(t, out); }catch(e){ try{ t.abort(); }catch(e2){} rej(e); }
+    });
   });
 }
-async function addPhotos(files, source){
-  var pid = S.pid; if(!pid || !files.length) return;
-  var takenAt = source === 'camera' ? new Date().toISOString() : null;
-  var here = source === 'camera' ? await whereAmI() : null;
-  var who = (S.user && S.user.email) || null, name = who ? who.split('@')[0] : null;
-  var mark = MARKS[S.filt] ? S.filt : null, shot = S.shot; S.shot = null;
-  var ok = 0, bad = [];
-  for(var i = 0; i < files.length; i++){
-    toast('Saving photo ' + (i + 1) + ' of ' + files.length + '…');
-    var f = files[i], stem = 'projects/' + pid + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
-    var ext = (String(f.name || '').match(/\.([a-z0-9]{2,5})$/i) || [0, 'jpg'])[1].toLowerCase();
-    var orig = 'projects/' + pid + '/orig/' + stem.split('/').pop() + '.' + ext, spath = stem + '.jpg';
-    try{
-      var print = await sha256(f);
-      var up0 = await sb.storage.from('photos').upload(orig, f, { contentType: f.type || 'image/jpeg', cacheControl: '31536000', upsert: false });
-      if(up0.error) throw up0.error;
-      var disp = await scale(f, DISP.max, DISP.q);
-      var up1 = await sb.storage.from('photos').upload(spath, disp, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
-      if(up1.error) throw up1.error;
-      try{ await sb.storage.from('photos').upload(thumbOf(spath), await scale(f, TILE.max, TILE.q), { contentType: 'image/jpeg', cacheControl: '31536000', upsert: true }); }catch(tErr){}
-      var row = { project_id: pid, data: sb.storage.from('photos').getPublicUrl(spath).data.publicUrl, storage_path: spath, created_by: who,
-        taken_at: takenAt, taken_by: name, source: source, original_path: orig, original_sha256: print,
-        lat: here ? here.lat : null, lng: here ? here.lng : null, place_accuracy_m: here ? here.acc : null };
-      if(mark) row.stage_mark = mark;
-      if(shot) row.shot_key = shot;
-      var ins = await sb.from('project_photos').insert(row);
-      if(ins.error){ try{ await sb.storage.from('photos').remove([orig, spath, thumbOf(spath)]); }catch(e2){} throw ins.error; }
-      ok++;
-    }catch(err){ bad.push((f.name ? f.name + ': ' : '') + (err.message || err)); }
-  }
-  toast(bad.length ? ('Saved ' + ok + ' of ' + files.length + '. Not saved: ' + bad.join(' · ')) : ('Saved ' + ok + (ok === 1 ? ' photo' : ' photos') + (mark ? ', marked ' + MARKS[mark] : '') + (source === 'camera' && !here ? ' (no location: the phone did not share it)' : '')));
-  if(ok && (mark === 'after' || (shot && /\.finished/.test(shot)))){ var mm = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); mm.after = true; }
-  S.recents = null;
-  /* perch 14, after the review: photos read again here clear an earlier failed or slow load, so the counts come back */
-  if(S.pid === pid){ try{ await withTimeout(loadPhotos(pid)); if(S.pid === pid){ LSEQ.photos = (LSEQ.photos || 0) + 1; delete S.lerr.photos; S.pbusy = false; } }catch(e4){} try{ await loadShots(pid); }catch(e3){} try{ await loadCounts(pid); }catch(e5){}
-    if(S.filt !== 'all'){ FSEQ++; try{ await withTimeout(loadFilt(pid, S.filt)); }catch(e6){} }
-    if(S.pid === pid){ if(S.view === 'gallery') renderGallery(); else renderProfile(); } }
+function qClean(it){ var o = {}; Object.keys(it).forEach(function(k){ if(k.charAt(0) !== '_' && k !== 'lg' && k !== 'gone') o[k] = it[k]; }); return o; }
+/* after the review: a read that fails is marked (a.failed, holding only what is kept in memory), never taken for an
+   empty queue, so nothing waiting is ever taken for sent */
+function qsAll(){
+  return qTx(['items'], 'readonly', function(t, out){ if(!t) return; var r = t.objectStore('items').getAll(); r.onsuccess = function(){ out.v = r.result || []; }; })
+    .then(function(v){ return v || []; }, function(){ var f = []; f.failed = true; return f; })
+    .then(function(a){ var m = qMem().items; Object.keys(m).forEach(function(k){ if(!a.some(function(x){ return x.id === k; })) a.push(m[k]); }); return a; });
 }
+async function qPut(it, blob){
+  var rec = qClean(it);
+  try{ await qTx(['items', 'blobs'], 'readwrite', function(t){ if(!t) throw new Error('no db'); t.objectStore('items').put(rec); t.objectStore('blobs').put({ id: it.id, orig: blob }); }); return 'db'; }catch(e){}
+  try{ var buf = await blob.arrayBuffer(); await qTx(['items', 'blobs'], 'readwrite', function(t){ if(!t) throw new Error('no db'); t.objectStore('items').put(rec); t.objectStore('blobs').put({ id: it.id, buf: buf, type: blob.type }); }); return 'db'; }catch(e2){}
+  var m = qMem(); m.items[it.id] = rec; m.blobs[it.id] = blob; return 'mem';
+}
+/* the original file: null when it is not there; a read that fails throws (it is tried again later) */
+async function qBlob(id){
+  var m = qMem(); if(m.blobs[id]) return m.blobs[id];
+  var v = await qTx(['blobs'], 'readonly', function(t, out){ if(!t) return; var r = t.objectStore('blobs').get(id); r.onsuccess = function(){ out.v = r.result; }; });
+  if(v && v.orig) return v.orig;
+  if(v && v.buf) return new Blob([v.buf], { type: v.type || 'image/jpeg' });
+  return null;
+}
+async function qBlobSafe(id){ try{ return await qBlob(id); }catch(e){ return null; } }
+async function qPatch(id, patch){
+  if(QM[id]) Object.assign(QM[id], patch);
+  var m = qMem(); if(m.items[id]){ Object.assign(m.items[id], patch); return; }
+  try{ await qTx(['items'], 'readwrite', function(t){ if(!t) return; var s = t.objectStore('items'), r = s.get(id); r.onsuccess = function(){ if(r.result) s.put(Object.assign(r.result, patch)); }; }); }catch(e){}
+}
+async function qDel(id){
+  var m = qMem(); delete m.items[id]; delete m.blobs[id];
+  try{ await qTx(['items', 'blobs'], 'readwrite', function(t){ if(!t) return; t.objectStore('items').delete(id); t.objectStore('blobs').delete(id); }); }catch(e){}
+}
+/* one sender per phone: navigator.locks where the browser has it, else a lease in the queue that a sending tab renews */
+async function qLease(){
+  try{ return await qTx(['meta'], 'readwrite', function(t, out){ if(!t){ out.v = true; return; } var s = t.objectStore('meta'), r = s.get('lease');
+    r.onsuccess = function(){ var l = r.result, now = Date.now(); if(l && l.tab !== QTAB && l.until > now){ out.v = false; return; } s.put({ k: 'lease', tab: QTAB, until: now + 30000 }); out.v = true; }; }); }catch(e){ return true; }
+}
+async function qLeaseEnd(){ try{ await qTx(['meta'], 'readwrite', function(t){ if(!t) return; var s = t.objectStore('meta'), r = s.get('lease'); r.onsuccess = function(){ if(r.result && r.result.tab === QTAB) s.delete('lease'); }; }); }catch(e){} }
+async function qWithLock(fn){
+  if(navigator.locks && navigator.locks.request) return navigator.locks.request(QDB, { ifAvailable: true }, function(l){ return l ? fn() : 'busy'; });
+  if(!(await qLease())) return 'busy';
+  var iv = setInterval(qLease, 10000);
+  try{ return await fn(); }finally{ clearInterval(iv); qLeaseEnd(); }
+}
+
+/* QM mirrors the queue in memory (with _add, the order this tab first saw each item, and lg once it landed) */
+function qMirror(v){ var m = QM[v.id]; if(!m) m = QM[v.id] = { _add: ++QAS }; Object.keys(v).forEach(function(k){ m[k] = v[k]; }); return m; }
+function qMine(m){ var me = myEmail(); return !!m && !!me && m.kind === 'photo' && String(m.email || '').toLowerCase() === me; }
+function qSpath(m){ return 'projects/' + m.pid + '/' + m.id + '.jpg'; }
+function qOpath(m){ return 'projects/' + m.pid + '/orig/' + m.id + '.' + (m.ext || 'jpg'); }
+async function qLoad(){
+  var t0 = QAS, all = await qsAll(), ids = {}, pids = {}, any = false;
+  all.forEach(function(v){ ids[v.id] = 1; var nw = !QM[v.id], m = qMirror(v);
+    /* after the review: taken for sent by another tab, yet the queue still holds it: it waits again */
+    if(m._lgx){ delete m.lg; delete m._lgx; nw = true; }
+    if(nw && qMine(m)){ pids[m.pid] = 1; any = true; } });
+  /* gone from the queue and not sent here: another tab of this phone sent it. Only after a read that worked: a read that
+     failed changes nothing on the screen and is tried again */
+  if(all.failed) qLater(10000 * qScale());
+  else Object.keys(QM).forEach(function(k){ var m = QM[k]; if(ids[k] || m.lg || m.gone || m._add > t0) return;
+    m.lg = ++QG; m._lgx = 1; if(qMine(m)){ pids[m.pid] = 1; any = true; qSync(m.pid); } });
+  var ks = Object.keys(QM);
+  for(var i = 0; i < ks.length; i++){ var m = QM[ks[i]]; if(qMine(m) && !m.lg && !m.gone && !QURL[qSpath(m)]){ var b = await qBlobSafe(m.id); if(b){ QURL[qSpath(m)] = URL.createObjectURL(b); any = true; pids[m.pid] = 1; } } }
+  if(any) qRepaint(S.pid && pids[S.pid] ? S.pid : null);
+  qPaint(); qBadges();
+}
+
+/* a photo from the camera or the phone's library: into the queue first, shown at once, then sent */
+async function addPhotos(files, source, pk){
+  /* after the review: the client (with its mark and shot) is the one the camera or the phone's photos were opened for,
+     even when the page changed while they were open */
+  pk = pk && pk.pid ? pk : { pid: S.pid, mark: MARKS[S.filt] ? S.filt : null, shot: S.shot };
+  var pid = pk.pid; if(!pid || !files.length || !S.user) return;
+  var email = myEmail(), by = (S.user && S.user.email) || null, name = by ? by.split('@')[0] : null;
+  var mark = pk.mark || null, shot = pk.shot || null; S.shot = null;
+  var cam = source === 'camera', fix = cam ? geoFresh() : null, wait = cam && !fix && !!navigator.geolocation;
+  var bad = 0, made = 0, mem = 0;
+  for(var i = 0; i < files.length; i++){
+    var f = files[i], blob;
+    try{ blob = new Blob([await f.arrayBuffer()], { type: f.type || 'image/jpeg' }); }catch(e){ bad++; continue; }
+    var now = Date.now(), at = new Date(now).toISOString();
+    var ext = (String(f.name || '').match(/\.([a-z0-9]{2,5})$/i) || [0, 'jpg'])[1].toLowerCase();
+    var it = { id: qId(), kind: 'photo', needs: [], seq: now * 100 + (QSEQ++ % 100), at: at, email: email, by: by, name: name, pid: pid, source: source,
+      taken_at: cam ? at : null, place: fix, placeBy: wait ? now + placeMs() : 0, mark: mark, shot: shot, caption: null, type: blob.type, ext: ext,
+      sha: await qSha(blob), tries: 0, err: '', next: 0, done: {} };
+    var where = await qPut(it, blob);
+    /* after the review: the phone's storage is full and the photo is only in memory: the strip says so until it is sent */
+    var m = qMirror(it); if(where === 'mem'){ m._mem = 1; mem++; }
+    QURL[qSpath(m)] = URL.createObjectURL((await qBlobSafe(m.id)) || blob); made++;
+    if(i === 0 || i === files.length - 1){ qRepaint(pid); qPaint(); }
+  }
+  if(bad) toast(bad === 1 ? 'Couldn’t read that photo from the phone.' : 'Couldn’t read ' + bad + ' photos from the phone.');
+  else if(mem) toast('This phone’s storage is full. Keep Perch open until ' + (mem === 1 ? 'the photo sends' : 'the photos send') + ', or save ' + (mem === 1 ? 'it' : 'them') + ' to the phone.');
+  if(!made) return;
+  if(wait) geoWarm();
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){}); }catch(e){}
+  qPost(); qRepaint(pid); qPaint(); qBadges(); qKick();
+}
+
+/* the place: asked for when a client page opens and on the camera press; a photo never waits for it. A photo taken
+   without one gets it if it comes within about 20 s (PERCH_PLACE_MS), and goes without it after that */
+var GEO = { fix: null, at: 0 };
+function placeMs(){ return +window.PERCH_PLACE_MS || 20000; }
+function geoFresh(){ return GEO.fix && Date.now() - GEO.at <= 30000 ? GEO.fix : null; }
+function geoWarm(){
+  if(!navigator.geolocation) return;
+  var t0 = QAS;
+  try{ navigator.geolocation.getCurrentPosition(function(g){ GEO.fix = { lat: g.coords.latitude, lng: g.coords.longitude, acc: g.coords.accuracy }; GEO.at = Math.min(Date.now(), g.timestamp || Date.now()); geoFill(GEO.fix, t0); },
+    function(){ geoFill(null, t0); }, { enableHighAccuracy: true, timeout: placeMs(), maximumAge: 30000 }); }catch(e){}
+}
+function geoFill(fix, t0){
+  var now = Date.now(), ps = [];
+  Object.keys(QM).forEach(function(k){ var m = QM[k]; if(!qMine(m) || m.lg || m.gone || !m.placeBy) return;
+    if(fix && !m.place && now <= m.placeBy) ps.push(qPatch(k, { place: fix, placeBy: 0 }));
+    else if(!fix && m._add <= t0) ps.push(qPatch(k, { placeBy: 0 })); });
+  if(ps.length) Promise.all(ps).then(function(){ qPost(); qKick(); });
+}
+
+/* the sender */
+function qLater(ms){
+  ms = Math.max(0, ms); var at = Date.now() + ms;
+  if(QT && QTAT <= at) return;
+  clearTimeout(QT); QTAT = at; QT = setTimeout(function(){ QT = null; QTAT = 0; qDrain(); }, ms);
+}
+function qKick(){ qLater(0); }
+function qDrain(){
+  if(!S.user || QOUT || sb.off || navigator.onLine === false) return Promise.resolve();
+  if(QRUN){ QAGAIN = true; return QRUN; }
+  var p = QRUN = (async function(){
+    do{ QAGAIN = false; var r = await qWithLock(qLoop).catch(function(){ return 'err'; }); if(r === 'busy'){ QAGAIN = false; qLater(4000 * qScale()); } }while(QAGAIN);
+  })();
+  p.then(function(){ if(QRUN === p) QRUN = null; }, function(){ if(QRUN === p) QRUN = null; });
+  return p;
+}
+function qWhen(m){ if(m.hold) return Infinity; return Math.max(m.next || 0, m.source === 'camera' && !m.place && m.placeBy ? m.placeBy : 0); }
+async function qWho(){
+  try{ var s = await withTimeout(sb.auth.getSession(), 4000);
+    if(!s || s.error) return null;
+    var u = s.data && s.data.session && s.data.session.user;
+    return u ? String(u.email || '').toLowerCase() : '';
+  }catch(e){ return null; }
+}
+async function qLoop(){
+  var me = myEmail(), ep = QEPOCH, landed = 0;
+  for(;;){
+    if(!S.user || QOUT || ep !== QEPOCH || myEmail() !== me || navigator.onLine === false) break;
+    var all = await qsAll(), ids = {};
+    all.forEach(function(v){ ids[v.id] = 1; var m = qMirror(v); if(m._lgx){ delete m.lg; delete m._lgx; } });
+    var mine = all.filter(function(v){ return v.kind === 'photo' && String(v.email || '').toLowerCase() === me; }).sort(function(a, b){ return a.seq - b.seq; });
+    var now = Date.now(), pick = null, soon = Infinity;
+    mine.forEach(function(v){ if(pick) return; var m = QM[v.id]; if(m.lg || m.gone) return;
+      /* an item that waits on another goes after it (after a failed read nobody can say, so it waits) */
+      if((v.needs || []).length && (all.failed || v.needs.some(function(n){ return ids[n]; }))) return;
+      var w = qWhen(m); if(w <= now) pick = m; else soon = Math.min(soon, w); });
+    /* after the review: a read of the queue that failed is tried again soon, so nothing stalls until the next event */
+    if(!pick){ if(all.failed) soon = Math.min(soon, now + 10000 * qScale()); if(soon < Infinity) qLater(soon - now); break; }
+    var who = await qWho();
+    if(who === null){ qLater(5000 * qScale()); break; }
+    if(who !== me){ QAUTH = true; qPaint(); break; }   /* signed in as someone else: the photo stays, the strip says so */
+    QAUTH = false;
+    QBUSY = pick.id; qBadges(); qPaint();
+    try{
+      var how = await qSend(pick, ep);
+      QBUSY = '';
+      await qDone(pick, how);
+      if(how !== 'dupe') landed++;
+    }catch(e){
+      QBUSY = '';
+      /* after the review: signed out (or someone else signed in) while it was being sent: not a failed try; it waits for
+         the person who took it */
+      if(e && e.qpause){ qBadges(); qPaint(); break; }
+      var t = (pick.tries || 0) + 1, txt = qErrText(e), net = QNET.test(txt) || navigator.onLine === false, perm = !net && QPERM.test(txt);
+      if(perm) t = Math.max(t, QFAIL);
+      var wait = (t <= QBACK.length ? QBACK[t - 1] : QEVERY) * qScale();
+      /* a row write that was still going when Perch stopped waiting may yet land: the next look is a minute later */
+      if(e && e.qslow) wait = Math.max(wait, 60000 * qScale());
+      await qPatch(pick.id, { tries: t, err: txt.slice(0, 200), next: Date.now() + wait, hold: perm ? 1 : 0 });
+      qPost(); qBadges(); qPaint();
+      if(net){ qLater(wait); break; }
+    }
+  }
+  QBUSY = ''; qBadges(); qPaint();
+  if(landed && !scOpen()) toast(landed === 1 ? 'Saved 1 photo.' : 'Saved ' + landed + ' photos.');
+  return 'ok';
+}
+/* one photo: 'done' (its row is there), 'dupe' (the same photo is already saved for this client) or 'new' */
+async function qSend(it, ep){
+  var st = sb.storage.from('photos'), pid = it.pid, sp = qSpath(it), op = qOpath(it), tp = thumbOf(sp), me = String(it.email || '').toLowerCase();
+  /* after the review: before every step the sender checks that the person who took the photo is still the one signed in
+     here. A sign-out (QEPOCH moves on) or another person stops it before its next step, so no file and no row ever goes
+     up under anyone else's sign-in, or under none */
+  var still = function(){ if(QOUT || ep !== QEPOCH || !S.user || myEmail() !== me){ var x = new Error('signed out while sending'); x.qpause = true; throw x; } };
+  var chk = async function(){
+    if(await qHas(pid, 'storage_path', sp)) return 'done';
+    if(!it.sha) return (await qHas(pid, 'original_path', op)) ? 'done' : '';
+    if(!(await qHas(pid, 'original_sha256', it.sha))) return '';
+    return (await qHas(pid, 'original_path', op)) ? 'done' : 'dupe';
+  };
+  still();
+  var c = await chk(); if(c) return c;
+  var blob = await qBlob(it.id); if(!blob) throw new Error('The photo file is missing on this phone.');
+  var done = Object.assign({}, it.done || {});
+  var mark = async function(k){ done[k] = 1; await qPatch(it.id, { done: Object.assign({}, done) }); };
+  if(!done.orig){ still(); await qUp(op, blob, it.type || blob.type || 'image/jpeg', blob.size); await mark('orig'); }
+  if(!done.disp){ var dc = await scale(blob, DISP.max, DISP.q); still(); await qUp(sp, dc, 'image/jpeg'); await mark('disp'); }
+  if(!done.tile){ try{ var tc = await scale(blob, TILE.max, TILE.q); still(); await qUp(tp, tc, 'image/jpeg'); }catch(e){ if((e && e.qpause) || QNET.test(qErrText(e))) throw e; } await mark('tile'); }
+  still();
+  c = await chk(); if(c) return c;
+  var who = await qWho(); still();
+  if(who === null) throw new Error('timeout: the sign-in could not be checked');
+  if(who !== me){ var x2 = new Error('someone else is signed in'); x2.qpause = true; throw x2; }
+  var row = { project_id: pid, data: st.getPublicUrl(sp).data.publicUrl, storage_path: sp, created_by: it.by, taken_at: it.taken_at, taken_by: it.name, source: it.source,
+    original_path: op, original_sha256: it.sha, lat: it.place ? it.place.lat : null, lng: it.place ? it.place.lng : null, place_accuracy_m: it.place ? it.place.acc : null };
+  if(it.mark) row.stage_mark = it.mark;
+  if(it.shot) row.shot_key = it.shot;
+  var ins;
+  try{ ins = await withTimeout(sb.from('project_photos').insert(row), 30000 * qScale()); }catch(e){ ins = { error: e }; }
+  if(ins && ins.error){
+    /* the answer may have been lost after the row was written: look before trying again */
+    try{ if((await qHas(pid, 'storage_path', sp)) || (await qHas(pid, 'original_path', op))) return 'done'; }catch(e2){}
+    /* still going when Perch stopped waiting: it may yet be written, so the next try waits (qLoop) */
+    if(qErrText(ins.error) === 'timeout'){ try{ ins.error.qslow = true; }catch(e3){} }
+    throw ins.error;
+  }
+  return 'new';
+}
+async function qHas(pid, col, val){
+  var r = await withTimeout(sb.from('project_photos').select('id', { count: 'exact', head: true }).eq('project_id', pid).eq(col, val), 20000);
+  if(r && r.error) throw r.error;
+  return !!(r && r.count);
+}
+async function qUp(path, blob, type, size){
+  var r;
+  try{ r = await withTimeout(sb.storage.from('photos').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false }), 180000); }catch(e){ r = { error: e }; }
+  if(!r || !r.error) return;
+  var e = r.error, txt = qErrText(e) + ' ' + String(e.statusCode || e.status || '');
+  if(/409|already exists|duplicate/i.test(txt) && await qListed(path, size)) return;   /* sent before, its answer lost */
+  throw e;
+}
+async function qListed(path, size){
+  var i = path.lastIndexOf('/'), dir = path.slice(0, i), name = path.slice(i + 1);
+  try{ var r = await withTimeout(sb.storage.from('photos').list(dir, { search: name, limit: 10 }), 20000);
+    if(!r || r.error || !Array.isArray(r.data)) return false;
+    return r.data.some(function(o){ return o && o.name === name && (size == null || !o.metadata || o.metadata.size == null || +o.metadata.size === size); });
+  }catch(e){ return false; }
+}
+async function qDone(m, how){
+  m.lg = ++QG;
+  if(how === 'dupe') m.gone = true;
+  else if(m.mark === 'after' || (m.shot && /\.finished/.test(m.shot))){ var mm = S.meta[m.pid] || (S.meta[m.pid] = { n: 0, today: 0, shots: {} }); mm.after = true; }
+  qBadges(); qPaint();
+  var sp = qSpath(m);
+  if(how === 'dupe'){
+    qRepaint(m.pid);
+    if(m.done && (m.done.orig || m.done.disp || m.done.tile)){ try{ sb.storage.from('photos').remove([qOpath(m), sp, thumbOf(sp)]); }catch(e){} }
+    qToast('That photo was already saved for this client.');
+  }
+  /* the copy on the phone stays the tile for a minute, then is let go */
+  setTimeout(function(){ var u = QURL[sp]; if(!u) return; delete QURL[sp];
+    [S.photos, S.fp || [], S.shotRows].concat((S.recents || []).map(function(g){ return g.rows; })).forEach(function(l){ l.forEach(function(x){ if(x._thumb === u) x._thumb = x._src; }); });
+    try{ URL.revokeObjectURL(u); }catch(e){} }, 60000);
+  await qDel(m.id); qPost(); qSync(m.pid);
+}
+/* after a photo lands its client's lists are read again, and its waiting copy gives way in the same paint */
+function qSync(pid){ clearTimeout(QSYNC[pid]); QSYNC[pid] = setTimeout(function(){ delete QSYNC[pid]; qSyncNow(pid); }, 250); }
+async function qSyncNow(pid){
+  if(S.pid === pid){
+    try{ await withTimeout(loadPhotos(pid)); if(S.pid === pid){ LSEQ.photos = (LSEQ.photos || 0) + 1; delete S.lerr.photos; S.pbusy = false; } }catch(e){}
+    try{ await loadShots(pid); }catch(e){}
+    try{ await loadCounts(pid); }catch(e){}
+    if(S.pid === pid && S.filt !== 'all'){ FSEQ++; try{ await withTimeout(loadFilt(pid, S.filt)); }catch(e){} }
+    if(S.pid === pid) qRepaint(pid);
+  }
+  try{ await withTimeout(loadRecents()); delete S.lerr.recents; LSEQ.recents = (LSEQ.recents || 0) + 1;
+    var u = document.getElementById('hupd'); if(u && S.view === 'home') u.innerHTML = updatesHtml(5);
+    if(S.view === 'recents' && document.getElementById('rec')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); } }catch(e){}
+}
+
+/* what is shown: the album's rows and, before them, this person's photos waiting to send (or landed after the list was
+   read), each once */
+function qHidden(m, gen){ return !!m.gone || (!!m.lg && gen != null && gen >= m.lg); }
+function qItems(pid){ return Object.keys(QM).map(function(k){ return QM[k]; }).filter(function(m){ return qMine(m) && m.pid === pid; }); }
+function qHave(base){ var h = {}; (base || []).forEach(function(x){ if(x.storage_path) h[x.storage_path] = 1; if(x.original_path) h[x.original_path] = 1; }); return h; }
+function qMatch(m, k){ return !k || k === 'all' || (k !== 'insp' && m.mark === k); }
+function qShown(pid, base, k, gen){
+  if(!pid) return [];
+  var have = qHave(base);
+  return qItems(pid).filter(function(m){ return qMatch(m, k) && !qHidden(m, gen) && !have[qSpath(m)] && !have[qOpath(m)]; })
+    .sort(function(a, b){ return b.seq - a.seq; }).map(qRow);
+}
+function qCount(pid, k, gen, base){ return qShown(pid, base, k, gen).length; }
+function mN(id){ var m = S.meta[id] || {}; return (m.n || 0) + qCount(id, 'all', m.g != null ? m.g : S.cgen); }
+function shownRows(){
+  var base = filtered();
+  if(S.filt === 'insp') return base;
+  var on = S.filt !== 'all', q = qShown(S.pid, base, S.filt, on ? S.fgen : S.pgen);
+  if(!q.length) return base;
+  return q.concat(base).map(function(x, i){ return [x, i]; }).sort(function(a, b){ var x = a[0].created_at, y = b[0].created_at; return x === y ? a[1] - b[1] : (x < y ? 1 : -1); }).map(function(p){ return p[0]; });
+}
+function shotAll(){ var q = qShown(S.pid, S.shotRows, 'all', S.sgen).filter(function(r){ return !!r.shot_key; }); return q.length ? q.concat(S.shotRows) : S.shotRows; }
+function galCount(){ var t = ptot(); if(t == null) return ''; var shown = S.photos.length + (t - S.total); return t > shown ? shown + ' of ' + t : t + (t === 1 ? ' photo' : ' photos'); }
+function qWaitHtml(){
+  var rows = qShown(S.pid, null, S.filt, null).filter(function(r){ var m = QM[r._q]; return m && !m.lg; });
+  if(!rows.length) return '';
+  return '<p class="day">Waiting to send · ' + rows.length + (rows.length === 1 ? ' photo' : ' photos') + '</p><div class="grid">' + rows.map(tile).join('') + '</div>';
+}
+function recAll(){
+  var base = S.recents || [], have = {}, q = [];
+  base.forEach(function(g){ g.rows.forEach(function(x){ if(x.storage_path) have[x.storage_path] = 1; if(x.original_path) have[x.original_path] = 1; }); });
+  Object.keys(QM).forEach(function(k){ var m = QM[k]; if(!qMine(m) || !S.evidence[m.pid] || qHidden(m, S.rgen) || have[qSpath(m)] || have[qOpath(m)]) return; q.push(qRow(m)); });
+  if(!q.length) return S.recents;
+  var rows = []; base.forEach(function(g){ rows = rows.concat(g.rows); });
+  rows = q.concat(rows).sort(function(a, b){ return a.created_at === b.created_at ? 0 : (a.created_at < b.created_at ? 1 : -1); });
+  var groups = [], by = {};
+  rows.forEach(function(x){ var k = x.project_id + '|' + whoOf(x) + '|' + new Date(x.created_at).toDateString();
+    if(!by[k]){ by[k] = { pid: x.project_id, who: whoOf(x), at: x.created_at, rows: [] }; groups.push(by[k]); } by[k].rows.push(x); });
+  return groups;
+}
+function qRow(m){
+  var sp = qSpath(m), r = QR[m.id] || (QR[m.id] = {});
+  r.id = 'q:' + m.id; r._q = m.id; r.project_id = m.pid; r.storage_path = sp; r.original_path = qOpath(m); r.created_by = m.by; r.created_at = m.at;
+  r.taken_at = m.taken_at; r.taken_by = m.name; r.source = m.source; r.stage_mark = m.mark || null; r.shot_key = m.shot || null; r.caption = null;
+  r.lat = m.place ? m.place.lat : null; r.lng = m.place ? m.place.lng : null; r.place_accuracy_m = m.place ? m.place.acc : null;
+  r._src = r._thumb = QURL[sp] || '';
+  return r;
+}
+function qState(m){ return QBUSY === m.id ? 'busy' : (m.tries || 0) >= QFAIL ? 'bad' : 'wait'; }
+function qWord(m){ var s = qState(m); return s === 'busy' ? 'Sending…' : s === 'bad' ? 'Couldn’t send' : 'Waiting'; }
+function qBadge(ph){ var m = ph && ph._q ? QM[ph._q] : null; if(!m || m.lg || m.gone) return ''; return '<span class="qb' + (qState(m) === 'bad' ? ' bad' : '') + '" data-q="' + esc(m.id) + '">' + qWord(m) + '</span>'; }
+function qAria(ph){ var m = ph && ph._q ? QM[ph._q] : null; return !m || m.lg || m.gone ? '' : ', ' + qWord(m).toLowerCase(); }
+var QARIA = /, (waiting|sending…|couldn’t send)$/;
+function qBadges(){
+  [].forEach.call(document.querySelectorAll('.qb[data-q]'), function(b){
+    var m = QM[b.getAttribute('data-q')], ph = b.parentNode, al = ph && ph.getAttribute ? String(ph.getAttribute('aria-label') || '').replace(QARIA, '') : null;
+    if(!m || m.lg || m.gone){ b.remove(); if(al != null) ph.setAttribute('aria-label', al); return; }
+    var w = qWord(m); if(b.textContent !== w) b.textContent = w; b.classList.toggle('bad', qState(m) === 'bad');
+    if(al != null && ph.getAttribute('aria-label') !== al + ', ' + w.toLowerCase()) ph.setAttribute('aria-label', al + ', ' + w.toLowerCase()); });
+  qViewerSync();
+}
+/* after the review: a waiting photo opened full screen keeps up with it (Sending…, Couldn't send yet and why, Saved),
+   written only when it changed. The reason is said in plain words, never the server's own text */
+function qWhy(e){
+  e = String(e || '');
+  if(QNET.test(e)) return 'no signal';
+  if(/row-level security|42501|permission|not allowed|unauthori[sz]ed|forbidden|403/i.test(e)) return 'Cardinal refused this photo. Tell the office';
+  if(/could not open the photo|could not make the copy|missing on this phone/i.test(e)) return 'this phone could not open the photo';
+  return 'Cardinal’s server had a problem';
+}
+function qVText(m){
+  var st = m.gone ? 'dupe' : m.lg ? 'done' : qState(m);
+  return { st: st, label: st === 'done' || st === 'dupe' ? 'Photo saved' : 'Photo waiting to send',
+    head: st === 'busy' ? 'Sending…' : st === 'bad' ? 'Couldn’t send yet' : st === 'done' ? 'Saved' : st === 'dupe' ? 'Already saved' : 'Waiting to send',
+    cap: st === 'done' ? 'It reached Cardinal.' : st === 'dupe' ? 'That photo was already saved for this client.' : 'Kept on this phone until it reaches Cardinal.' + (st === 'bad' && m.err ? ' Last try: ' + qWhy(m.err) + '.' : '') };
+}
+function qVActs(id, st){ if(st === 'dupe') return ''; return (st === 'done' ? '' :'<button class="vact" data-qretry="' + esc(id) + '">' + ICON.retry + 'Retry</button>') + '<button class="vact" data-qsave="' + esc(id) + '">' + ICON.save + 'Save to phone</button>'; }
+function qViewerSync(){
+  var v = document.getElementById('viewer'), ph = v ? String(v.dataset.ph || '') : '';
+  if(ph.indexOf('q:') !== 0) return;
+  var m = QM[ph.slice(2)]; if(!m) return;
+  var t = qVText(m), h = v.querySelector('.shead b'), c = v.querySelector('.cap'), a = v.querySelector('.vacts');
+  if(v.getAttribute('aria-label') !== t.label) v.setAttribute('aria-label', t.label);
+  if(h && h.textContent !== t.head) h.textContent = t.head;
+  if(c && c.textContent !== t.cap) c.textContent = t.cap;
+  if(a && a.getAttribute('data-st') !== t.st){ var f = a.contains(document.activeElement); a.setAttribute('data-st', t.st); a.innerHTML = qVActs(m.id, t.st);
+    if(f){ var b = a.querySelector('button') || document.getElementById('vClose'); if(b) try{ b.focus(); }catch(e){} } }
+}
+/* the page under the strip is drawn again where a waiting photo shows (never while Show a customer is open) */
+function qRepaint(pid){
+  if(!S.user || !S.clients.length || scOpen() || document.querySelector('#app .signin')) return;
+  var v = S.view;
+  if((v === 'profile' || v === 'gallery') && S.pid && (pid == null || pid === S.pid) && document.getElementById('gal')){
+    var ae = document.activeElement && document.activeElement.id; profilePaint();
+    if(ae){ var n = document.getElementById(ae); if(n && n !== document.activeElement) try{ n.focus(); }catch(e){} } return; }
+  if(v === 'home'){ var u = document.getElementById('hupd'); if(u) u.innerHTML = updatesHtml(5); return; }
+  if(v === 'recents' && document.getElementById('rec')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); return; }
+  if(v === 'list'){ var r = document.getElementById('rows'); if(r) r.innerHTML = rowsHtml(); }
+}
+
+/* 4. the strip, on every screen while anything waits: "1 photo waiting", "2 photos waiting · Retry all", "Sending…",
+   and after 5 failed tries "Couldn't send" with Retry and Save to phone. With no signal a line says so */
+function qPaint(){
+  var el = document.getElementById('qstrip'), on = !!S.user && !document.querySelector('#app .signin');
+  var me = myEmail(), mine = [], others = {};
+  if(on) Object.keys(QM).forEach(function(k){ var m = QM[k]; if(m.kind !== 'photo' || m.lg || m.gone) return; var e = String(m.email || '').toLowerCase(); if(e === me) mine.push(m); else others[e] = (others[e] || 0) + 1; });
+  var html = '';
+  if(on){
+    var off = S.offline || navigator.onLine === false;
+    var n = mine.length, bad = mine.filter(function(m){ return qState(m) === 'bad'; }).length, busy = mine.some(function(m){ return QBUSY === m.id; }), rest = n - bad;
+    var mem = mine.filter(function(m){ return m._mem; }).length, plain = n && !bad && !busy;
+    /* after the review: on a phone the strip is one row. With no signal and photos waiting the waiting row says it
+       itself ("No signal · 2 photos waiting"); with nothing waiting the line is short. Wider screens keep the whole line */
+    if(off) html += '<p class="qnet' + (plain ? ' qn-row' : '') + '"><span class="qn-long">No signal. You’re still signed in. Photos will send when it’s back.</span><span class="qn-short">No signal. You’re still signed in.</span></p>';
+    if(n){
+      if(bad) html += '<div class="qrow bad"><span class="qtx">Couldn’t send ' + bad + (bad === 1 ? ' photo' : ' photos') + (rest ? ' · ' + rest + ' waiting' : '') + '</span><button class="qbtn" data-qretry="bad">Retry</button><button class="qbtn" data-qsave="bad">Save to phone</button></div>';
+      else if(busy) html += '<div class="qrow"><span class="qtx">Sending…' + (n > 1 ? ' · ' + (n - 1) + ' more waiting' : '') + '</span></div>';
+      else html += '<div class="qrow"><span class="qtx">' + (off ? '<span class="qoff">No signal · </span>' : '') + (n === 1 ? '1 photo waiting' : n + ' photos waiting') + '</span>' + (n >= 2 && !QAUTH ? '<span class="qdot" aria-hidden="true">·</span><button class="qbtn" data-qretry="all">Retry all</button>' : '') + '</div>';
+      /* after the review: the phone's storage is full and a photo is only in memory: said until it is sent */
+      if(mem) html += '<div class="qrow bad"><span class="qtx">Phone storage is full: ' + (mem === 1 ? '1 photo is' : mem + ' photos are') + ' kept only while Perch is open.</span><button class="qbtn" data-qsave="mem">Save to phone</button></div>';
+      if(QAUTH) html += '<p class="qnote">Sign in again to send them.</p>';
+    }
+    Object.keys(others).forEach(function(e){ var c = others[e], nm = e.split('@')[0]; nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+      html += '<p class="qnote">' + c + (c === 1 ? ' photo waits for ' : ' photos wait for ') + esc(nm || 'someone') + ' to sign in.</p>'; });
+  }
+  if(!html){ if(el) el.remove(); document.body.classList.remove('has-q'); document.body.style.removeProperty('--qh'); QSIG = ''; return; }
+  if(!el){ el = document.createElement('div'); el.id = 'qstrip'; el.className = 'qstrip'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); QSIG = ''; }
+  if(QSIG !== html){ QSIG = html; el.innerHTML = html; }
+  qPlace(el);
+}
+/* above the bottom bar where there is one, else at the foot; --qh gives the page room under it. Written only when it
+   changed, since every page change asks */
+function qPlace(el){
+  var tb = document.querySelector('.tabbar'), hh = tb && tb.offsetHeight ? tb.offsetHeight : 0, b = hh + 'px', bs = document.body.style;
+  if(el.style.bottom !== b) el.style.bottom = b;
+  if(el.classList.contains('low') === !!hh) el.classList.toggle('low', !hh);
+  var qh = el.offsetHeight + 'px'; if(bs.getPropertyValue('--qh') !== qh) bs.setProperty('--qh', qh);
+  if(!document.body.classList.contains('has-q')) document.body.classList.add('has-q');
+}
+document.addEventListener('click', function(e){
+  var b = e.target && e.target.closest ? e.target.closest('[data-qretry],[data-qsave]') : null; if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if(b.hasAttribute('data-qsave')) return qSave(b.getAttribute('data-qsave'));
+  if(b.closest('#viewer')) closeViewer();
+  qRetry(b.getAttribute('data-qretry'));
+}, true);
+function qRetry(which, quiet){
+  var ps = [];
+  Object.keys(QM).forEach(function(k){ var m = QM[k]; if(!qMine(m) || m.lg || m.gone) return;
+    if(which !== 'all' && which !== 'bad' && which !== k) return;
+    if(which === 'bad' && qState(m) !== 'bad') return;
+    /* a press of Retry also lifts the hold on a photo that was refused (a quiet retry, on coming back, does not) */
+    var p = { next: 0 }; if(!quiet){ if((m.tries || 0) >= QFAIL) p.tries = QFAIL - 1; p.hold = 0; }
+    ps.push(qPatch(k, p)); });
+  QAUTH = false;
+  if(!quiet && (S.offline || navigator.onLine === false)) toast('No signal yet. They’ll send when it’s back.');
+  return Promise.all(ps).then(function(){ qPost(); qPaint(); qBadges(); qKick(); });
+}
+/* Save to phone: the original file, as it was taken */
+async function qSave(which){
+  var list = Object.keys(QM).map(function(k){ return QM[k]; }).filter(function(m){ return qMine(m) && !m.gone && (which === 'bad' ? !m.lg && qState(m) === 'bad' : which === 'mem' ? !m.lg && !!m._mem : which === 'all' ? !m.lg : m.id === which); });
+  var files = [];
+  for(var i = 0; i < list.length; i++){ var m = list[i], b = await qBlobSafe(m.id);
+    if(!b && QURL[qSpath(m)]){ try{ b = await (await fetch(QURL[qSpath(m)])).blob(); }catch(e){} }
+    if(b) files.push(new File([b], 'perch-photo-' + String(m.at || '').slice(0, 10) + '-' + String(m.id).slice(0, 8) + '.' + (m.ext || 'jpg'), { type: b.type || m.type || 'image/jpeg' })); }
+  if(!files.length) return toast('Nothing to save.');
+  var coarse = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  if(coarse && navigator.canShare && navigator.share){ try{ if(navigator.canShare({ files: files })){ await navigator.share({ files: files }); return; } }catch(e){ if(e && e.name === 'AbortError') return; } }
+  files.forEach(function(f){ var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+    setTimeout(function(){ try{ URL.revokeObjectURL(a.href); }catch(e){} a.remove(); }, 60000); });
+  toast(files.length === 1 ? 'Saved to this phone.' : 'Saved ' + files.length + ' photos to this phone.');
+}
+/* the tabs of this phone tell each other when the queue changed */
+try{ QCH = new BroadcastChannel(QDB); QCH.onmessage = function(){ qLoad().then(qKick, function(){}); }; }catch(e){}
+function qPost(){ try{ if(QCH) QCH.postMessage('changed'); }catch(e){} }
+/* after the review: a queue message never shows over Show a customer (a customer may be looking); it waits until the
+   sheet is closed */
+function qToast(t){
+  if(!scOpen()) return toast(t);
+  QTOASTS.push(t); if(QTOASTT) return;
+  QTOASTT = setInterval(function(){ if(scOpen()) return; clearInterval(QTOASTT); QTOASTT = null; var a = QTOASTS.splice(0); if(a.length) toast(a[a.length - 1]); }, 400);
+}
+/* a photo kept only in memory (the phone's storage is full): the browser asks before Perch is closed */
+window.addEventListener('beforeunload', function(e){ if(Object.keys(QM).some(function(k){ var m = QM[k]; return m._mem && !m.lg && !m.gone; })){ e.preventDefault(); e.returnValue = ''; } });
+/* 3. sent at once when the signal comes back, when Perch is shown again and on start */
+window.addEventListener('online', function(){ qOnline(); });
+window.addEventListener('offline', function(){ qPaint(); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible' && S.user) qLoad().then(function(){ return qRetry('all', true); }, function(){}); });
+window.addEventListener('resize', function(){ var el = document.getElementById('qstrip'); if(el) qPlace(el); });
+setInterval(function(){ if(S.offline && S.user && navigator.onLine !== false && document.visibilityState === 'visible') qOnline(); }, 20000 * qScale());
+async function qOnline(){
+  qPaint();
+  if(QONL) return; QONL = true;
+  try{
+    if(sb.off){ sbLoad(); return; }
+    if(S.offline && S.user){
+      try{ await withTimeout(loadClients()); S.offline = false; saveLast(); askAdmin();
+        Object.keys(S.covers).forEach(function(c){ if(!S.covers[c]) delete S.covers[c]; });
+        if(S.recents == null){ delete S.lerr.recents; RECP = null; }
+        if(S.pid && S.lerr.photos) retry('photos');
+        if(S.view !== 'chat') rerender();
+      }catch(e){}
+    }
+    qPaint(); await qRetry('all', true);
+  }finally{ QONL = false; }
+}
+function qStart(){ return qLoad().then(qKick, function(){}); }
+/* a photo waiting to send, opened: Retry and Save to phone */
+function qViewer(id){
+  var m = QM[id]; if(!m) return;
+  var ph = qRow(m), t = qVText(m);
+  var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t.label);
+  el.dataset.ph = 'q:' + id;
+  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button><b>' + esc(t.head) + '</b><span style="width:44px"></span></div>' +
+    '<div class="pic"><img src="' + esc(ph._src) + '" alt="Job photo waiting to send"></div>' +
+    '<div class="cap">' + esc(t.cap) + '</div>' +
+    '<div class="vacts" data-st="' + t.st + '">' + qVActs(id, t.st) + '</div>';
+  document.body.appendChild(el);
+  document.getElementById('vClose').onclick = closeViewer;
+  document.getElementById('vClose').focus();
+}
+
+/* 5. no signal: the saved sign-in, the list kept from last time, and the database library loaded again later */
+function sbOff(){
+  var res = { data: null, error: { message: 'TypeError: Failed to fetch' }, count: null };
+  var chain = new Proxy(function(){}, { get: function(t, k){ if(k === 'then') return function(a, b){ return Promise.resolve(res).then(a, b); }; return function(){ return chain; }; }, apply: function(){ return chain; } });
+  return { off: true, from: function(){ return chain; }, rpc: function(){ return chain; }, storage: { from: function(){ return chain; } },
+    auth: { getSession: function(){ var u = storedUser(); return Promise.resolve({ data: { session: u ? { user: u } : null }, error: null }); },
+      signInWithPassword: function(){ return Promise.resolve({ error: { message: 'No signal. Try again when the phone is back online.' } }); },
+      signOut: function(){ return Promise.resolve({ error: { message: 'offline' } }); },
+      onAuthStateChange: function(){ return { data: { subscription: { unsubscribe: function(){} } } }; } } };
+}
+function sbLoad(){
+  if(SBLOADING || !sb.off) return; SBLOADING = true;
+  var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+  /* after the review: when it comes, the page stays where it is (a client page, a camera that is open) and the data
+     comes back the way it does when the signal returns; only a sign-in page or a list that never loaded starts over */
+  s.onload = function(){ SBLOADING = false; if(window.supabase && window.supabase.createClient && sb.off){ sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } });
+    if(S.user && S.offline && !S.lerr.clients) qOnline(); else boot(); } };
+  s.onerror = function(){ SBLOADING = false; s.remove(); };
+  document.head.appendChild(s);
+}
+function storedUser(){
+  try{ var v = JSON.parse(localStorage.getItem('cr-perch-auth') || 'null'), u = v && (v.user || (v.currentSession && v.currentSession.user));
+    return u && u.email ? u : null; }catch(e){ return null; }
+}
+function netDown(em){ return navigator.onLine === false || /failed to fetch|networkerror|network request failed|load failed|fetch failed/i.test(String(em || '')); }
+/* after the review: bars showing but nothing answering (one bar, or the database not reachable) reads like no signal:
+   a wait that ran out, or supabase-js's retryable errors. A real sign-in error (401, 403, a bad token) does not */
+function netSoft(em){ em = String(em || ''); return netDown(em) || em === 'timeout' || /retryable|gateway|unavailable|\b50[234]\b/i.test(em); }
+function hasLast(){ try{ return !!localStorage.getItem(lastKey()); }catch(e){ return false; } }
+/* the lists kept for offline use go when no one is signed in on this phone any more (the session ended elsewhere) */
+function forgetLast(){ try{ Object.keys(localStorage).filter(function(k){ return k.indexOf('perch.last.') === 0; }).forEach(function(k){ localStorage.removeItem(k); }); }catch(e){} }
+/* supabase-js keeps the session when a refresh fails for want of a signal (getSession then answers with no session and
+   a retryable error): Perch stays signed in on the one it kept */
+var SKEPT = false;   /* the sign-in came from the one kept on the phone (it could not be checked) */
+async function sessionUser(){
+  var s = null, err = ''; SKEPT = false;
+  try{ s = await withTimeout(sb.auth.getSession(), navigator.onLine === false ? 1500 : loadMs()); }catch(e){ err = String((e && e.message) || e); }
+  var u = s && s.data && s.data.session ? s.data.session.user : null;
+  if(u) return u;
+  if(s && s.error) err = String(s.error.message || '') + ' ' + String(s.error.name || '');
+  if(sb.off || navigator.onLine === false || netDown(err) || /timeout|retryable/i.test(err)){ var k = storedUser(); SKEPT = !!k; return k; }
+  return null;
+}
+function lastKey(){ return 'perch.last.' + myEmail(); }
+/* the client list and Home as they were last read, kept per person on this phone (cleared on sign-out) */
+function saveLast(){
+  if(!myEmail()) return;
+  try{
+    var cl = S.clients.map(function(p){ var c = ck(p), o = {};
+      ['trades', 'geo', 'stage_since', 'acculynx_import'].forEach(function(k){ if(c[k] != null) o[k] = c[k]; });
+      Object.keys(c).forEach(function(k){ if(/^t_/.test(k)) o[k] = c[k]; });
+      if(Array.isArray(c.insp_photos) && c.insp_photos.length) o.insp_photos = [1];
+      return { id: p.id, name: p.name, address: p.address, street: p.street, city: p.city, phone: p.phone, stage: p.stage, updated_at: p.updated_at, created_at: p.created_at, checklist: JSON.stringify(o) }; });
+    var meta = {}; Object.keys(S.meta).forEach(function(k){ var m = S.meta[k]; meta[k] = { n: m.n, last: m.last, who: m.who, today: m.today, shots: m.shots, cover: m.cover, after: m.after }; });
+    localStorage.setItem(lastKey(), JSON.stringify({ at: Date.now(), day: new Date().toDateString(), clients: cl, evidence: S.evidence, meta: meta, appts: S.appts }));
+  }catch(e){}
+}
+function lastLoad(){
+  try{
+    var v = JSON.parse(localStorage.getItem(lastKey()) || 'null'); if(!v || !Array.isArray(v.clients)) return false;
+    S.clients = v.clients; S.evidence = v.evidence || {}; S.meta = v.meta || {};
+    var same = v.day === new Date().toDateString();
+    S.appts = same ? (v.appts || []) : [];
+    if(!same) Object.keys(S.meta).forEach(function(k){ S.meta[k].today = 0; });
+    S.cgen = 0; return true;
+  }catch(e){ return false; }
+}
+/* 6. the camera opens straight away; the place starts loading on the same press. After the review: the client (with
+   its mark and shot) is noted at the press, so a photo that comes back after the page changed still goes to it */
+function qPick(){ QPICK = { pid: S.pid || null, mark: MARKS[S.filt] ? S.filt : null, shot: S.shot || null }; }
+function camOpen(){ qPick(); var c = document.getElementById('camIn'); if(c) c.click(); geoWarm(); }
+function libOpen(){ qPick(); var c = document.getElementById('libIn'); if(c) c.click(); }
 /* The middle camera, pressed away from a client: "Photos for which client?" Nearest first when the
    phone has shared where it is, otherwise the most recent. Typing narrows it. */
 function chooserList(q){
@@ -1651,7 +2302,7 @@ function openChooser(){
     '<label class="search" style="margin-bottom:6px">' + ICON.search + '<input id="chq" type="search" placeholder="Name, address or phone" aria-label="Search clients"></label><div id="chrows">' + chooserRows('') + '</div>';
   document.body.appendChild(p);
   p.addEventListener('input', function(e){ if(e.target.id === 'chq'){ document.getElementById('chrows').innerHTML = chooserRows(e.target.value); document.getElementById('chnote').textContent = chooserNote(e.target.value); } });
-  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return; S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); openClient(t.dataset.choose, true); });
+  p.addEventListener('click', function(e){ var t = e.target.closest('[data-choose]'); if(!t) return; S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; closeOver(); openClient(t.dataset.choose); if(!noCam()) camOpen(); });
   if(!S.here && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
     S.here = { lat: g.coords.latitude, lng: g.coords.longitude };
     var box = document.getElementById('chrows'), q = document.getElementById('chq');
@@ -1660,8 +2311,8 @@ function openChooser(){
 }
 function openPick(){
   if(S.view !== 'profile' && S.view !== 'gallery') return openChooser();
-  if(noCam()){ closeOver(true); return document.getElementById('libIn').click(); }
-  closeOver(true); scrim();
+  if(noCam()){ closeOver(true); return libOpen(); }
+  closeOver(true); scrim(); qPick();
   var p = document.createElement('section'); p.className = 'pick'; p.id = 'pick'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Add photos');
   var c = S.clients.find(function(x){ return x.id === S.pid; }) || {};
   var sh = S.shot ? (shotsFor(c).filter(function(x){ return x.key === S.shot; })[0] || {}).label : '';
@@ -1670,18 +2321,23 @@ function openPick(){
     '<button class="big" id="pLib">Choose from my phone</button>' +
     '<p style="margin:0;font-size:14px">A photo taken here is stamped with the time and place. One chosen from the phone is marked "added from phone" and is not stamped.</p>';
   document.body.appendChild(p);
-  document.getElementById('pCam').onclick = function(){ closeOver(true); document.getElementById('camIn').click(); };
-  document.getElementById('pLib').onclick = function(){ closeOver(true); document.getElementById('libIn').click(); };
+  document.getElementById('pCam').onclick = function(){ closeOver(true); camOpen(); };
+  document.getElementById('pLib').onclick = function(){ closeOver(true); libOpen(); };
   document.getElementById('pCam').focus();
 }
-document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []); e.target.value = ''; addPhotos(f, 'camera'); });
-document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []).slice(0, PAGE); e.target.value = ''; addPhotos(f, 'library'); });
+/* the client noted at the press counts only when the page has moved off it meanwhile (otherwise the page is the same) */
+function qPicked(){ var pk = QPICK; QPICK = null; return pk && pk.pid && pk.pid !== S.pid ? pk : null; }
+document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; addPhotos(f, 'camera', pk); });
+document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []).slice(0, PAGE), pk = qPicked(); e.target.value = ''; addPhotos(f, 'library', pk); });
+['camIn', 'libIn'].forEach(function(k){ document.getElementById(k).addEventListener('cancel', function(){ QPICK = null; }); });
 
 /* ---- wiring -------------------------------------------------------------------------------- */
 async function openClient(pid, thenCamera, filt){
-  S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = [];
+  if(QPICK && QPICK.pid !== pid) QPICK = null;   /* a camera or the phone's photos opened for another client earlier, and closed */
+  S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = []; S.pgen = null; S.fgen = null; S.fcg = {}; S.sgen = null;
   S.chat = []; S.chatErr = ''; S.chatPhoto = null;
   S.fc = {}; S.fp = null; S.ftotal = 0; delete S.lerr.photos; delete S.lerr.filt; delete S.lerr.chat;
+  if(!noCam()) setTimeout(geoWarm, 0);   /* perch 15: the place starts loading as the client page opens */
   var seq = ++OPENSEQ, nav = NAVSEQ, first = true, mine = function(){ return seq === OPENSEQ && pid === S.pid; };
   app.innerHTML = '<main class="wrap"><div class="empty">Loading…</div></main>';
   /* perch 14: the photos are waited on for about ten seconds at most: then the page opens with a Retry line where they
@@ -1696,7 +2352,6 @@ async function openClient(pid, thenCamera, filt){
   if(S.pbusy && !S.lerr.photos) S.lerr.photos = 'slow';
   first = false;
   renderProfile(); window.scrollTo(0, 0);
-  if(thenCamera) openPick();
   pastLinkSoon(pid);
 }
 function profilePaint(){ var y = window.scrollY; if(S.view === 'gallery') renderGallery(); else renderProfile(); window.scrollTo(0, y); }
@@ -1722,9 +2377,18 @@ async function go(where, what){
   else if(where === 'past'){ if(!S.past) S.pastErr = ''; renderPast(); window.scrollTo(0, 0); }
   else if(where === 'pastjob'){ renderPastJob(); window.scrollTo(0, 0); }
   else if(where === 'took'){ S.pid = null; if(!S.past) S.pastErr = ''; renderToOk(); window.scrollTo(0, 0); }
-  else if(where === 'signout'){ await sb.auth.signOut(); S.user = null;
+  else if(where === 'signout'){
+    /* perch 15: with no signal the sign-out still happens on this phone, and the list kept for offline goes with it.
+       After the review: a photo being sent stops before its next step (QEPOCH), and the sign-out waits for it a moment,
+       so nothing goes up under the next person's sign-in or under none */
+    var lk = lastKey(), so = null; QOUT = true; QEPOCH++;
+    try{ if(QRUN) await withTimeout(QRUN, 3000); }catch(e0){}
+    try{ so = navigator.onLine === false || sb.off ? null : await withTimeout(sb.auth.signOut(), 4000); }catch(e){}
+    if(!so || so.error){ try{ await withTimeout(sb.auth.signOut({ scope: 'local' }), 2000); }catch(e2){} try{ localStorage.removeItem('cr-perch-auth'); }catch(e3){} }
+    try{ localStorage.removeItem(lk); }catch(e4){}
+    S.user = null; S.offline = false; QOUT = false;
     PASTGEN++; PASTP = null; PADING = ''; PSIGN = {}; PSEL = null; S.past = null; S.pastErr = ''; S.padmin = false; S.plist = false; S.ppriv = {}; S.pastUrl = {}; S.asked = {};   /* perch 13 */
-    renderSignIn(); }
+    renderSignIn(); qPaint(); }
 }
 function nearby(){
   if(!navigator.geolocation){ toast('This phone did not share its location.'); return; }
@@ -2459,7 +3123,7 @@ document.addEventListener('click', function(e){
     return; }
   if(t.dataset.ask) return askCrew(t.dataset.ask, t);
   /* the file picker opens inside the tap (a phone refuses it later); the client opens beneath it with After on */
-  if(t.dataset.addlib){ S.from = 'took'; openClient(t.dataset.addlib, false, 'after'); var li = document.getElementById('libIn'); if(li) li.click(); return; }
+  if(t.dataset.addlib){ S.from = 'took'; openClient(t.dataset.addlib, false, 'after'); libOpen(); return; }
   if(t.dataset.ptrade){ S.ptrade = t.dataset.ptrade; return renderPast(); }
   if(t.id === 'pcolChip') return openColourSheet('past');
   if(t.id === 'mapColChip') return openColourSheet('map');
@@ -2578,11 +3242,14 @@ setInterval(function(){
   var pid = S.pid; loadChat(pid).then(function(){ if(pid === S.pid){ delete S.lerr.chat; chatRepaint(); } }, function(){});
 }, 30000);
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#upBtn,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
+  var t = e.target.closest('[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#upBtn,#libBtn,#earlier,#call,#menuBtn,#stageChip,#jobBtn');
   if(!t) return;
   if(t.dataset.tsort){ var tk = t.dataset.tsort; if(S.sort === tk) S.sdir = -(S.sdir || NAT[tk]); else { S.sort = tk; S.sdir = 0; } return renderList(); }
   if(t.dataset.star){ if(toggleFav(t.dataset.star)){ var rb = document.getElementById('reelbox'); if(rb){ rb.innerHTML = reelHtml(); ensureCovers(); var ns = rb.querySelector('[data-star="' + t.dataset.star + '"]'); if(ns) ns.focus(); } } return; }
   if(t.dataset.mshow){ S.mapShow = t.dataset.mshow; S.mapPick = null; return renderMap(); }
+  /* perch 15: on a client page the camera opens straight away; From phone opens the phone's photos */
+  if(t.id === 'shoot' && S.pid && (S.view === 'profile' || S.view === 'gallery') && !noCam()){ S.shot = null; return camOpen(); }
+  if(t.id === 'libBtn'){ S.shot = null; return libOpen(); }
   if(t.id === 'shoot' || t.id === 'upBtn'){ S.shot = null; return openPick(); }
   if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
   if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
@@ -2600,7 +3267,7 @@ app.addEventListener('click', async function(e){
     try{ await withTimeout(fk !== 'all' ? loadFilt(S.pid, fk, fl[fl.length - 1].created_at) : loadPhotos(S.pid, fl[fl.length - 1].created_at)); }catch(err){ toast('Could not load earlier photos. Try again.'); }
     if(S.view === 'gallery') renderGallery(); else galPaint(); return; }
   if(t.dataset.cam || t.dataset.pid) S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : S.view === 'map' ? 'map' : 'list';
-  if(t.dataset.cam) return openClient(t.dataset.cam, true);
+  if(t.dataset.cam){ var cp = openClient(t.dataset.cam); if(!noCam()) camOpen(); return cp; }   /* perch 15: the camera at once */
   if(t.dataset.ph) return renderViewer(t.dataset.ph);
   if(t.dataset.pid) return openClient(t.dataset.pid);
   if(t.dataset.filt){ S.filt = t.dataset.filt; var y = window.scrollY; filtSoon(); if(S.view === 'gallery') renderGallery(); else renderProfile(); window.scrollTo(0, y); return; }
@@ -2691,7 +3358,7 @@ document.addEventListener('drop', function(e){
   if(f.length > PAGE){ toast('Adding the first ' + PAGE + ' photos. Drop the rest after.'); f = f.slice(0, PAGE); }
   S.shot = null; addPhotos(f, 'library');
 });
-try{ new MutationObserver(function(){ paintSide(); paintChat(); }).observe(app, { childList: true }); }catch(_o){}
+try{ new MutationObserver(function(){ paintSide(); paintChat(); qPaint(); }).observe(app, { childList: true }); }catch(_o){}
 /* perch 12: the phone and the computer have different layouts, so crossing 1100px redraws the page in the other one */
 function rerender(){
   if(!S.user || document.querySelector('#app .signin')) return;
@@ -2705,25 +3372,40 @@ function rerender(){
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', rerender); }catch(_c){ try{ DESK_MQ.addListener(rerender); }catch(_c2){} } }
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', paintSide); }catch(_l){ try{ DESK_MQ.addListener(paintSide); }catch(_l2){} } }
 async function boot(){
+  if(sb.off && navigator.onLine !== false) sbLoad();   /* perch 15: the database library did not load at start */
   /* perch 13g: the page was reloaded while Show a customer was open (pull-to-refresh, or the phone reloading the tab):
      the page is covered before anything renders (a tap on the cover does nothing, Back stays), then the sheet opens
      again over that client's page, or the neutral one over Home; never the staff page itself */
   var back = scBack(); if(back != null){ closeOver(); scrim(); document.body.classList.add('scs-on'); scGuard(back);
     /* perch 14: a small "Opening..." on the cover, so the wait reads as one */
     var sc = document.getElementById('scrim'); if(sc) sc.innerHTML = '<div class="scopen" role="status"><span class="spin" aria-hidden="true"></span>Opening…</div>'; }
-  var s = await sb.auth.getSession();
-  S.user = s && s.data && s.data.session ? s.data.session.user : null;
-  if(!S.user) return renderSignIn();
+  /* perch 15: with no signal the saved sign-in still counts; the queue starts sending */
+  S.offline = false; S.user = await sessionUser();
+  /* after the review: no one is signed in and the phone is online: the session ended (here or elsewhere), so the
+     lists kept for offline use go too */
+  if(!S.user){ if(navigator.onLine !== false && !sb.off) forgetLast(); qPaint(); return renderSignIn(); }
+  qStart();
   app.innerHTML = '<main class="wrap"><div class="empty">Loading clients…</div></main>';
   /* perch 14: about ten seconds at most, then a Retry line; if the list arrives later, Perch carries on with it */
   var bseq = ++BOOTSEQ, lc = loadClients();
-  try{ await withTimeout(lc); }catch(e){
+  /* after the review: a sign-in that could not be checked (the server not answering) and a list kept on the phone: a
+     shorter wait before Perch opens on that list */
+  try{ await withTimeout(lc, SKEPT && hasLast() ? Math.min(loadMs(), 4000) : 0); }catch(e){
     if(bseq !== BOOTSEQ) return;
     var em = String((e && e.message) || e);
-    if(em !== 'timeout'){ if(/jwt|token|401|403|auth|session/i.test(em)) return renderSignIn('Could not load clients: ' + em); return bootFail(); }
-    bootFail(); try{ await lc; }catch(e2){ return; } if(bseq !== BOOTSEQ) return;
+    /* perch 15: no signal, and a list kept from last time: Perch opens on it, still signed in. After the review: also
+       when there are bars but nothing answers (the database unreachable or failing, or a wait that ran out after the
+       sign-in itself could not be checked), and the list is taken up as soon as it does come. A list that is only
+       slow, with the sign-in checked, still says so with Retry (perch 14) */
+    if((em === 'timeout' ? SKEPT : netSoft(em)) && !/jwt|401|403/i.test(em) && lastLoad()){ S.offline = true; lc.then(function(){ if(bseq === BOOTSEQ && S.offline) qOnline(); }, function(){}); }
+    else {
+      if(em !== 'timeout'){ if(/jwt|token|401|403|auth|session/i.test(em)) return renderSignIn('Could not load clients: ' + em); return bootFail(); }
+      bootFail(); try{ await lc; }catch(e2){ return; } if(bseq !== BOOTSEQ) return;
+    }
   }
   delete S.lerr.clients;
+  if(!S.offline) saveLast();
+  qPaint();
   askAdmin();
   S.sort = isWide() ? 'today' : 'recent';
   if(!isWide() && navigator.geolocation) navigator.geolocation.getCurrentPosition(function(g){
@@ -2748,7 +3430,9 @@ function bootFail(){
   app.innerHTML = '<main class="wrap">' + failHtml('clients', 'Couldn’t load the clients. Check the connection.') + '</main>';
   var o = document.querySelector('#scrim .scopen'); if(o) o.innerHTML = failHtml('clients', 'Couldn’t open the list again. Check the connection.');
 }
-window.Perch = { boot: boot, state: S, stepOf: stepOf, build: PERCH_BUILD };
+window.Perch = { boot: boot, state: S, stepOf: stepOf, build: PERCH_BUILD, queue: { db: QDB, items: function(){ return Object.keys(QM).map(function(k){ return Object.assign({}, QM[k]); }); } } };
+/* perch 15: Perch's own service worker (scope /perch/ only), so it opens with no signal */
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.pathname.indexOf('/perch/') === 0){ try{ navigator.serviceWorker.register('/perch/sw.js', { scope: '/perch/' }).catch(function(){}); }catch(e){} }
 boot();
 </script>
 </body>

@@ -5,6 +5,9 @@ import { createRequire } from 'module';
 import { pathToFileURL } from 'url';
 import path from 'path';
 import fs from 'fs';
+import http from 'http';
+import { execFileSync } from 'child_process';
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1';   /* perch 15: the service-worker check routes the worker's own requests */
 const require = createRequire(path.join(process.env.PW_HOME || process.cwd(), 'x.js'));
 const { chromium } = require('playwright-core');
 const file = path.resolve(process.argv[2] || 'perch/index.html');
@@ -14,6 +17,14 @@ const ok = (c, what, detail) => { n++; if (!c) fails++; let d = ''; if (!c && de
 const FAKE = () => {
   const now = Date.now();
   const iso = (d) => new Date(now - d * 864e5).toISOString();
+  /* perch 15: each tab its own photo queue (a reload keeps it) unless a check shares one (__qdbName); the place slow
+     (__geoDelay) or never (__geoHang), with the asks counted; with no signal every read fails the way supabase-js
+     does; __srvMode sends the photo rows and files to one fake server shared by the tabs of a check */
+  if (!window.PERCH_QUEUE_DB) { let k = window.__qdbName; if (!k) { try { k = sessionStorage.getItem('__qdb'); } catch (e) {} } if (!k) { k = 'perch-queue-t' + Math.random().toString(36).slice(2); try { sessionStorage.setItem('__qdb', k); } catch (e) {} } window.PERCH_QUEUE_DB = k; }
+  window.__geoCalls = 0;
+  try { const G = Geolocation.prototype, g0 = G.getCurrentPosition; G.getCurrentPosition = function (ok, no, o) { window.__geoCalls++; if (window.__geoHang) return; if (window.__geoDelay) { const self = this; setTimeout(() => g0.call(self, ok, no, o), window.__geoDelay); return; } return g0.call(this, ok, no, o); }; } catch (e) {}
+  const SRV = { rows: [] };
+  const NOSIG = { data: null, error: { message: 'TypeError: Failed to fetch' }, count: null };
   const projects = [
     { id: 'a1', name: 'Test Alder', address: '1 Alder Way, Dayton, OH', street: '1 Alder Way', city: 'Dayton', phone: '(937) 555-0101', stage: 'Prospect', checklist: JSON.stringify({ trades: ['Roofing', 'Gutters'] }), updated_at: iso(1) },
     { id: 'b2', name: 'Test Birch', address: '2 Birch Rd, Kettering, OH', street: '2 Birch Rd', city: 'Kettering', phone: '', stage: 'Lead', checklist: JSON.stringify({ insp_photos: ['x'] }), updated_at: iso(2) },
@@ -34,7 +45,7 @@ const FAKE = () => {
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
   const calls = { inserts: [], uploads: [], removed: [], updates: [], selects: [], rpcs: [], signed: [] };
   /* perch 13: the past-jobs tables, sample streets only. pi1 is linked to d4; pi2 sits next to a1's house. */
-  const who = () => location.search.indexOf('prod') !== -1 ? 'curtis@cardinalrenovations.net' : location.search.indexOf('wide') !== -1 ? 'theo@cardinalrenovations.net' : 'rep@cardinal.test';
+  const who = () => window.__auth ? ((() => { try { return ((JSON.parse(localStorage.getItem('cr-perch-auth') || 'null') || {}).user || {}).email; } catch (e) { return ''; } })() || 'nobody@cardinal.test') : location.search.indexOf('prod') !== -1 ? 'curtis@cardinalrenovations.net' : location.search.indexOf('wide') !== -1 ? 'theo@cardinalrenovations.net' : 'rep@cardinal.test';
   const PH = (id, label, d, sv, cust) => ({ label, path: 'past-installs/' + id + '/' + label.toLowerCase() + '.jpg', taken_on: d, same_view: sv, cust, companycam_photo_id: null });
   const past = [
     { id: 'pi1', source_key: 'roof:s1', trade: 'roof', street: '12 Sample Ave', city: 'Dayton', state: 'OH', zip: '45400', lat: 39.76, lng: -84.19, install_date: '2026-06-02', product: 'Owens Corning Duration', colour: 'estate-gray', colour_hex: '#6B6E70', colour_source: 'supplier order', units: null, gutter_ft: null, downspout_ft: null, photos: [PH('pi1', 'Before', '2026-05-25', true, true), PH('pi1', 'During', '2026-05-26', false, false), PH('pi1', 'After', '2026-05-28', true, true)], project_id: 'd4' },
@@ -101,11 +112,14 @@ const FAKE = () => {
       order() { return q; },
       limit(n) { st.lim = n; return q; },
       update(patch) { st.patch = patch; return q; },
-      insert(row) { calls.inserts.push({ table: name, row }); if (name === 'job_messages') { if (window.__noSend) return Promise.resolve({ error: { message: 'no' } }); msgs.push(Object.assign({ id: 'm' + (msgs.length + 1), created_by: 'rep@cardinal.test', created_at: new Date().toISOString(), deleted: false, photo_id: null }, row)); } if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
+      insert(row) { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.inserts.push({ table: name, row, ups: calls.uploads.length, as: window.__auth ? who() : undefined }); if (window.__srvMode && name === 'project_photos') return window.__srv('insert', row); if (name === 'job_messages') { if (window.__noSend) return Promise.resolve({ error: { message: 'no' } }); msgs.push(Object.assign({ id: 'm' + (msgs.length + 1), created_by: 'rep@cardinal.test', created_at: new Date().toISOString(), deleted: false, photo_id: null }, row)); } if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
       then(res) {
+        if (!navigator.onLine) return Promise.resolve(NOSIG).then(res);
+        if (window.__unreach) return new Promise(() => {});   /* bars showing, the database not answering */
+        if (window.__srvMode && name === 'project_photos' && !st.srvDone) { st.srvDone = 1; return window.__srv('rows').then(ext => { SRV.rows = ext || []; return q.then(res); }); }
         if (name === 'job_messages' && window.__noChat) return Promise.resolve({ data: null, error: { message: 'relation does not exist' } }).then(res);
         if (name === 'job_messages' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters }); msgs.forEach(m => { if (st.filters.every(([k, v]) => m[k] === v)) Object.assign(m, st.patch); }); return Promise.resolve({ error: null }).then(res); }
-        let rows = name === 'job_messages' ? msgs.slice() : name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.slice() : name === 'inspection_reports' ? reports.slice() : name === 'appointments' ? [{ project_id: 'b2', appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: '2:00 PM', kind: 'Inspection', created_by: 'rep@cardinal.test' }] : [];
+        let rows = name === 'job_messages' ? msgs.slice() : name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.concat(SRV.rows) : name === 'inspection_reports' ? reports.slice() : name === 'appointments' ? [{ project_id: 'b2', appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: '2:00 PM', kind: 'Inspection', created_by: 'rep@cardinal.test' }] : [];
         if (name === 'past_installs' && window.__pastErr) return Promise.resolve({ data: null, error: { message: 'offline' } }).then(res);
         /* perch 14: which read this is, for window.__fail = { kind: how many fail } and window.__hang = { kind: ms, once } */
         const kind = name === 'projects' ? 'clients' : name === 'job_messages' ? 'chat' : name === 'past_installs' ? 'past' : name === 'past_installs_private' ? 'priv'
@@ -134,17 +148,30 @@ const FAKE = () => {
   };
   window.__calls = calls;
   window.PERCH_TEST_CLIENT = {
+    /* perch 15: with __auth the sign-in is kept in localStorage like supabase-js keeps it; __expired: a refresh that
+       fails with no signal (no session, a retryable error, the kept sign-in left alone), or never answers when the
+       server does not (__unreach) */
     auth: {
-      getSession: () => Promise.resolve({ data: { session: window.__signedOut ? null : { user: { email: who() } } } }),
-      signInWithPassword: () => Promise.resolve({ error: { message: 'no' } }),
-      signOut: () => { window.__signedOut = true; return Promise.resolve({}); }
+      getSession: () => { if (!window.__auth) return Promise.resolve({ data: { session: window.__signedOut ? null : { user: { email: who() } } } });
+        if (window.__expired && navigator.onLine && window.__unreach) return new Promise(() => {});
+        if (window.__expired && !navigator.onLine) return Promise.resolve({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch', status: 0 } });
+        let v = null; try { v = JSON.parse(localStorage.getItem('cr-perch-auth') || 'null'); } catch (e) {} return Promise.resolve({ data: { session: v && v.user ? { user: v.user } : null }, error: null }); },
+      signInWithPassword: (a) => { if (!window.__auth) return Promise.resolve({ error: { message: 'no' } }); if (!navigator.onLine) return Promise.resolve({ data: {}, error: { message: 'Failed to fetch' } });
+        localStorage.setItem('cr-perch-auth', JSON.stringify({ user: { email: String((a && a.email) || '').toLowerCase() } })); return Promise.resolve({ data: {}, error: null }); },
+      signOut: (o) => { if (!window.__auth) { window.__signedOut = true; return Promise.resolve({}); } if (!navigator.onLine && !(o && o.scope === 'local')) return Promise.resolve({ error: { message: 'Failed to fetch' } });
+        localStorage.removeItem('cr-perch-auth'); return Promise.resolve({ error: null }); }
     },
     from: table,
-    rpc: (fn) => { calls.rpcs.push(fn); return Promise.resolve({ data: fn === 'is_perch_admin' ? who() === 'theo@cardinalrenovations.net' : null, error: null }); },
+    rpc: (fn) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.rpcs.push(fn); return Promise.resolve({ data: fn === 'is_perch_admin' ? who() === 'theo@cardinalrenovations.net' : null, error: null }); },
     storage: { from: () => ({
-      createSignedUrls: (paths) => { const ps = (paths || []).filter(p => /^past-installs\//.test(p)); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
-      upload: (p, f) => { calls.uploads.push({ path: p, size: f.size, type: f.type }); return Promise.resolve({ error: null }); },
-      remove: (a) => { calls.removed.push(a); return Promise.resolve({}); },
+      createSignedUrls: (paths) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); const ps = (paths || []).filter(p => /^past-installs\//.test(p)); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
+      upload: (p, f) => { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); calls.uploads.push({ path: p, size: f.size, type: f.type, t: Date.now(), as: window.__auth ? who() : undefined });
+        if (window.__upFailN > 0) { window.__upFailN--; return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } }); }
+        if (window.__upFail) return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } });
+        const go = () => window.__srvMode ? window.__srv('upload', { path: p, size: f.size, type: f.type }) : Promise.resolve({ error: null });
+        return window.__upDelay ? new Promise(r => setTimeout(r, window.__upDelay)).then(go) : go(); },
+      list: (dir, o) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); return window.__srvMode ? window.__srv('list', { dir, name: (o && o.search) || '' }) : Promise.resolve({ data: [], error: null }); },
+      remove: (a) => { calls.removed.push(a); return window.__srvMode ? window.__srv('remove', a) : Promise.resolve({}); },
       getPublicUrl: (p) => ({ data: { publicUrl: 'https://example.test/' + p } })
     }) }
   };
@@ -213,9 +240,11 @@ await page.click('#shoot'); await page.waitForSelector('#pick #chq');
 ok(/which client/.test(await page.locator('#pick h3').innerText()) && await page.locator('#pick [data-choose]').count() === 7, 'the middle camera on the list asks which client');
 await page.fill('#chq', 'birch');
 ok(await page.locator('#pick [data-choose]').count() === 1, 'typing narrows the choice');
-await page.click('#pick [data-choose="b2"]'); await page.waitForSelector('#pick #pCam');
-ok(/Test Birch/.test(await page.locator('#pick h3').innerText()), 'picking one opens that client with the photo sheet up');
-await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
+{ const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null), page.click('#pick [data-choose="b2"]')]);
+  await page.waitForFunction(() => /Test Birch/.test((document.querySelector('.top h1') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => null); await page.waitForTimeout(200);
+  const o = await page.evaluate(() => ({ h1: (document.querySelector('.top h1') || {}).textContent || '', sheet: !!document.getElementById('pick'), pid: window.Perch.state.pid }));
+  ok(!!fc && o.h1 === 'Test Birch' && !o.sheet && o.pid === 'b2', 'picking one opens that client and, perch 15, the camera straight away (no photo sheet)', Object.assign({ camera: !!fc }, o));
+  if (await page.locator('#scrim').count()) { await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim')).catch(() => null); } }
 await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
@@ -234,9 +263,12 @@ ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+
 await page.click('#drawer [data-go="recents"]'); await page.waitForSelector('.rec');
 ok(/Rep added \d+ photos/.test(await page.locator('#rec').innerText()) && /Test Alder/.test(await page.locator('#rec').innerText()), 'Recents groups the newest photos by who and client');
 await page.click('.tabbar [data-go="home"]'); await page.click('#seeAll'); await page.waitForSelector('.client');
-await page.click('[data-cam="f6"]'); await page.waitForSelector('#pick #pCam');
-ok(/Test Fir/.test(await page.locator('#pick h3').innerText()), 'a card camera opens that client with the photo sheet up');
-await page.click('#scrim'); await page.click('.top [data-go="list"]');
+{ const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null), page.click('[data-cam="f6"]')]);
+  await page.waitForFunction(() => /Test Fir/.test((document.querySelector('.top h1') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => null); await page.waitForTimeout(200);
+  const o = await page.evaluate(() => ({ h1: (document.querySelector('.top h1') || {}).textContent || '', sheet: !!document.getElementById('pick'), pid: window.Perch.state.pid }));
+  ok(!!fc && o.h1 === 'Test Fir' && !o.sheet && o.pid === 'f6', 'a card camera opens that client and, perch 15, the camera straight away (no photo sheet)', Object.assign({ camera: !!fc }, o));
+  if (await page.locator('#scrim').count()) { await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim')).catch(() => null); } }
+await page.click('.top [data-go="list"]');
 
 await page.click('[data-pid="a1"]');
 await page.waitForSelector('.bar');
@@ -268,6 +300,9 @@ ok(/555-0101/.test(await page.locator('#call').innerText()), 'Call shows the num
 
 // the camera path: a real JPEG through the file input
 const jpg = await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; c.getContext('2d').fillRect(0, 0, 2400, 1800); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; });
+/* perch 15: the same picture added twice to one client is kept once, so the walk-through's photos are different pictures */
+const jpgK = (k) => page.evaluate((k) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const x = c.getContext('2d'); x.fillStyle = ['#2a6', '#a52', '#25a', '#aa3'][k % 4]; x.fillRect(0, 0, 1200, 900); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; }, k);
+const jpg2 = await jpgK(1), jpg3 = await jpgK(2), jpg4 = await jpgK(3);
 await page.setInputFiles('#camIn', { name: 'shot.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
 await page.waitForFunction(() => window.__calls.inserts.length === 1);
 const c1 = await page.evaluate(() => window.__calls);
@@ -279,14 +314,14 @@ ok(Math.abs(row.lat - 39.8876) < 1e-6 && row.place_accuracy_m === 7, 'the row ca
 ok(row.project_id === 'a1' && row.storage_path === c1.uploads[1].path && !('received_at' in row), 'it is a project_photos row the album reads; time received is left to the server');
 ok(!('stage_mark' in row), 'with no filter on, a photo carries no mark');
 ok(Object.keys(row).every(k => ['project_id', 'data', 'storage_path', 'created_by', 'taken_at', 'taken_by', 'source', 'original_path', 'original_sha256', 'lat', 'lng', 'place_accuracy_m'].includes(k)), 'no unexpected column is written');
-await page.setInputFiles('#libIn', { name: 'old.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.setInputFiles('#libIn', { name: 'old.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg2, 'base64') });
 await page.waitForFunction(() => window.__calls.inserts.length === 2);
 const row2 = (await page.evaluate(() => window.__calls)).inserts[1].row;
 ok(row2.source === 'library' && row2.taken_at === null && row2.lat === null, 'a phone-library photo gets no time taken and no place');
 
 await page.click('[data-filt="before"]');
 ok(/Marking as Before/.test(await page.locator('#marking').innerText()), 'with Before on, the camera says Marking as Before');
-await page.setInputFiles('#camIn', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.setInputFiles('#camIn', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg3, 'base64') });
 await page.waitForFunction(() => window.__calls.inserts.length === 3);
 ok((await page.evaluate(() => window.__calls)).inserts[2].row.stage_mark === 'before', 'that photo is saved marked before');
 await page.waitForFunction(() => document.querySelectorAll('.ph').length === 1);
@@ -304,7 +339,7 @@ ok(/Old gutters, each run · missing/.test(await page.locator('#gal').innerText(
 await page.click('[data-shot="gutters.hangers-and-spacing"]'); await page.waitForSelector('#pick #pCam');
 ok(/Hangers and spacing/.test(await page.locator('#pick h3').innerText()), 'Take it opens the photo sheet named for that shot');
 const nIns = await page.evaluate(() => window.__calls.inserts.length);
-await page.setInputFiles('#camIn', { name: 's.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+await page.setInputFiles('#camIn', { name: 's.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg4, 'base64') });
 await page.waitForFunction((n) => window.__calls.inserts.length === n + 1, nIns);
 ok((await page.evaluate(() => window.__calls)).inserts[nIns].row.shot_key === 'gutters.hangers-and-spacing', 'the photo is saved against that shot');
 await page.waitForFunction(() => document.querySelectorAll('.takeit').length === 13);
@@ -314,9 +349,10 @@ ok(/Hangers and spacing · 1/.test(await page.locator('#gal').innerText()), 'the
 await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
 await page.click('.top [data-go="profile"]'); await page.waitForSelector('.clbar');
 ok(/1 of 14 done/.test(await page.locator('.clbar').innerText()), 'the profile bar reads 1 of 14 done');
-await page.click('#shoot'); await page.waitForSelector('#pick #pCam');
-ok(/Photos for Test Cedar/.test(await page.locator('#pick h3').innerText()), 'the plain camera afterwards is not tied to a shot');
-await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
+{ const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null), page.click('#shoot')]); await page.waitForTimeout(200);
+  const o = await page.evaluate(() => ({ shot: window.Perch.state.shot, sheet: !!document.getElementById('pick') }));
+  ok(!!fc && o.shot === null && !o.sheet, 'the plain camera afterwards is not tied to a shot, and, perch 15, on a client page it opens the camera straight away', Object.assign({ camera: !!fc }, o));
+  if (await page.locator('#scrim').count()) { await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim')).catch(() => null); } }
 await page.click('.top [data-go="list"]');
 ok(/13 shots missing/.test(await page.locator('[data-card="c3"]').innerText()) && !/shots? missing/.test(await page.locator('[data-card="a1"]').innerText()), 'the card says 13 shots missing on the job in progress, and nothing on a lead');
 await page.click('[data-pid="e5"]'); await page.waitForSelector('.bar');
@@ -567,7 +603,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 14 · colours and fixes · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 15 · never lose a photo · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -1891,6 +1927,568 @@ await RUN('leaving a client still loading', { __slow: 'a1', __slowMs: 2500 }, []
 }, ctx, DESK);
 { const o = LD['leaving a client still loading'] || {};
   ok(o.recents === 'recents' && o.past === 'past' && o.opens, 'perch 14 (3, after the review): at a computer, Recents or Past jobs picked while a client is still loading stay on screen when the client finishes loading (it no longer pulls the page back); a client opened and left alone still opens', o); }
+/* ---- perch 15 (5 Dec 2026): never lose a photo. The gate's own sample clients and made-up pictures only ---- */
+const P15 = pathToFileURL(file).href;
+let JP15 = [];
+{ const jp = await ctx.newPage(); await jp.goto('about:blank');
+  JP15 = await jp.evaluate(() => { const out = []; for (let i = 0; i < 14; i++) { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const x = c.getContext('2d'); x.fillStyle = 'hsl(' + (i * 25) + ',55%,45%)'; x.fillRect(0, 0, 640, 480); x.fillStyle = '#fff'; x.font = 'bold 140px sans-serif'; x.fillText('S' + i, 120, 300); out.push(c.toDataURL('image/jpeg', 0.85).split(',')[1]); } return out; }).catch(() => []);
+  await jp.close(); }
+const JPF = (i, name) => ({ name: name || ('sample' + i + '.jpg'), mimeType: 'image/jpeg', buffer: Buffer.from(JP15[i] || '', 'base64') });
+/* one fake server for the photo rows and files, shared by the tabs of a check: it can lose an answer, fail an insert
+   once, and counts how many sends run at the same time */
+const SRV15 = {};
+const SRVRESET15 = (o) => { Object.assign(SRV15, { rows: [], objs: {}, inflight: 0, maxIn: 0, ups: [], ins: 0, insT: [], insertFail: 0, insertLost: 0, uploadLost: 0, insertRefused: 0, insertSlow: 0, delay: 0, n: 0, removed: [] }, o || {}); };
+SRVRESET15();
+const SRVFN15 = async (op, a) => {
+  const busy = op === 'upload' || op === 'insert';
+  if (busy) { SRV15.inflight++; SRV15.maxIn = Math.max(SRV15.maxIn, SRV15.inflight); }
+  try {
+    if (busy && SRV15.delay) await new Promise(r => setTimeout(r, SRV15.delay));
+    if (op === 'rows') return SRV15.rows;
+    if (op === 'upload') { SRV15.ups.push({ path: a.path, t: Date.now() }); if (SRV15.objs[a.path]) return { error: { message: 'The resource already exists', statusCode: '409' } };
+      SRV15.objs[a.path] = { size: a.size, type: a.type }; if (SRV15.uploadLost > 0) { SRV15.uploadLost--; return { error: { message: 'TypeError: Failed to fetch' } }; } return { data: { path: a.path }, error: null }; }
+    if (op === 'list') { const pre = a.dir ? a.dir + '/' : ''; return { data: Object.keys(SRV15.objs).filter(k => k.startsWith(pre) && !k.slice(pre.length).includes('/') && k.slice(pre.length).startsWith(a.name || '')).map(k => ({ name: k.slice(pre.length), metadata: { size: SRV15.objs[k].size } })), error: null }; }
+    if (op === 'remove') { (a || []).forEach(p => { SRV15.removed.push(p); delete SRV15.objs[p]; }); return { data: [], error: null }; }
+    /* after the review: insertRefused, the database refusing the row every time (its row rule); insertSlow, a row that
+       is written only after that many ms (and answered then) */
+    if (op === 'insert') { SRV15.ins++; SRV15.insT.push(Date.now()); if (SRV15.insertFail > 0) { SRV15.insertFail--; return { error: { message: 'Internal error' } }; }
+      if (SRV15.insertRefused) return { error: { message: 'new row violates row-level security policy for table "project_photos"', code: '42501' } };
+      if (SRV15.insertSlow) await new Promise(r => setTimeout(r, SRV15.insertSlow));
+      SRV15.rows.push(Object.assign({ id: 's' + (++SRV15.n), created_at: new Date().toISOString(), received_at: new Date().toISOString() }, a));
+      if (SRV15.insertLost > 0) { SRV15.insertLost--; return { error: { message: 'TypeError: Failed to fetch' } }; } return { error: null }; }
+    return { error: { message: 'unknown' } };
+  } finally { if (busy) SRV15.inflight--; }
+};
+const CTX15 = async (o) => { o = o || {}; const c = await browser.newContext({ viewport: o.vp || { width: 390, height: 844 }, hasTouch: !!o.touch, isMobile: !!o.touch, geolocation: { latitude: 39.8876, longitude: -84.1994, accuracy: 7 }, permissions: ['geolocation'] });
+  await c.route('**/*', ROUTE14); if (o.srv) { SRVRESET15(o.srv === true ? {} : o.srv); await c.exposeFunction('__srv', SRVFN15); } return c; };
+const RUN15 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p15 ' + key); await T('perch 15: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 15: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
+const CLK15 = (pg, sel) => pg.click(sel, { timeout: 2500 }).then(() => true, () => false);
+const EV15 = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ evalError: String(e).slice(0, 160) }));
+const UNSHEET15 = (pg) => pg.evaluate(() => { const s = document.getElementById('scrim'); if (s) s.click(); }).catch(() => {});
+const STRIPTXT15 = () => ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim();
+const STRIP15 = (pg) => EV15(pg, () => { const s = document.getElementById('qstrip'); if (!s) return null; const r = s.getBoundingClientRect(), tb = document.querySelector('.tabbar'), tr = tb ? tb.getBoundingClientRect() : null;
+  return { text: s.innerText.replace(/\s+/g, ' ').trim(), net: ((s.querySelector('.qnet') || {}).textContent || ''), h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, vh: innerHeight, tbTop: tr ? Math.round(tr.top) : null, btns: [...s.querySelectorAll('button')].map(b => b.textContent.trim()) }; });
+/* the queue's own database as the page holds it (never opened here unless it exists, so the check cannot create it) */
+const QREAD15 = (pg) => EV15(pg, async () => { const name = window.PERCH_QUEUE_DB; const list = indexedDB.databases ? await indexedDB.databases() : []; if (!list.some(d => d.name === name)) return { none: true, name };
+  return await new Promise(res => { const rq = indexedDB.open(name); rq.onerror = () => res({ err: 'open' }); rq.onsuccess = () => { const d = rq.result; if (!d.objectStoreNames.contains('items') || !d.objectStoreNames.contains('blobs')) { d.close(); return res({ nostores: true }); }
+    const t = d.transaction(['items', 'blobs']), out = {}; t.objectStore('items').getAll().onsuccess = e => { out.items = e.target.result; }; t.objectStore('blobs').getAll().onsuccess = e => { out.blobs = e.target.result.map(b => ({ id: b.id, size: b.orig ? b.orig.size : b.buf ? b.buf.byteLength : -1 })); };
+    t.oncomplete = () => { d.close(); res(out); }; t.onerror = () => { d.close(); res({ err: 'tx' }); }; }; }); });
+const OPEN15 = async (pg, pid, desk) => { await CLK15(pg, desk ? '#side .drow[data-dpid="' + pid + '"]' : '.pcard[data-pid="' + pid + '"]'); return WAITF(pg, () => document.querySelectorAll('#gal .ph').length > 0, null, 8000); };
+const PHOTOINS15 = () => window.__calls.inserts.filter(i => i.table === 'project_photos').length;
+
+/* 1, 2, 4: a photo goes into the queue first, shows at once, then goes up in order and leaves the queue */
+await RUN15('queue first', { __upDelay: 400 }, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(0));
+  o.strip0 = await WAITF(pg, () => !!document.getElementById('qstrip'), null, 1500);
+  o.db = await QREAD15(pg);
+  o.view = await EV15(pg, () => { const f = document.querySelector('#gal .ph'); return { first: f ? f.getAttribute('data-ph') : '', badge: f && f.querySelector('.qb') ? f.querySelector('.qb').textContent : '', label: f ? f.getAttribute('aria-label') : '', all: ((document.querySelector('[data-filt="all"]') || {}).textContent || '').trim(), strip: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim(), inserts: window.__calls.inserts.length }; });
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, 8000);
+  o.calls = await EV15(pg, () => ({ ups: window.__calls.uploads.map(u => u.path), ins: window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => ({ sp: i.row.storage_path, op: i.row.original_path, ups: i.ups })) }));
+  o.gone = await WAITF(pg, () => !document.getElementById('qstrip'), null, 4000);
+  o.toast = await EV15(pg, () => (document.getElementById('toast') || {}).textContent || '');
+  o.db2 = await QREAD15(pg);
+});
+{ const o = LD['queue first'] || {}, it = o.db && o.db.items && o.db.items[0], id = it ? it.id : '?', c = o.calls || {};
+  ok(!!it && o.db.items.length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(it.id) && it.kind === 'photo' && Array.isArray(it.needs) && it.needs.length === 0 && it.email === 'rep@cardinal.test' && it.pid === 'a1' && it.source === 'library' && /^[0-9a-f]{64}$/.test(it.sha || '') && !!it.at && !!o.db.blobs && o.db.blobs.length === 1 && o.db.blobs[0].size === JPF(0).buffer.length,
+    'perch 15 (1): a photo goes into the phone\'s own queue (IndexedDB) before anything is sent: the original file byte for byte, an id made on the phone, who took it, the client, the source, the time and its fingerprint', o.db && o.db.items ? { items: o.db.items.map(x => Object.assign({}, x, { sha: x.sha ? x.sha.slice(0, 8) : x.sha })), blobs: o.db.blobs } : o.db);
+  ok(!!o.view && o.view.first === 'q:' + id && /^(Waiting|Sending…)$/.test(o.view.badge) && /, (waiting|sending…)$/.test(o.view.label || '') && o.view.all === 'All 131' && /^(Sending…|1 photo waiting)/.test(o.view.strip) && o.view.inserts === 0,
+    'perch 15 (2): it shows at once, first among the client\'s photos, from the copy on the phone, tagged Waiting or Sending…, counted ("All 131"), with the strip at the bottom, before anything reached the database', o.view);
+  ok(o.sent && Array.isArray(c.ups) && c.ups.join('|') === ['projects/a1/orig/' + id + '.jpg', 'projects/a1/' + id + '.jpg', 'projects/a1/' + id + '-t.jpg'].join('|') && c.ins.length === 1 && c.ins[0].sp === 'projects/a1/' + id + '.jpg' && c.ins[0].op === 'projects/a1/orig/' + id + '.jpg' && c.ins[0].ups === 3,
+    'perch 15 (1): it goes up in order: the original at projects/<client>/orig/<id>, then the display copy and the tile at paths made from the same id, and only then the photo row', c);
+  ok(o.gone && o.toast === 'Saved 1 photo.' && !!o.db2 && Array.isArray(o.db2.items) && o.db2.items.length === 0 && Array.isArray(o.db2.blobs) && o.db2.blobs.length === 0,
+    'perch 15 (1, 4): once its row is in it leaves the queue (file and all), the strip goes and a short "Saved 1 photo." shows', { gone: o.gone, toast: o.toast, db2: o.db2 }); }
+
+/* 2: replaced in one step, frame by frame */
+await RUN15('no flicker', { __srvMode: true }, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.evaluate(() => { window.__fr = []; const tick = () => { const g = document.getElementById('gal'); if (g) window.__fr.push([g.querySelectorAll('.ph[data-ph^="q:"]').length, [...g.querySelectorAll('.ph:not([data-ph^="q:"]) img')].filter(i => /^blob:|^https:\/\/example\.test\/projects\/a1\//.test(i.getAttribute('src') || '')).length]); if (window.__fr.length < 3000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }).catch(() => {});
+  await pg.setInputFiles('#libIn', JPF(1));
+  o.sent = await WAITF(pg, () => !document.getElementById('qstrip') && window.__calls.inserts.length === 1, null, 10000);
+  await pg.waitForTimeout(900);
+  o.fr = await EV15(pg, () => window.__fr.slice());
+  o.realSrc = await EV15(pg, () => { const t = document.querySelector('#gal .ph:not([data-ph^="q:"]) img'); return t ? (t.getAttribute('src') || '').slice(0, 12) : null; });
+  o.rows = SRV15.rows.length;
+}, { srv: { delay: 300 } });
+{ const o = LD['no flicker'] || {}, fr = Array.isArray(o.fr) ? o.fr : [], i0 = fr.findIndex(f => f[0] + f[1] > 0), tail = i0 === -1 ? [] : fr.slice(i0), bad = tail.filter(f => f[0] + f[1] !== 1).length, last = fr[fr.length - 1] || [];
+  ok(o.sent && o.rows === 1 && i0 !== -1 && fr[i0][0] === 1 && bad === 0 && last[0] === 0 && last[1] === 1 && tail.filter(f => f[0] === 1).length >= 3 && /^blob:/.test(o.realSrc || ''),
+    'perch 15 (2): the waiting photo is replaced by the saved one in one step, frame by frame: never a frame with neither (a flash) or both (a double), and the saved one keeps the phone\'s copy as its tile', { sent: o.sent, rows: o.rows, frames: fr.length, firstShown: i0 === -1 ? null : fr[i0], badFrames: bad, last, waitingFrames: tail.filter(f => f[0] === 1).length, realSrc: o.realSrc }); }
+
+/* 2: the counts while a photo waits and after it lands */
+await RUN15('counts while waiting', { __marks: true, __upDelay: 700 }, [], async (pg, o) => {
+  const NUMS = () => EV15(pg, () => ({ chips: [...document.querySelectorAll('[data-filt]')].map(b => b.textContent.trim()).join('|'), head: ((document.querySelector('.ghead h2') || {}).textContent || '').replace(/\s+/g, ' ').trim(), tiles: document.querySelectorAll('#gal .ph').length, q: document.querySelectorAll('#gal .ph[data-ph^="q:"]').length }));
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await CLK15(pg, '[data-filt="before"]'); o.f = await WAITF(pg, () => /^Before 60$/.test(((document.querySelector('[data-filt="before"]') || {}).textContent || '').trim()) && document.querySelectorAll('#gal .ph').length === 50, null, 5000);
+  await pg.setInputFiles('#libIn', JPF(2));
+  await WAITF(pg, () => !!document.getElementById('qstrip'), null, 1500); o.during = await NUMS();
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos') && !document.getElementById('qstrip'), null, 8000); await pg.waitForTimeout(800);
+  o.after = await NUMS();
+  await CLK15(pg, '.tabbar [data-go="home"]'); await CLK15(pg, '#seeAll'); await WAITF(pg, () => !!document.querySelector('[data-card="a1"]'), null, 4000);
+  o.card = await EV15(pg, () => ((document.querySelector('[data-card="a1"] .meta') || {}).textContent || '').trim());
+});
+{ const o = LD['counts while waiting'] || {}, d = o.during || {}, a = o.after || {};
+  ok(o.f && /^All 131\|Before 61\|/.test(d.chips || '') && d.head === 'Photos 131' && d.q === 1 && d.tiles === 51 && /^All 131\|Before 61\|/.test(a.chips || '') && a.head === 'Photos 131' && a.q === 0 && a.tiles === 50 && /(^|\D)131(\D|$)/.test(o.card || ''),
+    'perch 15 (2): the counts are right while a photo waits (All 131, Before 61, Photos 131, shown among the Before photos) and after it lands (still 131 and 61, never counted twice); the client card says 131', o); }
+
+/* 3, 4: tried again after 2 s, 5 s, 15 s, 60 s (here at 1/50 speed); after 5 failures "Couldn't send" with Retry and
+   Save to phone */
+await RUN15('backoff', { PERCH_Q_SCALE: 0.02, __upFail: true }, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(3, 'keep.jpg'));
+  o.bad = await WAITF(pg, () => /Couldn’t send/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 6000);
+  o.state = await EV15(pg, () => ({ strip: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim(), btns: [...document.querySelectorAll('#qstrip button')].map(b => b.textContent.trim()), badge: ((document.querySelector('#gal .ph[data-ph^="q:"] .qb') || {}).textContent || ''), ts: window.__calls.uploads.map(u => u.t), toast: (document.getElementById('toast') || {}).textContent || '' }));
+  const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 4000 }).catch(() => null), CLK15(pg, '#qstrip [data-qsave]')]);
+  if (dl) { try { const p = await dl.path(); o.saved = { name: dl.suggestedFilename(), same: fs.readFileSync(p).equals(JPF(3).buffer) }; } catch (e) { o.saved = { err: String(e).slice(0, 80) }; } }
+  await pg.evaluate(() => { window.__upFail = false; }).catch(() => {});
+  o.retry = await CLK15(pg, '#qstrip [data-qretry]');
+  o.landed = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos') && !document.getElementById('qstrip'), null, 6000);
+});
+{ const o = LD['backoff'] || {}, s = o.state || {}, ts = Array.isArray(s.ts) ? s.ts : [], gaps = ts.slice(1, 5).map((t, i) => t - ts[i]), want = [40, 100, 300, 1200];
+  ok(ts.length >= 5 && gaps.length === 4 && gaps.every((x, i) => x >= want[i] - 5 && x <= want[i] + 600), 'perch 15 (3): a send that fails is tried again after 2 s, 5 s, 15 s and 60 s (then every 2 minutes), here at 1/50 speed', { gaps, tries: ts.length });
+  ok(o.bad && /^Couldn’t send 1 photo/.test(s.strip || '') && (s.btns || []).join('|') === 'Retry|Save to phone' && s.badge === 'Couldn’t send' && !/Not saved|Saved 0/.test(s.toast || ''), 'perch 15 (4): after 5 failed tries the strip says "Couldn’t send" with Retry and Save to phone, the photo carries the same tag, and no toast stands in for it', s);
+  ok(!!o.saved && o.saved.same === true && /^perch-photo-.*\.jpg$/.test(o.saved.name || ''), 'perch 15 (4): Save to phone downloads the original file, byte for byte', o.saved || null);
+  ok(o.retry && o.landed, 'perch 15 (4): Retry sends it once the trouble is gone, and the strip goes', { retry: o.retry, landed: o.landed }); }
+
+/* 4: the strip on a phone, an iPad, a computer and a 3440 monitor, with no signal: above the bottom bar (or at the
+   foot beside the side menu and the chat), its words, 44px buttons, 11px text, 4.5:1, never over the page's end */
+const STRIPRUN15 = (key, o2, desk, viewer) => RUN15(key, {}, [], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector(desk ? '#side .drow' : '#home .pcard'); o.open = await OPEN15(pg, 'a1', desk);
+  await c.setOffline(true); await pg.waitForTimeout(200);
+  o.net0 = await STRIP15(pg);
+  const FACTS = () => EV15(pg, () => [...document.querySelectorAll('.fact')].map(f => f.textContent.replace(/\s+/g, ' ').trim()));
+  if (desk) o.facts0 = await FACTS();
+  await pg.setInputFiles('#libIn', JPF(4)); await WAITF(pg, () => /1 photo waiting/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 3000); o.one = await STRIP15(pg);
+  await pg.setInputFiles('#libIn', JPF(5)); await WAITF(pg, () => /2 photos waiting/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 3000); o.two = await STRIP15(pg);
+  if (desk) o.facts = await FACTS();
+  o.floor = await EV15(pg, FLOOR, '#qstrip'); o.contrast = await EV15(pg, CONTRAST, '#qstrip');
+  await pg.evaluate(() => window.scrollTo(0, 1e7)).catch(() => {}); await pg.waitForTimeout(300);
+  o.cover = await EV15(pg, () => { const s = document.getElementById('qstrip'), e = document.getElementById('earlier'); if (!s || !e) return { missing: [s ? '' : '#qstrip', e ? '' : '#earlier'].filter(Boolean).join() }; return { earlierBottom: Math.round(e.getBoundingClientRect().bottom), stripTop: Math.round(s.getBoundingClientRect().top) }; });
+  await pg.evaluate(() => window.scrollTo(0, 0)).catch(() => {}); await pg.waitForTimeout(150);
+  if (viewer) {
+    o.vopen = await CLK15(pg, '#gal .ph[data-ph^="q:"]');
+    o.viewer = await EV15(pg, () => { const v = document.getElementById('viewer'); return v ? { head: (v.querySelector('.shead b') || {}).textContent || '', cap: (v.querySelector('.cap') || {}).textContent || '', img: ((v.querySelector('.pic img') || {}).src || '').slice(0, 5), btns: [...v.querySelectorAll('.vacts button')].map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; }) } : null; });
+    await pg.keyboard.press('Escape').catch(() => {}); await pg.waitForTimeout(150); o.vclosed = await EV15(pg, () => !document.getElementById('viewer'));
+  }
+  if (!desk) { await CLK15(pg, '.tabbar [data-go="took"]'); await pg.waitForTimeout(300); o.took = await STRIP15(pg); }
+  await c.setOffline(false);
+  o.sent = await WAITF(pg, () => !document.getElementById('qstrip') && window.__calls.inserts.filter(i => i.table === 'project_photos').length === 2, null, 10000);
+}, o2);
+await STRIPRUN15('the strip on a phone', {}, false, true);
+await STRIPRUN15('the strip on an iPad', { vp: { width: 1194, height: 834 }, touch: true }, false, false);
+await STRIPRUN15('the strip at a computer', { vp: DESK }, true, false);
+await STRIPRUN15('the strip on a 3440 monitor', { vp: WIDE }, true, false);
+for (const [k, desk] of [['the strip on a phone', false], ['the strip on an iPad', false], ['the strip at a computer', true], ['the strip on a 3440 monitor', true]]) {
+  const o = LD[k] || {}, one = o.one || {}, two = o.two || {}, f = o.floor || {}, ct = o.contrast || {}, cv = o.cover || {}, tk = o.took || {};
+  const NET = /^No signal\. You’re still signed in\. Photos will send when it’s back\./;
+  const at = desk ? Math.abs(two.bottom - two.vh) <= 1 && two.left === 340 && two.right === two.vw - 400 : Math.abs(two.bottom - two.tbTop) <= 1 && two.left === 0 && two.right === two.vw;
+  /* after the review: on a phone the strip is one row (56px at most): the short no-signal line alone, then "No signal ·
+     1 photo waiting" and "No signal · 2 photos waiting · Retry all"; wider screens keep the whole line above the row */
+  const words = k === 'the strip on a phone'
+    ? !!o.net0 && o.net0.text === 'No signal. You’re still signed in.' && o.net0.h <= 56 && one.text === 'No signal · 1 photo waiting' && one.h <= 56 && two.text === 'No signal · 2 photos waiting · Retry all' && two.h <= 56 && tk.text === two.text && tk.h <= 56
+    : !!o.net0 && NET.test(o.net0.text || '') && NET.test(one.text || '') && /1 photo waiting$/.test(one.text || '') && NET.test(two.text || '') && /2 photos waiting\s*·\s*Retry all$/.test(two.text || '') && (desk || /2 photos waiting/.test(tk.text || ''));
+  ok(words && (two.btns || []).join('|') === 'Retry all' && at && (desk || Math.abs(tk.bottom - tk.tbTop) <= 1) && o.sent,
+    'perch 15 (4): ' + k.replace('the strip ', '') + ', with no signal the strip says so, then "1 photo waiting", then "2 photos waiting · Retry all", ' + (desk ? 'at the foot of the page between the side menu and the chat' : 'just above the bottom bar, on To OK too') + (k === 'the strip on a phone' ? '; after the review, on a phone in one row of 56px at most ("No signal · 2 photos waiting · Retry all")' : '') + '; back online both send and it goes', { net0: o.net0, one, two, took: desk ? undefined : tk, sent: o.sent });
+  ok(Array.isArray(f.bad) && f.bad.length === 0 && Array.isArray(f.tiny) && f.tiny.length === 0 && Array.isArray(ct.low) && ct.low.length === 0 && ct.n >= 2 && cv.earlierBottom != null && cv.earlierBottom <= cv.stripTop + 1,
+    'perch 15 (4): ' + k.replace('the strip ', '') + ', the strip\'s buttons are 44px, its text 11px or more and 4.5:1 or more, and the end of the page (Show earlier) scrolls clear of it', { floor: f, contrast: ct.low ? { n: ct.n, low: ct.low } : ct, cover: cv });
+}
+{ const num = (a, w) => { const s = (Array.isArray(a) ? a : []).find(x => x.startsWith(w)); return s == null ? null : parseInt(s.slice(w.length), 10); };
+  const fs2 = ['the strip at a computer', 'the strip on a 3440 monitor'].map(k => ({ k, f0: (LD[k] || {}).facts0, f1: (LD[k] || {}).facts }));
+  ok(fs2.every(x => num(x.f0, 'Photos') === 130 && num(x.f1, 'Photos') === 132 && num(x.f1, 'Added today') === num(x.f0, 'Added today') + 2 && (x.f1 || []).some(s => /^Last photo\s*just now$/.test(s))),
+    'perch 15 (2): at a computer the facts above the photos count the waiting photos too (Photos 130 to 132, Added today up by 2, Last photo just now), on 1720 and 3440', fs2); }
+{ const o = LD['the strip on a phone'] || {}, v = o.viewer || {};
+  ok(o.vopen && v.head === 'Waiting to send' && /^Kept on this phone until it reaches Cardinal\./.test(v.cap || '') && v.img === 'blob:' && (v.btns || []).map(b => b.t).join('|') === 'Retry|Save to phone' && (v.btns || []).every(b => b.w >= 44 && b.h >= 44) && o.vclosed === true,
+    'perch 15 (2, 4): a waiting photo opens from the phone\'s copy, says "Waiting to send" and "Kept on this phone until it reaches Cardinal.", with Retry and Save to phone (44px); Esc closes it', { vopen: o.vopen, viewer: v, closed: o.vclosed }); }
+
+/* 5: Perch's own service worker, over http: opens with no signal, signed in, on the last list */
+LD['service worker'] = {};
+try { const o = LD['service worker']; const dir = path.dirname(file);
+  /* after the review: the page can be answered with a server error (503) or not at all (hang), and /api/x answers */
+  let SWMODE = 'ok'; const HUNG = [];
+  const srv = http.createServer((q, s) => { const u = decodeURIComponent((q.url || '').split('?')[0]); let p = null;
+    if ((u === '/perch/' || u === '/perch/index.html') && SWMODE === '503') { s.writeHead(503, { 'content-type': 'text/html', 'cache-control': 'no-store' }); return s.end('<!doctype html><title>down</title><p id="down">Service Unavailable</p>'); }
+    if ((u === '/perch/' || u === '/perch/index.html') && SWMODE === 'hang') { HUNG.push(s); return; }
+    if (u === '/api/x') { s.writeHead(200, { 'content-type': 'application/json' }); return s.end('{"api":1}'); }
+    if (u === '/perch/' || u === '/perch/index.html') p = file; else if (/^\/perch\/[a-z0-9._-]+$/i.test(u)) p = path.join(dir, u.slice(7));
+    if (!p || !fs.existsSync(p) || !fs.statSync(p).isFile()) { s.writeHead(404, { 'cache-control': 'no-store' }); return s.end('no'); }
+    const ext = path.extname(p).toLowerCase(); s.writeHead(200, { 'content-type': ext === '.html' ? 'text/html; charset=utf-8' : ext === '.js' ? 'application/javascript' : ext === '.json' ? 'application/json' : ext === '.png' ? 'image/png' : 'application/octet-stream', 'cache-control': 'no-store' }); s.end(fs.readFileSync(p)); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); const BASE = 'http://127.0.0.1:' + srv.address().port;
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await c.route('**/*', r => { const u = r.request().url(); return u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:') ? r.continue() : r.fulfill({ status: 200, contentType: /supabase-js|\.js(\?|$)/.test(u) ? 'application/javascript' : 'text/css', body: '' }); });
+  await T('perch 15: the service worker', async () => {
+    const pg = await PG14(c, {}, [], 'p15 sw');
+    await pg.goto(BASE + '/perch/'); o.home = await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 8000);
+    o.reg = await EV15(pg, () => navigator.serviceWorker ? Promise.race([navigator.serviceWorker.ready.then(r => r.scope), new Promise(r => setTimeout(() => r(null), 5000))]) : null);
+    await pg.reload().catch(() => {}); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 8000);
+    o.ctl = await EV15(pg, () => !!(navigator.serviceWorker && navigator.serviceWorker.controller));
+    await c.setOffline(true);
+    try { await pg.reload({ timeout: 8000 }); o.off = 'ok'; } catch (e) { o.off = String(e).slice(0, 100); }
+    o.offHome = await WAITF(pg, () => document.querySelectorAll('#home .pcard').length === 6 && /No signal\. You’re still signed in\./.test(((document.getElementById('qstrip') || {}).innerText || '')) && !document.getElementById('si'), null, 8000);
+    await c.setOffline(false); await pg.waitForTimeout(200);
+    /* after the review: the page itself asks for Cardinal's /api and the database (a supabase address); neither may be
+       kept. Then the server answers the page with a 503, then not at all: Perch opens from the kept copy both times */
+    o.asked = await EV15(pg, async () => { const a = await fetch('/api/x').then(r => r.status, e => 'err'); const b = await fetch('https://abcdefgh.supabase.co/rest/v1/projects?select=id', { mode: 'no-cors' }).then(r => r.type, e => 'err'); return [a, b]; });
+    await pg.waitForTimeout(400);
+    o.caches = await EV15(pg, async () => { const out = []; for (const k of await caches.keys()) { const cc = await caches.open(k); for (const r of await cc.keys()) out.push(k + ' ' + r.url); } return out; });
+    SWMODE = '503';
+    try { await pg.reload({ timeout: 8000 }); o.r503 = 'ok'; } catch (e) { o.r503 = String(e).slice(0, 100); }
+    o.home503 = await WAITF(pg, () => document.querySelectorAll('#home .pcard').length === 6 && !document.getElementById('down'), null, 6000);
+    SWMODE = 'hang'; const th = Date.now();
+    try { await pg.reload({ timeout: 9000 }); o.rHang = 'ok'; } catch (e) { o.rHang = String(e).slice(0, 100); }
+    o.homeHang = await WAITF(pg, () => document.querySelectorAll('#home .pcard').length === 6, null, 4000); o.hangMs = Date.now() - th;
+    SWMODE = 'ok';
+  });
+  HUNG.forEach(s => { try { s.destroy(); } catch (e) {} });
+  try { execFileSync('git', ['diff', '--quiet', 'HEAD', '--', 'sw.js'], { cwd: process.cwd(), stdio: 'ignore' }); o.rootSw = true; } catch (e) { o.rootSw = false; }
+  await c.close().catch(() => {}); srv.close(); } catch (e) { ok(false, 'perch 15: the service-worker check could not run on this build: ' + String(e).slice(0, 160)); }
+{ const o = LD['service worker'] || {}, cs = Array.isArray(o.caches) ? o.caches : [];
+  ok(o.home && typeof o.reg === 'string' && /\/perch\/$/.test(o.reg) && o.ctl === true && o.off === 'ok' && o.offHome && cs.some(u => / http:\/\/127\.0\.0\.1:\d+\/perch\/$/.test(u)) && Array.isArray(o.asked) && o.asked[0] === 200 && o.asked[1] === 'opaque' &&!cs.some(u => /supabase\.(co|in)\/|\/api\/|\/rest\/v1|\/storage\/v1|\/auth\/v1|realtime/.test(u)) && o.rootSw === true,
+    'perch 15 (5): Perch registers its own service worker (scope /perch/); reloaded with no signal it opens from the kept copy, signed in, on the last client list with "No signal. You’re still signed in."; after the page itself asked for /api/x and a supabase address, neither is kept (nothing from the database, sign-in, storage or /api); the Cardinal app\'s /sw.js is unchanged', Object.assign({}, o, { caches: cs.slice(0, 12) }));
+  ok(o.r503 === 'ok' && o.home503 && o.rHang === 'ok' && o.homeHang && o.hangMs < 8000,
+    'perch 15 (5, after the review): when the server answers the page with an error (503) Perch opens from its kept copy, not the error page; when it does not answer at all Perch opens from the kept copy after about 3.5 s, not a blank wait', { r503: o.r503, home503: o.home503, rHang: o.rHang, homeHang: o.homeHang, hangMs: o.hangMs }); }
+
+/* 7: the field test. No signal, 5 photos through the real camera input, Perch closed and opened again with no signal,
+   then the signal back */
+await RUN15('field test', { __qdbName: 'perch-queue-field15' }, [], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await c.setOffline(true); await pg.waitForTimeout(200);
+  o.n = [];
+  for (let k = 0; k < 5; k++) { await pg.setInputFiles('#camIn', JPF(6 + k, 'cam' + k + '.jpg')); o.n.push(await WAITF(pg, (n) => new RegExp('^(No signal · )?' + n + ' photos? waiting').test(((((document.getElementById('qstrip') || {}).querySelector || (() => null)).call(document.getElementById('qstrip') || document, '.qrow') || {}).textContent || '').trim()), k + 1, 3000)); }
+  o.ins0 = await EV15(pg, () => window.__calls.inserts.length);
+  await pg.close();
+  const p2 = await PG14(c, { __qdbName: 'perch-queue-field15' }, [], 'p15 field test (2)');
+  await p2.goto(P15).catch(e => { o.gotoErr = String(e).slice(0, 100); });
+  o.home = await WAITF(p2, () => document.querySelectorAll('#home .pcard').length === 6, null, 8000);
+  /* after the review: on a phone the strip is one row with no signal */
+  o.strip = await WAITF(p2, () => { const s = document.getElementById('qstrip'), t = s ? s.innerText.replace(/\s+/g, ' ').trim() : ''; return t === 'No signal · 5 photos waiting · Retry all' && s.getBoundingClientRect().height <= 56; }, null, 6000);
+  o.stripText = await EV15(p2, () => { const s = document.getElementById('qstrip'); return s ? { t: s.innerText.replace(/\s+/g, ' ').trim(), h: Math.round(s.getBoundingClientRect().height) } : null; });
+  o.upd = await EV15(p2, () => ({ hupdQ: document.querySelectorAll('#hupd .qb').length, signin: !!document.getElementById('si') }));
+  await CLK15(p2, '.hsec [data-go="recents"]');
+  o.rec = await WAITF(p2, () => document.querySelectorAll('#rec .ph .qb').length === 4 && /added 5 photos/.test((document.getElementById('rec') || {}).textContent || ''), null, 4000);
+  await CLK15(p2, '.tabbar [data-go="home"]'); await WAITF(p2, () => !!document.querySelector('#home .pcard'), null, 4000);
+  o.open2 = await OPEN15(p2, 'a1');
+  o.gal = await EV15(p2, () => ({ q: document.querySelectorAll('#gal .ph[data-ph^="q:"]').length, badges: [...document.querySelectorAll('#gal .ph[data-ph^="q:"] .qb')].map(b => b.textContent).join('|'), imgs: [...document.querySelectorAll('#gal .ph[data-ph^="q:"] img')].filter(i => /^blob:/.test(i.src)).length }));
+  await c.setOffline(false);
+  o.sent = await WAITF(p2, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length === 5 && !document.getElementById('qstrip'), null, 20000);
+  await p2.waitForTimeout(700);
+  o.calls = await EV15(p2, () => { const ins = window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => i.row); return { ins: ins.length, ups: window.__calls.uploads.length, upPaths: new Set(window.__calls.uploads.map(u => u.path)).size, shas: new Set(ins.map(r => r.original_sha256)).size, paths: new Set(ins.map(r => r.storage_path)).size, lat: ins.filter(r => Math.abs(r.lat - 39.8876) < 1e-6).length, cam: ins.filter(r => r.source === 'camera' && !!r.taken_at).length, by: [...new Set(ins.map(r => r.created_by))].join() }; });
+  o.gal2 = await EV15(p2, () => ({ q: document.querySelectorAll('#gal .ph[data-ph^="q:"]').length, all: ((document.querySelector('[data-filt="all"]') || {}).textContent || '').trim() }));
+});
+{ const o = LD['field test'] || {}, k = o.calls || {}, gl = o.gal || {};
+  ok(Array.isArray(o.n) && o.n.length === 5 && o.n.every(Boolean) && o.ins0 === 0, 'perch 15 (7, field test): with no signal, 5 photos through the real camera input each join the queue at once (the strip counts 1 to 5) and nothing is sent', { n: o.n, ins: o.ins0 });
+  ok(o.home && o.strip && !(o.upd || {}).signin && (o.upd || {}).hupdQ >= 1 && o.rec && gl.q === 5 && gl.imgs === 5 && /^(Waiting\|){4}Waiting$/.test(gl.badges || ''), 'perch 15 (7, field test): closed and opened again with no signal, Perch opens signed in on the last client list with "No signal · 5 photos waiting · Retry all" (one row on the phone), and the 5 photos show tagged Waiting in the client\'s photos, in Updates and in Recents ("added 5 photos"), from the copies on the phone', { home: o.home, strip: o.strip, stripText: o.stripText, upd: o.upd, rec: o.rec, gal: gl, gotoErr: o.gotoErr });
+  ok(o.sent && k.ins === 5 && k.ups === 15 && k.upPaths === 15 && k.shas === 5 && k.paths === 5 && k.lat === 5 && k.cam === 5 && k.by === 'rep@cardinal.test' && (o.gal2 || {}).q === 0 && (o.gal2 || {}).all === 'All 135', 'perch 15 (7, field test): back online all 5 land exactly once (5 rows, 15 files, each with its place and time), the strip goes and the client counts 135', { sent: o.sent, calls: k, gal2: o.gal2 }); }
+
+/* 1, 7: exactly once against a server that fails an insert once, loses an insert's answer, or loses an upload's answer */
+const H15 = (key, set) => RUN15(key, { __srvMode: true, PERCH_Q_SCALE: 0.05 }, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(11));
+  o.done = await WAITF(pg, () => !document.getElementById('qstrip') && window.__calls.uploads.length >= 3, null, 10000); await pg.waitForTimeout(500);
+  o.srv = { rows: SRV15.rows.length, objs: Object.keys(SRV15.objs).length, ups: SRV15.ups.length, ins: SRV15.ins, removed: SRV15.removed.length };
+}, { srv: set });
+await H15('an insert that fails once', { insertFail: 1 });
+await H15('an insert whose answer is lost', { insertLost: 1 });
+await H15('an upload whose answer is lost', { uploadLost: 1 });
+{ const a = LD['an insert that fails once'] || {}, b = LD['an insert whose answer is lost'] || {}, u = LD['an upload whose answer is lost'] || {};
+  ok(a.done && !!a.srv && a.srv.rows === 1 && a.srv.ins === 2 && a.srv.objs === 3 && a.srv.ups === 3 && a.srv.removed === 0, 'perch 15 (1, 7): an insert that fails once after the uploads is tried again without sending the files again, and gives exactly 1 row', a.srv || a);
+  ok(b.done && !!b.srv && b.srv.rows === 1 && b.srv.ins === 1 && b.srv.objs === 3 && b.srv.removed === 0, 'perch 15 (1): an insert that reached the database but whose answer was lost is found by its path and not written twice', b.srv || b);
+  ok(u.done && !!u.srv && u.srv.rows === 1 && u.srv.objs === 3 && u.srv.ups === 4 && u.srv.removed === 0, 'perch 15 (1): an upload that reached storage but whose answer was lost: the next try finds the file there ("already exists", checked by name and size) and goes on: one copy of each file, 1 row', u.srv || u); }
+
+/* 3, 7: two tabs on one phone send one photo at a time between them, each photo once (with navigator.locks, and with
+   the lease kept in the queue when a browser has no locks) */
+const I15 = async (key, dbName, extra) => { LD[key] = {}; const o = LD[key]; let c = null;
+  try { c = await CTX15({ srv: { delay: 150 } }); const flags = { __srvMode: true, __qdbName: dbName, PERCH_Q_SCALE: 0.05 };
+    const p1 = await PG14(c, flags, extra, 'p15 ' + key), p2 = await PG14(c, flags, extra, 'p15 ' + key + ' (2)');
+    await T('perch 15: ' + key, async () => {
+      await Promise.all([p1.goto(P15), p2.goto(P15)]); await p1.waitForSelector('#home .pcard'); await p2.waitForSelector('#home .pcard');
+      o.open = [await OPEN15(p1, 'a1'), await OPEN15(p2, 'a1')];
+      o.locks = await EV15(p1, () => !!navigator.locks);
+      await Promise.all([p1.setInputFiles('#libIn', [JPF(12, 'two-a.jpg'), JPF(13, 'two-b.jpg')]), p2.setInputFiles('#libIn', [JPF(0, 'two-c.jpg'), JPF(1, 'two-d.jpg')])]);
+      const t0 = Date.now(); while (SRV15.rows.length < 4 && Date.now() - t0 < 20000) await new Promise(r => setTimeout(r, 100));
+      await WAITF(p1, () => !document.getElementById('qstrip'), null, 4000); await WAITF(p2, () => !document.getElementById('qstrip'), null, 4000); await p1.waitForTimeout(300);
+      o.srv = { rows: SRV15.rows.length, paths: new Set(SRV15.rows.map(r => r.storage_path)).size, objs: Object.keys(SRV15.objs).length, ups: SRV15.ups.length, ins: SRV15.ins, maxIn: SRV15.maxIn };
+      o.strips = [await EV15(p1, () => !!document.getElementById('qstrip')), await EV15(p2, () => !!document.getElementById('qstrip'))];
+    }); } catch (e) { ok(false, 'perch 15: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); }
+  if (c) await c.close().catch(() => {}); };
+const NOLOCKS15 = () => { try { Object.defineProperty(Navigator.prototype, 'locks', { get() { return undefined; }, configurable: true }); } catch (e) {} };
+await I15('two tabs', 'perch-queue-two15');
+await I15('two tabs, no navigator.locks', 'perch-queue-two15b', [NOLOCKS15]);
+for (const k of ['two tabs', 'two tabs, no navigator.locks']) { const o = LD[k] || {}, s = o.srv || {};
+  ok(s.rows === 4 && s.paths === 4 && s.objs === 12 && s.ups === 12 && s.ins === 4 && s.maxIn === 1 && (o.strips || []).join() === 'false,false' && o.locks === (k === 'two tabs'),
+    'perch 15 (3, 7): ' + (k === 'two tabs' ? 'two tabs on one phone' : 'two tabs on a browser with no navigator.locks (a lease kept in the queue instead)') + ' send one photo at a time between them, each once: 4 photos added in both tabs at once give 4 rows and 12 files, and both strips go', o); }
+
+/* 1, 5: a photo queued by one person is never sent after someone else signs in; sign-out works with no signal */
+await RUN15('another person signs in', { __auth: 1 }, [], async (pg, o, c) => {
+  const SIGNIN = async (email) => { await WAITF(pg, () => !!document.getElementById('si'), null, 5000); await pg.fill('#siEmail', email).catch(() => {}); await pg.fill('#siPass', 'x').catch(() => {}); await CLK15(pg, '#si .primary'); return WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 6000); };
+  const OUT = async () => { await CLK15(pg, '#menuBtn'); await CLK15(pg, '#drawer [data-go="signout"]'); return WAITF(pg, () => !!document.getElementById('si'), null, 6000); };
+  await pg.goto(P15); o.inA = await SIGNIN('rep@cardinal.test');
+  o.open = await OPEN15(pg, 'a1'); await c.setOffline(true); await pg.waitForTimeout(200);
+  await pg.setInputFiles('#libIn', JPF(2, 'a.jpg')); o.q = await WAITF(pg, () => /1 photo waiting/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 3000);
+  o.outA = await OUT();
+  o.store = await EV15(pg, () => ({ auth: localStorage.getItem('cr-perch-auth'), last: localStorage.getItem('perch.last.rep@cardinal.test'), strip: !!document.getElementById('qstrip') }));
+  await c.setOffline(false); await pg.waitForTimeout(200);
+  o.inB = await SIGNIN('crew@cardinal.test'); await pg.waitForTimeout(1500);
+  o.asB = await EV15(pg, () => ({ ins: window.__calls.inserts.filter(i => i.table === 'project_photos').length, ups: window.__calls.uploads.length, note: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim() }));
+  o.outB = await OUT(); o.inA2 = await SIGNIN('rep@cardinal.test');
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos') && !document.getElementById('qstrip'), null, 8000);
+  o.row = await EV15(pg, () => { const r = (window.__calls.inserts.find(i => i.table === 'project_photos') || {}).row || {}; return { by: r.created_by, who: r.taken_by, n: window.__calls.inserts.filter(i => i.table === 'project_photos').length }; });
+});
+{ const o = LD['another person signs in'] || {}, s = o.store || {}, b = o.asB || {};
+  ok(o.inA && o.q && o.outA && s.auth === null && s.last === null && !s.strip, 'perch 15 (5): signing out with no signal still signs out: the kept sign-in and the kept client list leave the phone (the waiting photo stays in the queue)', { q: o.q, out: o.outA, store: s });
+  ok(o.inB && b.ins === 0 && b.ups === 0 && /1 photo waits for Rep to sign in\./.test(b.note || ''), 'perch 15 (1): a photo queued by one person is never sent after someone else signs in on that phone; the strip says whose sign-in it waits for', b);
+  ok(o.inA2 && o.sent && !!o.row && o.row.by === 'rep@cardinal.test' && o.row.who === 'rep' && o.row.n === 1, 'perch 15 (1): when the person who took it signs in again it is sent as theirs, once', o.row); }
+
+/* 5: a sign-in whose refresh fails with no signal stays signed in, on the kept list; sign-out still clears it */
+await RUN15('a sign-in that cannot refresh', { __auth: 1, __expired: 1 }, [() => { try { if (!sessionStorage.getItem('k15')) { sessionStorage.setItem('k15', '1'); localStorage.setItem('cr-perch-auth', JSON.stringify({ user: { email: 'rep@cardinal.test' } })); } } catch (e) {} }], async (pg, o, c) => {
+  await pg.goto(P15); o.home = await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 6000);
+  await c.setOffline(true); await pg.reload().catch(() => {});
+  o.off = await WAITF(pg, () => document.querySelectorAll('#home .pcard').length === 6 && /No signal\. You’re still signed in\./.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 6000);
+  o.state = await EV15(pg, () => ({ signin: !!document.getElementById('si'), user: !!window.Perch.state.user, auth: !!localStorage.getItem('cr-perch-auth') }));
+  await CLK15(pg, '#menuBtn'); await CLK15(pg, '#drawer [data-go="signout"]'); o.out = await WAITF(pg, () => !!document.getElementById('si'), null, 5000);
+  o.after = await EV15(pg, () => ({ auth: localStorage.getItem('cr-perch-auth'), last: localStorage.getItem('perch.last.rep@cardinal.test') }));
+  await c.setOffline(false);
+});
+{ const o = LD['a sign-in that cannot refresh'] || {}, s = o.state || {}, a = o.after || {};
+  ok(o.home && o.off && !s.signin && s.user && s.auth && o.out && a.auth === null && a.last === null, 'perch 15 (5): when the sign-in cannot be refreshed for want of a signal Perch stays signed in on the kept client list (not the sign-in screen); signing out then clears both', o); }
+
+/* 6: on a phone and an iPad the camera opens straight away; the place starts loading with the client page and on the press */
+const CAMRUN15 = (key, o2) => RUN15(key, {}, [CLICKS], async (pg, o) => {
+  const CL = () => EV15(pg, () => { const c = (window.__clicked || []).slice(); if (window.__clicked) window.__clicked.length = 0; return { clicked: c.join(), sheet: !!document.getElementById('pick'), pid: window.Perch.state.pid, geo: window.__geoCalls }; });
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(300); await CL();
+  const g0 = await EV15(pg, () => window.__geoCalls);
+  o.open = await OPEN15(pg, 'a1'); await pg.waitForTimeout(200);
+  o.onOpen = (await EV15(pg, () => window.__geoCalls)) - g0;
+  await CLK15(pg, '#shoot'); await pg.waitForTimeout(250); o.shoot = await CL(); o.shootGeo = (o.shoot.geo || 0) - g0 - o.onOpen; await UNSHEET15(pg);
+  o.lib = await EV15(pg, () => { const b = document.getElementById('libBtn'); return b ? { t: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height) } : null; });
+  await CLK15(pg, '#libBtn'); await pg.waitForTimeout(150); o.libc = await CL();
+  await CLK15(pg, '.tabbar [data-go="home"]'); await CLK15(pg, '#seeAll'); await WAITF(pg, () => !!document.querySelector('[data-cam="f6"]'), null, 4000); await CL();
+  await CLK15(pg, '[data-cam="f6"]'); await WAITF(pg, () => /Test Fir/.test((document.querySelector('.top h1') || {}).textContent || ''), null, 5000); await pg.waitForTimeout(250); o.card = await CL(); await UNSHEET15(pg);
+  await CLK15(pg, '.tabbar [data-go="home"]'); await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 4000);
+  await CLK15(pg, '#shoot'); await WAITF(pg, () => !!document.querySelector('#pick [data-choose="b2"]'), null, 3000); await CL();
+  await CLK15(pg, '#pick [data-choose="b2"]'); await WAITF(pg, () => /Test Birch/.test((document.querySelector('.top h1') || {}).textContent || ''), null, 5000); await pg.waitForTimeout(250); o.choose = await CL(); await UNSHEET15(pg);
+}, o2);
+await CAMRUN15('the camera on a phone');
+await CAMRUN15('the camera on an iPad', { vp: { width: 1194, height: 834 }, touch: true });
+for (const k of ['the camera on a phone', 'the camera on an iPad']) { const o = LD[k] || {}, s = o.shoot || {}, cd = o.card || {}, ch = o.choose || {}, w = k === 'the camera on a phone' ? 'on a phone' : 'on an iPad (phone layout)';
+  ok(o.open && o.onOpen >= 1 && s.clicked === 'camIn' && !s.sheet && o.shootGeo >= 1 && cd.clicked === 'camIn' && !cd.sheet && cd.pid === 'f6' && ch.clicked === 'camIn' && !ch.sheet && ch.pid === 'b2',
+    'perch 15 (6): ' + w + ' the client page\'s camera, a client card\'s camera and the chooser open the camera straight away with no sheet; the place starts loading when the client page opens and again on the press', o);
+  ok(!!o.lib && o.lib.t === 'From phone' && o.lib.h >= 44 && (o.libc || {}).clicked === 'libIn', 'perch 15 (6): ' + w + ' a From phone button (44px) by Gallery opens the phone\'s photos straight away', { lib: o.lib, libc: o.libc }); }
+
+/* 6: a photo never waits for the place: a slow one is filled in, one that never comes is left out after the limit */
+const PLACE15 = (key, flags, ms) => RUN15(key, flags, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#camIn', JPF(3, 'place.jpg'));
+  o.q = await WAITF(pg, () => /1 photo waiting|Sending…/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 900);
+  o.early = await EV15(pg, () => window.__calls.inserts.length);
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, ms);
+  o.row = await EV15(pg, () => { const r = (window.__calls.inserts.find(i => i.table === 'project_photos') || {}).row || {}; return { lat: r.lat, acc: r.place_accuracy_m, taken: !!r.taken_at }; });
+});
+await PLACE15('a slow place', { __geoDelay: 1500 }, 8000);
+await PLACE15('a place that never comes', { __geoHang: true, PERCH_PLACE_MS: 1500 }, 6000);
+{ const a = LD['a slow place'] || {}, b = LD['a place that never comes'] || {};
+  ok(a.q && a.early === 0 && a.sent && !!a.row && Math.abs(a.row.lat - 39.8876) < 1e-6 && a.row.acc === 7 && a.row.taken, 'perch 15 (6): a camera photo joins the queue at once while the place is still coming, and is sent with the place when it comes', a);
+  ok(b.q && b.early === 0 && b.sent && !!b.row && b.row.lat === null && b.row.taken, 'perch 15 (6): when the place never comes the photo is not held: after the limit (about 20 s, 1.5 s here) it is sent without one', b); }
+
+/* 1: the same picture added twice to one client is kept once */
+await RUN15('the same photo twice', {}, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(4, 'one.jpg')); o.first = await WAITF(pg, () => window.__calls.inserts.length === 1 && !document.getElementById('qstrip'), null, 8000);
+  await pg.waitForTimeout(400);
+  await pg.setInputFiles('#libIn', JPF(4, 'again.jpg')); o.second = await WAITF(pg, () => /already saved/.test((document.getElementById('toast') || {}).textContent || '') && !document.getElementById('qstrip'), null, 8000);
+  await pg.waitForTimeout(400);
+  o.k = await EV15(pg, () => ({ ins: window.__calls.inserts.filter(i => i.table === 'project_photos').length, ups: window.__calls.uploads.length, toast: (document.getElementById('toast') || {}).textContent || '', q: document.querySelectorAll('#gal .ph[data-ph^="q:"]').length, all: ((document.querySelector('[data-filt="all"]') || {}).textContent || '').trim() }));
+});
+{ const o = LD['the same photo twice'] || {}, k = o.k || {};
+  ok(o.first && o.second && k.ins === 1 && k.ups === 3 && k.toast === 'That photo was already saved for this client.' && k.q === 0 && k.all === 'All 131', 'perch 15 (1): the same picture added again to the same client is found by its fingerprint before anything is sent: one row, three files, and "That photo was already saved for this client."', k); }
+
+/* 3: coming back to Perch tries a waiting photo at once */
+await RUN15('coming back to Perch', { __upFailN: 1 }, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(5, 'back.jpg'));
+  o.failed = await WAITF(pg, () => window.__upFailN === 0 && window.__calls.uploads.length === 1, null, 4000); await pg.waitForTimeout(250);
+  o.before = await EV15(pg, () => window.__calls.inserts.length);
+  await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))).catch(() => {});
+  o.fast = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, 1200);
+});
+{ const o = LD['coming back to Perch'] || {};
+  ok(o.failed && o.before === 0 && o.fast, 'perch 15 (3): when Perch is shown again a waiting photo is tried at once, not after its 2 s pause', o); }
+
+/* ---- after the review (5 Dec): the problems the verifiers confirmed, each with a check that is red without its fix ---- */
+const STRIPOF15 = () => ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim();
+const SIGNIN15 = async (pg, email) => { await WAITF(pg, () => !!document.getElementById('si'), null, 5000); await pg.fill('#siEmail', email).catch(() => {}); await pg.fill('#siPass', 'x').catch(() => {}); await CLK15(pg, '#si .primary'); return WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 6000); };
+const SIGNOUT15 = async (pg) => { await CLK15(pg, '#menuBtn'); await CLK15(pg, '#drawer [data-go="signout"]'); return WAITF(pg, () => !!document.getElementById('si'), null, 8000); };
+/* the phone's own database failing: a read of the queue (__idbReadFail), or storage full when a file is written (__quota) */
+const IDBFAULT15 = () => { try { const T0 = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (names, mode) { const ns = [].concat(names); if (window.__idbReadFail && (mode || 'readonly') === 'readonly' && ns.includes('items')) throw new DOMException('The read failed.', 'UnknownError'); return T0.apply(this, arguments); };
+  const P0 = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { if (window.__quota && this.name === 'blobs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return P0.apply(this, arguments); }; } catch (e) {} };
+const KEEP15 = () => { try { if (!localStorage.getItem('cr-perch-auth')) localStorage.setItem('cr-perch-auth', JSON.stringify({ user: { email: 'rep@cardinal.test' } })); } catch (e) {} };
+
+/* A: signing out while a photo is being sent */
+await RUN15('signing out while a photo is sending', { __auth: 1, __srvMode: true, PERCH_Q_SCALE: 0.05 }, [], async (pg, o) => {
+  await pg.goto(P15); o.inA = await SIGNIN15(pg, 'rep@cardinal.test'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(7, 'mid.jpg'));
+  o.started = await WAITF(pg, () => window.__calls.uploads.length >= 1, null, 4000);
+  o.outA = await SIGNOUT15(pg);
+  o.inB = await SIGNIN15(pg, 'crew@cardinal.test'); await pg.waitForTimeout(1500);
+  o.asB = await EV15(pg, () => ({ ups: window.__calls.uploads.map(u => u.as), ins: window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => i.as) }));
+  o.outB = await SIGNOUT15(pg); o.inA2 = await SIGNIN15(pg, 'rep@cardinal.test');
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos') && !document.getElementById('qstrip'), null, 8000); await pg.waitForTimeout(400);
+  o.all = await EV15(pg, () => ({ ups: window.__calls.uploads.map(u => u.as), ins: window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => i.as) }));
+  o.srv = { rows: SRV15.rows.length, objs: Object.keys(SRV15.objs).length };
+}, { srv: { delay: 700 } });
+{ const o = LD['signing out while a photo is sending'] || {}, a = o.all || {}, b = o.asB || {};
+  ok(o.started && o.outA && o.inB && Array.isArray(b.ups) && b.ups.length >= 1 && b.ups.every(x => x === 'rep@cardinal.test') && Array.isArray(b.ins) && b.ins.length === 0 && o.inA2 && o.sent && Array.isArray(a.ups) && a.ups.every(x => x === 'rep@cardinal.test') && (a.ins || []).join() === 'rep@cardinal.test' && !!o.srv && o.srv.rows === 1 && o.srv.objs === 3,
+    'perch 15 (1, after the review): a photo being sent when its person signs out stops before its next step: no file and no row goes up under the next person\'s sign-in or under none; when they sign in again it is sent as theirs, once (1 row, 3 files)', { started: o.started, whileOthers: b, all: a, srv: o.srv }); }
+
+/* B: a read of the queue that fails is never taken for an empty queue */
+await RUN15('a queue read that fails', { PERCH_Q_SCALE: 0.05 }, [IDBFAULT15], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await c.setOffline(true); await pg.waitForTimeout(150);
+  await pg.setInputFiles('#libIn', [JPF(8, 'r1.jpg'), JPF(9, 'r2.jpg')]);
+  o.q = await WAITF(pg, () => /2 photos waiting/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 3000);
+  await pg.evaluate(() => { window.__idbReadFail = true; document.dispatchEvent(new Event('visibilitychange')); }).catch(() => {});
+  await pg.waitForTimeout(700);
+  o.during = await EV15(pg, () => ({ strip: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim(), tiles: document.querySelectorAll('#gal .ph[data-ph^="q:"]').length, landed: window.Perch.queue.items().filter(m => m.lg).length }));
+  await c.setOffline(false); await pg.waitForTimeout(800);
+  o.ins0 = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length);
+  await pg.evaluate(() => { window.__idbReadFail = false; }).catch(() => {});
+  o.sent = await WAITF(pg, () => window.__calls.inserts.filter(i => i.table === 'project_photos').length === 2 && !document.getElementById('qstrip'), null, 6000);
+});
+{ const o = LD['a queue read that fails'] || {}, d = o.during || {};
+  ok(o.q && /2 photos waiting/.test(d.strip || '') && d.tiles === 2 && d.landed === 0 && o.ins0 === 0 && o.sent,
+    'perch 15 (1, after the review): when a read of the phone\'s queue fails nothing waiting is taken for sent (the strip still says "2 photos waiting", both stay tagged); while reads keep failing the sender tries again by itself, and both land once they work', { q: o.q, during: d, ins0: o.ins0, sent: o.sent }); }
+
+/* C: storage full: the photo is only in memory, and Perch says so */
+await RUN15('the phone storage is full', { __quota: true }, [IDBFAULT15], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await c.setOffline(true); await pg.waitForTimeout(150);
+  await pg.setInputFiles('#libIn', JPF(10, 'full.jpg'));
+  o.warn = await WAITF(pg, () => /Phone storage is full: 1 photo is kept only while Perch is open\./.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 3000);
+  o.s = await EV15(pg, () => ({ strip: ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim(), save: !!document.querySelector('#qstrip [data-qsave="mem"]'), toast: (document.getElementById('toast') || {}).textContent || '' }));
+  const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 4000 }).catch(() => null), CLK15(pg, '#qstrip [data-qsave="mem"]')]);
+  if (dl) { try { const p = await dl.path(); o.saved = fs.readFileSync(p).equals(JPF(10).buffer); } catch (e) { o.saved = String(e).slice(0, 80); } }
+  o.floor = await EV15(pg, FLOOR, '#qstrip'); o.contrast = await EV15(pg, CONTRAST, '#qstrip');
+  await c.setOffline(false);
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos') && !document.getElementById('qstrip'), null, 8000);
+});
+{ const o = LD['the phone storage is full'] || {}, s = o.s || {}, f = o.floor || {}, ct = o.contrast || {};
+  ok(o.warn && s.save && /storage is full/.test(s.toast || '') && o.saved === true && Array.isArray(f.bad) && f.bad.length === 0 && Array.isArray(ct.low) && ct.low.length === 0 && o.sent,
+    'perch 15 (1, after the review): when the phone\'s storage is full the photo kept only in memory is not silent: a toast and a strip row "Phone storage is full: 1 photo is kept only while Perch is open." with Save to phone (the file byte for byte, 44px, 4.5:1); back online it still sends', { s, saved: o.saved, floor: f, contrast: ct.low ? { n: ct.n, low: ct.low } : ct, sent: o.sent }); }
+
+/* D: the database library comes late: the page stays where it is, and a camera's photo goes to the client it was opened for */
+const MOVE15 = () => { window.__FAKECLIENT = window.PERCH_TEST_CLIENT; delete window.PERCH_TEST_CLIENT; };
+await RUN15('the database library comes late', { __auth: 1 }, [KEEP15, CLICKS], async (pg, o, c) => {
+  let phase = 0;
+  await c.route(/supabase-js/, r => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'cache-control': 'no-store' }, body: phase === 0 ? '/* the library did not come */' : 'window.supabase = { createClient: function(){ return window.__FAKECLIENT; } };' }));
+  await pg.goto(P15); o.home0 = await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 6000);
+  const p2 = await PG14(c, { __auth: 1 }, [KEEP15, CLICKS, MOVE15], 'p15 library late'); p2.setDefaultTimeout(8000);
+  await pg.close();
+  await p2.goto(P15);
+  o.off = await WAITF(p2, () => document.querySelectorAll('#home .pcard').length === 6 && /No signal/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 8000);
+  await CLK15(p2, '.pcard[data-pid="a1"]'); o.open = await WAITF(p2, () => ((document.querySelector('.top h1') || {}).textContent || '').trim() === 'Test Alder' && window.Perch.state.pid === 'a1', null, 5000);
+  await CLK15(p2, '#shoot'); o.cam = await EV15(p2, () => (window.__clicked || []).join());
+  phase = 1; await p2.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
+  o.back = await WAITF(p2, () => !document.getElementById('qstrip') && window.Perch.state.offline === false, null, 6000); await p2.waitForTimeout(300);
+  o.view = await EV15(p2, () => ({ view: window.Perch.state.view, pid: window.Perch.state.pid, h1: ((document.querySelector('.top h1') || {}).textContent || '').trim() }));
+  await p2.setInputFiles('#camIn', JPF(11, 'late.jpg'));
+  o.sent = await WAITF(p2, () => window.__calls.inserts.some(i => i.table === 'project_photos' && i.row.project_id === 'a1'), null, 8000);
+  /* the page moves off the client while the camera is open: the photo still goes to a1 */
+  await CLK15(p2, '#shoot'); await CLK15(p2, '.tabbar [data-go="home"]'); await WAITF(p2, () => !!document.querySelector('#home .pcard') && window.Perch.state.pid == null, null, 4000);
+  await p2.setInputFiles('#camIn', JPF(12, 'moved.jpg'));
+  o.moved = await WAITF(p2, () => window.__calls.inserts.filter(i => i.table === 'project_photos' && i.row.project_id === 'a1').length === 2, null, 8000);
+  o.pids = await EV15(p2, () => window.__calls.inserts.filter(i => i.table === 'project_photos').map(i => i.row.project_id));
+});
+{ const o = LD['the database library comes late'] || {}, v = o.view || {};
+  ok(o.home0 && o.off && o.open && /camIn/.test(o.cam || '') && o.back && v.view === 'profile' && v.pid === 'a1' && v.h1 === 'Test Alder' && o.sent,
+    'perch 15 (5, after the review): when the database library arrives late (Perch opened on its stand-in and the kept list) the client page stays where it is, the live data comes in behind it, and the photo from the camera that was open goes to that client', { home0: o.home0, off: o.off, open: o.open, cam: o.cam, back: o.back, view: v, sent: o.sent });
+  ok(o.moved && (o.pids || []).join() === 'a1,a1', 'perch 15 (6, after the review): a photo from a camera opened on a client page goes to that client even when the page moved meanwhile (here to Home)', { moved: o.moved, pids: o.pids }); }
+
+/* F: bars showing but the server not answering (a sign-in that cannot be refreshed, the database not answering) */
+const UNREACH15 = () => { try { if (sessionStorage.getItem('unreach15')) window.__unreach = true; } catch (e) {} };
+await RUN15('bars but no answer', { __auth: 1, __expired: 1, PERCH_LOAD_MS: 1500, PERCH_Q_SCALE: 0.05 }, [KEEP15, UNREACH15], async (pg, o) => {
+  await pg.goto(P15); o.home = await WAITF(pg, () => !!document.querySelector('#home .pcard'), null, 6000);
+  o.kept = await EV15(pg, () => !!localStorage.getItem('perch.last.rep@cardinal.test'));
+  await pg.evaluate(() => sessionStorage.setItem('unreach15', '1')).catch(() => {});
+  const t0 = Date.now(); await pg.reload().catch(() => {});
+  o.opened = await WAITF(pg, () => document.querySelectorAll('#home .pcard').length === 6 && /No signal/.test(((document.getElementById('qstrip') || {}).innerText || '')) && !document.getElementById('si'), null, 9000); o.ms = Date.now() - t0;
+  o.fail = await EV15(pg, () => /Couldn’t load the clients/.test(document.body.innerText));
+  await pg.evaluate(() => { window.__unreach = false; sessionStorage.removeItem('unreach15'); }).catch(() => {});
+  o.live = await WAITF(pg, () => !document.getElementById('qstrip') && window.Perch.state.offline === false, null, 6000);
+});
+{ const o = LD['bars but no answer'] || {};
+  ok(o.home && o.kept && o.opened && o.fail === false && o.ms < 7000 && o.live,
+    'perch 15 (5, after the review): online but the server not answering (a sign-in that cannot be refreshed, the database silent) Perch opens on the kept client list, still signed in, in a few seconds (not "Couldn’t load the clients"), and takes up the live list by itself once the server answers', o); }
+
+/* E and the viewer: a photo the database refuses is not tried every 2 minutes, says why in plain words, and the open
+   photo keeps up with it */
+await RUN15('a photo the database refuses', { __srvMode: true, PERCH_Q_SCALE: 0.02 }, [], async (pg, o) => {
+  const V = () => EV15(pg, () => { const v = document.getElementById('viewer'); return v ? { label: v.getAttribute('aria-label'), head: (v.querySelector('.shead b') || {}).textContent || '', cap: (v.querySelector('.cap') || {}).textContent || '', btns: [...v.querySelectorAll('.vacts button')].map(b => b.textContent.trim()).join('|') } : null; });
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(13, 'refused.jpg'));
+  await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph^="q:"]'), null, 3000);
+  o.vopen = await CLK15(pg, '#gal .ph[data-ph^="q:"]'); o.v0 = await V();
+  o.bad = await WAITF(pg, () => /Couldn’t send 1 photo/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 4000);
+  await pg.waitForTimeout(1600);
+  o.ins1 = SRV15.ins; o.v1 = await V();
+  SRV15.insertRefused = 0;
+  o.retry = await CLK15(pg, '#viewer [data-qretry]');
+  o.landed = await WAITF(pg, () => !document.getElementById('qstrip'), null, 5000); await pg.waitForTimeout(400);
+  o.ins2 = SRV15.ins; o.rows = SRV15.rows.length;
+}, { srv: { insertRefused: 1 } });
+/* the open waiting photo while it is sent and lands */
+await RUN15('the open waiting photo keeps up', { __upDelay: 500 }, [], async (pg, o) => {
+  const V = () => EV15(pg, () => { const v = document.getElementById('viewer'); return v ? { label: v.getAttribute('aria-label'), head: (v.querySelector('.shead b') || {}).textContent || '', cap: (v.querySelector('.cap') || {}).textContent || '', btns: [...v.querySelectorAll('.vacts button')].map(b => b.textContent.trim()).join('|') } : null; });
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(1, 'keepup.jpg'));
+  await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph^="q:"]'), null, 3000);
+  o.vopen = await CLK15(pg, '#gal .ph[data-ph^="q:"]'); o.v0 = await V();
+  o.busy = await WAITF(pg, () => ((document.querySelector('#viewer .shead b') || {}).textContent || '') === 'Sending…', null, 3000);
+  o.landed = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, 8000); await pg.waitForTimeout(500);
+  o.v2 = await V();
+});
+{ const o = LD['the open waiting photo keeps up'] || {}, v2 = o.v2 || {};
+  ok(o.vopen && o.busy && o.landed && v2.head === 'Saved' && v2.cap === 'It reached Cardinal.' && v2.btns === 'Save to phone' && v2.label === 'Photo saved',
+    'perch 15 (2, after the review): a waiting photo opened full screen says "Sending…" while it goes up and, once it lands, "Saved" and "It reached Cardinal." without being opened again', { v0: o.v0, busy: o.busy, landed: o.landed, v2: o.v2 }); }
+{ const o = LD['a photo the database refuses'] || {}, v1 = o.v1 || {};
+  ok(o.bad && o.ins1 === 1 && o.retry && o.ins2 === 2 && o.rows === 1 && o.landed,
+    'perch 15 (4, after the review): a photo the database refuses (its row rule) says "Couldn’t send" at once and is not tried again by itself (1 try in 1.6 s at 1/50 speed, where 2 s, 5 s, 15 s and 60 s would have made 5); Retry tries it once more', { bad: o.bad, ins1: o.ins1, ins2: o.ins2, rows: o.rows, landed: o.landed });
+  ok(o.vopen && v1.head === 'Couldn’t send yet' && v1.cap === 'Kept on this phone until it reaches Cardinal. Last try: Cardinal refused this photo. Tell the office.' && v1.btns === 'Retry|Save to phone' && !/row-level|42501|policy|violates/i.test(JSON.stringify(v1)),
+    'perch 15 (4, after the review): the waiting photo, opened full screen, keeps up with it: "Couldn’t send yet" and "Last try: Cardinal refused this photo. Tell the office." in plain words (never the server\'s own text), without being opened again', { v0: o.v0, v1 }); }
+
+/* H: a queue message never shows over Show a customer; it waits until the sheet is closed */
+await RUN15('a queue message while Show a customer is open', {}, [], async (pg, o, c) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await c.setOffline(true); await pg.waitForTimeout(150);
+  await pg.setInputFiles('#libIn', JPF(6, 'one.jpg')); await pg.waitForTimeout(300); await pg.setInputFiles('#libIn', JPF(6, 'again.jpg'));
+  o.q = await WAITF(pg, () => /2 photos waiting/.test(((document.getElementById('qstrip') || {}).innerText || '')), null, 3000);
+  o.sc = await CLK15(pg, '#showBtn'); o.scOpen = await WAITF(pg, () => !!document.querySelector('#pick.scs'), null, 3000);
+  await c.setOffline(false);
+  o.found = await WAITF(pg, () => window.Perch.queue.items().some(m => m.gone), null, 8000);
+  const seen = [];
+  for (let i = 0; i < 10; i++) { await pg.waitForTimeout(200); const t = await EV15(pg, () => { const e = document.getElementById('toast'); return { text: e && !e.hidden ? e.textContent.trim() : '', sheet: !!document.querySelector('#pick.scs') }; }); if (t && t.text && t.sheet) seen.push(t.text); }
+  o.over = [...new Set(seen)];
+  await pg.keyboard.press('Escape').catch(() => {}); o.closed = await WAITF(pg, () => !document.querySelector('#pick.scs') && !document.body.classList.contains('scs-on'), null, 3000);
+  o.after = await WAITF(pg, () => { const e = document.getElementById('toast'); return !!e && !e.hidden && e.textContent === 'That photo was already saved for this client.'; }, null, 3000);
+});
+{ const o = LD['a queue message while Show a customer is open'] || {};
+  ok(o.q && o.scOpen && o.found && Array.isArray(o.over) && o.over.length === 0 && o.closed && o.after,
+    'perch 15 (customer safety, after the review): "That photo was already saved for this client." never shows over Show a customer; it shows once the sheet is closed', o); }
+
+/* the kept lists go when the session ended elsewhere (no one signed in, the phone online) */
+await RUN15('the kept lists after the session ended', { __auth: 1 }, [() => { try { if (!sessionStorage.getItem('kl15')) { sessionStorage.setItem('kl15', '1'); localStorage.removeItem('cr-perch-auth'); localStorage.setItem('perch.last.rep@cardinal.test', JSON.stringify({ at: 1, clients: [] })); localStorage.setItem('perch.last.crew@cardinal.test', JSON.stringify({ at: 1, clients: [] })); } } catch (e) {} }], async (pg, o) => {
+  await pg.goto(P15); o.si = await WAITF(pg, () => !!document.getElementById('si'), null, 6000); await pg.waitForTimeout(200);
+  o.keys = await EV15(pg, () => Object.keys(localStorage).filter(k => k.indexOf('perch.last.') === 0));
+});
+{ const o = LD['the kept lists after the session ended'] || {};
+  ok(o.si && Array.isArray(o.keys) && o.keys.length === 0, 'perch 15 (5, after the review): when the session ended some other way (no one signed in, the phone online) the client lists kept for offline use leave the phone too', o); }
+
+/* a row write slower than Perch waits: the next look waits a minute (scaled), so the row is not written twice */
+await RUN15('a row write slower than Perch waits', { __srvMode: true, PERCH_Q_SCALE: 0.02 }, [], async (pg, o) => {
+  await pg.goto(P15); await pg.waitForSelector('#home .pcard'); o.open = await OPEN15(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(2, 'slow.jpg'));
+  o.done = await WAITF(pg, () => !document.getElementById('qstrip') && window.__calls.inserts.length >= 1, null, 8000); await pg.waitForTimeout(1500);
+  o.srv = { rows: SRV15.rows.length, ins: SRV15.ins };
+}, { srv: { insertSlow: 1500 } });
+{ const o = LD['a row write slower than Perch waits'] || {};
+  ok(o.done && !!o.srv && o.srv.rows === 1 && o.srv.ins === 1, 'perch 15 (1, after the review): a row write still going when Perch stops waiting (30 s, 0.6 s here) is not sent again before it could land: the next look is a minute later (1.2 s here), finds the row, and there is 1 row', o); }
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);
