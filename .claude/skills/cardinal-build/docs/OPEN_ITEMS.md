@@ -2,6 +2,15 @@
 
 ---
 
+## 🔴 OPEN 4 Dec 2026 — Inventory (build 1518, built 3 Dec as 1508)
+
+- ~~Run `inventory.sql` BEFORE the index.html goes live.~~ Run live 3 Dec 20:11 (migration `inventory_1506`), checked with a rolled-back dry run. ~~Merge the 1518 index.html.~~ Merged 4 Dec (PR #786).
+- **Check on a real iPhone, in the installed app:** Scan a sticker (camera permission prompt, the live read), Use a photo instead, and Print stickers through the document viewer at 100% on Avery 5163.
+- **Scottie can open Inventory** (the 1317 field rule now lists it, beside Team Chat). Theo's 11 Oct rule was "Production only"; materials are production work, so it was included. One line to take out if that is wrong.
+- Possible next step, not built: a per-job materials total from `inventory_moves` (it already records the job, the condition and a cost snapshot on every take).
+
+---
+
 ## 🔴 OPEN 15 Nov 2026 — left by the gate clean-up (builds 1479–1480)
 
 - **A button inside a button on Punch & Repairs.** `gate_a11y` reports `nested-interactive` x1 on the sentinel's `punch` state, selector `.u` — 0 on the build-1242 tree, 1 on 1470 and on 1480, so it arrived between them and not in 1471–1480. Serious for a screen reader and a keyboard; not yet read to its element.

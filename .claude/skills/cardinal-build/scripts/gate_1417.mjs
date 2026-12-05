@@ -132,7 +132,10 @@ await step('C', async () => {
   ok(m.dot.join() === 'curtis@cardinalrenovations.net' && m.addr.length === 0 && m.self.length === 0, 'C  a full stop is not part of the name; an address is not a tag; you never notify yourself', JSON.stringify({ dot: m.dot, addr: m.addr, self: m.self }));
   await page.fill('#chatText', '@J call me about the gutters');
   const w1 = await page.evaluate(() => { const e = document.getElementById('chatWill'); return e ? { t: e.textContent, vis: !!e.offsetParent } : null; });
-  ok(!!w1 && w1.vis && /fits 4 people/.test(w1.t) && /Joan/.test(w1.t) && /Jerry/.test(w1.t), 'C  before Send, the box says "@j fits 4 people — type more: …"', JSON.stringify(w1));
+  /* 1518: 1500 took Jerry Vera off the roster ("Take Jerry out completely"); Jerry Wamsley stays and the
+     hint names him "Wamsley"; Vera was listed as "Vera" (seen on the 1499 tree: "fits 5 people … Vera, Wamsley").
+     This asked for /Jerry/, which no build ever printed, and had been RED on main. */
+  ok(!!w1 && w1.vis && /fits 4 people/.test(w1.t) && /Joan/.test(w1.t) && /Wamsley/.test(w1.t) && !/Vera/.test(w1.t), 'C  before Send, the box says "@j fits 4 people — type more: …" (Wamsley, and no Jerry Vera since 1500)', JSON.stringify(w1));
   await page.fill('#chatText', '@curt check the north slope flashing');
   const w2 = await page.evaluate(() => (document.getElementById('chatWill') || {}).textContent || '');
   ok(/^Will notify: /.test(w2) && /Curtis/.test(w2), 'C  before Send, "Will notify: Curtis"', w2);
