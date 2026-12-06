@@ -239,9 +239,9 @@ const repoHeadFor = (from, realN, dryN) =>
   '-- with shared_buffers 64MB and scaled to live: about 0.8 s on the first apply,\n' +
   '-- 0.7 s on a re-run with the lists unchanged (one read of each photo table under it), 1.2-1.5 s on a re-run\n' +
   '-- after a list change (the full reads, the Gemini copy and the reading and rebuilding of stored sentences run before\n' +
-  '-- the lock, the _ai_todo indexes and VALIDATE after it). Round 13 said 1.6 s; it was about 3 s on live. Round 17:\n' +
-  '-- these are an upper bound - on live companycam_photos (about 66 MB) is under a quarter of its 280 MB shared_buffers\n' +
-  '-- today. Details under Locks below.\n';
+  '-- the lock, the _ai_todo indexes and VALIDATE after it). Round 13 said 1.6 s; it was about 3 s on live. These are\n' +
+  '-- the expected holds on live: companycam_photos (8,412 pages) is over a quarter of live\'s 224 MB shared_buffers\n' +
+  '-- (7,168 pages). Details under Locks below.\n';
 const sharedLines = nLines(repoHeadFor(0, 0, 0) + GEN + '\nbegin;\n' + setup.trim() + '\n');
 const repoHead = repoHeadFor(sharedLines + 1, nLines(REAL_END), nLines(DRY_END));
 if (nLines(repoHead) !== nLines(repoHeadFor(0, 0, 0))) throw new Error('gen: the repo header changed its line count');

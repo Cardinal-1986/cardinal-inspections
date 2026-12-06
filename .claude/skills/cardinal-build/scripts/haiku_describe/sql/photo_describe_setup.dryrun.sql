@@ -70,14 +70,12 @@ begin;
 --     On a run that re-makes a CHECK, 2b also reads each table once for the late rows (the few written after
 --     2b-catch-up's last round).
 --     Round 14, measured on a REAL PostgreSQL 17 stand-in the size of live (66,576 CompanyCam rows in 3,790 pages, 487
---     Perch rows) with shared_buffers = 64MB, so that companycam_photos is larger than a quarter of shared_buffers and
---     its full reads go through the small ring (r14/m14.mjs, three runs each, and r14/m14cd.mjs, one run each, in the
---     build's private copy), the exclusive lock HELD there, and on live (each full read of companycam_photos left under
---     it at the 0.5 s a full read took on live; the rest scaled by the whole-table hash timed on live, x3.8). Round 17
---     correction: on live today companycam_photos (8,412 pages, about 66 MB) is UNDER a quarter of live's 280 MB
---     shared_buffers (8,960 pages), so its full reads can stay in shared buffers there: these holds are an upper bound,
---     not the live case (a stand-in at 280 MB held the lock 98-122 ms on a first apply). It passes the quarter only once
---     descriptions bloat it (about 15k pages after the full run), which is what matters for a re-run after a list change:
+--     Perch rows) with shared_buffers = 64MB, so that companycam_photos is larger than a quarter of shared_buffers as on
+--     live and its full reads go through the small ring (r14/m14.mjs, three runs each, and r14/m14cd.mjs, one run each,
+--     in the build's private copy), the exclusive lock HELD there, and on live (each full read of companycam_photos
+--     left under it at the 0.5 s a full read took on live; the rest scaled by the whole-table hash timed on live, x3.8).
+--     Round 18: live's shared_buffers is 224 MB (28,672 pages; round 17 misread it as 280 MB), and companycam_photos
+--     (8,412 pages) is OVER a quarter of it (7,168 pages), so these figures are the expected holds on live:
 --       the first apply (nothing described yet)                  0.10 s there, about 0.8 s on live (was 0.20 s there,
 --                                                                 about 3 s on live: companycam_photos read 5 times in
 --                                                                 full and once through an index under the lock);
@@ -682,14 +680,12 @@ $sent$;
 --     Round 12: every run also reads both photo tables in full here, before the lock: the rows with no model (the July
 --     captions) are held to the text rules here for a CHECK that is not kept valid (section 10 checks them again, under
 --     the lock, in its one read of each table), and a table whose CHECK is kept is read all the same. Round 12 counted on
---     this read to bring the tables into memory for the reads under the lock. Round 14 said that on live it does not
---     (a table larger than a quarter of shared_buffers is read through a small ring of recycled buffers and left out of
---     them; each later full read then comes from the operating system's cache at best, from disk at worst: about 0.5 s
---     warm and about 4 s cold on live). Round 17 correction: today companycam_photos (8,412 pages, about 66 MB) is under
---     a quarter of live's 280 MB shared_buffers (8,960 pages), so this read can keep it in shared buffers; it passes
---     the quarter only once descriptions bloat it (about 15k pages after the full run). Either way round 14 takes the
---     reads out from under the lock: on a first apply or an unchanged re-run the only read of a photo table under it
---     is section 10's one read of each.
+--     this read to bring the tables into memory for the reads under the lock. Round 14: on live it does not.
+--     companycam_photos (8,412 pages) is larger than a quarter of live's 224 MB shared_buffers (7,168 of 28,672 pages),
+--     so a full read goes through a small ring of recycled buffers and leaves the table out of shared buffers: each
+--     later full read comes from the operating system's cache at best, from disk at worst (a full read of it took
+--     about 0.5 s warm and about 4 s cold on live). So round 14 takes the reads out from under the lock instead: on a
+--     first apply or an unchanged re-run the only read of a photo table under it is section 10's one read of each.
 do $pre$
 declare
   v_fp text; v_n int; v_chk boolean; v_rows bigint;
@@ -1001,10 +997,10 @@ do $ppcc$ begin perform public.photo_ai_ppcc_fill(); end $ppcc$;
 --    a writer that touches a rebuilt row again and again keeps the lock out of reach; pause what writes photos).
 --    From here each statement may run at most 30 s; the locks are let go at COMMIT (or at the first error).
 --    Round 14: held about 0.1 s on the PostgreSQL 17 stand-in with shared_buffers 64MB, about 0.8 s on live, on a first
---    apply or an unchanged re-run (round 13: about 3 s on live, not the 1.6 s it said: companycam_photos was read 5
---    times in full and once through an index under it, each read taken as from outside shared buffers). Round 17: on
---    live the table is under a quarter of its 280 MB shared_buffers today, so 0.8 s is an upper bound (a 280 MB
---    stand-in held 98-122 ms). Now section 10's one read of each photo table is the only read of one under it; the
+--    apply or an unchanged re-run (round 13: about 3 s on live, not the 1.6 s it said: companycam_photos, larger than
+--    a quarter of live's 224 MB shared_buffers, was read 5 times in full and once through an index under it, each read
+--    from outside shared buffers). About 0.8 s is the expected hold on live, not an upper bound (round 18). Now
+--    section 10's one read of each photo table is the only read of one under it; the
 --    Gemini copy (2c) is before it, the _ai_todo indexes (11a) after COMMIT. See Locks in the header.
 set local statement_timeout = '30s';
 do $lock$
@@ -1434,7 +1430,8 @@ create table if not exists public.photo_ai_state (
   dl_run_at      bigint[] not null default '{}',  -- round 17: the passes of that run, one entry per pass (the epoch
                                                   -- second of its first counted failure; a failure under 75 s after the
                                                   -- last entry is the same pass), the last 50. The job pauses only on a
-                                                  -- run of 3 passes over at least 30 minutes (api/_describe.js)
+                                                  -- run of 3 passes over at least 30 minutes (api/_describe.js).
+                                                  -- Round 18: only the last 60 minutes are kept (photo_ai_batch_dl_failed)
   dl_abandoned_in_row integer not null default 0 check (dl_abandoned_in_row >= 0), -- batches set aside (their results
                                                   -- never came down) with no download that worked in between (shown
                                                   -- only; round 17: no longer a pause of its own)
@@ -2655,6 +2652,11 @@ $fn$;
 --   only on failures on 3 passes over at least 30 minutes with no download working in between, so a brief burst (one
 --   pass with several ended batches each failing once) never pauses. job false (optional): counted on the batch alone,
 --   never in the job's counts (the route's results 429 past the watch hours: a 429 waits, it is no outage).
+-- Round 18: passes and span are counted over the last 60 minutes only (database clock): each counted failure first
+--   drops the run's passes older than that, and when none is left the run starts again from this failure (dl_run too).
+--   A batch set aside long ago no longer stays in the run for ever: one later failure of another batch, an hour or more
+--   on with nothing coming down in between, is one pass, never a pause. A real outage keeps failing every pass, so its
+--   last hour still holds 3 passes over 30 minutes or more.
 create or replace function public.photo_ai_batch_dl_failed(p jsonb)
 returns jsonb
 language plpgsql
@@ -2667,6 +2669,7 @@ declare
   v_job boolean := coalesce((p->>'job')::boolean, true);
   v_settle int := least(greatest(coalesce((p->>'settle_reads')::int, 0), 0), 100);
   v_now bigint := extract(epoch from now())::bigint;
+  v_fresh boolean;
 begin
   if v_sig is not null and v_sig !~ '^[0-9a-f]{16}$' then return jsonb_build_object('ok', false, 'error', 'bad sig'); end if;
   update public.photo_ai_batches
@@ -2682,12 +2685,19 @@ begin
   if not v_job then
     -- not counted in the job's run (see above)
     select dl_run, dl_run_at, dl_abandoned_in_row into v_run, v_at, v_ab from public.photo_ai_state where id = 1;
+    v_at := array(select x from unnest(v_at) with ordinality as u(x, o) where x > v_now - 3600 order by o);
   else
+    -- round 18: only the passes of the last 60 minutes stay; none left: the run starts again from this failure
+    select dl_run_at into v_at from public.photo_ai_state where id = 1 for update;
+    v_at := array(select x from unnest(v_at) with ordinality as u(x, o) where x > v_now - 3600 order by o);
+    v_fresh := cardinality(v_at) = 0;
+    if v_fresh or v_now - v_at[cardinality(v_at)] >= 75 then
+      v_at := (v_at || v_now)[greatest(1, cardinality(v_at) + 1 - 49):];
+    end if;
     update public.photo_ai_state
-       set dl_run = (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):],
-           dl_fails_in_row = least(cardinality(dl_run) + 1, 50),
-           dl_run_at = case when cardinality(dl_run_at) = 0 or v_now - dl_run_at[cardinality(dl_run_at)] >= 75
-                            then (dl_run_at || v_now)[greatest(1, cardinality(dl_run_at) + 1 - 49):] else dl_run_at end
+       set dl_run = case when v_fresh then array[v_id] else (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):] end,
+           dl_fails_in_row = case when v_fresh then 1 else least(cardinality(dl_run) + 1, 50) end,
+           dl_run_at = v_at
      where id = 1
     returning dl_run, dl_run_at, dl_abandoned_in_row into v_run, v_at, v_ab;
   end if;
@@ -2719,7 +2729,7 @@ as $fn$
 declare
   v_id bigint := (p->>'ledger_id')::bigint;
   v_lease int := least(greatest(coalesce((p->>'lease_minutes')::int, 60), 1), 600);
-  b public.photo_ai_batches; v_first boolean; v_ab int;
+  b public.photo_ai_batches; v_first boolean; v_ab int; v_late boolean;
 begin
   select * into b from public.photo_ai_batches where id = v_id for update;
   if not found or b.kind = 'probe' or b.batch_id is null or b.deleted_at is not null
@@ -2727,10 +2737,18 @@ begin
     return jsonb_build_object('ok', false, 'error', 'not open');
   end if;
   v_first := b.abandoned_at is null;
+  -- round 18: a row that stayed pending past its 26 hours and was then adopted (submitted_at more than 26 hours after
+  -- created_at: its POST reply was lost) has already been waited on for its 26 hours. Its watch counts from when it was
+  -- made, so it is over now and the next pass closes it (deleted at Anthropic, its photos back with no try used): one
+  -- window of about 26 hours in all, not 26 pending and 26 more set aside.
+  v_late := b.submitted_at is not null and b.submitted_at > b.created_at + interval '26 hours';
   update public.photo_ai_batches
      set status = 'failed', cost_usd = reserved_usd, lease_until = now() + make_interval(mins => v_lease),
-         abandoned_at = coalesce(abandoned_at, now()),
-         note = case when v_first then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
+         abandoned_at = coalesce(abandoned_at, case when v_late then least(now(), created_at) else now() end),
+         note = case when v_first and v_late
+                     then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
+                               '; it was made more than 26 hours ago, so its photos go back now with no try used', 300)
+                     when v_first then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
                                             '; its photos wait with it for 26 hours, then go back with no try used', 300)
                      else note end
    where id = v_id;

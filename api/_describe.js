@@ -1433,7 +1433,8 @@ export function refusalWave(outcomes, n, items) {
 //     outage's evidence), but one batch alone never pauses. (Before, any 3 failures in a row from two batches - even in
 //     one pass - or a second batch set aside paused the job until a person resumed it: two rules, now one.) Then
 //     nothing new is sent while answers cannot be read; every pass, paused or not, tries them again. A resume starts
-//     the run again.
+//     the run again. Round 18: the passes are counted over the last 60 minutes only (photo_ai_batch_dl_failed), so a
+//     batch set aside long ago cannot turn one later failure of another batch into a pause.
 async function downloadsFailing(ctx, state, row, f, why, flags, done) {
   if (!f || !f.ok) return;
   const mine = Number(f.batch_fails || 0);

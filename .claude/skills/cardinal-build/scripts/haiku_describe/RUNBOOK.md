@@ -193,15 +193,13 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         since (2b-catch-up), until fewer than 20 are left. Plain reads and row writes: the app, Perch, the mirror and
         the copy job go on. A rebuilt row stays locked for writes until COMMIT.
         **Round 14 correction:** round 12 said 2b-pre's read "brings both tables into memory, so no read under the
-        lock is a cold one". Round 14 measured the case where it does not: a table larger than a quarter of
-        shared_buffers is read through a small ring of recycled buffers and left out of them, so each later full read
-        comes from the operating system's cache at best, from disk at worst (on live a full read took about 0.5 s
-        warm, about 4 s cold). So round 14 takes the reads out from under the lock instead (part 2).
-        **Round 17 correction:** on live today `companycam_photos` (8,412 pages, about 66 MB) is **under** a quarter
-        of live's 280 MB shared_buffers (8,960 pages), so its full reads can stay in shared buffers there and the
-        holds below are an **upper bound**, not the live case (a stand-in with 280 MB held the lock 98-122 ms on a
-        first apply). The table passes the quarter only once descriptions bloat it (about 15k pages after the full
-        run), which is what matters for a re-run after a list change.
+        lock is a cold one". On live it does not: `companycam_photos` (8,412 pages) is larger than a quarter of live's
+        224 MB shared_buffers (7,168 of 28,672 pages), so a full read of it goes through a small ring of recycled
+        buffers and leaves nothing in shared buffers; each later full read comes from the operating system's cache at
+        best, from disk at worst (on live a full read took about 0.5 s warm, about 4 s cold). So round 14 takes the
+        reads out from under the lock instead (part 2). (Round 17 said live's shared_buffers was 280 MB and the holds
+        below an upper bound; that was a misreading. Round 18: it is 224 MB, and the holds below are the expected ones
+        on live.)
      2. *The exclusive lock* on `project_photos`, `companycam_photos` and the job's own tables, from section 0 to the
         first COMMIT: every read and write of a photo, and every pass of the job, waits meanwhile. Section 0 asks for
         **every** lock the rest of the file needs in one statement (also a plain read lock on `studio_photos` and
@@ -223,8 +221,7 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         re-makes a CHECK reads each once more in 2b (the late rows). The self-test claims Perch photos and asks for no
         image sources, so it reads no CompanyCam row. **Held**, measured on a real PostgreSQL 17 stand-in the size of
         live (66,576 CompanyCam rows in 3,790 pages, 487 Perch rows) with **shared_buffers = 64MB**, so that
-        `companycam_photos` is larger than a quarter of it (on live it is not, today: the round 17 correction above;
-        these holds are an upper bound) (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's
+        `companycam_photos` is larger than a quarter of it as on live (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's
         private copy; three runs each for the first apply and an unchanged re-run, one each for the list-change
         re-runs). On live: each full read of `companycam_photos` left under the lock at the 0.5 s it took there, the
         rest scaled by the whole-table hash timed on live (x3.8):
@@ -484,6 +481,10 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         are stored and booked for what was billed. After 26 hours it is deleted at Anthropic and its photos go back
         with no try used. The reason says so once: `results: the results of one batch (ledger N) failed to download 3
         times (last: ...). It is set aside: ... The job carries on`. One batch alone never pauses the job.
+        Round 18: a batch whose POST reply was lost waits as `pending` for up to 26 hours before it is adopted by size
+        and time; if it is then set aside, its 26 hours count from when it was made, so it is closed at the next pass
+        (deleted at Anthropic, its photos back with no try used) instead of being watched 26 hours more (about 52 in
+        all before). Its note says `it was made more than 26 hours ago, so its photos go back now`.
       - **An outage spread over time pauses (round 17: one rule).** The job pauses only when results downloads
         (5xx, dropped connections, empty or cut-off files) have failed on **at least 3 different passes spanning at
         least 30 minutes, from 2 or more batches, with no download working in between**:
@@ -494,6 +495,10 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         aside stays in the run, as part of the evidence. No new batch is opened, and paid for, once it pauses. The
         batches stay at Anthropic with their photos (no try used); a paused job keeps trying to read them, and a
         resume reads the set-aside ones at once and starts the run again.
+        Round 18: the passes and the span are counted over the **last 60 minutes** only. A batch set aside earlier
+        stays in the run while the outage is recent, but once its failures are an hour old they drop out (and with
+        none left the run starts again), so one later failure of another batch, an hour or more on, is one pass and
+        never a pause.
     - **A results file that is empty or short is a failed download too** (round 12). An ended batch's file must hold
       one line for each of its requests. An empty file, one that answers none of them, or one with fewer lines than
       requests (a cut-off read) is counted as above (`last: an empty results file` / `a short results file (X of Y
@@ -756,7 +761,7 @@ step 17 is done.
 | `pilot: only N of M answers were stored (most often: <rule>)` | Many refusals, or answers outside the lists (a bug or a change in the format). | [PC] status.sql: which rule; fix (new build), resume. The resume sends a **new pilot** of photos not tried yet (about $0.05); the run starts only if that one passes. |
 | `pilot: N of M answers could not tell what the photo is (view or subject other)` | The images are too small or dark, or the lists do not fit these photos. | [PC] status.sql: the code counts and the samples; tell Theo; adjust the lists (new build, `npm run gen`), resume (a new pilot). |
 | `pilot: N of M requests errored, expired or were canceled (...)` | Anthropic trouble during the pilot (an image it could not process is not counted here). | [PC] resume when it is over (a new pilot). |
-| `pilot: only N answers were stored, too few to judge (at least K for a P-photo pilot)` | Too few answers to show anything: most images failed to load, or most requests came back unanswered. | [PC] status.sql and the Vercel log: which images failed, or Anthropic's status; fix or wait, resume (a new pilot). |
+| `pilot: only N answers were stored, too few to judge (at least K for a P-photo pilot)` | Too few answers to show anything: most images failed to load, or most requests came back unanswered. Known edge (round 18, left as is): when every photo still waiting is a marked one (put back after an invalid, refusal or test-call wave), each pilot batch carries one photo, so each pilot pauses with `only 1 answers were stored` (not reachable with 66k photos waiting at the start). | [PC] status.sql and the Vercel log: which images failed, or Anthropic's status; fix or wait, resume (a new pilot). In the known edge: **resume**, once per pause, until the marked photos are through. |
 | `run: in each of the last 2 batches more than 35% of the stored answers could not tell what the photo is (...)` | The model has stopped seeing the photos: dark, tiny or broken images from one source, or a broken image step. The answers are stored. | [PC] status.sql: the samples and the copy counts; tell Theo; fix (new build) if needed, resume. |
 | `results: 3 result downloads in a row failed (last: ...)` / `results: the results of N batches in a row failed to download 3 times each` | Anthropic's results files cannot be read for more than one batch (an outage, a change), or come back empty or short (`last: an empty results file` / `a short results file (X of Y answers ...)`). Nothing new was sent and nothing was booked; the batches stay at Anthropic with their photos and their reserved amount. Round 14: a short file that may still settle never counts toward this; a short file counts only once its batch went 6 reads without settling. | [PC] check the Anthropic status page and the Vercel log; resume when it is over (the batches set aside are read on the next pass). A paused job keeps trying to read them. |
 | `results: the results of one batch (ledger N) failed to download 3 times ... It is set aside ... The job carries on` | **Not a pause** (round 13): the job's mode is unchanged and this reason is only a note, given once. One batch's results would not come down; it is read again hourly for 26 hours, then deleted with its photos back (no try used), its reserved amount booked. | Nothing, unless a second batch does the same (that pauses, row above). |

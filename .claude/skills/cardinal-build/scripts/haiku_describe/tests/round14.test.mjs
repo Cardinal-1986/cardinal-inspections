@@ -312,7 +312,10 @@ test('P1. a pending row (POST reply lost, batch made) whose only candidate ended
   assert.equal(r.deleted, true);
   assert.ok(w.anthropic.deleted.includes('msgbatch_000001'), 'deleted at Anthropic, never left there');
   assert.equal(Number(r.cost_usd), Number(r.reserved_usd), 'its reserved amount booked, never $0');
-  assert.equal((await w.state()).mode, 'run');
+  // round 18: its photos come back at once (its 26 hours counted from when it was made), so the job sends them again
+  // while every results download still fails: a pause then is the outage rule at work, never anything else
+  const S = await w.state();
+  assert.ok(S.mode === 'run' || /^results: result downloads failed on \d+ passes over \d+ minutes/.test(String(S.reason)), S.mode + ': ' + S.reason);
 });
 
 test('P1b. a row that waited on an ended batch it could not read, then given up as lost, books its reserved amount; a lost row that never did books nothing; two ended candidates: given up booked', async () => {

@@ -300,10 +300,13 @@ test('P2. two ended batches nearest one pending row, neither readable (none can 
     }
     assert.equal(r.status, 'pending', 'a failed delete keeps the row waiting');
     // the one left is the row's only candidate now: adopted, read again, set aside and deleted like any other
-    for (let h = 0; h < 60 && w.anthropic.batches.size; h += 0.5) { await advance(w, 30); await w.tick({ fetch: f }); }
+    // round 18: once its batch is closed its photos come back at once and are sent again; under the same outage those
+    // new batches are watched in turn, so only the row's own two candidates are followed here
+    const mine = () => ['msgbatch_000001', dup.id].filter(id => w.anthropic.batches.has(id));
+    for (let h = 0; h < 60 && mine().length; h += 0.5) { await advance(w, 30); await w.tick({ fetch: f }); }
     r = await row();
     say('then:', JSON.stringify(r), JSON.stringify(w.anthropic.deleted));
-    assert.deepEqual([...w.anthropic.batches.keys()], [], 'nothing left at Anthropic');
+    assert.deepEqual(mine(), [], 'nothing of it left at Anthropic');
     assert.equal(r.cost, r.res, 'booked');
   }
 });
