@@ -38,45 +38,22 @@ begin;
 --   8. Functions photo_ai_*: the only way the job reads and writes any of this. EXECUTE for service_role
 --      only - not anon, not authenticated, not public. The list helpers and the sentence builder are pure
 --      (immutable) functions the CHECKs call.
--- Locks: the ALTERs take an exclusive lock on project_photos and companycam_photos until the end of the
--- file (lock_timeout 5s: if a table is busy the whole file fails and nothing changes). Validating the two
--- CHECKs reads every row once (about 66.5k; the 107 Gemini captions pass the rules for text not written by the
--- job), and the self-test and checks read them again: expect a few seconds in all, during which app writes to
--- photos wait.
+-- Locks: after making the pure list functions (2a, which read no photo table) the file takes an exclusive lock on
+-- project_photos and companycam_photos and holds it to the end (lock_timeout 5s: if a table is busy the whole file
+-- fails and nothing changes). While it is held, every read and write of a photo waits - the app's photo pages, Perch,
+-- the CompanyCam mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch
+-- rows; tests/lockwin.mjs, scaled by a whole-table hash timed on live): under 3 seconds on a first run (2.3 and 2.8
+-- in two measurements; about 12 before round 9, when the checks hashed every row under the lock). What is left under
+-- it: validating the two CHECKs reads every row once (the 107 Gemini captions pass the rules for text not written by
+-- the job), the job's tables and functions, the self-test, and the checks, which now look only at the rows this run
+-- wrote (xmin) and at the descriptions the job stored. Run it at night all the same (06:00-09:00 UTC is quiet; never
+-- near 03:00 UTC, the mirror cron; and not while the CompanyCam copy job is still writing).
 
 set local lock_timeout = '5s';
 set local statement_timeout = '180s';
 
--- 0. snapshots for the checks at the end
-create temp table _pd_before_pp on commit drop as
-  select id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h
-  from public.project_photos p;
-create temp table _pd_before_cc on commit drop as
-  select id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h,
-         ai_description, ai_captioned_at
-  from public.companycam_photos c;
-
--- 1. description columns
-alter table public.project_photos
-  add column if not exists ai_description  text,
-  add column if not exists ai_choices      jsonb,
-  add column if not exists ai_model        text,
-  add column if not exists ai_described_at timestamptz;
-alter table public.companycam_photos
-  add column if not exists ai_choices jsonb,
-  add column if not exists ai_model   text;
-
-comment on column public.project_photos.ai_description is
-  'One sentence built by code from ai_choices (fixed words only; the model writes no text). The job writes it only through photo_ai_batch_collect(); the CHECK project_photos_ai_rules holds for any writer.';
-comment on column public.project_photos.ai_choices is
-  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
-comment on column public.project_photos.ai_model is 'Model that chose ai_choices, e.g. claude-haiku-5-5. Null = not described yet.';
-comment on column public.project_photos.ai_described_at is 'When ai_description was written.';
-comment on column public.companycam_photos.ai_choices is
-  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
-comment on column public.companycam_photos.ai_model is
-  'Model that chose ai_choices. Null = not described by the Haiku job (the July Gemini sample rows are null).';
-
+-- (2a comes first, before the lock: pure functions that read no photo table, and the check of the sentence
+-- builder, so the photo tables are not held while they are made. Until COMMIT nobody else sees them.)
 -- 2a. the lists, generated from api/_describe_choices.js (the route's own copy of them), the models the job prices
 --     (generated from PRICES in api/_describe.js), and the sentence builder. Pure functions: the CHECKs call them, so
 --     a list holds for good once this file has run. A list changed later needs this file run again: it replaces these
@@ -107,15 +84,15 @@ set search_path = public, pg_temp
 as $fn$
   select case p_field
     when 'subject' then array['house', 'roof', 'garage', 'shed', 'attic', 'interior', 'building_materials', 'paperwork', 'screen', 'product_label', 'sample_board', 'vehicle', 'yard', 'other']::text[]
-    when 'view' then array['aerial', 'from_ground', 'on_roof', 'close_up', 'attic_or_interior', 'other']::text[]
+    when 'view' then array['aerial', 'from_ground', 'on_roof', 'close_up', 'attic_or_interior', 'measurement', 'other']::text[]
     when 'stage' then array['before', 'tear_off', 'deck_repair', 'underlayment', 'install', 'finished', 'inspection', 'delivery', 'cleanup', 'other']::text[]
     when 'where' then array['front', 'back', 'left_side', 'right_side', 'ridge', 'valley', 'edge', 'chimney', 'whole_roof', 'not_clear']::text[]
     when 'people' then array['none', 'crew_working', 'person_present']::text[]
     when 'weather' then array['dry', 'wet', 'snow', 'not_clear']::text[]
-    when 'parts' then array['shingles', 'ridge', 'ridge_vent', 'hip', 'valley', 'eave', 'rake', 'drip_edge', 'flashing', 'step_flashing', 'chimney', 'skylight', 'pipe_boot', 'roof_vent', 'gutter', 'downspout', 'gutter_guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage_door', 'shutters', 'deck_boards', 'underlayment', 'ice_water_shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch_roof', 'flat_roof', 'foundation', 'outdoor_deck']::text[]
-    when 'materials' then array['asphalt_shingle', 'metal', 'flat_membrane', 'slate', 'tile', 'wood_shake', 'brick', 'stone', 'vinyl', 'wood', 'fiber_cement', 'stucco', 'aluminum', 'osb', 'plywood', 'glass', 'sealant', 'copper']::text[]
-    when 'colours' then array['black', 'grey', 'brown', 'tan', 'white', 'red', 'blue', 'green']::text[]
-    when 'conditions' then array['missing_shingles', 'lifted_shingles', 'granule_loss', 'hail_marks', 'wind_damage', 'cracked', 'nail_pops', 'exposed_nails', 'loose_flashing', 'missing_flashing', 'worn_sealant', 'moss_algae', 'rot', 'water_stain', 'soft_decking', 'sagging', 'hole', 'rust', 'ice_dam', 'standing_water', 'debris', 'clogged_gutter', 'damaged_gutter', 'damaged_downspout', 'damaged_soffit', 'damaged_fascia', 'damaged_siding', 'damaged_masonry', 'branches_touching', 'peeling_paint', 'broken_glass', 'foggy_glass', 'damaged_window_frame', 'exposed_underlayment', 'exposed_wiring', 'tarp_on_roof', 'none_seen']::text[]
+    when 'parts' then array['shingles', 'ridge', 'ridge_vent', 'hip', 'valley', 'gable', 'dormer', 'eave', 'rake', 'drip_edge', 'flashing', 'step_flashing', 'chimney', 'chimney_cap', 'cricket', 'skylight', 'pipe_boot', 'roof_vent', 'gable_vent', 'satellite_dish', 'solar_panel', 'electrical_mast', 'gutter', 'downspout', 'gutter_guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage_door', 'shutters', 'deck_boards', 'underlayment', 'ice_water_shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch_roof', 'flat_roof', 'foundation', 'outdoor_deck']::text[]
+    when 'materials' then array['asphalt_shingle', 'metal', 'flat_membrane', 'slate', 'tile', 'wood_shake', 'brick', 'stone', 'vinyl', 'wood', 'fiber_cement', 'stucco', 'aluminum', 'osb', 'plywood', 'glass', 'sealant', 'copper', 'drywall_plaster']::text[]
+    when 'colours' then array['black', 'grey', 'brown', 'tan', 'white', 'red', 'blue', 'green', 'yellow']::text[]
+    when 'conditions' then array['missing_shingles', 'lifted_shingles', 'curling_shingles', 'blistering', 'granule_loss', 'hail_marks', 'wind_damage', 'cracked', 'nail_pops', 'exposed_nails', 'loose_flashing', 'missing_flashing', 'worn_sealant', 'moss_algae', 'mold', 'rot', 'water_stain', 'soft_decking', 'patched_repair', 'sagging', 'hole', 'rust', 'ice_dam', 'standing_water', 'debris', 'clogged_gutter', 'damaged_gutter', 'damaged_downspout', 'damaged_soffit', 'damaged_fascia', 'damaged_siding', 'damaged_masonry', 'branches_touching', 'peeling_paint', 'broken_glass', 'foggy_glass', 'damaged_window_frame', 'exposed_underlayment', 'exposed_wiring', 'tarp_on_roof', 'none_seen']::text[]
     when 'equipment' then array['ladder', 'dumpster', 'tarp', 'harness', 'truck', 'trailer', 'lift', 'roof_jacks', 'scaffold', 'tools', 'none']::text[]
   end
 $fn$;
@@ -130,15 +107,15 @@ set search_path = public, pg_temp
 as $fn$
   select case p_field
     when 'subject' then array['a house', 'a roof', 'a garage', 'a shed or outbuilding', 'an attic', 'an interior room', 'building materials', 'paperwork', 'a screen capture', 'a product label', 'a sample board', 'a vehicle', 'a yard', '']::text[]
-    when 'view' then array['Aerial view', 'Ground view', 'Rooftop view', 'Close-up', 'Inside view', 'Photo']::text[]
+    when 'view' then array['Aerial view', 'Ground view', 'Rooftop view', 'Close-up', 'Inside view', 'Measurement shot', 'Photo']::text[]
     when 'stage' then array['before work', 'during tear-off', 'during deck repair', 'during underlayment', 'during install', 'finished work', 'at inspection', 'at material delivery', 'during cleanup', '']::text[]
     when 'where' then array['at the front', 'at the back', 'on the left side', 'on the right side', 'near the ridge', 'in a valley', 'at the roof edge', 'around the chimney', 'across the whole roof', '']::text[]
     when 'people' then array['', 'crew at work', 'a person in view']::text[]
     when 'weather' then array['', 'wet surfaces', 'snow present', '']::text[]
-    when 'parts' then array['shingles', 'ridge', 'ridge vent', 'hip', 'valley', 'eave', 'rake edge', 'drip edge', 'flashing', 'step flashing', 'chimney', 'skylight', 'pipe boot', 'roof vent', 'gutter', 'downspout', 'gutter guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage door', 'shutters', 'deck boards or sheathing', 'underlayment', 'ice and water shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch roof', 'flat roof section', 'foundation', 'outdoor deck']::text[]
-    when 'materials' then array['asphalt shingles', 'metal', 'flat roof membrane', 'slate', 'roof tile', 'wood shakes', 'brick', 'stone', 'vinyl', 'wood', 'fiber cement', 'stucco', 'aluminum', 'OSB board', 'plywood', 'glass', 'sealant or caulk', 'copper']::text[]
-    when 'colours' then array['black', 'grey', 'brown', 'tan', 'white', 'red', 'blue', 'green']::text[]
-    when 'conditions' then array['missing shingles', 'lifted or creased shingles', 'granule loss', 'hail marks', 'wind damage', 'cracking', 'nail pops', 'exposed nails', 'loose flashing', 'missing flashing', 'worn sealant', 'moss or algae', 'rot', 'water stains', 'soft decking', 'sagging', 'a hole', 'rust', 'an ice dam', 'standing water', 'debris', 'clogged gutter', 'damaged gutter', 'damaged downspout', 'damaged soffit', 'damaged fascia', 'damaged siding', 'damaged brick or masonry', 'branches touching the roof', 'peeling paint', 'broken glass', 'foggy window glass', 'damaged window frame', 'exposed underlayment', 'exposed wiring', 'a tarp on the roof', 'no damage seen']::text[]
+    when 'parts' then array['shingles', 'ridge', 'ridge vent', 'hip', 'valley', 'gable', 'dormer', 'eave', 'rake edge', 'drip edge', 'flashing', 'step flashing', 'chimney', 'chimney cap or crown', 'chimney cricket', 'skylight', 'pipe boot', 'roof vent', 'attic or gable vent', 'satellite dish', 'solar panels', 'electrical mast', 'gutter', 'downspout', 'gutter guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage door', 'shutters', 'deck boards or sheathing', 'underlayment', 'ice and water shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch roof', 'flat roof section', 'foundation', 'outdoor deck']::text[]
+    when 'materials' then array['asphalt shingles', 'metal', 'flat roof membrane', 'slate', 'roof tile', 'wood shakes', 'brick', 'stone', 'vinyl', 'wood', 'fiber cement', 'stucco', 'aluminum', 'OSB board', 'plywood', 'glass', 'sealant or caulk', 'copper', 'drywall or plaster']::text[]
+    when 'colours' then array['black', 'grey', 'brown', 'tan', 'white', 'red', 'blue', 'green', 'yellow']::text[]
+    when 'conditions' then array['missing shingles', 'lifted or creased shingles', 'curling or cupped shingles', 'blistering', 'granule loss', 'hail marks', 'wind damage', 'cracking', 'nail pops', 'exposed nails', 'loose flashing', 'missing flashing', 'worn sealant', 'moss or algae', 'mold', 'rot', 'water stains', 'soft decking', 'a patched or old repair', 'sagging', 'a hole', 'rust', 'an ice dam', 'standing water', 'debris', 'clogged gutter', 'damaged gutter', 'damaged downspout', 'damaged soffit', 'damaged fascia', 'damaged siding', 'damaged brick or masonry', 'branches touching the roof', 'peeling paint', 'broken glass', 'foggy window glass', 'damaged window frame', 'exposed underlayment', 'exposed wiring', 'a tarp on the roof', 'no damage seen']::text[]
     when 'equipment' then array['a ladder', 'a dumpster', 'a tarp', 'a safety harness', 'a truck', 'a trailer', 'a lift', 'roof jacks', 'scaffolding', 'tools', '']::text[]
   end
 $fn$;
@@ -313,6 +290,338 @@ begin
 end
 $fn$;
 
+-- 2a's check, before the lock: the sentence builder gives the same sentence as api/_describe_choices.js
+-- buildSentence() for every case written out by gen.mjs from the route's own code (every code of every list at least
+-- once), and refuses answers that are not one stored answer
+do $sent$
+declare v_c jsonb; v_x text;
+begin
+  for v_c, v_x in select v.c, v.x from (values
+    ('{"subject":"house","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a house.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"garage","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a garage.'),
+    ('{"subject":"shed","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a shed or outbuilding.'),
+    ('{"subject":"attic","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of an attic.'),
+    ('{"subject":"interior","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of an interior room.'),
+    ('{"subject":"building_materials","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of building materials.'),
+    ('{"subject":"paperwork","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of paperwork.'),
+    ('{"subject":"screen","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a screen capture.'),
+    ('{"subject":"product_label","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a product label.'),
+    ('{"subject":"sample_board","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a sample board.'),
+    ('{"subject":"vehicle","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a vehicle.'),
+    ('{"subject":"yard","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a yard.'),
+    ('{"subject":"other","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up.'),
+    ('{"subject":"roof","view":"aerial","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a roof.'),
+    ('{"subject":"roof","view":"from_ground","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a roof.'),
+    ('{"subject":"roof","view":"on_roof","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"roof","view":"attic_or_interior","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a roof.'),
+    ('{"subject":"roof","view":"measurement","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a roof.'),
+    ('{"subject":"roof","view":"other","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Photo of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"before","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, before work.'),
+    ('{"subject":"roof","view":"close_up","stage":"tear_off","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during tear-off.'),
+    ('{"subject":"roof","view":"close_up","stage":"deck_repair","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during deck repair.'),
+    ('{"subject":"roof","view":"close_up","stage":"underlayment","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during underlayment.'),
+    ('{"subject":"roof","view":"close_up","stage":"install","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during install.'),
+    ('{"subject":"roof","view":"close_up","stage":"finished","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, finished work.'),
+    ('{"subject":"roof","view":"close_up","stage":"inspection","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, at inspection.'),
+    ('{"subject":"roof","view":"close_up","stage":"delivery","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, at material delivery.'),
+    ('{"subject":"roof","view":"close_up","stage":"cleanup","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during cleanup.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"front","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: at the front.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"back","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: at the back.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"left_side","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: on the left side.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"right_side","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: on the right side.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: near the ridge.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"valley","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: in a valley.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"edge","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: at the roof edge.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"chimney","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: around the chimney.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"whole_roof","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: across the whole roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"crew_working","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: crew at work.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"person_present","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: a person in view.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"wet","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wet surfaces.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"snow","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: snow present.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"not_clear","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["shingles"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: shingles.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ridge"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ridge.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ridge_vent"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ridge vent.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["hip"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: hip.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["valley"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: valley.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gable"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gable.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["dormer"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: dormer.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["eave"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: eave.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["rake"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: rake edge.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["drip_edge"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: drip edge.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["flashing"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flashing.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["step_flashing"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: step flashing.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["chimney"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: chimney.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["chimney_cap"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: chimney cap or crown.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["cricket"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: chimney cricket.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["skylight"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: skylight.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["pipe_boot"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: pipe boot.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["roof_vent"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: roof vent.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gable_vent"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: attic or gable vent.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["satellite_dish"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: satellite dish.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["solar_panel"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: solar panels.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["electrical_mast"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: electrical mast.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gutter"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gutter.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["downspout"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: downspout.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gutter_guard"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gutter guard.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["fascia"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: fascia.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["soffit"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: soffit.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["siding"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: siding.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["trim"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: trim.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["wall"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wall.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["window"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: window.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["door"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: door.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["garage_door"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: garage door.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["shutters"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: shutters.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["deck_boards"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: deck boards or sheathing.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["underlayment"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: underlayment.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ice_water_shield"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ice and water shield.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["attic"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: attic.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["rafters"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: rafters.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["insulation"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: insulation.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ceiling"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ceiling.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["porch_roof"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: porch roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["flat_roof"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flat roof section.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["foundation"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: foundation.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["outdoor_deck"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: outdoor deck.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: asphalt shingles.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["metal"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: metal.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["flat_membrane"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flat roof membrane.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["slate"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: slate.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["tile"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: roof tile.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["wood_shake"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wood shakes.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["brick"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: brick.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["stone"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: stone.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["vinyl"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: vinyl.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["wood"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wood.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["fiber_cement"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: fiber cement.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["stucco"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: stucco.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["aluminum"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: aluminum.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["osb"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: OSB board.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["plywood"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: plywood.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["glass"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: glass.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["sealant"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: sealant or caulk.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["copper"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: copper.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["drywall_plaster"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: drywall or plaster.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly black.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly grey.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["brown"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly brown.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly tan.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["white"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly white.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["red"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly red.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["blue"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly blue.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["green"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly green.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["yellow"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly yellow.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["missing_shingles"],"equipment":[]}'::jsonb, 'Close-up of a roof: missing shingles.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["lifted_shingles"],"equipment":[]}'::jsonb, 'Close-up of a roof: lifted or creased shingles.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["curling_shingles"],"equipment":[]}'::jsonb, 'Close-up of a roof: curling or cupped shingles.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["blistering"],"equipment":[]}'::jsonb, 'Close-up of a roof: blistering.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["granule_loss"],"equipment":[]}'::jsonb, 'Close-up of a roof: granule loss.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["hail_marks"],"equipment":[]}'::jsonb, 'Close-up of a roof: hail marks.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Close-up of a roof: wind damage.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["cracked"],"equipment":[]}'::jsonb, 'Close-up of a roof: cracking.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["nail_pops"],"equipment":[]}'::jsonb, 'Close-up of a roof: nail pops.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_nails"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed nails.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["loose_flashing"],"equipment":[]}'::jsonb, 'Close-up of a roof: loose flashing.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["missing_flashing"],"equipment":[]}'::jsonb, 'Close-up of a roof: missing flashing.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["worn_sealant"],"equipment":[]}'::jsonb, 'Close-up of a roof: worn sealant.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["moss_algae"],"equipment":[]}'::jsonb, 'Close-up of a roof: moss or algae.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["mold"],"equipment":[]}'::jsonb, 'Close-up of a roof: mold.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["rot"],"equipment":[]}'::jsonb, 'Close-up of a roof: rot.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["water_stain"],"equipment":[]}'::jsonb, 'Close-up of a roof: water stains.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["soft_decking"],"equipment":[]}'::jsonb, 'Close-up of a roof: soft decking.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["patched_repair"],"equipment":[]}'::jsonb, 'Close-up of a roof: a patched or old repair.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["sagging"],"equipment":[]}'::jsonb, 'Close-up of a roof: sagging.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["hole"],"equipment":[]}'::jsonb, 'Close-up of a roof: a hole.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["rust"],"equipment":[]}'::jsonb, 'Close-up of a roof: rust.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["ice_dam"],"equipment":[]}'::jsonb, 'Close-up of a roof: an ice dam.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["standing_water"],"equipment":[]}'::jsonb, 'Close-up of a roof: standing water.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["debris"],"equipment":[]}'::jsonb, 'Close-up of a roof: debris.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["clogged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a roof: clogged gutter.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged gutter.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_downspout"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged downspout.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_soffit"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged soffit.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_fascia"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged fascia.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_siding"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged siding.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_masonry"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged brick or masonry.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["branches_touching"],"equipment":[]}'::jsonb, 'Close-up of a roof: branches touching the roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["peeling_paint"],"equipment":[]}'::jsonb, 'Close-up of a roof: peeling paint.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["broken_glass"],"equipment":[]}'::jsonb, 'Close-up of a roof: broken glass.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["foggy_glass"],"equipment":[]}'::jsonb, 'Close-up of a roof: foggy window glass.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_window_frame"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged window frame.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_underlayment"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed underlayment.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_wiring"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed wiring.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["tarp_on_roof"],"equipment":[]}'::jsonb, 'Close-up of a roof: a tarp on the roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["none_seen"],"equipment":[]}'::jsonb, 'Close-up of a roof: no damage seen.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["ladder"]}'::jsonb, 'Close-up of a roof: with a ladder.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["dumpster"]}'::jsonb, 'Close-up of a roof: with a dumpster.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["tarp"]}'::jsonb, 'Close-up of a roof: with a tarp.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["harness"]}'::jsonb, 'Close-up of a roof: with a safety harness.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["truck"]}'::jsonb, 'Close-up of a roof: with a truck.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["trailer"]}'::jsonb, 'Close-up of a roof: with a trailer.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["lift"]}'::jsonb, 'Close-up of a roof: with a lift.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["roof_jacks"]}'::jsonb, 'Close-up of a roof: with roof jacks.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["scaffold"]}'::jsonb, 'Close-up of a roof: with scaffolding.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["tools"]}'::jsonb, 'Close-up of a roof: with tools.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["none"]}'::jsonb, 'Close-up of a roof.'),
+    ('{"subject":"other","view":"other","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Photo.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: near the ridge.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"valley","people":"none","weather":"dry","parts":["valley","flashing"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: valley and flashing in a valley.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"chimney","people":"none","weather":"dry","parts":["chimney"],"materials":[],"colours":[],"conditions":["none_seen"],"equipment":[]}'::jsonb, 'Close-up of a roof: no damage seen; chimney around the chimney.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["black","grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly black and grey.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle","metal"],"colours":["brown"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: asphalt shingles and metal in brown.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["brick","vinyl"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: brick and vinyl.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"crew_working","weather":"snow","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["ladder","dumpster","tarp"]}'::jsonb, 'Close-up of a roof: with a ladder, a dumpster and a tarp; crew at work; snow present.'),
+    ('{"subject":"screen","view":"measurement","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":["dormer","step_flashing","gable_vent","gutter"],"materials":["stone"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a screen capture, during deck repair: dormer, step flashing, attic or gable vent and gutter across the whole roof; stone.'),
+    ('{"subject":"sample_board","view":"measurement","stage":"cleanup","where":"ridge","people":"none","weather":"dry","parts":[],"materials":["brick"],"colours":["yellow"],"conditions":["worn_sealant","damaged_gutter"],"equipment":[]}'::jsonb, 'Measurement shot of a sample board, during cleanup: worn sealant and damaged gutter near the ridge; yellow brick.'),
+    ('{"subject":"sample_board","view":"other","stage":"inspection","where":"edge","people":"none","weather":"dry","parts":[],"materials":[],"colours":["blue","green"],"conditions":["missing_shingles","foggy_glass"],"equipment":[]}'::jsonb, 'Photo of a sample board, at inspection: missing shingles and foggy window glass at the roof edge; mostly blue and green.'),
+    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["hip","trim","window","ceiling"],"materials":["brick"],"colours":["white"],"conditions":["rot"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: rot across the whole roof; hip, trim, window and ceiling; white brick; crew at work.'),
+    ('{"subject":"yard","view":"measurement","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["fascia"],"materials":[],"colours":["grey","red"],"conditions":["lifted_shingles","ice_dam"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, before work: lifted or creased shingles and an ice dam across the whole roof; fascia; mostly grey and red; crew at work.'),
+    ('{"subject":"yard","view":"aerial","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["pipe_boot","shutters"],"materials":[],"colours":["black"],"conditions":["cracked","ice_dam","damaged_siding"],"equipment":[]}'::jsonb, 'Aerial view of a yard, at inspection: cracking, an ice dam and damaged siding near the ridge; pipe boot and shutters; mostly black; a person in view.'),
+    ('{"subject":"building_materials","view":"other","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["cricket","siding","underlayment","flat_roof"],"materials":[],"colours":["black","green"],"conditions":["damaged_window_frame"],"equipment":[]}'::jsonb, 'Photo of building materials, during install: damaged window frame across the whole roof; chimney cricket, siding, underlayment and flat roof section; mostly black and green; crew at work.'),
+    ('{"subject":"house","view":"other","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["ridge","porch_roof"],"materials":["osb"],"colours":["tan","green"],"conditions":["curling_shingles","clogged_gutter","damaged_downspout"],"equipment":[]}'::jsonb, 'Photo of a house, before work: curling or cupped shingles, clogged gutter and damaged downspout on the left side; ridge and porch roof; tan and green OSB board; a person in view.'),
+    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"whole_roof","people":"none","weather":"dry","parts":["flashing","roof_vent","underlayment"],"materials":["wood"],"colours":[],"conditions":["lifted_shingles"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: lifted or creased shingles across the whole roof; flashing, roof vent and underlayment; wood.'),
+    ('{"subject":"garage","view":"on_roof","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["shutters"],"materials":[],"colours":["green"],"conditions":["damaged_fascia"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, before work: damaged fascia on the left side; shutters; mostly green; a person in view.'),
+    ('{"subject":"screen","view":"other","stage":"deck_repair","where":"edge","people":"person_present","weather":"dry","parts":["dormer","drip_edge","ceiling"],"materials":["metal","sealant"],"colours":["green"],"conditions":["cracked","rot","damaged_siding"],"equipment":[]}'::jsonb, 'Photo of a screen capture, during deck repair: cracking, rot and damaged siding at the roof edge; dormer, drip edge and ceiling; metal and sealant or caulk in green; a person in view.'),
+    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["chimney","ice_water_shield","ceiling"],"materials":[],"colours":["green"],"conditions":["rust","ice_dam","debris","damaged_window_frame"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: rust, an ice dam, debris and damaged window frame at the roof edge; chimney, ice and water shield and ceiling; mostly green; crew at work.'),
+    ('{"subject":"house","view":"measurement","stage":"before","where":"front","people":"none","weather":"dry","parts":["gable_vent","siding","ice_water_shield"],"materials":[],"colours":[],"conditions":["wind_damage","exposed_nails","water_stain","soft_decking"],"equipment":[]}'::jsonb, 'Measurement shot of a house, before work: wind damage, exposed nails, water stains and soft decking at the front; attic or gable vent, siding and ice and water shield.'),
+    ('{"subject":"yard","view":"from_ground","stage":"deck_repair","where":"left_side","people":"person_present","weather":"dry","parts":["gable_vent","fascia","wall","underlayment"],"materials":["drywall_plaster"],"colours":[],"conditions":["wind_damage","branches_touching"],"equipment":[]}'::jsonb, 'Ground view of a yard, during deck repair: wind damage and branches touching the roof on the left side; attic or gable vent, fascia, wall and underlayment; drywall or plaster; a person in view.'),
+    ('{"subject":"screen","view":"from_ground","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["ridge_vent","valley","underlayment"],"materials":["stone","drywall_plaster"],"colours":["brown","green"],"conditions":["wind_damage","clogged_gutter"],"equipment":[]}'::jsonb, 'Ground view of a screen capture, during install: wind damage and clogged gutter across the whole roof; ridge vent, valley and underlayment; stone and drywall or plaster in brown and green.'),
+    ('{"subject":"yard","view":"measurement","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["stucco"],"colours":[],"conditions":["missing_shingles","loose_flashing","ice_dam","exposed_wiring"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during deck repair: missing shingles, loose flashing, an ice dam and exposed wiring on the left side; stucco.'),
+    ('{"subject":"screen","view":"aerial","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["cricket","wall"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, before work: chimney cricket and wall near the ridge.'),
+    ('{"subject":"screen","view":"on_roof","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["foundation"],"materials":["wood_shake","osb"],"colours":["red"],"conditions":["blistering","damaged_downspout","tarp_on_roof"],"equipment":[]}'::jsonb, 'Rooftop view of a screen capture, during cleanup: blistering, damaged downspout and a tarp on the roof at the front; foundation; wood shakes and OSB board in red.'),
+    ('{"subject":"building_materials","view":"measurement","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["electrical_mast"],"materials":[],"colours":["yellow"],"conditions":["water_stain","hole"],"equipment":[]}'::jsonb, 'Measurement shot of building materials, during install: water stains and a hole across the whole roof; electrical mast; mostly yellow; a person in view.'),
+    ('{"subject":"building_materials","view":"on_roof","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["chimney","satellite_dish","soffit"],"materials":[],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of building materials, at inspection: chimney, satellite dish and soffit near the ridge; mostly tan; a person in view.'),
+    ('{"subject":"house","view":"from_ground","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["gutter_guard"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a house, during install: gutter guard across the whole roof; crew at work.'),
+    ('{"subject":"yard","view":"measurement","stage":"before","where":"edge","people":"none","weather":"dry","parts":["cricket","satellite_dish"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a yard, before work: chimney cricket and satellite dish at the roof edge.'),
+    ('{"subject":"attic","view":"other","stage":"install","where":"front","people":"none","weather":"dry","parts":["hip","cricket","garage_door"],"materials":["slate","sealant"],"colours":["blue"],"conditions":["missing_shingles","damaged_siding"],"equipment":[]}'::jsonb, 'Photo of an attic, during install: missing shingles and damaged siding at the front; hip, chimney cricket and garage door; slate and sealant or caulk in blue.'),
+    ('{"subject":"yard","view":"on_roof","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["drip_edge"],"materials":["wood"],"colours":[],"conditions":["patched_repair","damaged_gutter"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during deck repair: a patched or old repair and damaged gutter at the roof edge; drip edge; wood.'),
+    ('{"subject":"yard","view":"measurement","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["hip"],"materials":[],"colours":["brown","red"],"conditions":["nail_pops","water_stain","ice_dam","broken_glass"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during install: nail pops, water stains, an ice dam and broken glass at the roof edge; hip; mostly brown and red; crew at work.'),
+    ('{"subject":"yard","view":"from_ground","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":[],"colours":["green"],"conditions":["sagging","damaged_masonry"],"equipment":[]}'::jsonb, 'Ground view of a yard, during cleanup: sagging and damaged brick or masonry on the left side; mostly green; a person in view.'),
+    ('{"subject":"building_materials","view":"aerial","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["electrical_mast","garage_door"],"materials":["asphalt_shingle","sealant"],"colours":["red"],"conditions":["blistering","wind_damage","nail_pops","standing_water"],"equipment":[]}'::jsonb, 'Aerial view of building materials, during cleanup: blistering, wind damage, nail pops and standing water at the front; electrical mast and garage door; asphalt shingles and sealant or caulk in red.'),
+    ('{"subject":"sample_board","view":"other","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":["chimney_cap","trim","insulation"],"materials":[],"colours":["brown","yellow"],"conditions":["exposed_nails","missing_flashing","standing_water","branches_touching"],"equipment":[]}'::jsonb, 'Photo of a sample board, during deck repair: exposed nails, missing flashing, standing water and branches touching the roof on the left side; chimney cap or crown, trim and insulation; mostly brown and yellow.'),
+    ('{"subject":"house","view":"close_up","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["shingles","flashing","downspout"],"materials":["metal","wood_shake"],"colours":[],"conditions":["wind_damage","rot","soft_decking","damaged_masonry"],"equipment":[]}'::jsonb, 'Close-up of a house, during install: wind damage, rot, soft decking and damaged brick or masonry at the roof edge; shingles, flashing and downspout; metal and wood shakes; crew at work.'),
+    ('{"subject":"screen","view":"close_up","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["fascia"],"materials":["slate","drywall_plaster"],"colours":["grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a screen capture, during cleanup: fascia on the left side; slate and drywall or plaster in grey; crew at work.'),
+    ('{"subject":"house","view":"measurement","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["solar_panel","insulation"],"materials":["osb","drywall_plaster"],"colours":[],"conditions":["granule_loss","patched_repair"],"equipment":[]}'::jsonb, 'Measurement shot of a house, during install: granule loss and a patched or old repair at the front; solar panels and insulation; OSB board and drywall or plaster; a person in view.'),
+    ('{"subject":"building_materials","view":"attic_or_interior","stage":"install","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["wood_shake","brick"],"colours":["grey"],"conditions":["blistering","hole","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of building materials, during install: blistering, a hole and foggy window glass on the left side; wood shakes and brick in grey.'),
+    ('{"subject":"screen","view":"close_up","stage":"cleanup","where":"ridge","people":"person_present","weather":"dry","parts":["fascia","window"],"materials":["metal"],"colours":["yellow"],"conditions":["worn_sealant","damaged_soffit","exposed_underlayment"],"equipment":[]}'::jsonb, 'Close-up of a screen capture, during cleanup: worn sealant, damaged soffit and exposed underlayment near the ridge; fascia and window; yellow metal; a person in view.'),
+    ('{"subject":"attic","view":"measurement","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":["cricket","foundation"],"materials":["fiber_cement","osb"],"colours":["blue"],"conditions":["nail_pops"],"equipment":[]}'::jsonb, 'Measurement shot of an attic, during cleanup: nail pops on the left side; chimney cricket and foundation; fiber cement and OSB board in blue; a person in view.'),
+    ('{"subject":"sample_board","view":"other","stage":"inspection","where":"whole_roof","people":"crew_working","weather":"dry","parts":["roof_vent","ceiling","flat_roof"],"materials":["flat_membrane","copper"],"colours":["yellow"],"conditions":["exposed_nails","missing_flashing"],"equipment":[]}'::jsonb, 'Photo of a sample board, at inspection: exposed nails and missing flashing across the whole roof; roof vent, ceiling and flat roof section; flat roof membrane and copper in yellow; crew at work.'),
+    ('{"subject":"attic","view":"on_roof","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["deck_boards","attic","rafters","flat_roof"],"materials":["stucco"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of an attic, before work: deck boards or sheathing, attic, rafters and flat roof section across the whole roof; stucco; crew at work.'),
+    ('{"subject":"yard","view":"measurement","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["shingles","electrical_mast","underlayment","attic"],"materials":["sealant","copper"],"colours":[],"conditions":["worn_sealant","debris","branches_touching"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during cleanup: worn sealant, debris and branches touching the roof on the left side; shingles, electrical mast, underlayment and attic; sealant or caulk and copper; crew at work.'),
+    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["gable_vent","gutter","porch_roof"],"materials":[],"colours":["green"],"conditions":["damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: damaged brick or masonry on the left side; attic or gable vent, gutter and porch roof; mostly green.'),
+    ('{"subject":"building_materials","view":"from_ground","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":[],"materials":["asphalt_shingle","metal"],"colours":[],"conditions":["rot","damaged_gutter","branches_touching","broken_glass"],"equipment":[]}'::jsonb, 'Ground view of building materials, before work: rot, damaged gutter, branches touching the roof and broken glass on the left side; asphalt shingles and metal; crew at work.'),
+    ('{"subject":"yard","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"none","weather":"dry","parts":["chimney_cap","cricket","flat_roof"],"materials":["wood"],"colours":["grey","blue"],"conditions":["wind_damage","rot"],"equipment":[]}'::jsonb, 'Inside view of a yard, before work: wind damage and rot across the whole roof; chimney cap or crown, chimney cricket and flat roof section; grey and blue wood.'),
+    ('{"subject":"building_materials","view":"other","stage":"inspection","where":"whole_roof","people":"person_present","weather":"dry","parts":["ridge_vent","dormer","gutter","flat_roof"],"materials":[],"colours":[],"conditions":["soft_decking","sagging","ice_dam","standing_water"],"equipment":[]}'::jsonb, 'Photo of building materials, at inspection: soft decking, sagging, an ice dam and standing water across the whole roof; ridge vent, dormer, gutter and flat roof section; a person in view.'),
+    ('{"subject":"garage","view":"close_up","stage":"deck_repair","where":"ridge","people":"none","weather":"dry","parts":["eave"],"materials":["asphalt_shingle","osb"],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a garage, during deck repair: eave near the ridge; asphalt shingles and OSB board in tan.'),
+    ('{"subject":"house","view":"measurement","stage":"inspection","where":"left_side","people":"person_present","weather":"dry","parts":["gable","fascia","siding","garage_door"],"materials":["wood_shake"],"colours":[],"conditions":["missing_flashing","damaged_siding","branches_touching"],"equipment":[]}'::jsonb, 'Measurement shot of a house, at inspection: missing flashing, damaged siding and branches touching the roof on the left side; gable, fascia, siding and garage door; wood shakes; a person in view.'),
+    ('{"subject":"attic","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":["slate","brick"],"colours":[],"conditions":["missing_shingles","curling_shingles","hail_marks","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of an attic, during deck repair: missing shingles, curling or cupped shingles, hail marks and foggy window glass across the whole roof; slate and brick; crew at work.'),
+    ('{"subject":"house","view":"other","stage":"before","where":"edge","people":"crew_working","weather":"dry","parts":["valley"],"materials":[],"colours":[],"conditions":["curling_shingles","hail_marks","loose_flashing","standing_water"],"equipment":[]}'::jsonb, 'Photo of a house, before work: curling or cupped shingles, hail marks, loose flashing and standing water at the roof edge; valley; crew at work.'),
+    ('{"subject":"house","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":[],"materials":["vinyl","stucco"],"colours":["tan"],"conditions":["damaged_fascia","damaged_siding"],"equipment":[]}'::jsonb, 'Inside view of a house, during deck repair: damaged fascia and damaged siding across the whole roof; vinyl and stucco in tan.'),
+    ('{"subject":"attic","view":"aerial","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["gutter_guard"],"materials":["aluminum","glass"],"colours":[],"conditions":["moss_algae","hole"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during install: moss or algae and a hole across the whole roof; gutter guard; aluminum and glass.'),
+    ('{"subject":"garage","view":"on_roof","stage":"cleanup","where":"edge","people":"person_present","weather":"dry","parts":["satellite_dish","fascia"],"materials":["asphalt_shingle","metal"],"colours":["tan","red"],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during cleanup: wind damage at the roof edge; satellite dish and fascia; asphalt shingles and metal in tan and red; a person in view.'),
+    ('{"subject":"yard","view":"from_ground","stage":"install","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle","stucco"],"colours":["red"],"conditions":["soft_decking","damaged_gutter","damaged_fascia","broken_glass"],"equipment":[]}'::jsonb, 'Ground view of a yard, during install: soft decking, damaged gutter, damaged fascia and broken glass at the front; asphalt shingles and stucco in red; a person in view.'),
+    ('{"subject":"attic","view":"from_ground","stage":"before","where":"whole_roof","people":"person_present","weather":"dry","parts":["ridge_vent","wall","shutters"],"materials":[],"colours":["red","blue"],"conditions":["hail_marks","loose_flashing"],"equipment":[]}'::jsonb, 'Ground view of an attic, before work: hail marks and loose flashing across the whole roof; ridge vent, wall and shutters; mostly red and blue; a person in view.'),
+    ('{"subject":"building_materials","view":"close_up","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["electrical_mast"],"materials":["fiber_cement","stucco"],"colours":["white"],"conditions":["cracked","sagging","hole","damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of building materials, before work: cracking, sagging, a hole and damaged gutter on the left side; electrical mast; fiber cement and stucco in white; crew at work.'),
+    ('{"subject":"sample_board","view":"measurement","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["valley","dormer","chimney","skylight"],"materials":[],"colours":["green"],"conditions":["missing_shingles","curling_shingles"],"equipment":[]}'::jsonb, 'Measurement shot of a sample board, before work: missing shingles and curling or cupped shingles near the ridge; valley, dormer, chimney and skylight; mostly green.'),
+    ('{"subject":"sample_board","view":"on_roof","stage":"cleanup","where":"whole_roof","people":"person_present","weather":"dry","parts":["electrical_mast"],"materials":["brick"],"colours":["red"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a sample board, during cleanup: electrical mast across the whole roof; red brick; a person in view.'),
+    ('{"subject":"screen","view":"on_roof","stage":"deck_repair","where":"front","people":"none","weather":"dry","parts":["chimney","gable_vent","solar_panel"],"materials":[],"colours":["grey"],"conditions":["tarp_on_roof"],"equipment":["ladder"]}'::jsonb, 'Rooftop view of a screen capture, during deck repair: a tarp on the roof at the front; chimney, attic or gable vent and solar panels; mostly grey; with a ladder.'),
+    ('{"subject":"house","view":"close_up","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":["garage_door","insulation"],"materials":["drywall_plaster"],"colours":[],"conditions":["curling_shingles","damaged_fascia"],"equipment":[]}'::jsonb, 'Close-up of a house, during cleanup: curling or cupped shingles and damaged fascia at the front; garage door and insulation; drywall or plaster; a person in view.'),
+    ('{"subject":"sample_board","view":"from_ground","stage":"deck_repair","where":"front","people":"crew_working","weather":"dry","parts":["underlayment"],"materials":[],"colours":["white"],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a sample board, during deck repair: underlayment at the front; mostly white; crew at work.'),
+    ('{"subject":"sample_board","view":"from_ground","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["wood_shake","wood"],"colours":[],"conditions":["wind_damage","rot","clogged_gutter"],"equipment":[]}'::jsonb, 'Ground view of a sample board, during cleanup: wind damage, rot and clogged gutter at the front; wood shakes and wood; a person in view.'),
+    ('{"subject":"house","view":"measurement","stage":"before","where":"front","people":"none","weather":"dry","parts":["shingles","chimney","ceiling"],"materials":[],"colours":[],"conditions":["branches_touching","damaged_window_frame"],"equipment":[]}'::jsonb, 'Measurement shot of a house, before work: branches touching the roof and damaged window frame at the front; shingles, chimney and ceiling.'),
+    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"none","weather":"dry","parts":["solar_panel","shutters","underlayment"],"materials":["aluminum"],"colours":["blue"],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: solar panels, shutters and underlayment at the front; blue aluminum.'),
+    ('{"subject":"house","view":"close_up","stage":"inspection","where":"front","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["curling_shingles","loose_flashing","damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a house, at inspection: curling or cupped shingles, loose flashing and damaged gutter at the front.'),
+    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["step_flashing","window","ceiling"],"materials":[],"colours":[],"conditions":["granule_loss","missing_flashing","clogged_gutter","damaged_window_frame"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: granule loss, missing flashing, clogged gutter and damaged window frame near the ridge; step flashing, window and ceiling.'),
+    ('{"subject":"yard","view":"on_roof","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["door","garage_door"],"materials":["wood"],"colours":[],"conditions":["missing_shingles"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, at inspection: missing shingles at the front; door and garage door; wood; a person in view.'),
+    ('{"subject":"house","view":"aerial","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["shingles","gutter"],"materials":["flat_membrane","osb"],"colours":["black"],"conditions":["damaged_gutter","damaged_downspout"],"equipment":[]}'::jsonb, 'Aerial view of a house, before work: damaged gutter and damaged downspout on the left side; shingles and gutter; flat roof membrane and OSB board in black; crew at work.'),
+    ('{"subject":"sample_board","view":"close_up","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["siding"],"materials":[],"colours":[],"conditions":["missing_shingles","missing_flashing","rot"],"equipment":[]}'::jsonb, 'Close-up of a sample board, during cleanup: missing shingles, missing flashing and rot at the roof edge; siding; crew at work.'),
+    ('{"subject":"garage","view":"attic_or_interior","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":["aluminum"],"colours":["white"],"conditions":["hole","damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of a garage, before work: a hole and damaged brick or masonry on the left side; white aluminum; a person in view.'),
+    ('{"subject":"yard","view":"on_roof","stage":"cleanup","where":"whole_roof","people":"crew_working","weather":"dry","parts":["ridge_vent","pipe_boot","solar_panel","shutters"],"materials":["wood_shake","brick"],"colours":[],"conditions":["missing_shingles","worn_sealant","peeling_paint"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during cleanup: missing shingles, worn sealant and peeling paint across the whole roof; ridge vent, pipe boot, solar panels and shutters; wood shakes and brick; crew at work.'),
+    ('{"subject":"building_materials","view":"other","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["roof_vent","rafters"],"materials":["vinyl","plywood"],"colours":["brown","yellow"],"conditions":["nail_pops","damaged_window_frame"],"equipment":[]}'::jsonb, 'Photo of building materials, during install: nail pops and damaged window frame across the whole roof; roof vent and rafters; vinyl and plywood in brown and yellow.'),
+    ('{"subject":"garage","view":"on_roof","stage":"install","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["tile"],"colours":["grey"],"conditions":["missing_shingles","rust","damaged_window_frame"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during install: missing shingles, rust and damaged window frame at the roof edge; grey roof tile; a person in view.'),
+    ('{"subject":"house","view":"from_ground","stage":"before","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle","sealant"],"colours":[],"conditions":["mold","broken_glass"],"equipment":[]}'::jsonb, 'Ground view of a house, before work: mold and broken glass at the roof edge; asphalt shingles and sealant or caulk; a person in view.'),
+    ('{"subject":"house","view":"aerial","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["soffit","wall","garage_door"],"materials":[],"colours":["grey","green"],"conditions":["granule_loss","ice_dam"],"equipment":[]}'::jsonb, 'Aerial view of a house, during install: granule loss and an ice dam at the front; soffit, wall and garage door; mostly grey and green; crew at work.'),
+    ('{"subject":"garage","view":"from_ground","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["ridge","valley","gable","foundation"],"materials":[],"colours":["yellow"],"conditions":["nail_pops","damaged_masonry","damaged_window_frame","exposed_underlayment"],"equipment":[]}'::jsonb, 'Ground view of a garage, at inspection: nail pops, damaged brick or masonry, damaged window frame and exposed underlayment at the front; ridge, valley, gable and foundation; mostly yellow; a person in view.'),
+    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["satellite_dish","porch_roof"],"materials":["metal","stucco"],"colours":["red"],"conditions":["hail_marks","damaged_downspout","damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: hail marks, damaged downspout and damaged brick or masonry at the front; satellite dish and porch roof; metal and stucco in red; a person in view.'),
+    ('{"subject":"attic","view":"attic_or_interior","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["ridge_vent","wall"],"materials":["drywall_plaster"],"colours":[],"conditions":["blistering","hail_marks","damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of an attic, during install: blistering, hail marks and damaged brick or masonry at the front; ridge vent and wall; drywall or plaster; crew at work.'),
+    ('{"subject":"garage","view":"measurement","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["shingles","flashing","cricket","flat_roof"],"materials":[],"colours":["tan"],"conditions":["mold"],"equipment":[]}'::jsonb, 'Measurement shot of a garage, during install: mold across the whole roof; shingles, flashing, chimney cricket and flat roof section; mostly tan.'),
+    ('{"subject":"yard","view":"aerial","stage":"deck_repair","where":"ridge","people":"person_present","weather":"dry","parts":[],"materials":["metal"],"colours":["black","white"],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a yard, during deck repair: near the ridge; black and white metal; a person in view.'),
+    ('{"subject":"yard","view":"on_roof","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["fascia","flat_roof"],"materials":["slate","aluminum"],"colours":["black","blue"],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, before work: wind damage on the left side; fascia and flat roof section; slate and aluminum in black and blue.'),
+    ('{"subject":"garage","view":"measurement","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["door"],"materials":[],"colours":["black","green"],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a garage, during deck repair: door at the roof edge; mostly black and green.'),
+    ('{"subject":"sample_board","view":"other","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":["damaged_soffit","foggy_glass"],"equipment":[]}'::jsonb, 'Photo of a sample board, during deck repair: damaged soffit and foggy window glass across the whole roof; mostly black; crew at work.'),
+    ('{"subject":"house","view":"close_up","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["ceiling"],"materials":["asphalt_shingle","osb"],"colours":["blue"],"conditions":["cracked"],"equipment":[]}'::jsonb, 'Close-up of a house, during install: cracking across the whole roof; ceiling; asphalt shingles and OSB board in blue; a person in view.'),
+    ('{"subject":"attic","view":"aerial","stage":"deck_repair","where":"ridge","people":"crew_working","weather":"dry","parts":["shingles"],"materials":[],"colours":["grey","brown"],"conditions":["lifted_shingles","cracked","nail_pops","water_stain"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during deck repair: lifted or creased shingles, cracking, nail pops and water stains near the ridge; shingles; mostly grey and brown; crew at work.')
+  ) as v(c, x) loop
+    if public.photo_ai_sentence(v_c) is distinct from v_x then
+      raise exception 'the sentence built here differs from the route''s for %: % / %', v_c, public.photo_ai_sentence(v_c), v_x;
+    end if;
+  end loop;
+  for v_c in select v.c from (values
+    ('{"subject":"roof","view":"street_view","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"Close_Up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["ridge","shingles"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","shingles"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge","ridge_vent","hip","valley"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","none_seen"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":["ladder","none"]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[],"note":"a sign reads hello"}'::jsonb),
+    ('{"subject":["roof"],"view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":"shingles","materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles",null],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":[1],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown","Smith"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
+    ('[]'::jsonb),
+    ('null'::jsonb)
+  ) as v(c) loop
+    if public.photo_ai_choices_ok(v_c) or public.photo_ai_sentence(v_c) is not null then
+      raise exception 'an answer that is not one stored answer passed: %', v_c;
+    end if;
+  end loop;
+end
+$sent$;
+
+-- 0. the lock first: under it nobody else can write a photo row, so the checks at the end need no copy of every row
+lock table public.project_photos, public.companycam_photos in access exclusive mode;
+
+-- 1. description columns (added empty: no row is rewritten)
+alter table public.project_photos
+  add column if not exists ai_description  text,
+  add column if not exists ai_choices      jsonb,
+  add column if not exists ai_model        text,
+  add column if not exists ai_described_at timestamptz;
+alter table public.companycam_photos
+  add column if not exists ai_choices jsonb,
+  add column if not exists ai_model   text;
+
+-- snapshots for the checks at the end: the row counts, and the rows that already hold a description the job stored
+-- (2b may rebuild their sentence, and nothing else in them). Every row this run writes is found again at the end by
+-- its xmin; a row it does not write cannot change while the lock is held.
+create temp table _pd_counts on commit drop as
+  select (select count(*) from public.project_photos) as pp, (select count(*) from public.companycam_photos) as cc;
+create temp table _pd_before_pp on commit drop as
+  select id, md5((to_jsonb(p) - 'ai_description')::text) as h from public.project_photos p where ai_model is not null;
+create temp table _pd_before_cc on commit drop as
+  select id, md5((to_jsonb(c) - 'ai_description')::text) as h from public.companycam_photos c where ai_model is not null;
+
+comment on column public.project_photos.ai_description is
+  'One sentence built by code from ai_choices (fixed words only; the model writes no text). The job writes it only through photo_ai_batch_collect(); the CHECK project_photos_ai_rules holds for any writer.';
+comment on column public.project_photos.ai_choices is
+  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
+comment on column public.project_photos.ai_model is 'Model that chose ai_choices, e.g. claude-haiku-5-5. Null = not described yet.';
+comment on column public.project_photos.ai_described_at is 'When ai_description was written.';
+comment on column public.companycam_photos.ai_choices is
+  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
+comment on column public.companycam_photos.ai_model is
+  'Model that chose ai_choices. Null = not described by the Haiku job (the July Gemini sample rows are null).';
+
 -- 2b. the CHECKs. Any text in ai_description (the job's, or a July Gemini caption with ai_model null): no digits, no
 --     Insurance / Retail in its letters, printable ASCII, 3-600 characters. What the job writes (ai_model set): the
 --     model is one this job prices (photo_ai_models, generated from PRICES in api/_describe.js), its choices are one
@@ -412,7 +721,8 @@ select v.field, v.code, v.words, v.pos from (values
   ('view', 'on_roof', 'Rooftop view', 3),
   ('view', 'close_up', 'Close-up', 4),
   ('view', 'attic_or_interior', 'Inside view', 5),
-  ('view', 'other', 'Photo', 6),
+  ('view', 'measurement', 'Measurement shot', 6),
+  ('view', 'other', 'Photo', 7),
   ('stage', 'before', 'before work', 1),
   ('stage', 'tear_off', 'during tear-off', 2),
   ('stage', 'deck_repair', 'during deck repair', 3),
@@ -445,38 +755,46 @@ select v.field, v.code, v.words, v.pos from (values
   ('parts', 'ridge_vent', 'ridge vent', 3),
   ('parts', 'hip', 'hip', 4),
   ('parts', 'valley', 'valley', 5),
-  ('parts', 'eave', 'eave', 6),
-  ('parts', 'rake', 'rake edge', 7),
-  ('parts', 'drip_edge', 'drip edge', 8),
-  ('parts', 'flashing', 'flashing', 9),
-  ('parts', 'step_flashing', 'step flashing', 10),
-  ('parts', 'chimney', 'chimney', 11),
-  ('parts', 'skylight', 'skylight', 12),
-  ('parts', 'pipe_boot', 'pipe boot', 13),
-  ('parts', 'roof_vent', 'roof vent', 14),
-  ('parts', 'gutter', 'gutter', 15),
-  ('parts', 'downspout', 'downspout', 16),
-  ('parts', 'gutter_guard', 'gutter guard', 17),
-  ('parts', 'fascia', 'fascia', 18),
-  ('parts', 'soffit', 'soffit', 19),
-  ('parts', 'siding', 'siding', 20),
-  ('parts', 'trim', 'trim', 21),
-  ('parts', 'wall', 'wall', 22),
-  ('parts', 'window', 'window', 23),
-  ('parts', 'door', 'door', 24),
-  ('parts', 'garage_door', 'garage door', 25),
-  ('parts', 'shutters', 'shutters', 26),
-  ('parts', 'deck_boards', 'deck boards or sheathing', 27),
-  ('parts', 'underlayment', 'underlayment', 28),
-  ('parts', 'ice_water_shield', 'ice and water shield', 29),
-  ('parts', 'attic', 'attic', 30),
-  ('parts', 'rafters', 'rafters', 31),
-  ('parts', 'insulation', 'insulation', 32),
-  ('parts', 'ceiling', 'ceiling', 33),
-  ('parts', 'porch_roof', 'porch roof', 34),
-  ('parts', 'flat_roof', 'flat roof section', 35),
-  ('parts', 'foundation', 'foundation', 36),
-  ('parts', 'outdoor_deck', 'outdoor deck', 37),
+  ('parts', 'gable', 'gable', 6),
+  ('parts', 'dormer', 'dormer', 7),
+  ('parts', 'eave', 'eave', 8),
+  ('parts', 'rake', 'rake edge', 9),
+  ('parts', 'drip_edge', 'drip edge', 10),
+  ('parts', 'flashing', 'flashing', 11),
+  ('parts', 'step_flashing', 'step flashing', 12),
+  ('parts', 'chimney', 'chimney', 13),
+  ('parts', 'chimney_cap', 'chimney cap or crown', 14),
+  ('parts', 'cricket', 'chimney cricket', 15),
+  ('parts', 'skylight', 'skylight', 16),
+  ('parts', 'pipe_boot', 'pipe boot', 17),
+  ('parts', 'roof_vent', 'roof vent', 18),
+  ('parts', 'gable_vent', 'attic or gable vent', 19),
+  ('parts', 'satellite_dish', 'satellite dish', 20),
+  ('parts', 'solar_panel', 'solar panels', 21),
+  ('parts', 'electrical_mast', 'electrical mast', 22),
+  ('parts', 'gutter', 'gutter', 23),
+  ('parts', 'downspout', 'downspout', 24),
+  ('parts', 'gutter_guard', 'gutter guard', 25),
+  ('parts', 'fascia', 'fascia', 26),
+  ('parts', 'soffit', 'soffit', 27),
+  ('parts', 'siding', 'siding', 28),
+  ('parts', 'trim', 'trim', 29),
+  ('parts', 'wall', 'wall', 30),
+  ('parts', 'window', 'window', 31),
+  ('parts', 'door', 'door', 32),
+  ('parts', 'garage_door', 'garage door', 33),
+  ('parts', 'shutters', 'shutters', 34),
+  ('parts', 'deck_boards', 'deck boards or sheathing', 35),
+  ('parts', 'underlayment', 'underlayment', 36),
+  ('parts', 'ice_water_shield', 'ice and water shield', 37),
+  ('parts', 'attic', 'attic', 38),
+  ('parts', 'rafters', 'rafters', 39),
+  ('parts', 'insulation', 'insulation', 40),
+  ('parts', 'ceiling', 'ceiling', 41),
+  ('parts', 'porch_roof', 'porch roof', 42),
+  ('parts', 'flat_roof', 'flat roof section', 43),
+  ('parts', 'foundation', 'foundation', 44),
+  ('parts', 'outdoor_deck', 'outdoor deck', 45),
   ('materials', 'asphalt_shingle', 'asphalt shingles', 1),
   ('materials', 'metal', 'metal', 2),
   ('materials', 'flat_membrane', 'flat roof membrane', 3),
@@ -495,6 +813,7 @@ select v.field, v.code, v.words, v.pos from (values
   ('materials', 'glass', 'glass', 16),
   ('materials', 'sealant', 'sealant or caulk', 17),
   ('materials', 'copper', 'copper', 18),
+  ('materials', 'drywall_plaster', 'drywall or plaster', 19),
   ('colours', 'black', 'black', 1),
   ('colours', 'grey', 'grey', 2),
   ('colours', 'brown', 'brown', 3),
@@ -503,43 +822,48 @@ select v.field, v.code, v.words, v.pos from (values
   ('colours', 'red', 'red', 6),
   ('colours', 'blue', 'blue', 7),
   ('colours', 'green', 'green', 8),
+  ('colours', 'yellow', 'yellow', 9),
   ('conditions', 'missing_shingles', 'missing shingles', 1),
   ('conditions', 'lifted_shingles', 'lifted or creased shingles', 2),
-  ('conditions', 'granule_loss', 'granule loss', 3),
-  ('conditions', 'hail_marks', 'hail marks', 4),
-  ('conditions', 'wind_damage', 'wind damage', 5),
-  ('conditions', 'cracked', 'cracking', 6),
-  ('conditions', 'nail_pops', 'nail pops', 7),
-  ('conditions', 'exposed_nails', 'exposed nails', 8),
-  ('conditions', 'loose_flashing', 'loose flashing', 9),
-  ('conditions', 'missing_flashing', 'missing flashing', 10),
-  ('conditions', 'worn_sealant', 'worn sealant', 11),
-  ('conditions', 'moss_algae', 'moss or algae', 12),
-  ('conditions', 'rot', 'rot', 13),
-  ('conditions', 'water_stain', 'water stains', 14),
-  ('conditions', 'soft_decking', 'soft decking', 15),
-  ('conditions', 'sagging', 'sagging', 16),
-  ('conditions', 'hole', 'a hole', 17),
-  ('conditions', 'rust', 'rust', 18),
-  ('conditions', 'ice_dam', 'an ice dam', 19),
-  ('conditions', 'standing_water', 'standing water', 20),
-  ('conditions', 'debris', 'debris', 21),
-  ('conditions', 'clogged_gutter', 'clogged gutter', 22),
-  ('conditions', 'damaged_gutter', 'damaged gutter', 23),
-  ('conditions', 'damaged_downspout', 'damaged downspout', 24),
-  ('conditions', 'damaged_soffit', 'damaged soffit', 25),
-  ('conditions', 'damaged_fascia', 'damaged fascia', 26),
-  ('conditions', 'damaged_siding', 'damaged siding', 27),
-  ('conditions', 'damaged_masonry', 'damaged brick or masonry', 28),
-  ('conditions', 'branches_touching', 'branches touching the roof', 29),
-  ('conditions', 'peeling_paint', 'peeling paint', 30),
-  ('conditions', 'broken_glass', 'broken glass', 31),
-  ('conditions', 'foggy_glass', 'foggy window glass', 32),
-  ('conditions', 'damaged_window_frame', 'damaged window frame', 33),
-  ('conditions', 'exposed_underlayment', 'exposed underlayment', 34),
-  ('conditions', 'exposed_wiring', 'exposed wiring', 35),
-  ('conditions', 'tarp_on_roof', 'a tarp on the roof', 36),
-  ('conditions', 'none_seen', 'no damage seen', 37),
+  ('conditions', 'curling_shingles', 'curling or cupped shingles', 3),
+  ('conditions', 'blistering', 'blistering', 4),
+  ('conditions', 'granule_loss', 'granule loss', 5),
+  ('conditions', 'hail_marks', 'hail marks', 6),
+  ('conditions', 'wind_damage', 'wind damage', 7),
+  ('conditions', 'cracked', 'cracking', 8),
+  ('conditions', 'nail_pops', 'nail pops', 9),
+  ('conditions', 'exposed_nails', 'exposed nails', 10),
+  ('conditions', 'loose_flashing', 'loose flashing', 11),
+  ('conditions', 'missing_flashing', 'missing flashing', 12),
+  ('conditions', 'worn_sealant', 'worn sealant', 13),
+  ('conditions', 'moss_algae', 'moss or algae', 14),
+  ('conditions', 'mold', 'mold', 15),
+  ('conditions', 'rot', 'rot', 16),
+  ('conditions', 'water_stain', 'water stains', 17),
+  ('conditions', 'soft_decking', 'soft decking', 18),
+  ('conditions', 'patched_repair', 'a patched or old repair', 19),
+  ('conditions', 'sagging', 'sagging', 20),
+  ('conditions', 'hole', 'a hole', 21),
+  ('conditions', 'rust', 'rust', 22),
+  ('conditions', 'ice_dam', 'an ice dam', 23),
+  ('conditions', 'standing_water', 'standing water', 24),
+  ('conditions', 'debris', 'debris', 25),
+  ('conditions', 'clogged_gutter', 'clogged gutter', 26),
+  ('conditions', 'damaged_gutter', 'damaged gutter', 27),
+  ('conditions', 'damaged_downspout', 'damaged downspout', 28),
+  ('conditions', 'damaged_soffit', 'damaged soffit', 29),
+  ('conditions', 'damaged_fascia', 'damaged fascia', 30),
+  ('conditions', 'damaged_siding', 'damaged siding', 31),
+  ('conditions', 'damaged_masonry', 'damaged brick or masonry', 32),
+  ('conditions', 'branches_touching', 'branches touching the roof', 33),
+  ('conditions', 'peeling_paint', 'peeling paint', 34),
+  ('conditions', 'broken_glass', 'broken glass', 35),
+  ('conditions', 'foggy_glass', 'foggy window glass', 36),
+  ('conditions', 'damaged_window_frame', 'damaged window frame', 37),
+  ('conditions', 'exposed_underlayment', 'exposed underlayment', 38),
+  ('conditions', 'exposed_wiring', 'exposed wiring', 39),
+  ('conditions', 'tarp_on_roof', 'a tarp on the roof', 40),
+  ('conditions', 'none_seen', 'no damage seen', 41),
   ('equipment', 'ladder', 'a ladder', 1),
   ('equipment', 'dumpster', 'a dumpster', 2),
   ('equipment', 'tarp', 'a tarp', 3),
@@ -590,8 +914,9 @@ create table if not exists public.photo_ai_state (
   cap_usd        numeric(10,4) not null default 30 check (cap_usd > 0 and cap_usd <= 30),
   model          text not null default 'claude-haiku-5-5' check (model ~ '^[a-z][a-z0-9.-]{2,40}$'),
   thinking       text not null default 'disabled' check (thinking in ('disabled', 'adaptive')),
-  cache_ttl      text not null default '5m' check (cache_ttl in ('off', '5m', '1h')),  -- the prompt cache mark
+  cache_ttl      text not null default '1h' check (cache_ttl in ('off', '5m', '1h')),  -- the prompt cache mark
   cdn_until      timestamptz not null default '2027-01-05 00:00:00+00',  -- the CompanyCam CDN is a source until then
+  dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0), -- result downloads failed in a row (any batch)
   probe_ok       boolean not null default false,  -- one standard call proved the request shape
   per_photo_usd  numeric(14,10),                  -- measured: batch cost / answered requests
   dry_run_report jsonb,
@@ -604,8 +929,11 @@ create table if not exists public.photo_ai_state (
 );
 insert into public.photo_ai_state (id) values (1) on conflict (id) do nothing;
 alter table public.photo_ai_state
-  add column if not exists cache_ttl text not null default '5m' check (cache_ttl in ('off', '5m', '1h')),
-  add column if not exists cdn_until timestamptz not null default '2027-01-05 00:00:00+00';
+  add column if not exists cache_ttl text not null default '1h' check (cache_ttl in ('off', '5m', '1h')),
+  add column if not exists cdn_until timestamptz not null default '2027-01-05 00:00:00+00',
+  add column if not exists dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0);
+-- the one-hour cache is the default since round 9 (the batch docs advise it); a value set by hand is kept
+alter table public.photo_ai_state alter column cache_ttl set default '1h';
 
 create table if not exists public.photo_ai_batches (
   id           bigint generated always as identity primary key,
@@ -627,10 +955,12 @@ create table if not exists public.photo_ai_batches (
   lease_until  timestamptz,
   collected_at timestamptz,
   deleted_at   timestamptz,                        -- when the batch was deleted at Anthropic
-  key_tag      text check (key_tag ~ '^[0-9a-f]{8}$') -- 8 hex characters of the SHA-256 of the key that sent
+  key_tag      text check (key_tag ~ '^[0-9a-f]{8}$'), -- 8 hex characters of the SHA-256 of the key that sent
                                                    -- it (never the key): a 404 to that same key means gone
+  dl_fails     smallint not null default 0 check (dl_fails between 0 and 10000) -- its results failed to download
 );
 alter table public.photo_ai_batches add column if not exists key_tag text check (key_tag ~ '^[0-9a-f]{8}$');
+alter table public.photo_ai_batches add column if not exists dl_fails smallint not null default 0 check (dl_fails between 0 and 10000);
 
 create table if not exists public.photo_ai_queue (
   source      text not null check (source in ('cc', 'pp')),
@@ -727,7 +1057,8 @@ begin
     'spent_usd', coalesce((select sum(cost_usd) from public.photo_ai_batches where status in ('collected', 'failed')), 0),
     'reserved_usd', coalesce((select sum(reserved_usd) from public.photo_ai_batches
                                where status in ('pending', 'submitted', 'collecting')), 0),
-    'in_flight', (select count(*) from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting')),
+    'in_flight', (select count(*) from public.photo_ai_batches
+                   where status in ('pending', 'submitted', 'collecting') and kind <> 'probe'),
     -- still to delete at Anthropic (collected, or closed as gone - see photo_ai_batch_list), and the rows given up
     -- as lost whose batch is still looked for (26 hours): undo_remove waits until all three are 0
     'to_delete', (select count(*) from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as x
@@ -751,9 +1082,13 @@ begin
                                         'usage', usage)
                 from public.photo_ai_batches where kind = 'pilot' order by id desc limit 1),
     -- the run batches collected since the job last changed state (a resume, a switch, a pause), newest first:
-    -- the route pauses the run when too few of their answers were stored (runPassCheck)
+    -- the route pauses the run when too few of their answers were stored (runPassCheck), or when two in a row could
+    -- not tell what too many photos were (qualityCheck: passed and unsure_both, the route's own counts; null for a
+    -- batch collected before they were counted)
     'recent_runs', coalesce((select jsonb_agg(jsonb_build_object(
                      'ledger_id', r.id,
+                     'passed', (r.counts->>'passed')::int,
+                     'unsure_both', (r.counts->>'unsure_both')::int,
                      'answered', coalesce((r.counts->>'succeeded')::int, 0),
                      'stored', coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0),
                      -- the photos' FIRST answers only (a batch collected before these were counted: all of it)
@@ -824,7 +1159,11 @@ $fn$;
 --   CompanyCam: its own copy in the photos bucket (cc/<id>.jpg) when that object exists; its Studio copy
 --   (studio/<id>.jpg, from studio_photos) when that object exists and its long edge is at least studio_min_side
 --   (default 1000); the CompanyCam CDN link (preview_url) until photo_ai_state.cdn_until (the account's end).
---   Perch: its storage path (the display copy), an inline data URL, or a URL in data.
+--   Perch: its storage path (the display copy), an inline data URL, or a URL in data. An old Perch row whose data is
+--   a CompanyCam CDN link (12 rows, read-only count 6 Dec 2026; each one is the preview link of a CompanyCam photo in
+--   the mirror) is treated exactly like that CompanyCam photo: its own copy (cc/<id>.jpg), its Studio copy, then the
+--   CDN link only until cdn_until. The CompanyCam photo is found by the link without its query string (one scan of
+--   the mirror per claim, only when the claim holds such a row).
 --   No source at all: srcs is empty and the route gives the photo up as 'no source'.
 create or replace function public.photo_ai_claim(p jsonb)
 returns jsonb
@@ -849,6 +1188,7 @@ declare
   v_pick   jsonb;
   v_got    jsonb;
   v_out    jsonb;
+  v_ppcc   jsonb := '{}'::jsonb;   -- Perch row id -> the CompanyCam photo whose CDN link it holds
 begin
   if v_n = 0 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb); end if;
   if not v_pilot and v_min > 0 then
@@ -919,22 +1259,36 @@ begin
       into v_got from up join want on want.s = up.source and want.i = up.photo_id;
   end if;
 
-  -- where each photo's bytes are, best first (see above)
+  -- Perch rows that hold a CompanyCam CDN link: the CompanyCam photo with that link (see above)
+  if exists (select 1 from jsonb_array_elements(v_got) as g(x)
+               join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+              where pp.storage_path is null and pp.data like 'https://static.companycam.com/%') then
+    select coalesce(jsonb_object_agg(m.pid, m.ccid), '{}'::jsonb) into v_ppcc
+      from (select distinct on (pp.id) pp.id::text as pid, c.id as ccid
+              from jsonb_array_elements(v_got) as g(x)
+              join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+              join public.companycam_photos c on split_part(c.preview_url, '?', 1) = split_part(pp.data, '?', 1)
+             where pp.storage_path is null and pp.data like 'https://static.companycam.com/%'
+             order by pp.id, c.id) m;
+  end if;
+
+  -- where each photo's bytes are, best first (see above). A CompanyCam source (k: the CompanyCam photo's id, its CDN
+  -- link) is the same for a CompanyCam row and for a Perch row that holds one of its links.
   select coalesce(jsonb_agg(g.x || jsonb_build_object('srcs', case
-           when g.x->>'source' = 'cc' then coalesce((
+           when k.ccid is not null or k.cdn is not null then coalesce((
              select jsonb_agg(s.v order by s.k) from (
-               select 1 as k, jsonb_build_object('kind', 'storage', 'src', 'cc/' || cc.id || '.jpg') as v
-                where cc.id ~ '^[0-9]{1,20}$'
-                  and exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = 'cc/' || cc.id || '.jpg')
+               select 1 as k, jsonb_build_object('kind', 'storage', 'src', 'cc/' || k.ccid || '.jpg') as v
+                where k.ccid ~ '^[0-9]{1,20}$'
+                  and exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = 'cc/' || k.ccid || '.jpg')
                union all
                select 2, jsonb_build_object('kind', 'storage', 'src', st.storage_path)
                  from public.studio_photos st
-                where st.id = cc.id and cc.id ~ '^[0-9]{1,20}$' and st.storage_path = 'studio/' || cc.id || '.jpg'
+                where st.id = k.ccid and k.ccid ~ '^[0-9]{1,20}$' and st.storage_path = 'studio/' || k.ccid || '.jpg'
                   and greatest(coalesce(st.width, 0), coalesce(st.height, 0)) >= v_side
                   and exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = st.storage_path)
                union all
-               select 3, jsonb_build_object('kind', 'cdn', 'src', cc.preview_url)
-                where v_cdn and cc.preview_url is not null) s), '[]'::jsonb)
+               select 3, jsonb_build_object('kind', 'cdn', 'src', k.cdn)
+                where v_cdn and k.cdn is not null) s), '[]'::jsonb)
            when pp.storage_path is not null then jsonb_build_array(jsonb_build_object('kind', 'storage', 'src', pp.storage_path))
            when pp.data like 'data:image/%' then jsonb_build_array(jsonb_build_object('kind', 'inline', 'src', pp.data))
            when pp.data like 'https://%' then jsonb_build_array(jsonb_build_object('kind', 'url', 'src', pp.data))
@@ -942,7 +1296,11 @@ begin
     into v_out
     from jsonb_array_elements(v_got) with ordinality as g(x, o)
     left join public.companycam_photos cc on g.x->>'source' = 'cc' and cc.id = g.x->>'id'
-    left join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id';
+    left join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+    cross join lateral (
+      select case when cc.id is not null then cc.id else v_ppcc->>(pp.id::text) end as ccid,
+             case when cc.id is not null then cc.preview_url
+                  when pp.storage_path is null and pp.data like 'https://static.companycam.com/%' then pp.data end as cdn) k;
   return jsonb_build_object('ok', true, 'items', v_out, 'peek', v_peek);
 end
 $fn$;
@@ -1022,19 +1380,27 @@ begin
 end
 $fn$;
 
--- may_send: asked right before the one-off test call. Under a lock on the state row: the job is still in the
--- mode the pass started in (pilot or run), and money spent + money held for batches in flight + need_usd stays
--- within the cap. Writes nothing.
-create or replace function public.photo_ai_may_send(p jsonb)
+-- probe_open: books the one-off test call BEFORE it is made. Under a lock on the state row: the job is still in the
+-- mode the pass started in (pilot or run), and money spent + money held (batches in flight and test calls not yet
+-- settled) + need_usd (the batch's worst case and this call's) stays within the cap. Then it opens a 'probe' ledger row,
+-- status 'pending', holding reserved_usd (the call's worst case at the standard price): it counts as held until
+-- photo_ai_probe_log settles it, and if the pass dies first (or the log call fails), the next pass's photo_ai_tick
+-- books it at that worst case. So a test call can never go uncounted.
+create or replace function public.photo_ai_probe_open(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
 declare
-  s public.photo_ai_state; v_spent numeric; v_held numeric;
+  s public.photo_ai_state; v_spent numeric; v_held numeric; v_id bigint;
   v_need numeric := greatest(coalesce((p->>'need_usd')::numeric, 0), 0);
+  v_res  numeric := greatest(coalesce((p->>'reserved_usd')::numeric, 0), 0);
 begin
+  if v_res <= 0 or v_res > 5 then return jsonb_build_object('ok', false, 'error', 'bad reserve'); end if;
+  if p->>'model' is null or not (p->>'model' = any(public.photo_ai_models())) then
+    return jsonb_build_object('ok', false, 'error', 'bad model');
+  end if;
   select * into s from public.photo_ai_state where id = 1 for update;
   if not found then return jsonb_build_object('ok', false, 'error', 'no state row'); end if;
   if s.mode not in ('pilot', 'run') or s.mode is distinct from p->>'expect_mode' then
@@ -1042,14 +1408,20 @@ begin
   end if;
   select coalesce(sum(cost_usd), 0) into v_spent from public.photo_ai_batches where status in ('collected', 'failed');
   select coalesce(sum(reserved_usd), 0) into v_held from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting');
-  if v_spent + v_held + v_need > s.cap_usd then
+  if v_spent + v_held + greatest(v_need, v_res) > s.cap_usd then
     return jsonb_build_object('ok', false, 'error', 'cap', 'spent_usd', v_spent, 'reserved_usd', v_held, 'cap_usd', s.cap_usd);
   end if;
-  return jsonb_build_object('ok', true, 'mode', s.mode);
+  insert into public.photo_ai_batches (kind, status, n, model, reserved_usd, note)
+  values ('probe', 'pending', 1, p->>'model', v_res, 'probe: in flight')
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'mode', s.mode, 'ledger_id', v_id);
 end
 $fn$;
 
 -- tick: one pass at a time. begin takes a lease (refused while another pass holds one); end gives it back.
+-- begin also settles any test call a dead pass left booked but not logged (a 'probe' row still 'pending': only one
+-- pass runs at a time and a pass lives at most 60 s, under the 75 s lease, so no live pass owns it): it may have been
+-- billed and nothing can be measured, so its worst case is booked as spent.
 create or replace function public.photo_ai_tick(p jsonb)
 returns jsonb
 language plpgsql
@@ -1068,6 +1440,10 @@ begin
     if not found then
       return jsonb_build_object('ok', false, 'busy', true, 'mode', (select mode from public.photo_ai_state where id = 1));
     end if;
+    update public.photo_ai_batches
+       set status = 'failed', cost_usd = reserved_usd, collected_at = now(), deleted_at = now(),
+           note = 'probe: no outcome was logged (the pass ended first); its worst case is booked'
+     where kind = 'probe' and status = 'pending';
     return jsonb_build_object('ok', true, 'token', v_token, 'mode', v_mode);
   elsif p->>'action' = 'end' then
     update public.photo_ai_state set tick_until = null, tick_token = null where id = 1 and tick_token = p->>'token';
@@ -1227,9 +1603,11 @@ begin
 end
 $fn$;
 
--- control: up to n photos this job already described from one image host (companycam: the CDN; storage: Perch
--- storage). When most of a pass failed there, the route loads these: if one loads, the host is up and the
--- failures are those photos' own. Reads only; the links go to the route, never into a reply or the ledger.
+-- control: up to n photos this job already described from Cardinal photo storage (Perch display copies and CompanyCam
+-- photos' own copies). When most of a pass failed there, the route loads these: if one loads, storage is up and the
+-- failures are those photos' own. Reads only; the paths go to the route, never into a reply or the ledger.
+-- Only our own storage: never a source that can die. The CompanyCam CDN is never judged as a host (it never pauses
+-- the job; a photo it refuses for good has lost that source), so there is no control photo from it.
 create or replace function public.photo_ai_control(p jsonb)
 returns jsonb
 language plpgsql
@@ -1239,13 +1617,7 @@ set search_path = public, pg_temp
 as $fn$
 declare v_n int := least(greatest(coalesce((p->>'n')::int, 3), 1), 10);
 begin
-  if p->>'host' = 'companycam' then
-    return jsonb_build_object('ok', true, 'items', coalesce((
-      select jsonb_agg(jsonb_build_object('source', 'cc', 'id', c.id, 'kind', 'cdn', 'src', c.preview_url))
-        from (select id, preview_url from public.companycam_photos
-               where ai_model is not null and preview_url is not null
-               order by ai_captioned_at desc nulls last limit v_n) c), '[]'::jsonb));
-  elsif p->>'host' = 'storage' then
+  if p->>'host' = 'storage' then
     -- Perch display copies and CompanyCam photos' own copies (cc/<id>.jpg) already described
     return jsonb_build_object('ok', true, 'items', coalesce((
       select jsonb_agg(y.v) from (
@@ -1265,7 +1637,8 @@ end
 $fn$;
 
 -- batch_list: what the collector has to look at, plus recent batch ids (to match a pending row after a crash).
--- 'open': the batches in flight, the collected ones not yet deleted at Anthropic, and (for 30 days) the ones closed
+-- 'open': the batches in flight (a test call booked by photo_ai_probe_open is not a batch: never listed), the collected
+-- ones not yet deleted at Anthropic, and (for 30 days) the ones closed
 -- as gone by a 404 to the key that sent them - if that 404 was a passing fault the batch is still there, so the
 -- collector deletes it too (a 404 to the delete settles it).
 -- 'watch': rows given up as lost (note 'lost: ...') in the last 26 hours. The collector keeps looking for their
@@ -1283,7 +1656,7 @@ begin
                        'lease_until', b.lease_until, 'key_tag', b.key_tag,
                        'age_s', extract(epoch from now() - b.created_at)::int) order by b.id)
                         from public.photo_ai_batches b
-                       where b.status in ('pending', 'submitted', 'collecting')
+                       where (b.status in ('pending', 'submitted', 'collecting') and b.kind <> 'probe')
                           or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)
                           or (b.status = 'failed' and b.batch_id is not null and b.deleted_at is null
                               and b.note like 'gone: not found%' and b.created_at > now() - interval '30 days')), '[]'::jsonb),
@@ -1467,6 +1840,9 @@ begin
                     'no_result', v_lost, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost,
                     'database_rules', v_dbrules, 'first_answered', v_first_answered, 'first_stored', v_first_stored)
    where id = v_id;
+  -- a download that worked ends a run of failed ones (photo_ai_batch_dl_failed); updated_at is left alone (it marks
+  -- the job's last change of state, which recent_runs counts from)
+  update public.photo_ai_state set dl_fails_in_row = 0 where id = 1 and dl_fails_in_row <> 0;
   return jsonb_build_object('ok', true, 'written', v_written, 'already', v_already, 'retry_later', v_failed,
                             'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip, 'no_result', v_lost,
                             'released', v_rel);
@@ -1487,25 +1863,66 @@ begin
 end
 $fn$;
 
--- probe_log: a standard (non-batch) call that proved the request shape; its cost counts toward the cap
+-- batch_dl_failed: a batch's results could not be downloaded (it has ended and this key sees it). Counts the failure
+-- on the batch (dl_fails) and for the job (dl_fails_in_row: any batch, one after another; photo_ai_batch_collect puts
+-- it back to 0). The route pauses the job at the third (api/_describe.js downloadsFailing). updated_at is left alone.
+create or replace function public.photo_ai_batch_dl_failed(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_id bigint := (p->>'ledger_id')::bigint; v_b int; v_j int;
+begin
+  update public.photo_ai_batches set dl_fails = least(dl_fails + 1, 10000)
+   where id = v_id and status in ('submitted', 'collecting') and kind <> 'probe'
+  returning dl_fails into v_b;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not open'); end if;
+  update public.photo_ai_state set dl_fails_in_row = dl_fails_in_row + 1 where id = 1 returning dl_fails_in_row into v_j;
+  return jsonb_build_object('ok', true, 'batch_fails', v_b, 'job_in_row', v_j);
+end
+$fn$;
+
+-- probe_log: settles the test call photo_ai_probe_open booked (ledger_id), by what came back:
+--   'answered': its measured cost (usage), at most $5; ok true also records that the request shape is proved;
+--   'refused':  Anthropic refused it outright (a 4xx: invalid, 401, 403, 404, 413, 429) - not billed, cost 0;
+--   anything else ('no clear answer': no reply, a timeout, a 5xx): it may have been billed and nothing was measured, so
+--               its worst case (reserved_usd) is booked.
+-- A row already settled (photo_ai_tick booked its worst case because the pass looked dead) keeps that cost; ok true
+-- still records probe_ok.
 create or replace function public.photo_ai_probe_log(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
-declare v_cost numeric := greatest(coalesce((p->>'cost_usd')::numeric, 0), 0);
+declare
+  v_cost numeric := greatest(coalesce((p->>'cost_usd')::numeric, 0), 0);
+  v_id   bigint := (p->>'ledger_id')::bigint;
+  v_out  text := coalesce(p->>'outcome', 'no clear answer');
+  b      public.photo_ai_batches;
 begin
   if v_cost > 5 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
-  insert into public.photo_ai_batches (kind, status, n, model, cost_usd, usage, note, created_at, collected_at, deleted_at)
-  values ('probe', 'collected', 1, case when p->>'model' = any(public.photo_ai_models()) then p->>'model' end,
-          v_cost, p->'usage', left(p->>'note', 300), now(), now(), now());
-  if coalesce((p->>'ok')::boolean, false) then
+  select * into b from public.photo_ai_batches where id = v_id and kind = 'probe' for update;
+  if not found then return jsonb_build_object('ok', false, 'error', 'no such test call'); end if;
+  if b.status = 'pending' then
+    update public.photo_ai_batches
+       set status       = case when v_out = 'answered' then 'collected' else 'failed' end,
+           cost_usd     = case when v_out = 'answered' then v_cost when v_out = 'refused' then 0 else reserved_usd end,
+           usage        = case when v_out = 'answered' then p->'usage' end,
+           note         = left(coalesce(p->>'note', 'probe'), 300),
+           collected_at = now(), deleted_at = now()
+     where id = v_id;
+  end if;
+  if v_out = 'answered' and coalesce((p->>'ok')::boolean, false) then
     update public.photo_ai_state set probe_ok = true, updated_at = now(), updated_by = 'describer' where id = 1;
   end if;
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'settled', b.status = 'pending');
 end
 $fn$;
+
+-- the test call's old money check (before round 9), replaced by photo_ai_probe_open, which books the call as well
+drop function if exists public.photo_ai_may_send(jsonb);
 
 -- grants: the RPCs to service_role only; the internal helpers to nobody (only the security-definer functions above
 -- call them). The list helpers, the model list and the sentence builder (photo_ai_codes ... photo_ai_sentence,
@@ -1518,10 +1935,10 @@ declare f text;
 begin
   foreach f in array array[
     'photo_ai_state(jsonb)', 'photo_ai_state_set(jsonb)', 'photo_ai_claim(jsonb)',
-    'photo_ai_unclaim(jsonb)', 'photo_ai_may_send(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
+    'photo_ai_unclaim(jsonb)', 'photo_ai_probe_open(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)',
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
     'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
@@ -1553,7 +1970,8 @@ declare
 begin
   begin
     update public.photo_ai_state set mode = 'pilot' where id = 1;   -- undone with the rest of this block
-    r := public.photo_ai_claim('{"n": 2, "pilot": true}'::jsonb);
+    -- the newest two (an index read), not the pilot's spread over every waiting photo: the lock is held meanwhile
+    r := public.photo_ai_claim('{"n": 2, "pilot": false}'::jsonb);
     v_items := r->'items';
     if jsonb_array_length(v_items) = 0 then
       raise notice 'self-test: no waiting photos, skipped';
@@ -1632,34 +2050,37 @@ begin
        or (table_name = 'companycam_photos' and column_name in ('ai_description', 'ai_captioned_at', 'ai_choices', 'ai_model')));
   if v_n <> 8 then raise exception 'expected 8 description columns, found %', v_n; end if;
 
+  -- the photo rows. The lock (section 0) kept every other writer out, so a row this run did not write is as it was. A row
+  -- it wrote carries this transaction's id in its xmin (age 0; the self-test's writes were rolled back): each must be
+  -- one that already held a description the job stored (the snapshot), with nothing changed but its sentence (2b
+  -- rebuilds it from the row's own choices; the CHECK, validated again above, holds it to exactly that). No row added
+  -- or removed. (Before round 9 this hashed every row twice, most of the time the lock was held.)
   select count(*) into v_n from public.project_photos;
-  select count(*) into v_b from _pd_before_pp;
-  if v_n <> v_b then raise exception 'project_photos rows % -> %', v_b, v_n; end if;
-  select count(*) into v_n from public.project_photos p join _pd_before_pp b on b.id = p.id
-   where b.h <> md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text);
-  if v_n <> 0 then raise exception '% project_photos rows changed outside the description columns', v_n; end if;
+  if v_n <> (select pp from _pd_counts) then raise exception 'project_photos rows % -> %', (select pp from _pd_counts), v_n; end if;
+  select count(*) into v_n from public.project_photos p
+    left join _pd_before_pp b on b.id = p.id
+   where age(p.xmin) <= 0 and (b.id is null or b.h <> md5((to_jsonb(p) - 'ai_description')::text));
+  if v_n <> 0 then raise exception '% project_photos rows changed outside a stored sentence', v_n; end if;
   if not exists (select 1 from public.photo_ai_batches where kind <> 'probe') then   -- first run only
     select count(*) into v_n from public.project_photos where ai_description is not null or ai_model is not null;
     if v_n <> 0 then raise exception '% project_photos rows already have a description', v_n; end if;
   end if;
 
   select count(*) into v_n from public.companycam_photos;
-  select count(*) into v_b from _pd_before_cc;
-  if v_n <> v_b then raise exception 'companycam_photos rows % -> %', v_b, v_n; end if;
-  -- a July caption (ai_model null) is never touched; a sentence the job stored may only have been rebuilt from its own
-  -- choices (2b; the CHECK, validated again above, holds it to exactly that); no timestamp changes
-  select count(*) into v_n from public.companycam_photos c join _pd_before_cc b on b.id = c.id
-   where b.h <> md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text)
-      or (c.ai_model is null and c.ai_description is distinct from b.ai_description)
-      or c.ai_captioned_at is distinct from b.ai_captioned_at;
-  if v_n <> 0 then raise exception '% companycam_photos rows changed', v_n; end if;
+  if v_n <> (select cc from _pd_counts) then raise exception 'companycam_photos rows % -> %', (select cc from _pd_counts), v_n; end if;
+  -- a July caption (ai_model null) is never written, so it is never in this list; no timestamp changes (ai_captioned_at
+  -- is in the hash)
+  select count(*) into v_n from public.companycam_photos c
+    left join _pd_before_cc b on b.id = c.id
+   where age(c.xmin) <= 0 and (b.id is null or b.h <> md5((to_jsonb(c) - 'ai_description')::text));
+  if v_n <> 0 then raise exception '% companycam_photos rows changed outside a stored sentence', v_n; end if;
 
   select count(*) into v_n from public.photo_ai_gemini_backup;
   select count(*) into v_b from public.companycam_photos where ai_description is not null and ai_model is null;
   if v_n < v_b then raise exception 'Gemini backup holds % rows, expected at least %', v_n, v_b; end if;
 
   select count(*) into v_n from public.photo_ai_vocab;
-  if v_n <> 158 then raise exception 'choice list has % rows, expected 158', v_n; end if;
+  if v_n <> 173 then raise exception 'choice list has % rows, expected 173', v_n; end if;
 
   -- 2b re-made both CHECKs in this run and validated them over every row: each must be there, validated, and hold the
   -- model list, the lists, the sentence and the text rules
@@ -1680,10 +2101,10 @@ begin
 
   foreach f in array array[
     'photo_ai_state(jsonb)', 'photo_ai_state_set(jsonb)', 'photo_ai_claim(jsonb)',
-    'photo_ai_unclaim(jsonb)', 'photo_ai_may_send(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
+    'photo_ai_unclaim(jsonb)', 'photo_ai_probe_open(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)']
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
@@ -1703,283 +2124,7 @@ begin
     end if;
   end loop;
 
-  -- the sentence builder: the same sentence as api/_describe_choices.js buildSentence() for every case written
-  -- out by gen.mjs from the route's own code (every code of every list at least once), and refusals of answers
-  -- that are not one stored answer
-  for v_c, v_x in select v.c, v.x from (values
-    ('{"subject":"house","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a house.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"garage","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a garage.'),
-    ('{"subject":"shed","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a shed or outbuilding.'),
-    ('{"subject":"attic","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of an attic.'),
-    ('{"subject":"interior","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of an interior room.'),
-    ('{"subject":"building_materials","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of building materials.'),
-    ('{"subject":"paperwork","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of paperwork.'),
-    ('{"subject":"screen","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a screen capture.'),
-    ('{"subject":"product_label","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a product label.'),
-    ('{"subject":"sample_board","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a sample board.'),
-    ('{"subject":"vehicle","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a vehicle.'),
-    ('{"subject":"yard","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a yard.'),
-    ('{"subject":"other","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up.'),
-    ('{"subject":"roof","view":"aerial","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a roof.'),
-    ('{"subject":"roof","view":"from_ground","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a roof.'),
-    ('{"subject":"roof","view":"on_roof","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"roof","view":"attic_or_interior","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a roof.'),
-    ('{"subject":"roof","view":"other","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Photo of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"before","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, before work.'),
-    ('{"subject":"roof","view":"close_up","stage":"tear_off","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during tear-off.'),
-    ('{"subject":"roof","view":"close_up","stage":"deck_repair","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during deck repair.'),
-    ('{"subject":"roof","view":"close_up","stage":"underlayment","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during underlayment.'),
-    ('{"subject":"roof","view":"close_up","stage":"install","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during install.'),
-    ('{"subject":"roof","view":"close_up","stage":"finished","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, finished work.'),
-    ('{"subject":"roof","view":"close_up","stage":"inspection","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, at inspection.'),
-    ('{"subject":"roof","view":"close_up","stage":"delivery","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, at material delivery.'),
-    ('{"subject":"roof","view":"close_up","stage":"cleanup","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof, during cleanup.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"front","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: at the front.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"back","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: at the back.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"left_side","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: on the left side.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"right_side","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: on the right side.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: near the ridge.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"valley","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: in a valley.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"edge","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: at the roof edge.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"chimney","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: around the chimney.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"whole_roof","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: across the whole roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"crew_working","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: crew at work.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"person_present","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: a person in view.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"wet","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wet surfaces.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"snow","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: snow present.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"not_clear","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["shingles"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: shingles.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ridge"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ridge.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ridge_vent"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ridge vent.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["hip"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: hip.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["valley"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: valley.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["eave"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: eave.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["rake"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: rake edge.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["drip_edge"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: drip edge.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["flashing"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flashing.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["step_flashing"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: step flashing.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["chimney"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: chimney.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["skylight"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: skylight.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["pipe_boot"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: pipe boot.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["roof_vent"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: roof vent.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gutter"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gutter.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["downspout"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: downspout.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gutter_guard"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gutter guard.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["fascia"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: fascia.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["soffit"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: soffit.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["siding"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: siding.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["trim"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: trim.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["wall"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wall.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["window"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: window.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["door"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: door.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["garage_door"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: garage door.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["shutters"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: shutters.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["deck_boards"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: deck boards or sheathing.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["underlayment"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: underlayment.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ice_water_shield"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ice and water shield.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["attic"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: attic.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["rafters"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: rafters.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["insulation"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: insulation.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ceiling"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: ceiling.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["porch_roof"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: porch roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["flat_roof"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flat roof section.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["foundation"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: foundation.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["outdoor_deck"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: outdoor deck.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: asphalt shingles.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["metal"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: metal.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["flat_membrane"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flat roof membrane.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["slate"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: slate.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["tile"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: roof tile.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["wood_shake"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wood shakes.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["brick"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: brick.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["stone"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: stone.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["vinyl"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: vinyl.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["wood"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wood.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["fiber_cement"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: fiber cement.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["stucco"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: stucco.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["aluminum"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: aluminum.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["osb"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: OSB board.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["plywood"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: plywood.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["glass"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: glass.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["sealant"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: sealant or caulk.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["copper"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: copper.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly black.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly grey.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["brown"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly brown.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly tan.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["white"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly white.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["red"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly red.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["blue"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly blue.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["green"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly green.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["missing_shingles"],"equipment":[]}'::jsonb, 'Close-up of a roof: missing shingles.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["lifted_shingles"],"equipment":[]}'::jsonb, 'Close-up of a roof: lifted or creased shingles.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["granule_loss"],"equipment":[]}'::jsonb, 'Close-up of a roof: granule loss.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["hail_marks"],"equipment":[]}'::jsonb, 'Close-up of a roof: hail marks.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Close-up of a roof: wind damage.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["cracked"],"equipment":[]}'::jsonb, 'Close-up of a roof: cracking.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["nail_pops"],"equipment":[]}'::jsonb, 'Close-up of a roof: nail pops.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_nails"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed nails.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["loose_flashing"],"equipment":[]}'::jsonb, 'Close-up of a roof: loose flashing.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["missing_flashing"],"equipment":[]}'::jsonb, 'Close-up of a roof: missing flashing.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["worn_sealant"],"equipment":[]}'::jsonb, 'Close-up of a roof: worn sealant.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["moss_algae"],"equipment":[]}'::jsonb, 'Close-up of a roof: moss or algae.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["rot"],"equipment":[]}'::jsonb, 'Close-up of a roof: rot.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["water_stain"],"equipment":[]}'::jsonb, 'Close-up of a roof: water stains.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["soft_decking"],"equipment":[]}'::jsonb, 'Close-up of a roof: soft decking.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["sagging"],"equipment":[]}'::jsonb, 'Close-up of a roof: sagging.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["hole"],"equipment":[]}'::jsonb, 'Close-up of a roof: a hole.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["rust"],"equipment":[]}'::jsonb, 'Close-up of a roof: rust.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["ice_dam"],"equipment":[]}'::jsonb, 'Close-up of a roof: an ice dam.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["standing_water"],"equipment":[]}'::jsonb, 'Close-up of a roof: standing water.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["debris"],"equipment":[]}'::jsonb, 'Close-up of a roof: debris.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["clogged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a roof: clogged gutter.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged gutter.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_downspout"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged downspout.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_soffit"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged soffit.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_fascia"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged fascia.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_siding"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged siding.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_masonry"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged brick or masonry.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["branches_touching"],"equipment":[]}'::jsonb, 'Close-up of a roof: branches touching the roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["peeling_paint"],"equipment":[]}'::jsonb, 'Close-up of a roof: peeling paint.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["broken_glass"],"equipment":[]}'::jsonb, 'Close-up of a roof: broken glass.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["foggy_glass"],"equipment":[]}'::jsonb, 'Close-up of a roof: foggy window glass.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_window_frame"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged window frame.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_underlayment"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed underlayment.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_wiring"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed wiring.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["tarp_on_roof"],"equipment":[]}'::jsonb, 'Close-up of a roof: a tarp on the roof.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["none_seen"],"equipment":[]}'::jsonb, 'Close-up of a roof: no damage seen.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["ladder"]}'::jsonb, 'Close-up of a roof: with a ladder.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["dumpster"]}'::jsonb, 'Close-up of a roof: with a dumpster.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["tarp"]}'::jsonb, 'Close-up of a roof: with a tarp.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["harness"]}'::jsonb, 'Close-up of a roof: with a safety harness.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["truck"]}'::jsonb, 'Close-up of a roof: with a truck.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["trailer"]}'::jsonb, 'Close-up of a roof: with a trailer.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["lift"]}'::jsonb, 'Close-up of a roof: with a lift.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["roof_jacks"]}'::jsonb, 'Close-up of a roof: with roof jacks.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["scaffold"]}'::jsonb, 'Close-up of a roof: with scaffolding.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["tools"]}'::jsonb, 'Close-up of a roof: with tools.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["none"]}'::jsonb, 'Close-up of a roof.'),
-    ('{"subject":"other","view":"other","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Photo.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: near the ridge.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"valley","people":"none","weather":"dry","parts":["valley","flashing"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: valley and flashing in a valley.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"chimney","people":"none","weather":"dry","parts":["chimney"],"materials":[],"colours":[],"conditions":["none_seen"],"equipment":[]}'::jsonb, 'Close-up of a roof: no damage seen; chimney around the chimney.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":["black","grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: mostly black and grey.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle","metal"],"colours":["brown"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: asphalt shingles and metal in brown.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["brick","vinyl"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: brick and vinyl.'),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"crew_working","weather":"snow","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["ladder","dumpster","tarp"]}'::jsonb, 'Close-up of a roof: with a ladder, a dumpster and a tarp; crew at work; snow present.'),
-    ('{"subject":"screen","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":["rake","chimney","shutters","deck_boards"],"materials":["tile"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a screen capture, during deck repair: rake edge, chimney, shutters and deck boards or sheathing across the whole roof; roof tile.'),
-    ('{"subject":"sample_board","view":"aerial","stage":"cleanup","where":"ridge","people":"none","weather":"dry","parts":[],"materials":["plywood"],"colours":["black"],"conditions":["wind_damage","loose_flashing","broken_glass"],"equipment":[]}'::jsonb, 'Aerial view of a sample board, during cleanup: wind damage, loose flashing and broken glass near the ridge; black plywood.'),
-    ('{"subject":"sample_board","view":"aerial","stage":"inspection","where":"edge","people":"none","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":["water_stain","exposed_wiring"],"equipment":[]}'::jsonb, 'Aerial view of a sample board, at inspection: water stains and exposed wiring at the roof edge; mostly black.'),
-    ('{"subject":"house","view":"aerial","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["siding","door","rafters","foundation"],"materials":["plywood"],"colours":["black"],"conditions":["exposed_wiring"],"equipment":[]}'::jsonb, 'Aerial view of a house, before work: exposed wiring across the whole roof; siding, door, rafters and foundation; black plywood; crew at work.'),
-    ('{"subject":"yard","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["foundation"],"materials":[],"colours":["black"],"conditions":["sagging","rust"],"equipment":[]}'::jsonb, 'Inside view of a yard, before work: sagging and rust across the whole roof; foundation; mostly black; crew at work.'),
-    ('{"subject":"yard","view":"aerial","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["flashing","ceiling"],"materials":[],"colours":["black"],"conditions":["granule_loss","damaged_siding","tarp_on_roof"],"equipment":[]}'::jsonb, 'Aerial view of a yard, at inspection: granule loss, damaged siding and a tarp on the roof near the ridge; flashing and ceiling; mostly black; a person in view.'),
-    ('{"subject":"building_materials","view":"on_roof","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["rake","gutter_guard","siding","wall"],"materials":[],"colours":["black"],"conditions":["lifted_shingles"],"equipment":[]}'::jsonb, 'Rooftop view of building materials, during install: lifted or creased shingles across the whole roof; rake edge, gutter guard, siding and wall; mostly black; crew at work.'),
-    ('{"subject":"house","view":"aerial","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["drip_edge","flashing"],"materials":["aluminum"],"colours":["black"],"conditions":["worn_sealant","damaged_soffit","damaged_window_frame"],"equipment":[]}'::jsonb, 'Aerial view of a house, before work: worn sealant, damaged soffit and damaged window frame on the left side; drip edge and flashing; black aluminum; a person in view.'),
-    ('{"subject":"building_materials","view":"aerial","stage":"cleanup","where":"whole_roof","people":"none","weather":"dry","parts":["chimney","gutter_guard","outdoor_deck"],"materials":["aluminum"],"colours":[],"conditions":["broken_glass"],"equipment":[]}'::jsonb, 'Aerial view of building materials, during cleanup: broken glass across the whole roof; chimney, gutter guard and outdoor deck; aluminum.'),
-    ('{"subject":"garage","view":"aerial","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["hip"],"materials":[],"colours":["black"],"conditions":["foggy_glass"],"equipment":[]}'::jsonb, 'Aerial view of a garage, before work: foggy window glass on the left side; hip; mostly black; a person in view.'),
-    ('{"subject":"screen","view":"on_roof","stage":"deck_repair","where":"edge","people":"person_present","weather":"dry","parts":["shingles","step_flashing","insulation"],"materials":["brick","plywood"],"colours":["black"],"conditions":["worn_sealant","soft_decking","damaged_masonry"],"equipment":[]}'::jsonb, 'Rooftop view of a screen capture, during deck repair: worn sealant, soft decking and damaged brick or masonry at the roof edge; shingles, step flashing and insulation; brick and plywood in black; a person in view.'),
-    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["shingles","drip_edge","fascia","ice_water_shield"],"materials":[],"colours":["black"],"conditions":["missing_shingles","sagging","branches_touching","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: missing shingles, sagging, branches touching the roof and foggy window glass at the roof edge; shingles, drip edge, fascia and ice and water shield; mostly black; crew at work.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"front","people":"none","weather":"dry","parts":["gutter_guard","window","garage_door"],"materials":[],"colours":[],"conditions":["loose_flashing","damaged_gutter","exposed_underlayment","tarp_on_roof"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: loose flashing, damaged gutter, exposed underlayment and a tarp on the roof at the front; gutter guard, window and garage door.'),
-    ('{"subject":"yard","view":"aerial","stage":"deck_repair","where":"left_side","people":"person_present","weather":"dry","parts":["step_flashing","fascia","trim","attic"],"materials":["plywood"],"colours":[],"conditions":["debris","damaged_soffit"],"equipment":[]}'::jsonb, 'Aerial view of a yard, during deck repair: debris and damaged soffit on the left side; step flashing, fascia, trim and attic; plywood; a person in view.'),
-    ('{"subject":"screen","view":"attic_or_interior","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["ridge","door","flat_roof"],"materials":["tile","sealant"],"colours":["black"],"conditions":["damaged_gutter","damaged_fascia"],"equipment":[]}'::jsonb, 'Inside view of a screen capture, during install: damaged gutter and damaged fascia across the whole roof; ridge, door and flat roof section; roof tile and sealant or caulk in black.'),
-    ('{"subject":"yard","view":"aerial","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["flat_membrane"],"colours":[],"conditions":["nail_pops","loose_flashing","worn_sealant","damaged_masonry"],"equipment":[]}'::jsonb, 'Aerial view of a yard, during deck repair: nail pops, loose flashing, worn sealant and damaged brick or masonry on the left side; flat roof membrane.'),
-    ('{"subject":"screen","view":"aerial","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["chimney","underlayment"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, before work: chimney and underlayment near the ridge.'),
-    ('{"subject":"screen","view":"aerial","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["valley"],"materials":["flat_membrane","tile"],"colours":["black"],"conditions":["rust","ice_dam","foggy_glass"],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, during cleanup: rust, an ice dam and foggy window glass at the front; valley; flat roof membrane and roof tile in black.'),
-    ('{"subject":"building_materials","view":"attic_or_interior","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["deck_boards"],"materials":[],"colours":["black"],"conditions":["missing_shingles","lifted_shingles"],"equipment":[]}'::jsonb, 'Inside view of building materials, during install: missing shingles and lifted or creased shingles across the whole roof; deck boards or sheathing; mostly black; a person in view.'),
-    ('{"subject":"building_materials","view":"on_roof","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["eave","rafters","porch_roof"],"materials":[],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of building materials, at inspection: eave, rafters and porch roof near the ridge; mostly black; a person in view.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["underlayment"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a house, during install: underlayment across the whole roof; crew at work.'),
-    ('{"subject":"yard","view":"aerial","stage":"before","where":"edge","people":"none","weather":"dry","parts":["step_flashing","insulation"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a yard, before work: step flashing and insulation at the roof edge.'),
-    ('{"subject":"attic","view":"on_roof","stage":"install","where":"front","people":"none","weather":"dry","parts":["hip","rafters","insulation"],"materials":["asphalt_shingle"],"colours":["black"],"conditions":["peeling_paint","damaged_window_frame"],"equipment":[]}'::jsonb, 'Rooftop view of an attic, during install: peeling paint and damaged window frame at the front; hip, rafters and insulation; black asphalt shingles.'),
-    ('{"subject":"yard","view":"attic_or_interior","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["foundation"],"materials":["asphalt_shingle"],"colours":[],"conditions":["missing_flashing","damaged_siding","exposed_underlayment"],"equipment":[]}'::jsonb, 'Inside view of a yard, during deck repair: missing flashing, damaged siding and exposed underlayment at the roof edge; foundation; asphalt shingles.'),
-    ('{"subject":"yard","view":"aerial","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["ridge_vent"],"materials":[],"colours":["black"],"conditions":["wind_damage","debris","branches_touching","damaged_window_frame"],"equipment":[]}'::jsonb, 'Aerial view of a yard, during install: wind damage, debris, branches touching the roof and damaged window frame at the roof edge; ridge vent; mostly black; crew at work.'),
-    ('{"subject":"yard","view":"on_roof","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":["hail_marks","clogged_gutter"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during cleanup: hail marks and clogged gutter on the left side; mostly black; a person in view.'),
-    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["rafters","foundation"],"materials":["asphalt_shingle","plywood"],"colours":["black"],"conditions":["granule_loss","nail_pops","loose_flashing","rot"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: granule loss, nail pops, loose flashing and rot at the front; rafters and foundation; asphalt shingles and plywood in black.'),
-    ('{"subject":"sample_board","view":"on_roof","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":["hip","shutters","ceiling"],"materials":[],"colours":["black"],"conditions":["granule_loss","damaged_soffit","broken_glass"],"equipment":[]}'::jsonb, 'Rooftop view of a sample board, during deck repair: granule loss, damaged soffit and broken glass on the left side; hip, shutters and ceiling; mostly black.'),
-    ('{"subject":"house","view":"on_roof","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["ridge_vent","shutters","deck_boards"],"materials":["asphalt_shingle","brick"],"colours":[],"conditions":["loose_flashing","damaged_downspout","damaged_siding"],"equipment":[]}'::jsonb, 'Rooftop view of a house, during install: loose flashing, damaged downspout and damaged siding at the roof edge; ridge vent, shutters and deck boards or sheathing; asphalt shingles and brick; crew at work.'),
-    ('{"subject":"screen","view":"aerial","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["fascia"],"materials":["brick","vinyl"],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, during cleanup: fascia on the left side; brick and vinyl in black; crew at work.'),
-    ('{"subject":"house","view":"on_roof","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["flashing","attic"],"materials":["tile","aluminum"],"colours":[],"conditions":["lifted_shingles","missing_flashing","sagging"],"equipment":[]}'::jsonb, 'Rooftop view of a house, during install: lifted or creased shingles, missing flashing and sagging at the front; flashing and attic; roof tile and aluminum; a person in view.'),
-    ('{"subject":"building_materials","view":"on_roof","stage":"install","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["brick"],"colours":["black"],"conditions":["lifted_shingles","hail_marks"],"equipment":[]}'::jsonb, 'Rooftop view of building materials, during install: lifted or creased shingles and hail marks on the left side; black brick.'),
-    ('{"subject":"screen","view":"aerial","stage":"cleanup","where":"ridge","people":"person_present","weather":"dry","parts":["ridge_vent","ice_water_shield"],"materials":["plywood"],"colours":["black"],"conditions":["rot","sagging","damaged_masonry"],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, during cleanup: rot, sagging and damaged brick or masonry near the ridge; ridge vent and ice and water shield; black plywood; a person in view.'),
-    ('{"subject":"attic","view":"on_roof","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":["downspout","porch_roof"],"materials":["flat_membrane","sealant"],"colours":["black"],"conditions":["nail_pops","standing_water"],"equipment":[]}'::jsonb, 'Rooftop view of an attic, during cleanup: nail pops and standing water on the left side; downspout and porch roof; flat roof membrane and sealant or caulk in black; a person in view.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"inspection","where":"whole_roof","people":"crew_working","weather":"dry","parts":["skylight","pipe_boot","gutter_guard"],"materials":["vinyl","fiber_cement"],"colours":["black"],"conditions":["loose_flashing","hole"],"equipment":[]}'::jsonb, 'Inside view of a sample board, at inspection: loose flashing and a hole across the whole roof; skylight, pipe boot and gutter guard; vinyl and fiber cement in black; crew at work.'),
-    ('{"subject":"attic","view":"aerial","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["downspout","soffit","attic","flat_roof"],"materials":["flat_membrane"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of an attic, before work: downspout, soffit, attic and flat roof section across the whole roof; flat roof membrane; crew at work.'),
-    ('{"subject":"yard","view":"aerial","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["siding","door","outdoor_deck"],"materials":["aluminum","sealant"],"colours":[],"conditions":["granule_loss","water_stain","damaged_siding","exposed_underlayment"],"equipment":[]}'::jsonb, 'Aerial view of a yard, during cleanup: granule loss, water stains, damaged siding and exposed underlayment on the left side; siding, door and outdoor deck; aluminum and sealant or caulk; crew at work.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["pipe_boot","soffit","ceiling"],"materials":[],"colours":["black"],"conditions":["exposed_wiring"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: exposed wiring on the left side; pipe boot, soffit and ceiling; mostly black.'),
-    ('{"subject":"building_materials","view":"on_roof","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":[],"materials":["brick","plywood"],"colours":[],"conditions":["lifted_shingles","clogged_gutter","damaged_soffit","damaged_masonry"],"equipment":[]}'::jsonb, 'Rooftop view of building materials, before work: lifted or creased shingles, clogged gutter, damaged soffit and damaged brick or masonry on the left side; brick and plywood; crew at work.'),
-    ('{"subject":"yard","view":"aerial","stage":"before","where":"whole_roof","people":"none","weather":"dry","parts":["flashing","step_flashing","shutters"],"materials":["asphalt_shingle"],"colours":["black"],"conditions":["missing_shingles","tarp_on_roof"],"equipment":[]}'::jsonb, 'Aerial view of a yard, before work: missing shingles and a tarp on the roof across the whole roof; flashing, step flashing and shutters; black asphalt shingles.'),
-    ('{"subject":"building_materials","view":"on_roof","stage":"inspection","where":"whole_roof","people":"person_present","weather":"dry","parts":["skylight","pipe_boot","trim","outdoor_deck"],"materials":[],"colours":[],"conditions":["water_stain","debris","peeling_paint","broken_glass"],"equipment":[]}'::jsonb, 'Rooftop view of building materials, at inspection: water stains, debris, peeling paint and broken glass across the whole roof; skylight, pipe boot, trim and outdoor deck; a person in view.'),
-    ('{"subject":"garage","view":"on_roof","stage":"deck_repair","where":"ridge","people":"none","weather":"dry","parts":["deck_boards"],"materials":["tile","plywood"],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during deck repair: deck boards or sheathing near the ridge; roof tile and plywood in black.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"inspection","where":"left_side","people":"person_present","weather":"dry","parts":["shingles","gutter_guard","trim","door"],"materials":["sealant"],"colours":[],"conditions":["ice_dam","damaged_gutter","broken_glass"],"equipment":[]}'::jsonb, 'Inside view of a house, at inspection: an ice dam, damaged gutter and broken glass on the left side; shingles, gutter guard, trim and door; sealant or caulk; a person in view.'),
-    ('{"subject":"attic","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":["asphalt_shingle","flat_membrane"],"colours":[],"conditions":["lifted_shingles","nail_pops","damaged_fascia","exposed_underlayment"],"equipment":[]}'::jsonb, 'Inside view of an attic, during deck repair: lifted or creased shingles, nail pops, damaged fascia and exposed underlayment across the whole roof; asphalt shingles and flat roof membrane; crew at work.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"edge","people":"crew_working","weather":"dry","parts":["wall"],"materials":[],"colours":[],"conditions":["hail_marks","debris","damaged_downspout"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: hail marks, debris and damaged downspout at the roof edge; wall; crew at work.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":[],"materials":["plywood"],"colours":["black"],"conditions":["lifted_shingles","moss_algae","water_stain"],"equipment":[]}'::jsonb, 'Inside view of a house, during deck repair: lifted or creased shingles, moss or algae and water stains across the whole roof; black plywood.'),
-    ('{"subject":"attic","view":"on_roof","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["hip"],"materials":["fiber_cement","plywood"],"colours":[],"conditions":["soft_decking","damaged_window_frame"],"equipment":[]}'::jsonb, 'Rooftop view of an attic, during install: soft decking and damaged window frame across the whole roof; hip; fiber cement and plywood.'),
-    ('{"subject":"garage","view":"aerial","stage":"cleanup","where":"edge","people":"person_present","weather":"dry","parts":["drip_edge","insulation"],"materials":["brick","vinyl"],"colours":["black"],"conditions":["worn_sealant"],"equipment":[]}'::jsonb, 'Aerial view of a garage, during cleanup: worn sealant at the roof edge; drip edge and insulation; brick and vinyl in black; a person in view.'),
-    ('{"subject":"yard","view":"aerial","stage":"install","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle","tile"],"colours":["black"],"conditions":["granule_loss","rust","damaged_soffit","damaged_window_frame"],"equipment":[]}'::jsonb, 'Aerial view of a yard, during install: granule loss, rust, damaged soffit and damaged window frame at the front; asphalt shingles and roof tile in black; a person in view.'),
-    ('{"subject":"attic","view":"aerial","stage":"before","where":"whole_roof","people":"person_present","weather":"dry","parts":["hip","flashing","downspout"],"materials":[],"colours":["black"],"conditions":["missing_shingles","branches_touching"],"equipment":[]}'::jsonb, 'Aerial view of an attic, before work: missing shingles and branches touching the roof across the whole roof; hip, flashing and downspout; mostly black; a person in view.'),
-    ('{"subject":"building_materials","view":"aerial","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["rafters"],"materials":["flat_membrane","fiber_cement"],"colours":["black"],"conditions":["lifted_shingles","hail_marks","damaged_masonry","foggy_glass"],"equipment":[]}'::jsonb, 'Aerial view of building materials, before work: lifted or creased shingles, hail marks, damaged brick or masonry and foggy window glass on the left side; rafters; flat roof membrane and fiber cement in black; crew at work.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["skylight","downspout","deck_boards","outdoor_deck"],"materials":[],"colours":["black"],"conditions":["wind_damage","exposed_nails"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: wind damage and exposed nails near the ridge; skylight, downspout, deck boards or sheathing and outdoor deck; mostly black.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"cleanup","where":"whole_roof","people":"person_present","weather":"dry","parts":["flat_roof"],"materials":["fiber_cement"],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a sample board, during cleanup: flat roof section across the whole roof; black fiber cement; a person in view.'),
-    ('{"subject":"screen","view":"on_roof","stage":"deck_repair","where":"front","people":"none","weather":"dry","parts":["step_flashing","trim","attic","ceiling"],"materials":[],"colours":["black"],"conditions":["lifted_shingles"],"equipment":["ladder"]}'::jsonb, 'Rooftop view of a screen capture, during deck repair: lifted or creased shingles at the front; step flashing, trim, attic and ceiling; mostly black; with a ladder.'),
-    ('{"subject":"house","view":"aerial","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":["siding","trim"],"materials":["flat_membrane"],"colours":[],"conditions":["granule_loss","worn_sealant","standing_water"],"equipment":[]}'::jsonb, 'Aerial view of a house, during cleanup: granule loss, worn sealant and standing water at the front; siding and trim; flat roof membrane; a person in view.'),
-    ('{"subject":"sample_board","view":"on_roof","stage":"deck_repair","where":"front","people":"crew_working","weather":"dry","parts":["ridge"],"materials":[],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a sample board, during deck repair: ridge at the front; mostly black; crew at work.'),
-    ('{"subject":"sample_board","view":"aerial","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle","brick"],"colours":[],"conditions":["wind_damage","moss_algae","damaged_fascia","foggy_glass"],"equipment":[]}'::jsonb, 'Aerial view of a sample board, during cleanup: wind damage, moss or algae, damaged fascia and foggy window glass at the front; asphalt shingles and brick; a person in view.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"front","people":"none","weather":"dry","parts":["roof_vent","underlayment","porch_roof"],"materials":[],"colours":[],"conditions":["loose_flashing","rot"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: loose flashing and rot at the front; roof vent, underlayment and porch roof.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"none","weather":"dry","parts":["pipe_boot","soffit","deck_boards"],"materials":["sealant"],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: pipe boot, soffit and deck boards or sheathing at the front; black sealant or caulk.'),
-    ('{"subject":"house","view":"aerial","stage":"inspection","where":"front","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["rot","damaged_gutter"],"equipment":[]}'::jsonb, 'Aerial view of a house, at inspection: rot and damaged gutter at the front.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["downspout","siding","foundation"],"materials":[],"colours":[],"conditions":["missing_shingles","wind_damage","water_stain","tarp_on_roof"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: missing shingles, wind damage, water stains and a tarp on the roof near the ridge; downspout, siding and foundation.'),
-    ('{"subject":"yard","view":"attic_or_interior","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["attic","insulation"],"materials":["asphalt_shingle","flat_membrane"],"colours":[],"conditions":["exposed_nails"],"equipment":[]}'::jsonb, 'Inside view of a yard, at inspection: exposed nails at the front; attic and insulation; asphalt shingles and flat roof membrane; a person in view.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["gutter_guard","ice_water_shield"],"materials":["aluminum","sealant"],"colours":["black"],"conditions":["rot","soft_decking"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: rot and soft decking on the left side; gutter guard and ice and water shield; aluminum and sealant or caulk in black; crew at work.'),
-    ('{"subject":"sample_board","view":"aerial","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["ice_water_shield"],"materials":[],"colours":[],"conditions":["cracked","moss_algae","soft_decking"],"equipment":[]}'::jsonb, 'Aerial view of a sample board, during cleanup: cracking, moss or algae and soft decking at the roof edge; ice and water shield; crew at work.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle"],"colours":["black"],"conditions":["water_stain","debris"],"equipment":[]}'::jsonb, 'Inside view of a garage, before work: water stains and debris on the left side; black asphalt shingles; a person in view.'),
-    ('{"subject":"yard","view":"aerial","stage":"cleanup","where":"whole_roof","people":"crew_working","weather":"dry","parts":["chimney","roof_vent","siding","ice_water_shield"],"materials":["fiber_cement","plywood"],"colours":[],"conditions":["moss_algae","damaged_fascia","damaged_siding"],"equipment":[]}'::jsonb, 'Aerial view of a yard, during cleanup: moss or algae, damaged fascia and damaged siding across the whole roof; chimney, roof vent, siding and ice and water shield; fiber cement and plywood; crew at work.'),
-    ('{"subject":"building_materials","view":"aerial","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["ridge","wall"],"materials":["flat_membrane","tile"],"colours":["black"],"conditions":["lifted_shingles","loose_flashing"],"equipment":[]}'::jsonb, 'Aerial view of building materials, during install: lifted or creased shingles and loose flashing across the whole roof; ridge and wall; flat roof membrane and roof tile in black.'),
-    ('{"subject":"garage","view":"on_roof","stage":"install","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle"],"colours":["black"],"conditions":["exposed_nails","damaged_gutter","damaged_siding","broken_glass"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during install: exposed nails, damaged gutter, damaged siding and broken glass at the roof edge; black asphalt shingles; a person in view.'),
-    ('{"subject":"house","view":"aerial","stage":"before","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["vinyl","aluminum"],"colours":[],"conditions":["loose_flashing","hole"],"equipment":[]}'::jsonb, 'Aerial view of a house, before work: loose flashing and a hole at the roof edge; vinyl and aluminum; a person in view.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["flashing","step_flashing","soffit","outdoor_deck"],"materials":[],"colours":["black"],"conditions":["damaged_siding","tarp_on_roof"],"equipment":[]}'::jsonb, 'Inside view of a house, during install: damaged siding and a tarp on the roof at the front; flashing, step flashing, soffit and outdoor deck; mostly black; crew at work.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["ridge","valley","shutters","flat_roof"],"materials":[],"colours":["black"],"conditions":["hail_marks","wind_damage","damaged_soffit"],"equipment":[]}'::jsonb, 'Inside view of a garage, at inspection: hail marks, wind damage and damaged soffit at the front; ridge, valley, shutters and flat roof section; mostly black; a person in view.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["ceiling","foundation"],"materials":["flat_membrane","vinyl"],"colours":["black"],"conditions":["water_stain","sagging","clogged_gutter"],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: water stains, sagging and clogged gutter at the front; ceiling and foundation; flat roof membrane and vinyl in black; a person in view.'),
-    ('{"subject":"attic","view":"aerial","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["roof_vent","flat_roof"],"materials":["asphalt_shingle","aluminum"],"colours":[],"conditions":["granule_loss","hole","damaged_window_frame"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during install: granule loss, a hole and damaged window frame at the front; roof vent and flat roof section; asphalt shingles and aluminum; crew at work.'),
-    ('{"subject":"garage","view":"aerial","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["rake","step_flashing","fascia","flat_roof"],"materials":[],"colours":["black"],"conditions":["hole"],"equipment":[]}'::jsonb, 'Aerial view of a garage, during install: a hole across the whole roof; rake edge, step flashing, fascia and flat roof section; mostly black.'),
-    ('{"subject":"yard","view":"aerial","stage":"deck_repair","where":"ridge","people":"person_present","weather":"dry","parts":[],"materials":["tile"],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a yard, during deck repair: near the ridge; black roof tile; a person in view.'),
-    ('{"subject":"yard","view":"on_roof","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["rake","attic"],"materials":["tile"],"colours":["black"],"conditions":["worn_sealant"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, before work: worn sealant on the left side; rake edge and attic; black roof tile.'),
-    ('{"subject":"garage","view":"aerial","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["trim"],"materials":[],"colours":["black"],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a garage, during deck repair: trim at the roof edge; mostly black.'),
-    ('{"subject":"sample_board","view":"on_roof","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":["nail_pops","moss_algae","tarp_on_roof"],"equipment":[]}'::jsonb, 'Rooftop view of a sample board, during deck repair: nail pops, moss or algae and a tarp on the roof across the whole roof; mostly black; crew at work.'),
-    ('{"subject":"house","view":"aerial","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["roof_vent"],"materials":["brick","fiber_cement"],"colours":["black"],"conditions":["broken_glass"],"equipment":[]}'::jsonb, 'Aerial view of a house, during install: broken glass across the whole roof; roof vent; brick and fiber cement in black; a person in view.'),
-    ('{"subject":"attic","view":"attic_or_interior","stage":"deck_repair","where":"ridge","people":"crew_working","weather":"dry","parts":["rake"],"materials":[],"colours":["black"],"conditions":["granule_loss","hail_marks","damaged_gutter","peeling_paint"],"equipment":[]}'::jsonb, 'Inside view of an attic, during deck repair: granule loss, hail marks, damaged gutter and peeling paint near the ridge; rake edge; mostly black; crew at work.')
-  ) as v(c, x) loop
-    if public.photo_ai_sentence(v_c) is distinct from v_x then
-      raise exception 'the sentence built here differs from the route''s for %: % / %', v_c, public.photo_ai_sentence(v_c), v_x;
-    end if;
-  end loop;
-  for v_c in select v.c from (values
-    ('{"subject":"roof","view":"street_view","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"Close_Up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["ridge","shingles"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","shingles"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge","ridge_vent","hip","valley"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","none_seen"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":["ladder","none"]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[],"note":"a sign reads hello"}'::jsonb),
-    ('{"subject":["roof"],"view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":"shingles","materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles",null],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":[1],"materials":["asphalt_shingle"],"colours":["brown"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('{"subject":"roof","view":"close_up","stage":"other","where":"ridge","people":"none","weather":"dry","parts":["shingles","ridge"],"materials":["asphalt_shingle"],"colours":["brown","Smith"],"conditions":["missing_shingles","granule_loss"],"equipment":[]}'::jsonb),
-    ('[]'::jsonb),
-    ('null'::jsonb)
-  ) as v(c) loop
-    if public.photo_ai_choices_ok(v_c) or public.photo_ai_sentence(v_c) is not null then
-      raise exception 'an answer that is not one stored answer passed: %', v_c;
-    end if;
-  end loop;
+  -- (the sentence builder was checked before the lock, right after 2a)
 
   foreach t in array array['photo_ai_state', 'photo_ai_batches', 'photo_ai_queue', 'photo_ai_gemini_backup', 'photo_ai_work'] loop
     if has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select')

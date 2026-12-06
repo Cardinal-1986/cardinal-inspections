@@ -51,7 +51,8 @@ test('dry-run file: every check passes and nothing is left behind', async () => 
 test('app sessions (anon, authenticated) can call none of the job functions and read none of the job tables', async () => {
   const { db } = await ready();
   for (const role of ['anon', 'authenticated']) {
-    for (const fn of ['photo_ai_state', 'photo_ai_claim', 'photo_ai_batch_collect', 'photo_ai_state_set', 'photo_ai_tick', 'photo_ai_may_send']) {
+    for (const fn of ['photo_ai_state', 'photo_ai_claim', 'photo_ai_batch_collect', 'photo_ai_state_set', 'photo_ai_tick',
+                      'photo_ai_probe_open', 'photo_ai_probe_log', 'photo_ai_batch_dl_failed']) {
       await assert.rejects(rpcAs(db, role, fn, {}), /permission denied/, role + ' ' + fn);
     }
     // the internal helpers: not callable from the app
@@ -207,7 +208,7 @@ test('soft failures: no try used, a wait of 15 minutes doubling to 2 hours, the 
   assert.equal((await db.query(`select last_rule from public.photo_ai_queue where photo_id = $1`, [it.id])).rows[0].last_rule, 'image host error');
 });
 
-test('state_set only from the expected mode, and "advance" reads auto_continue at that moment; may_send checks mode and money', async () => {
+test('state_set only from the expected mode, and "advance" reads auto_continue at that moment; probe_open checks mode and money and books the call', async () => {
   const { db } = await ready({ cc: 2, pp: 0 });
   const st = async () => (await db.query(`select mode, resume_mode, reason from public.photo_ai_state`)).rows[0];
   const r1 = await svc(db, 'photo_ai_state_set', { expect_mode: 'pilot', mode: 'paused', reason: 'x' });
@@ -223,15 +224,40 @@ test('state_set only from the expected mode, and "advance" reads auto_continue a
   const bad = await svc(db, 'photo_ai_state_set', { advance_to: 'off' });
   assert.equal(bad.ok, false);
 
-  assert.equal((await svc(db, 'photo_ai_may_send', { expect_mode: 'run', need_usd: 0.001 })).ok, true);
-  assert.equal((await svc(db, 'photo_ai_may_send', { expect_mode: 'pilot', need_usd: 0.001 })).error, 'mode');
-  assert.equal((await svc(db, 'photo_ai_may_send', { expect_mode: 'run', need_usd: 1000 })).error, 'cap');
+  const probe = p => svc(db, 'photo_ai_probe_open', Object.assign({ model: 'claude-haiku-5-5', reserved_usd: 0.001 }, p));
+  const held = async () => Number((await svc(db, 'photo_ai_state', {})).reserved_usd);
+  const p1 = await probe({ expect_mode: 'run', need_usd: 0.002 });
+  assert.equal(p1.ok, true);
+  assert.ok(p1.ledger_id > 0);
+  assert.equal(await held(), 0.001, 'the booked call is held toward the cap until it is settled');
+  assert.equal((await probe({ expect_mode: 'pilot', need_usd: 0.001 })).error, 'mode');
+  assert.equal((await probe({ expect_mode: 'run', need_usd: 1000 })).error, 'cap');
+  assert.equal((await probe({ expect_mode: 'run', model: 'not-a-model' })).error, 'bad model');
+  assert.equal((await probe({ expect_mode: 'run', reserved_usd: 0 })).error, 'bad reserve');
+  // settled: answered at its measured cost; refused outright at nothing; no clear answer at its worst case
+  const p2 = await probe({ expect_mode: 'run' }), p3 = await probe({ expect_mode: 'run' });
+  await svc(db, 'photo_ai_probe_log', { ledger_id: p1.ledger_id, outcome: 'answered', ok: true, cost_usd: 0.0002, model: 'claude-haiku-5-5' });
+  await svc(db, 'photo_ai_probe_log', { ledger_id: p2.ledger_id, outcome: 'refused', ok: false });
+  await svc(db, 'photo_ai_probe_log', { ledger_id: p3.ledger_id, outcome: 'no clear answer', ok: false });
+  const rows = (await db.query(`select id, status, cost_usd::float8 c from public.photo_ai_batches where kind = 'probe' order by id`)).rows;
+  assert.deepEqual(rows.map(r => [r.status, r.c]), [['collected', 0.0002], ['failed', 0], ['failed', 0.001]]);
+  assert.equal(await held(), 0);
+  assert.equal((await db.query(`select probe_ok from public.photo_ai_state`)).rows[0].probe_ok, true);
+  // a pass that died after booking a call: the next pass's lease books its worst case; a late log keeps it
+  const p4 = await probe({ expect_mode: 'run' });
+  await svc(db, 'photo_ai_tick', { action: 'begin', seconds: 75 });
+  assert.deepEqual((await db.query(`select status, cost_usd::float8 c from public.photo_ai_batches where id = $1`, [p4.ledger_id])).rows[0],
+                   { status: 'failed', c: 0.001 });
+  assert.equal((await svc(db, 'photo_ai_probe_log', { ledger_id: p4.ledger_id, outcome: 'answered', ok: true, cost_usd: 0.0002 })).settled, false);
+  assert.equal((await db.query(`select cost_usd::float8 c from public.photo_ai_batches where id = $1`, [p4.ledger_id])).rows[0].c, 0.001);
+  assert.equal((await svc(db, 'photo_ai_batch_list', {})).open.length, 0, 'a test call is never listed as a batch');
+  await db.query(`update public.photo_ai_state set tick_until = null, tick_token = null`);
   const c = await svc(db, 'photo_ai_claim', { n: 1 });
   const items = c.items.map(x => ({ s: x.source, id: x.id, c: 'k' + x.id, a: 1 }));
   const wrong = await svc(db, 'photo_ai_batch_open', { kind: 'run', model: 'm', expect_mode: 'pilot', reserved_usd: 0.001, items });
   assert.deepEqual([wrong.ok, wrong.error], [false, 'mode']);
   await db.query(`update public.photo_ai_state set mode = 'off'`);
-  assert.equal((await svc(db, 'photo_ai_may_send', { expect_mode: 'off', need_usd: 0 })).error, 'mode');
+  assert.equal((await probe({ expect_mode: 'off', need_usd: 0 })).error, 'mode');
 });
 
 test('the one write path builds the sentence itself, refuses choices outside the lists or a sentence that differs, and writes only the description columns', async () => {
@@ -333,6 +359,15 @@ test('undo: level 1 takes the descriptions back and restores the Gemini captions
     outcomes: f.items.map(i => ({ source: i.source, id: i.id, ok: true, text: C.buildSentence(good), choices: good })) });
   assert.equal((await db.query(`select count(*)::int n from public.companycam_photos where ai_model is not null`)).rows[0].n, 6);
 
+  // the batch is still at Anthropic (collected, not deleted there yet): undo_descriptions refuses and names it (round 9:
+  // the same guard as undo_remove), changes nothing, and goes through once it is deleted (the paused job's next pass)
+  await assert.rejects(execNotices(db, sqlFile('photo_describe_undo_descriptions.sql')),
+    e => /batches still at Anthropic, not deleted there yet: msgbatch_test[0-9]+ \(ledger [0-9]+, collected\)/.test(e.message));
+  await db.exec('rollback');   // the file's own transaction stopped at the refusal
+  assert.equal((await db.query(`select count(*)::int n from public.companycam_photos where ai_model is not null`)).rows[0].n, 6, 'the refusal changed nothing');
+  assert.equal((await db.query(`select mode from public.photo_ai_state`)).rows[0].mode, 'run');
+  await svc(db, 'photo_ai_batch_deleted', { ledger_id: f.ledger });
+
   const dry = await execNotices(db, sqlFile('photo_describe_undo_descriptions.dryrun.sql'));
   assert.ok(dry.includes('undo_descriptions checks passed'));
   assert.equal((await db.query(`select count(*)::int n from public.companycam_photos where ai_model is not null`)).rows[0].n, 6, 'dry run changed nothing');
@@ -342,15 +377,23 @@ test('undo: level 1 takes the descriptions back and restores the Gemini captions
   const gemAfter = (await db.query(`select id, ai_description, ai_captioned_at from public.companycam_photos where ai_description is not null order by id`)).rows;
   assert.deepEqual(gemAfter, gemBefore, 'the July captions are back exactly');
   assert.equal((await db.query(`select count(*)::int n from public.project_photos where ai_description is not null`)).rows[0].n, 0);
-  assert.equal((await db.query(`select mode from public.photo_ai_state`)).rows[0].mode, 'off');
+  // left paused, never off and never sending: resume starts again with a dry run
+  assert.deepEqual((await db.query(`select mode, resume_mode, probe_ok from public.photo_ai_state`)).rows[0],
+                   { mode: 'paused', resume_mode: 'dry_run', probe_ok: false });
 
-  // the batch is still at Anthropic (collected, not deleted there yet): undo_remove refuses and names it, so its
-  // id is never lost; once deleted (the paused job's next pass does it) it goes through
+  // a job resumed into run after the undo, with a batch in flight: undo_remove refuses for the mode, then for the batch,
+  // so the batch's id is never lost; once it is collected and deleted it goes through
+  await db.query(`update public.photo_ai_state set mode = 'run'`);
+  const g = await inFlight(db, 2);
+  await assert.rejects(execNotices(db, sqlFile('photo_describe_undo_remove.sql')), e => /^the job is in run: run photo_describe_pause\.sql/.test(e.message));
+  await db.exec('rollback');
+  await db.query(`update public.photo_ai_state set mode = 'paused'`);
   await assert.rejects(execNotices(db, sqlFile('photo_describe_undo_remove.sql')),
-    e => /batches still at Anthropic, not deleted there yet: msgbatch_test[0-9]+ \(ledger [0-9]+, collected\)/.test(e.message));
-  await db.exec('rollback');   // the file's own transaction stopped at the refusal
+    e => /batches still at Anthropic, not deleted there yet: msgbatch_test[0-9]+ \(ledger [0-9]+, collecting\)/.test(e.message));
+  await db.exec('rollback');
   assert.equal((await db.query(`select count(*)::int n from public.photo_ai_batches`)).rows[0].n > 0, true, 'nothing was removed');
-  await svc(db, 'photo_ai_batch_deleted', { ledger_id: f.ledger });
+  await svc(db, 'photo_ai_batch_collect', { ledger_id: g.ledger, model: 'claude-haiku-5-5', cost_usd: 0, outcomes: [] });
+  await svc(db, 'photo_ai_batch_deleted', { ledger_id: g.ledger });
   const n2 = await execNotices(db, sqlFile('photo_describe_undo_remove.sql'));
   say('undo level 2:', n2.join(' | '));
   assert.ok(n2.includes('undo_remove checks passed'));

@@ -12,9 +12,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, startIn } from './lib/harness.mjs';
-import { GOOD, GOOD_TEXT, ok } from './lib/fakes.mjs';
+import { GOOD, GOOD_TEXT, ok, fixture } from './lib/fakes.mjs';
 import { WT } from './lib/paths.mjs';
-import { makeDb, seed, sqlFile, execNotices, rpcAs } from './lib/db.mjs';
+import { makeDb, seed, sqlFile, execNotices, rpcAs, addCcCopy } from './lib/db.mjs';
 
 const E = await import(WT + '/api/_describe.js');
 const C = await import(WT + '/api/_describe_choices.js');
@@ -35,7 +35,9 @@ const inBatch = async (w, kind) => {
 
 test('R1. a failed pilot pauses for a NEW pilot: resume tests the change on photos not tried yet, never starts the run', async () => {
   const w = await world({ seed: { cc: 24, pp: 0, gemini: 0 } });
-  await startIn(w, 'pilot', { pilot_n: 6, batch_n: 6 });
+  // one project per photo, so each pilot's spread can fill a pilot of ten - the fewest answers the gate will judge
+  await w.sql(`update public.companycam_photos set project_id = 'q' || id`);
+  await startIn(w, 'pilot', { pilot_n: 10, batch_n: 10 });
   const bad = offList();                                           // a build that does not work: no answer is stored
   w.anthropic.opts.script = Object.fromEntries(w.ids.cc.map(i => ['cc-' + i, [bad, bad]]));
   await w.tick();                                                  // the test call + the pilot batch
@@ -43,14 +45,14 @@ test('R1. a failed pilot pauses for a NEW pilot: resume tests the change on phot
   let S = await w.state();
   say('after the pilot:', S.mode, '| resume_mode', S.resume_mode, '|', S.reason);
   assert.deepEqual([S.mode, S.resume_mode], ['paused', 'pilot']);
-  assert.match(S.reason, /^pilot: only 0 of 6 answers were stored \(most often: malformed\)/);
+  assert.match(S.reason, /^pilot: only 0 of 10 answers were stored \(most often: malformed\)/);
   const first = await inBatch(w, 'pilot');
 
   await resume(w);                                                 // RUNBOOK: adjust the prompt (new build), resume
   assert.equal((await w.state()).mode, 'pilot');
   const t = await w.tick();
   say('the pass after resume:', JSON.stringify({ pilot: t.pilot && { submitted: t.pilot.submitted }, run: t.run }));
-  assert.equal(t.pilot.submitted, 6, 'a new pilot batch');
+  assert.equal(t.pilot.submitted, 10, 'a new pilot batch');
   assert.equal(t.run, undefined, 'no full-run batch');
   const second = await inBatch(w, 'pilot');
   assert.equal(second.filter(id => first.includes(id)).length, 0, 'the new pilot is a new sample, not the old one again');
@@ -110,31 +112,31 @@ test('R1c. a run where most answers pass is not stopped by the pass-rate check',
 // ------------------------------------------------------------------------------------------------ R2
 
 const HTML = Buffer.from('<!doctype html><html><body>Please sign in</body></html>');
-for (const [label, reply, want] of [['403', 403, /^images: 10 of 10 from the CompanyCam image host answered 403;/],
-                                    ['an HTML page (200)', 'html', /^images: 10 of 10 from the CompanyCam image host came back as unsupported image;/]]) {
-  test('R2. the CompanyCam host answers ' + label + ' for every image mid-run: the photos go back unused and the job pauses', async () => {
+// Round 9: the CompanyCam CDN is a borrowed source that ends (cdn_until). It is never judged as a host and never pauses
+// the job: a photo it refuses for good has lost that source. With no other source the photo is 'no source' at once - no
+// call to Anthropic, no cost - and photo_describe_retry_no_source.sql puts it back once its own copy exists.
+for (const [label, reply] of [['403', 403], ['an HTML page (200)', 'html']]) {
+  test('R2. the CompanyCam CDN answers ' + label + ' for every image mid-run: never a pause; the photos are no source until their own copies exist', async () => {
     const w = await world({ seed: { cc: 40, pp: 0, gemini: 0 } });
     await startIn(w, 'run', { batch_n: 10, probe_ok: true });
     const a = await w.tick();
     assert.equal(a.run.submitted, 10);
-    const saved = new Map(w.cdn);
     for (const k of [...w.cdn.keys()]) w.cdn.set(k, reply === 'html' ? HTML : reply);
+    const sentBefore = w.anthropic.sentPerPhoto.size;
     const t = await w.tick();
     const S = await w.state();
-    say('pass:', JSON.stringify(t.run), '|', S.reason);
-    assert.equal(t.run.stopped, 'image host');
-    assert.deepEqual([S.mode, S.resume_mode], ['paused', 'run']);
-    assert.match(S.reason, want);
-    assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where status = 'gave_up' or (status <> 'done' and attempts > 0)`), 0,
-      'no photo used a try or was given up');
-    const cdnAsked = w.fetch.counts.cdn;
-    for (let i = 0; i < 3; i++) await w.tick();
-    assert.equal(w.fetch.counts.cdn, cdnAsked, 'paused: no more image fetches');
+    say('pass:', JSON.stringify(t.run), '|', S.mode, S.reason);
+    assert.equal(t.run.stopped, undefined);
+    assert.equal(S.mode, 'run', 'a dead CDN never pauses the job');
+    assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where status = 'gave_up' and last_rule = 'no source'`), 10);
+    assert.equal(w.anthropic.sentPerPhoto.size, sentBefore, 'nothing was sent for them');
 
-    // the host is back; a person resumes; every photo is described
-    for (const [k, v] of saved) w.cdn.set(k, v);
-    await resume(w);
+    // the copy job makes their own copies (cc/<id>.jpg); a person runs retry_no_source; every photo is described
+    for (const id of w.ids.cc) { await addCcCopy(w.db, id); w.storage.set('cc/' + id + '.jpg', fixture('gps.jpg')); }
     await w.runUntilQuiet(40);
+    await execNotices(w.db, sqlFile('photo_describe_retry_no_source.sql'));
+    const end = await w.runUntilQuiet(40);
+    assert.equal(end.S.mode, 'run');
     assert.equal(await described(w), 40);
     assert.deepEqual(await w.leakReport(), []);
   });
@@ -154,8 +156,11 @@ test('R2b. Perch storage answers 403 for every display copy: paused naming the p
 });
 
 test('R2c. scattered failures are the photos\' own problem: 3 missing of 20 use their tries, the job carries on', async () => {
+  // every photo has its own copy (cc/<id>.jpg); three of those copies are missing (and the CDN has nothing for them)
   const w = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
+  for (const id of w.ids.cc) { await addCcCopy(w.db, id); w.storage.set('cc/' + id + '.jpg', fixture('gps.jpg')); }
   const missing = w.ids.cc.slice(2, 5);
+  for (const id of missing) w.storage.set('cc/' + id + '.jpg', 404);
   for (const [p] of w.cdn) if (missing.some(m => p.includes(m))) w.cdn.set(p, 404);
   await startIn(w, 'run', { batch_n: 20, probe_ok: true });
   const end = await w.runUntilQuiet(30);

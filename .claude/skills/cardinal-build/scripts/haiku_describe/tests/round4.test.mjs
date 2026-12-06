@@ -2,7 +2,9 @@
 // @anthropic-ai/sdk talking to the in-process fake Anthropic, a fake CDN and storage). Fake data only: every name,
 // street and word below is made up.
 //   F1  an image host is blamed only when almost nothing loaded there AND a photo described before does not load
-//       either; the photos of a host that is down wait with no try used, so a resume reaches other photos first
+//       either; the photos of a host that is down wait with no try used, so a resume reaches other photos first.
+//       Round 9: only Cardinal photo storage is ever judged so (the CompanyCam CDN never pauses the job: a photo it
+//       refuses has lost that source), so these photos come from their own copies, cc/<id>.jpg
 //   F2  a batch Anthropic no longer has (a 404 to the key that sent it, or past 29 days) is closed, its reserved
 //       amount booked as spent, its photos back with no try used, and the job carries on; a 404 to another key pauses,
 //       and photo_describe_abandon_unseen.sql closes it when that key is never coming back
@@ -12,7 +14,7 @@ import assert from 'node:assert/strict';
 import { world, startIn } from './lib/harness.mjs';
 import { ok, fixture, KEYS } from './lib/fakes.mjs';
 import { WT } from './lib/paths.mjs';
-import { seed, sqlFile, execNotices } from './lib/db.mjs';
+import { seed, sqlFile, execNotices, addCcCopy } from './lib/db.mjs';
 
 const E = await import(WT + '/api/_describe.js');
 const say = (...a) => console.log('   ', ...a);
@@ -20,7 +22,8 @@ const n = async (w, q, p) => (await w.sql(q, p))[0].n;
 const describedCc = w => n(w, `select count(*)::int n from public.companycam_photos where ai_model is not null`);
 const run = (w, f) => execNotices(w.db, sqlFile(f));
 
-// new CompanyCam photos of one made-up project; dead = the CDN answers 404 for them (a project deleted at CompanyCam)
+// new CompanyCam photos of one made-up project, each with its own copy (cc/<id>.jpg); dead = that copy is missing and
+// the CDN answers 404 too (a project deleted at CompanyCam, its copy never made)
 let next = 720000000;
 async function arrive(w, count, project, dead) {
   const ids = [];
@@ -30,15 +33,22 @@ async function arrive(w, count, project, dead) {
                  values ($1, now() - make_interval(secs => $3), $2, 'Crew Member', $4, now() - interval '2 days', 'Test Job ' || $2, '1 Test Street')`,
       [id, project, i, 'https://static.companycam.com/lambda/projects/' + project + '/' + id + '.jpg?d=400x400']);
     w.cdn.set('/lambda/projects/' + project + '/' + id + '.jpg', dead ? 404 : fixture('gps.jpg'));
+    await addCcCopy(w.db, id);
+    w.storage.set('cc/' + id + '.jpg', dead ? 404 : fixture('gps.jpg'));
     ids.push(id);
   }
   return ids;
+}
+// the seed's photos get their own copies too
+async function copies(w) {
+  for (const id of w.ids.cc) { await addCcCopy(w.db, id); w.storage.set('cc/' + id + '.jpg', fixture('gps.jpg')); }
 }
 
 // ------------------------------------------------------------------------------------------------ F1
 
 test('F1a. dead photos of a deleted project beside good new ones: never a pause; the dead use their tries', async () => {
   const w = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
+  await copies(w);
   await startIn(w, 'run', { batch_n: 150, probe_ok: true });
   await w.runUntilQuiet(10);                               // the backlog: all 20 described
   assert.equal(await describedCc(w), 20);
@@ -61,6 +71,7 @@ test('F1a. dead photos of a deleted project beside good new ones: never a pause;
 
 test('F1b. a pass of nothing but dead photos, while photos described before still load: the host is up, tries are used', async () => {
   const w = await world({ seed: { cc: 10, pp: 0, gemini: 0 } });
+  await copies(w);
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
   await w.runUntilQuiet(10);
   assert.equal(await describedCc(w), 10);
@@ -74,21 +85,23 @@ test('F1b. a pass of nothing but dead photos, while photos described before stil
 
 test('F1c. the host really is down (nothing described yet): pause; the failed photos wait, so a resume reaches others', async () => {
   const w = await world({ seed: { cc: 30, pp: 0, gemini: 0 } });
+  await copies(w);
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
-  const saved = new Map(w.cdn);
+  const saved = new Map(w.storage);
+  for (const k of [...w.storage.keys()]) w.storage.set(k, 403);
   for (const k of [...w.cdn.keys()]) w.cdn.set(k, 403);
   const t = await w.tick();
   let st = await w.state();
   say('pass 1:', JSON.stringify(t.run), '|', st.reason);
   assert.equal(st.mode, 'paused');
-  assert.match(st.reason, /^images: 10 of 10 from the CompanyCam image host answered 403;/);
+  assert.match(st.reason, /^images: 10 of 10 from Cardinal photo storage answered 403;/);
   const waiting = (await w.sql(`select photo_id, attempts, soft_rule, not_before > now() as later
                                   from public.photo_ai_queue where soft_rule = 'image host down'`));
   assert.equal(waiting.length, 10, 'the ten failed photos wait out a soft failure');
   assert.ok(waiting.every(r => r.attempts === 0 && r.later), JSON.stringify(waiting.slice(0, 2)));
   const dead = waiting.map(r => r.photo_id);
-  // the host is back for every photo except those ten (they stay 403); a person resumes
-  for (const [k, v] of saved) if (!dead.some(d => k.includes(d))) w.cdn.set(k, v);
+  // storage is back for every photo except those ten (they stay 403); a person resumes
+  for (const [k, v] of saved) if (!dead.some(d => k.includes(d))) w.storage.set(k, v);
   await run(w, 'photo_describe_resume.sql');
   const t2 = await w.tick();
   st = await w.state();
@@ -106,14 +119,15 @@ test('F1c. the host really is down (nothing described yet): pause; the failed ph
   assert.deepEqual(await w.leakReport(), []);
 });
 
-test('F1d. hostsDown: a host that served good images on the pass is not a candidate', () => {
-  const mk = (okN, badN) => ({
-    ready: Array.from({ length: okN }, () => ({ host: 'companycam' })),
-    failed: Array.from({ length: badN }, () => ({ host: 'companycam', transient: false, status: 404, rule: 'image not found' }))
+test('F1d. hostsDown: a host that served good images on the pass is not a candidate; the CompanyCam CDN never is', () => {
+  const mk = (okN, badN, host) => ({
+    ready: Array.from({ length: okN }, () => ({ host })),
+    failed: Array.from({ length: badN }, () => ({ host, transient: false, status: 404, rule: 'image not found' }))
   });
-  assert.equal(E.hostsDown(mk(12, 15)).length, 0, '15 dead beside 12 good');
-  assert.equal(E.hostsDown(mk(1, 14)).length, 1, 'almost nothing loaded');
-  assert.equal(E.hostsDown(mk(0, 9)).length, 0, 'too few reached');
+  assert.equal(E.hostsDown(mk(12, 15, 'storage')).length, 0, '15 dead beside 12 good');
+  assert.equal(E.hostsDown(mk(1, 14, 'storage')).length, 1, 'almost nothing loaded');
+  assert.equal(E.hostsDown(mk(0, 9, 'storage')).length, 0, 'too few reached');
+  assert.equal(E.hostsDown(mk(0, 40, 'companycam')).length, 0, 'the CDN is a borrowed source: never a host to pause for');
 });
 
 // ------------------------------------------------------------------------------------------------ F2

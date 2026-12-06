@@ -10,7 +10,7 @@ export const SYSTEM = [
   'Answer only in the JSON format you are given, choosing from its lists.',
   '',
   'subject: what the photo is of. Paperwork, screens, product labels and sample boards are only named, never read.',
-  'view: how the photo was taken.',
+  'view: how the photo was taken; measurement when a tape measure or ruler on a part is the point of the photo.',
   'stage: the stage of the work, only when it is clear from the photo itself; otherwise other.',
   'where: where on the roof or house the damage you chose is (or, with none, the parts you chose); otherwise not_clear.',
   'parts, materials, colours: only what is clearly visible, the most important first.',

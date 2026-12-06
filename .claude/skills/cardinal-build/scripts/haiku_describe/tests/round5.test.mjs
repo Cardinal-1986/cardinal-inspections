@@ -254,17 +254,22 @@ test('G4. off still deletes at Anthropic a batch whose answers are stored, and r
   assert.equal((await w.state()).mode, 'off');
 });
 
-test('G4b. undo: undo_remove refuses while a batch is still at Anthropic; pause (from off) collects and deletes it', async () => {
+test('G4b. undo: undo_descriptions (like undo_remove) refuses while a batch is still at Anthropic; pause (from off) collects and deletes it, then both go through', async () => {
   const w = await world({ seed: { cc: 6, pp: 0, gemini: 0 } });
   await startIn(w, 'run', { batch_n: 6, probe_ok: true });
   w.anthropic.opts.autoEnd = false;
   const t = await w.tick();                                  // a batch goes out and stays in flight
   const batchId = t.run.batch_id;
   assert.ok(batchId);
-  await run(w, 'photo_describe_undo_descriptions.sql');     // off, descriptions cleared, queue emptied
-  await assert.rejects(run(w, 'photo_describe_undo_remove.sql'), e => e.message.includes(batchId));
-  await w.db.exec('rollback');
+  await run(w, 'photo_describe_off.sql');
+  // round 9: the undo of the descriptions holds the same guard as undo_remove - a batch collected after it would
+  // write descriptions again - and changes nothing when it refuses
+  for (const f of ['photo_describe_undo_descriptions.sql', 'photo_describe_undo_remove.sql']) {
+    await assert.rejects(run(w, f), e => e.message.includes(batchId), f);
+    await w.db.exec('rollback');
+  }
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_batches where batch_id = $1`, [batchId]), 1, 'the id is kept');
+  assert.equal((await w.state()).mode, 'off', 'the refusal changed nothing');
   await run(w, 'photo_describe_pause.sql');                 // works from off: a paused job collects and deletes
   assert.equal((await w.state()).mode, 'paused');
   w.anthropic.opts.autoEnd = true;
@@ -273,11 +278,11 @@ test('G4b. undo: undo_remove refuses while a batch is still at Anthropic; pause 
   say('after the paused pass:', JSON.stringify(row));
   assert.equal(row.status, 'collected');
   assert.ok(row.deleted_at, 'deleted at Anthropic');
-  assert.equal(row.written, '0', 'nothing written back after the undo');
+  assert.equal(row.written, '6', 'its answers were stored (paid for once)');
   assert.ok(w.anthropic.deleted.includes(batchId));
-  assert.equal(await n(w, `select count(*)::int n from public.companycam_photos where ai_model is not null`), 0);
-  await run(w, 'photo_describe_off.sql');
   await run(w, 'photo_describe_undo_descriptions.sql');
+  assert.equal(await n(w, `select count(*)::int n from public.companycam_photos where ai_model is not null`), 0);
+  assert.equal((await w.state()).mode, 'paused', 'left paused');
   const notes = await run(w, 'photo_describe_undo_remove.sql');
   assert.ok(notes.includes('undo_remove checks passed'));
 });

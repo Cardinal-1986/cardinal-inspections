@@ -1,11 +1,13 @@
 # The fixed prompt sent with every photo (generated from api/_describe_prompt.js and api/_describe_choices.js)
 
-## system (marked for the prompt cache: photo_ai_state.cache_ttl, default 5m)
+## system (carries the prompt-cache mark: photo_ai_state.cache_ttl, default 1h. About 428 tokens by a generous estimate, under Claude Haiku 5.5's 512-token minimum, so the mark most likely caches nothing: no
+error, no extra charge. Whether the answer format below counts toward the cached part the docs do not say; the pilot report
+shows what happened.)
 
 You sort one job-site photo for the photo search of a roofing and exterior renovation company. Answer only in the JSON format you are given, choosing from its lists.
 
 subject: what the photo is of. Paperwork, screens, product labels and sample boards are only named, never read.
-view: how the photo was taken.
+view: how the photo was taken; measurement when a tape measure or ruler on a part is the point of the photo.
 stage: the stage of the work, only when it is clear from the photo itself; otherwise other.
 where: where on the roof or house the damage you chose is (or, with none, the parts you chose); otherwise not_clear.
 parts, materials, colours: only what is clearly visible, the most important first.
@@ -72,6 +74,7 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
         "on_roof",
         "close_up",
         "attic_or_interior",
+        "measurement",
         "other"
       ]
     },
@@ -132,15 +135,23 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "ridge_vent",
           "hip",
           "valley",
+          "gable",
+          "dormer",
           "eave",
           "rake",
           "drip_edge",
           "flashing",
           "step_flashing",
           "chimney",
+          "chimney_cap",
+          "cricket",
           "skylight",
           "pipe_boot",
           "roof_vent",
+          "gable_vent",
+          "satellite_dish",
+          "solar_panel",
+          "electrical_mast",
           "gutter",
           "downspout",
           "gutter_guard",
@@ -189,7 +200,8 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "plywood",
           "glass",
           "sealant",
-          "copper"
+          "copper",
+          "drywall_plaster"
         ]
       }
     },
@@ -205,7 +217,8 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "white",
           "red",
           "blue",
-          "green"
+          "green",
+          "yellow"
         ]
       }
     },
@@ -216,6 +229,8 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
         "enum": [
           "missing_shingles",
           "lifted_shingles",
+          "curling_shingles",
+          "blistering",
           "granule_loss",
           "hail_marks",
           "wind_damage",
@@ -226,9 +241,11 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "missing_flashing",
           "worn_sealant",
           "moss_algae",
+          "mold",
           "rot",
           "water_stain",
           "soft_decking",
+          "patched_repair",
           "sagging",
           "hole",
           "rust",

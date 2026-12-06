@@ -5,14 +5,48 @@
 
 begin;
 -- undo level 1: take back every description the Haiku job wrote and put the July Gemini sample captions
--- back. The job's tables and functions stay (switched off); nothing else in either photo table changes.
+-- back. The job's tables and functions stay; the job is left PAUSED (resume starts again with a dry run); nothing else
+-- in either photo table changes.
+-- The order is held here, not only in the RUNBOOK (steps 16-18): this file refuses while any batch may still bring
+-- answers back - sent and not collected, collected and not deleted at Anthropic yet, pending (the POST's reply was
+-- lost), or a lost one still watched (26 hours) - exactly the guard of photo_describe_undo_remove.sql. Otherwise a
+-- batch collected after the undo would write descriptions again, and its queue rows (deleted here) would be gone.
 set local lock_timeout = '5s';
+do $pre$
+declare v_open text;
+begin
+  -- the state row first, locked to the end of this file: a pass that wants to open a batch or a test call
+  -- (photo_ai_batch_open, photo_ai_probe_open lock the same row) waits, and then finds the job paused
+  perform 1 from public.photo_ai_state where id = 1 for update;
+  if not found then raise exception 'no photo_ai_state row: photo_describe.sql has not been run'; end if;
+  select string_agg(x.what, ', ' order by x.id) into v_open
+    from (select (o->>'ledger_id')::bigint as id,
+                 coalesce(o->>'batch_id', 'no batch id yet') || ' (ledger ' || (o->>'ledger_id') || ', ' || (o->>'status') || ')' as what
+            from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as o
+          union all
+          select (o->>'ledger_id')::bigint,
+                 'a lost batch still looked for (ledger ' || (o->>'ledger_id') || ', given up ' ||
+                 to_char(((o->>'created_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)'
+            from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'watch') as o) x;
+  if v_open is not null then
+    raise exception using message = 'batches still at Anthropic, not deleted there yet: ' || v_open ||
+      '. Nothing was changed. Run photo_describe_pause.sql, wait for the passes to collect, find and delete them ' ||
+      '(photo_describe_status.sql: in_flight, to_delete and watching all 0; a lost row is watched for 26 hours), then ' ||
+      'this file again';
+  end if;
+  update public.photo_ai_state
+     set mode = 'paused', resume_mode = 'dry_run', probe_ok = false, pilot_report = null, dry_run_report = null,
+         dl_fails_in_row = 0,
+         reason = 'undone: descriptions removed (photo_describe_undo_descriptions.sql). Resume starts again with a dry run',
+         updated_at = now(), updated_by = 'sql'
+   where id = 1;
+end
+$pre$;
 create temp table _pd_u_pp on commit drop as
   select id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h from public.project_photos p;
 create temp table _pd_u_cc on commit drop as
   select id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h from public.companycam_photos c;
 
-update public.photo_ai_state set mode = 'off', reason = 'undone: descriptions removed', updated_at = now(), updated_by = 'sql' where id = 1;
 update public.project_photos set ai_description = null, ai_choices = null, ai_model = null, ai_described_at = null
  where ai_model is not null or ai_description is not null;
 update public.companycam_photos set ai_description = null, ai_choices = null, ai_model = null, ai_captioned_at = null
@@ -41,6 +75,9 @@ begin
   if v_n <> 0 then raise exception '% Gemini captions were not restored', v_n; end if;
   if exists (select 1 from public.photo_ai_batches where samples is not null) then
     raise exception 'sample answers are still kept in photo_ai_batches';
+  end if;
+  if (select mode from public.photo_ai_state where id = 1) is distinct from 'paused' then
+    raise exception 'the job should be left paused';
   end if;
   raise notice 'undo_descriptions checks passed';
 end

@@ -28,40 +28,46 @@ const key = (s, id) => s + '-' + id;
 
 test('1. success: dry run -> pilot -> gate -> full run; only the description columns change; nothing leaks', async () => {
   const w = await world();
-  await w.sql(`update public.photo_ai_state set pilot_n = 8, batch_n = 10 where id = 1`);
+  // a pilot of ten: the gate needs at least ten stored answers (the whole spread of this small world: 3 jobs + 7 projects)
+  await w.sql(`update public.photo_ai_state set pilot_n = 10, batch_n = 10 where id = 1`);
   assert.ok(w.setupNotices.includes('photo_describe checks passed'));
   const before = await w.fingerprints();
 
   const t1 = await w.tick();
   assert.equal(t1.mode, 'dry_run');
   say('dry run report:', JSON.stringify(t1.dry_run));
-  assert.equal(t1.dry_run.read_ok, 8);
+  assert.equal(t1.dry_run.read_ok, 10);
   assert.equal(t1.dry_run.metadata_leaks, 0);
   assert.equal(t1.dry_run.sent_to_anthropic, 0);
-  assert.equal(t1.dry_run.assumed.prompt_cache, '5m');
+  assert.equal(t1.dry_run.assumed.prompt_cache, '1h');
+  assert.equal(t1.dry_run.assumed.prompt_cache_can_apply, 'unlikely');
   assert.equal(w.anthropic.calls.length, 0, 'the dry run must send nothing to Anthropic');
   assert.equal((await w.state()).mode, 'pilot');
 
   const t2 = await w.tick();
   say('pilot submit:', JSON.stringify(t2.pilot));
-  assert.equal(t2.pilot.submitted, 8);
+  assert.equal(t2.pilot.submitted, 10);
   assert.equal(t2.pilot.probe, 'ok');
   assert.equal(w.anthropic.probes, 1);
-  // the fixed system prompt is marked for the prompt cache (5 minutes by default); the image and the user text are not
+  // the fixed system prompt is marked for the prompt cache (one hour by default); the image and the user text are not
   const sys = w.anthropic.lastParams.system;
   assert.ok(Array.isArray(sys) && sys.length === 1);
-  assert.deepEqual(sys[0].cache_control, { type: 'ephemeral' });
+  assert.deepEqual(sys[0].cache_control, { type: 'ephemeral', ttl: '1h' });
   assert.equal(JSON.stringify(w.anthropic.lastParams.messages).includes('cache_control'), false);
 
   const t3 = await w.tick();
   say('pilot gate:', JSON.stringify(t3.pilot.gate));
-  assert.equal(t3.collected[0].written, 8);
+  assert.equal(t3.collected[0].written, 10);
   assert.equal(t3.pilot.gate.passed, true);
   assert.equal(t3.pilot.gate.next, 'run');
   assert.equal(t3.pilot.gate.parse_rate, 1);
   assert.equal(t3.pilot.gate.unsure_share, 0);
   assert.ok(t3.pilot.gate.per_photo_usd > 0);
-  assert.equal(t3.pilot.gate.prompt_cache.ttl, '5m');
+  assert.equal(t3.pilot.gate.prompt_cache.ttl, '1h');
+  assert.equal(t3.pilot.gate.stored_needed, 10);
+  // the fake Anthropic reports no cache use: the report says plainly that the cache did not apply
+  assert.equal(t3.pilot.gate.prompt_cache.applied, false);
+  assert.match(t3.pilot.gate.prompt_cache.note, /^the cache did not apply/);
 
   const end = await w.runUntilQuiet();
   say('settled after', end.ticks, 'more ticks; spent', end.S.spent_usd);
@@ -344,17 +350,20 @@ test('7. cost cap: nothing is sent past the cap; the projection stops the run; t
   assert.equal((await w.sql(`select count(*)::int n from public.photo_ai_queue where status <> 'waiting' or attempts <> 0`))[0].n, 0);
 
   // (b) the pilot fits, but the projected total for every waiting photo does not: paused after the pilot
-  const w2 = await world({ seed: { cc: 40, pp: 0 } });
-  await startIn(w2, 'pilot', { pilot_n: 8 });
-  await w2.set({ cap_usd: 0.005 });
+  const w2 = await world({ seed: { cc: 80, pp: 0 } });
+  // one project per photo, so the pilot's spread (one photo per project) can fill a pilot of ten - the fewest answers
+  // the gate will judge
+  await w2.sql(`update public.companycam_photos set project_id = 'q' || id`);
+  await startIn(w2, 'pilot', { pilot_n: 10 });
+  await w2.set({ cap_usd: 0.006 });
   const r = await w2.runUntilQuiet();
   say('(b)', r.S.reason, JSON.stringify(r.S.pilot_report && { projected: r.S.pilot_report.projected_usd, per_photo: r.S.pilot_report.per_photo_usd }));
   assert.equal(r.S.mode, 'paused');
-  assert.match(r.S.reason, /^pilot: projected total \$0\.\d{4} passes the \$0\.0050 cap$/);
+  assert.match(r.S.reason, /^pilot: projected total \$0\.\d{4} passes the \$0\.0060 cap$/);
   const posts = w2.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length;
   for (let i = 0; i < 3; i++) await w2.tick();
   assert.equal(w2.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, posts, 'no batch after the stop');
-  assert.ok(await spent(w2) <= 0.005);
+  assert.ok(await spent(w2) <= 0.006);
 
   // (c) mid-run: the cap lowered under the projection stops the next batch; spend never passes the cap
   const w3 = await world({ seed: { cc: 60, pp: 0 } });
@@ -436,19 +445,35 @@ test('10. switched off: PHOTO_DESCRIBE_OFF and mode off do nothing at all; a sec
   assert.equal(w.anthropic.calls.length, 0);
 });
 
-test('11. images that cannot be read use a try; a host that is down puts the photo back with no try used', async () => {
+test('11. images that cannot be read use a try; a host error puts the photo back with no try used; the CDN refusing a photo is that source gone', async () => {
+  // photos 1-3 have only the CompanyCam CDN; photos 4-6 have their own copy (cc/<id>.jpg) in our storage
+  const fx = (await import('./lib/fakes.mjs')).fixture;
   const w = await world({ seed: { cc: 6, pp: 0 }, pick: (s, id) => (id.endsWith('1') ? 404 : id.endsWith('2') ? 503 : id.endsWith('3') ? Buffer.from('<html>') : null) });
-  // pick() returning null -> the default fixture
-  for (const [p, v] of w.cdn) if (v === null) w.cdn.set(p, (await import('./lib/fakes.mjs')).fixture('gps.jpg'));
+  for (const [p, v] of w.cdn) if (v === null) w.cdn.set(p, fx('gps.jpg'));
+  for (const id of w.ids.cc.slice(3)) await addCcCopy(w.db, id);
+  w.storage.set('cc/' + w.ids.cc[3] + '.jpg', 404);                       // our own copy missing
+  w.storage.set('cc/' + w.ids.cc[4] + '.jpg', Buffer.from('<html>'));      // our own copy is not an image
+  w.storage.set('cc/' + w.ids.cc[5] + '.jpg', 503);                       // storage errors for a moment
+  // the CDN behind 4-6 answers 404 too, so nothing is described from it
+  for (const id of w.ids.cc.slice(3)) w.cdn.set(new URL((await w.sql(`select preview_url from public.companycam_photos where id = $1`, [id]))[0].preview_url).pathname, 404);
   await startIn(w, 'run', { batch_n: 6, probe_ok: true });
   const t = await w.tick();
   say('first pass:', JSON.stringify(t.run));
   const q = Object.fromEntries((await w.sql(`select photo_id, status, attempts, last_rule, soft_fails, soft_rule,
       not_before > now() as waits from public.photo_ai_queue`)).map(r => [r.photo_id.slice(-1), r]));
-  assert.deepEqual([q['1'].status, q['1'].attempts, q['1'].last_rule], ['failed', 1, 'image not found']);
+  // the CDN refuses for good (404, a page that is not an image): that source is gone; with no other source the photo is
+  // 'no source' at once (no cost; photo_describe_retry_no_source.sql puts it back once its copy exists), never a pause
+  assert.deepEqual([q['1'].status, q['1'].attempts, q['1'].last_rule], ['gave_up', 1, 'no source']);
+  assert.deepEqual([q['3'].status, q['3'].attempts, q['3'].last_rule], ['gave_up', 1, 'no source']);
+  // a CDN error is soft, as for any host
   assert.deepEqual([q['2'].status, q['2'].attempts, q['2'].soft_fails, q['2'].waits], ['waiting', 0, 1, true]);
   assert.ok(q['2'].soft_rule, 'the soft failure says why');
-  assert.deepEqual([q['3'].status, q['3'].attempts, q['3'].last_rule], ['failed', 1, 'unsupported image']);
+  // our own copy missing or not an image: the photo's own problem, one try (the CDN behind it being gone changes nothing)
+  assert.deepEqual([q['4'].status, q['4'].attempts, q['4'].last_rule], ['failed', 1, 'image not found']);
+  assert.deepEqual([q['5'].status, q['5'].attempts, q['5'].last_rule], ['failed', 1, 'unsupported image']);
+  // our storage erroring: soft, no try used
+  assert.deepEqual([q['6'].status, q['6'].attempts, q['6'].soft_fails], ['waiting', 0, 1]);
+  assert.equal((await w.state()).mode, 'run', 'a refusing CDN never pauses the job');
 });
 
 // ---------------------------------------------------------------- review fixes (5 Dec) -------------------

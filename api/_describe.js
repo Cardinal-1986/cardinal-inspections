@@ -36,26 +36,37 @@
 //   (every text token a cache write, every answer at max_tokens) must stay under the cap (photo_ai_state.cap_usd,
 //   which the database keeps at $30 or less). After the pilot, and before every batch after it, the projected total
 //   (spent + waiting photos x measured cost per photo) must stay under the cap too. Either check failing pauses the
-//   job with the reason in plain words. The system prompt (with the schema the API adds in front of it) is marked for
-//   the prompt cache (photo_ai_state.cache_ttl, '5m' unless changed): every photo sends the same text first.
+//   job with the reason in plain words. The system prompt carries a prompt-cache mark (photo_ai_state.cache_ttl, '1h'
+//   unless changed: the batch docs advise the one-hour cache, batch timing being best-effort). The docs do not say
+//   whether the answer format the API adds counts toward the cached prefix, and the system prompt alone is under
+//   Claude Haiku 5.5's 512-token minimum, so caching most likely does not apply at all (no error and no write charge:
+//   it is simply not cached). The pilot report says whether it did (prompt_cache.applied).
 // - Answers. One that is not the given format (or is cut off) is sent once more as it was; a refusal is final for
 //   that photo. An 'invalid request' about one image ("Could not process image", with no request path in the
 //   message) is that photo's own problem: final for it as 'image unreadable' when it is alone. Many at once - three
 //   or more in one batch, or every photo the one-off test call tried - may be the request (the way the images are
 //   sent), not the photos: they go back with no try used and the job pauses, as for any other invalid request.
-// - The job checks its own results: a pilot that fails its gate (answers stored, errors, 'could not tell' answers,
-//   projected cost) pauses for a NEW pilot (resume tests the change on photos not tried yet, never the full run); in
-//   the run, when fewer than half of the latest FIRST answers (at least ten, since the job last switched into run)
-//   were stored, it pauses naming the most common reason.
+// - The job checks its own results: a pilot that fails its gate (enough answers stored to judge at all, answers
+//   stored, requests not answered - errored, expired or canceled -, 'could not tell' answers, projected cost) pauses
+//   for a NEW pilot (resume tests the change on photos not tried yet, never the full run); in the run, when fewer than
+//   half of the latest FIRST answers (at least ten, since the job last switched into run) were stored, or when two run
+//   batches in a row each had more than the pilot's 35% of stored answers that could not tell what the photo is
+//   (view AND subject 'other'), it pauses naming the reason. Results that cannot be downloaded three times in a row
+//   (one batch, or any batches one after another) pause it too: nothing new is sent while answers cannot be read.
 // - Soft failures use no try: an image host that errors or times out, or a batch result that errored on
 //   Anthropic's side, expired or was canceled, puts the photo back with a growing wait (15 minutes doubling
 //   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
 //   Anthropic calls invalid is final for that photo, unless many of one kind in one batch are (then it may be the
-//   request, not the photo: they go back with no try used, marked, and the job pauses). An image host is called down only when a
-//   pass reached ten or more photos there, half or more failed for good (403, 404, an HTML page), almost none loaded,
-//   AND a photo described before from that host does not load either (or none was described yet). Then those
-//   photos wait 15 minutes or more with no try used (a soft failure: a resume reaches other photos first) and
-//   the job pauses naming the host and the answer. Otherwise the failures are the photos' own: one try each.
+//   request, not the photo: they go back with no try used, marked, and the job pauses). Cardinal photo storage is
+//   called down only when a pass reached ten or more photos there, half or more failed for good (403, 404, an HTML
+//   page), almost none loaded, AND a photo described before from our own storage does not load either (or none was
+//   described yet). Then those photos wait 15 minutes or more with no try used (a soft failure: a resume reaches
+//   other photos first) and the job pauses naming the host and the answer. Otherwise the failures are the photos'
+//   own: one try each. The CompanyCam CDN is never called down and never pauses the job: it is a borrowed source that
+//   ends (cdn_until), so a CDN that refuses a photo for good (403, 404, an HTML page) is that photo's CDN source gone -
+//   with no other source left the photo is given up as 'no source' at once (no cost; photo_describe_retry_no_source.sql
+//   puts it back once a copy exists). A CDN error or timeout is soft, as for any host. No control photo is ever read
+//   from the CDN.
 // - Every batch is found again. Each request's custom_id carries its ledger row's id (-l<id>), so a batch
 //   whose POST reply was lost (no answer, a timeout, a 5xx or 529) is matched to its row by the custom_ids in
 //   its results, never by its size; its photos stay with it until the list at Anthropic shows that no such
@@ -69,8 +80,10 @@
 // - Where the pixels come from, in this order (photo_ai_claim lists them): a CompanyCam photo's own copy in Cardinal
 //   storage (photos/cc/<id>.jpg), then its Studio copy (photos/studio/<id>.jpg) when that is at least 1000 px on its
 //   long edge, then the CompanyCam CDN at 1024 px while the account lasts (photo_ai_state.cdn_until); a Perch photo
-//   from its own 1600 px display copy (never orig/). Storage is read server side with the service key only. A photo
-//   with no source left is given up as 'no source'. No image over 5 MB as base64; one batch POST at or under 64 MiB.
+//   from its own 1600 px display copy (never orig/), or - an old Perch row that holds a CompanyCam CDN link - exactly
+//   like a CompanyCam photo: the own copy of the CompanyCam photo with that link, its Studio copy, then the CDN until
+//   cdn_until. Storage is read server side with the service key only. A photo with no source left is given up as
+//   'no source'. No image over 5 MB as base64; one batch POST at or under 64 MiB.
 // - Logs and replies carry counts and batch ids only: never a key, an image URL, a path or a description;
 //   a database or API error is cut to its code and a short message with every quoted or bracketed value and
 //   every digit taken out (PostgREST's details, where "Failing row contains (...)" lives, is never read).
@@ -116,9 +129,19 @@ export const CFG = {
                              // makes a well-formed answer the rule, so most of the rest are refusals
   unsureMax: 0.35,           // pilot gate: share of stored answers whose view or subject is 'other' (the model could
                              // not tell what the photo is: an image too small or too dark, or lists that do not fit)
-  errorMax: 0.05,            // pilot gate: share of requests that errored
+  errorMax: 0.05,            // pilot gate: share of requests Anthropic did not answer - errored (not counting one image
+                             // it could not process: that is the photo's own), expired or canceled, or no result at all
+  pilotMinStored: 30,        // pilot gate: answers stored, at least the smaller of this ...
+  pilotMinShare: 0.8,        // ... and this share of the pilot's photos (pilot_n, or every photo waiting if fewer) ...
+  pilotMinFloor: 10,         // ... and never fewer than this: a pilot of a handful of answers proves nothing
+  qualityRunBatches: 2,      // the run: this many run batches in a row (each with at least qualityMinN stored answers)
+  qualityMinN: 5,            // each over unsureMax of stored answers with view AND subject 'other' -> the job pauses
+  dlFailStop: 3,             // results that could not be downloaded this many times in a row (one batch, or any batches
+                             // one after another) -> the job pauses: nothing new is sent while answers cannot be read
+  probeMinMs: 8000,          // the one-off test call is made only with at least this much of the pass left (after the
+                             // time kept for the POST); its timeout is what is left, at most 30 s
   dryRunFetchMin: 0.80,      // dry run gate: share of reached photos whose image could be read
-  textTokensGuess: 1500,     // system prompt + structured-output prompt + the enum schema (158 codes, about 2.5k
+  textTokensGuess: 1700,     // system prompt + structured-output prompt + the enum schema (173 codes, about 2.8k
                              // characters of JSON): measured by the pilot, which prices from real usage
   outputTokensGuess: 110,    // one answer: eleven fields of codes
   pilotSamples: 30,
@@ -144,12 +167,13 @@ export const CFG = {
   runPassMin: 0.5,           // the latest run batches since the job last switched into run, newest first until they hold at
                              // least runErrorMinN answers: fewer than this share stored -> the job pauses (a model that
                              // keeps refusing or answering out of format spends money and gives photos up)
-  hostFailMinN: 10,          // a pass that reached at least this many photos on one image host ...
+  hostFailMinN: 10,          // a pass that reached at least this many photos in Cardinal photo storage ...
   hostFailShare: 0.5,        // ... and failed for good on at least this share of them (403, 404, an HTML page, ...) ...
-  hostGoodMax: 0.1,          // ... while at most this share of them loaded (a host that served good images is up: the
-                             // failures are those photos' own, e.g. a project deleted at CompanyCam) ...
-  hostControlN: 3,           // ... and none of up to this many photos described before from that host loads either:
-                             // the host is the problem - the photos wait with no try used and the job pauses
+  hostGoodMax: 0.1,          // ... while at most this share of them loaded (storage that served good images is up: the
+                             // failures are those photos' own, e.g. a file removed) ...
+  hostControlN: 3,           // ... and none of up to this many photos described before from our own storage loads
+                             // either: storage is the problem - the photos wait with no try used and the job pauses.
+                             // (The CompanyCam CDN is never judged this way: see loadImage.)
   hostControlMs: 8000,       // the most the control fetches may take
   studioMinSide: 1000,       // a Studio copy (photos/studio/<id>.jpg) is used only when its long edge is at least this
                              // (photo_ai_claim reads the size from studio_photos; most are 400 px thumbnails)
@@ -270,10 +294,23 @@ export function imageTokens(w, h) {
   return t;
 }
 
-// The prompt cache setting in force: photo_ai_state.cache_ttl ('5m' | '1h' | 'off'; '5m' when not set).
+// The prompt cache setting in force: photo_ai_state.cache_ttl ('1h' | '5m' | 'off'; '1h' when not set - the batch docs
+// advise the one-hour cache, because the order and timing of a batch's requests are best-effort).
 export function cacheTtl(state) {
   const t = state && state.cache_ttl;
-  return t === '1h' || t === 'off' ? t : '5m';
+  return t === '5m' || t === 'off' ? t : '1h';
+}
+
+// What can be said about the prompt cache before any usage comes back: the part this job marks (the system prompt,
+// by its length; the answer format the API adds is left out because the docs do not say it counts) against Claude
+// Haiku 5.5's minimum cacheable prefix. Text runs about four characters a token in English, and Haiku 5.5's newer
+// tokenizer counts about a third more, so chars / 3 is a generous estimate. Under the minimum the mark is simply
+// ignored: nothing is cached, nothing extra is charged.
+export const CACHE_MIN_TOKENS = 512;
+export function cacheOutlook() {
+  const est = Math.ceil(SYSTEM.length / 3);
+  return { marked_chars: SYSTEM.length, marked_tokens_estimate: est, minimum_tokens: CACHE_MIN_TOKENS,
+           can_apply: est >= CACHE_MIN_TOKENS ? 'likely' : 'unlikely' };
 }
 
 // typical: the text part at the plain input price (a cache hit is cheaper); worst: every text token a cache WRITE
@@ -615,8 +652,26 @@ async function fetchBytes(ctx, url, headers, timeoutMs) {
   return { ok: true, buf };
 }
 
-// The image hosts, by a label only (never a URL or a path): it is what a pause reason names.
-export const HOST_LABEL = { companycam: 'the CompanyCam image host', storage: 'Cardinal photo storage' };
+// The image hosts that can pause the job, by a label only (never a URL or a path): it is what a pause reason names.
+// Only our own storage: the CompanyCam CDN never pauses the job (loadImage).
+export const HOST_LABEL = { storage: 'Cardinal photo storage' };
+
+// A CompanyCam CDN source (a CompanyCam photo's preview link, or an old Perch row's link to the CDN)
+export function isCdnSource(s) {
+  return !!s && (s.kind === 'cdn' || (s.kind === 'url' && !!cdnUrl(s.src)));
+}
+// The CDN is a source only until photo_ai_state.cdn_until (photo_ai_claim lists it only until then; this is the
+// route's own second look, so a claim made a moment before that date can never read it after).
+export function cdnOpen(S, now) {
+  const until = Date.parse(S && S.cdn_until);
+  return !Number.isFinite(until) || now < until;
+}
+export function dropDeadCdn(S, items, now) {
+  if (cdnOpen(S, now)) return items;
+  // an item in the older single {kind, src} form that names the CDN is left with no source at all
+  return items.map(it => Array.isArray(it.srcs) ? Object.assign({}, it, { srcs: it.srcs.filter(s => !isCdnSource(s)) })
+                       : isCdnSource(it) ? Object.assign({}, it, { srcs: [] }) : it);
+}
 
 // Where one photo's pixels may come from, best first: item.srcs from photo_ai_claim ([{kind, src}, ...]), or the
 // single {kind, src} of an older caller (the host check's control photos).
@@ -639,17 +694,28 @@ function viaOf(s) {
 // perch_copy, inline) and, when every source failed, the last failure (status: the HTTP status, or the rule when the
 // host answered 200 with something that is not a usable picture) - soft (transient) if any source failed softly, so a
 // photo whose own copy is down for a minute waits instead of using a try. No source at all: 'no source', final.
+// The CompanyCam CDN is a borrowed source that ends: when it refuses a photo for good (a 4xx such as 403 or 404, or a
+// page that is not an image), that photo's CDN source is gone, never a host outage. It counts as no source at all: with
+// nothing else that failed, the photo is 'no source' (final, host null - so it can never trip the host check and
+// pause the job; photo_describe_retry_no_source.sql puts it back once a copy exists). An image the CDN did give that
+// cannot be used (too big, unreadable) is the photo's own problem, as from any source: one try.
 // opts.timeoutMs: a shorter wait per fetch (the host check's control photos).
+export function cdnGone(r) {
+  return !!r && !r.ok && !r.transient && r.host === 'companycam' && (r.rule === 'image not found' || r.rule === 'unsupported image');
+}
 export async function loadImage(ctx, item, opts) {
   const list = sourcesOf(item);
-  if (!list.length) return { ok: false, transient: false, final: true, rule: 'no source', host: null, status: 'no source' };
+  const none = { ok: false, transient: false, final: true, rule: 'no source', host: null, status: 'no source' };
+  if (!list.length) return none;
   let last = null, soft = false;
   for (const s of list) {
     const r = await loadOne(ctx, s, opts);
     if (r.ok) return Object.assign(r, { via: viaOf(s) });
     if (r.transient) soft = true;
+    else if (cdnGone(r)) continue;                  // the CDN refused it for good: that source is gone
     last = r;
   }
+  if (!last) return none;
   return Object.assign({}, last, { transient: soft });
 }
 
@@ -719,28 +785,31 @@ export async function loadAll(ctx, items, until) {
 
 // The image hosts that MAY be down on this pass: at least hostFailMinN photos reached there, at least hostFailShare
 // of them a hard failure (not a 429 / 5xx / timeout, which are soft already) and at most hostGoodMax of them loaded.
-// A host that served good images on the same pass is up: its failures are those photos' own (a project deleted at
-// CompanyCam, a file removed), and they use a try like any other. submit() then asks hostStillDown() before it
-// blames the host. Returns [{host, label, reached, failed, top}] (top: the most common answer, e.g. '403').
+// A host that served good images on the same pass is up: its failures are those photos' own (a file removed), and
+// they use a try like any other. submit() then asks hostStillDown() before it blames the host. Only the hosts in
+// HOST_LABEL (our own storage) are ever judged: the CompanyCam CDN never pauses the job (loadImage).
+// Returns [{host, label, reached, failed, top}] (top: the most common answer, e.g. '403').
 export function hostsDown(loaded) {
   const by = {};
   const at = h => (by[h] = by[h] || { host: h, reached: 0, failed: 0, ok: 0, answers: {} });
-  for (const r of loaded.ready) if (r.host) { at(r.host).reached++; at(r.host).ok++; }
+  for (const r of loaded.ready) if (HOST_LABEL[r.host]) { at(r.host).reached++; at(r.host).ok++; }
   for (const f of loaded.failed) {
-    if (!f.host) continue;
+    if (!HOST_LABEL[f.host]) continue;
     const h = at(f.host);
     h.reached++;
     if (!f.transient) { h.failed++; const k = String(f.status == null ? f.rule : f.status); h.answers[k] = (h.answers[k] || 0) + 1; }
   }
   return Object.values(by)
     .filter(h => h.reached >= CFG.hostFailMinN && h.failed >= CFG.hostFailShare * h.reached && h.ok <= CFG.hostGoodMax * h.reached)
-    .map(h => ({ host: h.host, label: HOST_LABEL[h.host] || 'an image host', reached: h.reached, failed: h.failed,
+    .map(h => ({ host: h.host, label: HOST_LABEL[h.host], reached: h.reached, failed: h.failed,
                  top: Object.entries(h.answers).sort((a, b) => b[1] - a[1])[0][0] }));
 }
 
 // The second look at a host hostsDown() named: up to hostControlN photos this job already described from it
 // (photo_ai_control), fetched again in parallel with a short wait. One that loads proves the host up, so the failures
 // were the photos' own. None described yet, or none loads: the host is down. (The links stay inside this function.)
+// The control photos are our own storage copies only (Perch display copies, cc/<id>.jpg): never a source that can
+// die, such as the CompanyCam CDN.
 export async function hostStillDown(ctx, host) {
   const c = await rpc(ctx, 'photo_ai_control', { host, n: CFG.hostControlN });
   const items = (c && c.ok && Array.isArray(c.items)) ? c.items : [];
@@ -758,9 +827,12 @@ export function schemaFor() {
 }
 
 // One request. The system prompt is the same for every photo, so it carries the prompt-cache mark (cache_control on
-// its last block: the cached prefix is everything up to it, which includes the answer format the API puts in front -
-// the photo itself, after it, is never cached). '1h' asks for the one-hour cache (writes cost 2 x instead of 1.25 x);
-// 'off' sends no mark. A retry is the same request again: the format already says everything there is to say.
+// its last block: the cached prefix is the request up to that mark - the photo itself, after it, is never cached).
+// Whether the answer format the API adds (output_config.format) is part of that prefix the docs do not say; the system
+// prompt alone is under Claude Haiku 5.5's 512-token minimum, so the mark most likely caches nothing (cacheOutlook;
+// the pilot report shows what really happened). '1h' (the default) asks for the one-hour cache (writes cost 2 x
+// instead of 1.25 x), '5m' for the five-minute one; 'off' sends no mark. A retry is the same request again: the
+// format already says everything there is to say.
 export function buildParams(state, img) {
   const ttl = cacheTtl(state);
   const sys = { type: 'text', text: SYSTEM };
@@ -958,7 +1030,8 @@ function money(x) { const n = Number(x || 0); return '$' + (n < 1 ? n.toFixed(4)
 /// input: the parsed result lines (readResults), or the JSONL text itself
 // counts: succeeded (Anthropic completed it), passed (stored by the route's checks), malformed / cut_off / refused,
 // image_unreadable, errored / request_errors / expired / canceled, unsure (a stored answer whose view or subject is
-// 'other') and unsure_<field> for each 'could not tell' answer, and the cache's reads and writes in tokens.
+// 'other'), unsure_both (view AND subject 'other': the run's quality watch) and unsure_<field> for each 'could not
+// tell' answer, and the cache's reads and writes in tokens.
 export function parseResults(input, items, model, samplesWanted) {
   const byCid = new Map((items || []).map(i => [i.c, i]));
   const seen = new Set();
@@ -966,7 +1039,7 @@ export function parseResults(input, items, model, samplesWanted) {
                   cache_5m_input_tokens: 0, cache_1h_input_tokens: 0 };
   const counts = { n: (items || []).length, succeeded: 0, passed: 0, malformed: 0, refused: 0, cut_off: 0,
                    image_unreadable: 0, errored: 0, request_errors: 0, expired: 0, canceled: 0, unknown_id: 0, unsure: 0,
-                   rules: {}, error_types: {} };
+                   unsure_both: 0, rules: {}, error_types: {} };
   for (const f of Object.keys(UNSURE)) counts['unsure_' + f] = 0;
   const outcomes = [], samples = [];
   const objs = Array.isArray(input) ? input : String(input || '').split('\n').filter(l => l.trim())
@@ -1000,6 +1073,7 @@ export function parseResults(input, items, model, samplesWanted) {
       const c = j.choices;
       for (const [f, v] of Object.entries(UNSURE)) if (c[f] === v) counts['unsure_' + f]++;
       if (c.view === UNSURE.view || c.subject === UNSURE.subject) counts.unsure++;
+      if (c.view === UNSURE.view && c.subject === UNSURE.subject) counts.unsure_both++;   // the run's quality watch
       outcomes.push({ source: it.s, id: it.id, ok: true, text: j.description, choices: c, answered: true });
     } else {
       if (j.rule === 'refused') counts.refused++;
@@ -1173,6 +1247,27 @@ export function requestErrorVerdict(outcomes, items, n) {
   return { systemic: rules.length > 0, rules, fresh: sum('fresh'), again: sum('again'), by };
 }
 
+// Results that cannot be downloaded (the batch has ended and this key sees it, but its answers do not come down):
+// photo_ai_batch_dl_failed counts the failures of this batch (dl_fails) and of the job in a row (dl_fails_in_row: any
+// batch, back to 0 at the next download that works). This batch's CFG.dlFailStop-th failure, or the job's
+// CFG.dlFailStop-th in a row, pauses the job: no new batch is opened (and paid for) while answers cannot be read. The
+// batches stay at Anthropic with their photos (no try used) and every pass, paused or not, tries them again. (A single
+// batch pauses once, at its third failure, so one batch whose file never comes down cannot hold the job for good;
+// the job's own count pauses again while every download keeps failing.)
+async function downloadsFailing(ctx, state, row, f, why, flags) {
+  if (!f || !f.ok || flags.paused || !['dry_run', 'pilot', 'run'].includes(state.mode)) return;
+  const mine = Number(f.batch_fails || 0), inRow = Number(f.job_in_row || 0);
+  if (mine !== CFG.dlFailStop && inRow < CFG.dlFailStop) return;
+  flags.paused = true;
+  const what = inRow >= CFG.dlFailStop
+    ? inRow + ' result downloads in a row failed'
+    : 'the results of one batch (ledger ' + row.ledger_id + ') failed to download ' + mine + ' times';
+  await setState(ctx, { expect_mode: state.mode, mode: 'paused', resume_mode: state.mode,
+    reason: 'results: ' + what + ' (last: ' + (/^[0-9]{3}$/.test(String(why)) ? 'HTTP ' + why : String(why)) + '). ' +
+            'Nothing new is sent while answers cannot be read; the batches stay at Anthropic with their photos (no try ' +
+            'used) and every pass tries them again. Check Anthropic\'s status, then resume' });
+}
+
 // The pause reason's tail: what photo_ai_batch_collect did with this batch's photos (its own counts, not a guess).
 function batchFate(col) {
   const rel = Number((col && col.released) || 0), gave = Number((col && col.gave_up) || 0), later = Number((col && col.retry_later) || 0);
@@ -1216,7 +1311,11 @@ export async function collectAll(ctx, state, deadline) {
       // deleted.) Only past the 29 days Anthropic keeps results, when retrieve can still show it but its results
       // cannot be downloaded any more, is it gone.
       if (Number(row.age_s || 0) > CFG.batchKeepDays * 86400) await notVisible(ctx, state, row, 404, flags, done);
-      else done.push({ ledger_id: row.ledger_id, download_failed: rr.status || rr.errType || 'error' });
+      else {
+        const why = rr.status || rr.errType || 'error';
+        done.push({ ledger_id: row.ledger_id, download_failed: why });
+        await downloadsFailing(ctx, state, row, await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id }), why, flags);
+      }
       continue;
     }
     const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
@@ -1293,7 +1392,9 @@ export async function dryRun(ctx, state, items, until) {
     per_photo_typical_usd: n ? Number((typical / n).toFixed(7)) : 0,
     per_photo_worst_usd: n ? Number((worst / n).toFixed(7)) : 0,
     assumed: { text_tokens: CFG.textTokensGuess, output_tokens: CFG.outputTokensGuess, max_tokens: CFG.maxTokens[state.thinking] || 1024,
-               prompt_cache: cacheTtl(state) },
+               prompt_cache: cacheTtl(state),
+               // can the mark cache anything at all? (the marked part against the model's minimum; the pilot measures it)
+               prompt_cache_can_apply: cacheTtl(state) === 'off' ? 'no (off)' : cacheOutlook().can_apply },
     ms: ctx.now() - t0,
     sent_to_anthropic: 0
   };
@@ -1308,17 +1409,34 @@ async function unclaim(ctx, list) {
 // The one-off test call with one photo: {ok} / {transient} / {imageRefused} (400 invalid_request_error in Anthropic's
 // words for one picture it cannot use, with no request path: imageRefusal) / {fatal, reason} (any other refusal: the
 // model, the schema, a media type or an encoding the request names by its path, the size of the whole request, 401,
-// 403, 404, 413 - the request is wrong, whatever the photo).
-async function probe(ctx, state, ready) {
+// 403, 404, 413 - the request is wrong, whatever the photo) / {notSent, may} (photo_ai_probe_open refused: the mode
+// changed, or the money).
+// Every call is booked BEFORE it is made: photo_ai_probe_open checks the mode and the money (spent + held + need_usd,
+// the batch's worst case, + this call's worst case) under the state lock and opens a 'probe' ledger row holding the
+// call's worst case at the standard price. photo_ai_probe_log then settles that row: the measured cost when it was
+// answered; nothing when Anthropic refused it outright (a 4xx is not billed); its worst case when no clear answer came
+// back (no reply, a timeout, a 5xx: it may have been billed). A pass that dies in between (or whose log call fails)
+// leaves the row open, and the next pass books its worst case (photo_ai_tick). So a call can never go uncounted.
+// Its timeout is what is left of the pass after the time kept for the POST (at most 30 s): it can never run the pass
+// past Vercel's 60 s.
+async function probe(ctx, state, ready, need, deadline) {
   const params = buildParams(state, ready.img);
-  const r = await api(ctx, c => c.messages.create(params, { timeout: 30000 }));
+  const worst = requestCost(state, ready.img).worst_usd / BATCH_RATE;
+  const op = await rpc(ctx, 'photo_ai_probe_open', { expect_mode: state.mode, model: state.model,
+    reserved_usd: Number(worst.toFixed(6)), need_usd: Number(((need || 0) + worst).toFixed(6)) });
+  if (!op || !op.ok) return { ok: false, notSent: true, may: op || {} };
+  const r = await api(ctx, c => c.messages.create(params, { timeout: leftFor(ctx, deadline - CFG.submitReserveMs, 30000) }));
   if (r.ok && r.data) {
     const cost = usageCost(state.model, r.data.usage, false);
     const j = judgeMessage(r.data);
-    await rpc(ctx, 'photo_ai_probe_log', { ok: true, model: state.model, cost_usd: Number(cost.toFixed(8)), usage: r.data.usage || null,
+    await rpc(ctx, 'photo_ai_probe_log', { ledger_id: op.ledger_id, outcome: 'answered', ok: true, model: state.model,
+      cost_usd: Number(cost.toFixed(8)), usage: r.data.usage || null,
       note: j.ok ? 'probe ok' : 'probe ok; its answer was not stored: ' + j.rule });
     return { ok: true };
   }
+  const unclear = r.status === 0 || r.status >= 500;    // no clear answer: it may have been billed
+  await rpc(ctx, 'photo_ai_probe_log', { ledger_id: op.ledger_id, outcome: unclear ? 'no clear answer' : 'refused', ok: false,
+    note: 'probe ' + (unclear ? 'got no clear answer' : 'refused') + ' (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')' });
   if (r.status === 0 || r.status === 429 || r.status >= 500) return { ok: false, transient: true };
   if (r.status === 400 && r.errType === 'invalid_request_error' && imageRefusal(r.errMsg)) {
     return { ok: false, imageRefused: true };
@@ -1330,11 +1448,14 @@ async function probe(ctx, state, ready) {
 // The test call goes with the first ready photo. A photo refused because of its image is set aside and the next ready
 // photo is tried, up to CFG.probeTries. Returns the verdict of the last call plus aside (the photos refused for their
 // image); imagesRefused when every call made was refused for its image. What happens to the ones set aside is
-// probeAside's to say.
-async function probeFirst(ctx, state, ready) {
+// probeAside's to say. A call is made only with at least CFG.probeMinMs of the pass left after the time kept for the
+// POST; otherwise it waits for the next pass (noTime, like a soft failure: nothing proved the request).
+// need: the batch's worst case, checked with each call's own by photo_ai_probe_open.
+async function probeFirst(ctx, state, ready, need, deadline) {
   const aside = [];
   for (let i = 0; i < ready.length && i < CFG.probeTries; i++) {
-    const pr = await probe(ctx, state, ready[i]);
+    if (deadline - CFG.submitReserveMs - ctx.now() < CFG.probeMinMs) return { ok: false, transient: true, noTime: true, aside };
+    const pr = await probe(ctx, state, ready[i], need, deadline);
     if (pr.imageRefused) { aside.push(ready[i]); continue; }
     return Object.assign(pr, { aside });
   }
@@ -1366,7 +1487,7 @@ export function probeAside(pr) {
 async function submit(ctx, S, deadline, spec) {
   const fetchUntil = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - CFG.submitReserveMs);
   const claim = await rpc(ctx, 'photo_ai_claim', Object.assign({ studio_min_side: CFG.studioMinSide }, spec.claim));
-  const items = claim.items || [];
+  const items = dropDeadCdn(S, claim.items || [], ctx.now());
   if (!items.length) return { idle: true, held: !!claim.held };
   const loaded = await loadAll(ctx, items, fetchUntil);
   const down = [];
@@ -1443,18 +1564,25 @@ async function submit(ctx, S, deadline, spec) {
   }
 
   if (!S.probe_ok) {
-    // the mode and the money again, under a lock, right before the test call: a pause, stop or off that
-    // landed while this pass was fetching images wins, and nothing reaches Anthropic
-    const may = await rpc(ctx, 'photo_ai_may_send', { expect_mode: S.mode, need_usd: Number((reserve + probeWorst).toFixed(6)) });
-    if (!may.ok) {
+    // too little of the pass left for a test call and the POST after it: the photos wait for the next pass
+    if (deadline - CFG.submitReserveMs - ctx.now() < CFG.probeMinMs) {
       await releaseReady();
-      if (may.error === 'cap') { await pauseCap(may.spent_usd, may.reserved_usd, may.cap_usd, reserve + probeWorst); return Object.assign(out, { stopped: 'cap' }); }
-      return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
+      return Object.assign(out, { probe: 'not enough time left in this pass; next pass' });
     }
-    const pr = await probeFirst(ctx, S, ready);
+    // each test call is booked first (photo_ai_probe_open: the mode and the money again, under a lock, right before
+    // it - a pause, stop or off that landed while this pass was fetching images wins, and nothing reaches Anthropic)
+    const pr = await probeFirst(ctx, S, ready, reserve, deadline);
     // the photos refused for their image (probeAside: given up only once a later call proved the request, or on their
     // second refusal; otherwise back with no try used)
     const aside = probeAside(pr);
+    if (pr.notSent) {
+      const set = new Set(pr.aside);
+      await unclaim(ctx, aside.items.concat(ready.filter(r => !set.has(r)).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' }))));
+      const may = pr.may || {};
+      if (may.error === 'cap') { await pauseCap(may.spent_usd, may.reserved_usd, may.cap_usd, reserve + probeWorst); return Object.assign(out, { stopped: 'cap' }); }
+      if (may.error === 'mode') return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
+      return Object.assign(out, { error: 'the test call was not booked (' + String(may.error || 'refused') + '); nothing sent' });
+    }
     if (!pr.ok) {
       // nothing is sent this pass: the rest go back with no try used
       const set = new Set(pr.aside);
@@ -1556,7 +1684,7 @@ export function projection(S) {
 async function dryRunMode(ctx, S, deadline) {
   const claim = await rpc(ctx, 'photo_ai_claim', { n: S.pilot_n, pilot: true, peek: true, studio_min_side: CFG.studioMinSide });
   const until = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - 3000);
-  const report = await dryRun(ctx, S, claim.items || [], until);
+  const report = await dryRun(ctx, S, dropDeadCdn(S, claim.items || [], ctx.now()), until);
   const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
   report.waiting = waiting;
   report.projected_typical_usd = Number((waiting * report.per_photo_typical_usd).toFixed(2));
@@ -1613,14 +1741,40 @@ export function runPassCheck(S) {
   return { answered, stored, top: topRule(rules) };
 }
 
+// The run's quality watch: the pilot's unsureMax, held batch by batch. The latest qualityRunBatches run batches (the
+// same recent_runs: since the job last changed state, newest first) that each stored at least qualityMinN answers
+// (a smaller batch says too little and is passed over): if in every one of them more than unsureMax of the stored
+// answers could not tell what the photo is at all (view AND subject 'other'), the model has stopped seeing the photos
+// (dark or tiny images from one source, a broken image step) and the job pauses. Returns
+// {batches: [{ledger_id, unsure_both, passed}]} or null. A batch collected before these counts existed is passed over.
+export function qualityCheck(S) {
+  const runs = (Array.isArray(S.recent_runs) ? S.recent_runs : [])
+    .filter(b => b && b.passed != null && Number(b.passed) >= CFG.qualityMinN);
+  if (runs.length < CFG.qualityRunBatches) return null;
+  const last = runs.slice(0, CFG.qualityRunBatches);
+  if (!last.every(b => Number(b.unsure_both || 0) / Number(b.passed) > CFG.unsureMax)) return null;
+  return { batches: last.map(b => ({ ledger_id: b.ledger_id, unsure_both: Number(b.unsure_both || 0), passed: Number(b.passed) })) };
+}
+
 // The pilot's verdict, from its ledger row (photo_ai_state.pilot: counts and usage as collected):
+//   enough to judge: answers stored - at least pilotMinStored (30) or pilotMinShare (80%) of the pilot's photos,
+//     whichever is smaller, and never under pilotMinFloor (10). The pilot's photos are pilot_n, or every photo the
+//     job had (this batch + all still waiting) if that is fewer: a pilot whose images mostly failed to load, or whose
+//     requests mostly came back unanswered, has too few answers to show anything and is never passed;
 //   parse rate: answers stored / answers Anthropic completed - at least parseMin (the schema makes a well-formed
 //     answer the rule, so a low rate means refusals or a broken build);
 //   unsure share: stored answers whose view or subject is 'other' - at most unsureMax (the shares of every 'could not
 //     tell' answer are in the report too: stage other, where not_clear, weather not_clear);
-//   error rate: requests that errored at Anthropic - at most errorMax;
+//   not answered: requests Anthropic did not answer - errored, expired, canceled, or with no result line at all - out of
+//     the requests sent, at most errorMax. An image Anthropic could not process ('image unreadable') is that photo's
+//     own outcome: it is left out of both counts and never fails the pilot (reported on its own);
 //   cost: the measured cost per answered photo, projected over every photo still waiting, within the cap.
-// The report also gives the prompt cache's hit rate (cache reads / (reads + writes), in tokens).
+// The report also says whether the prompt cache applied at all (prompt_cache: reads and writes in tokens, hit rate).
+export function pilotMinimum(S, n) {
+  const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
+  const planned = Math.min(Number(S.pilot_n || 0) || n, n + waiting);
+  return { planned, need: Math.max(CFG.pilotMinFloor, Math.min(CFG.pilotMinStored, Math.ceil(CFG.pilotMinShare * planned))) };
+}
 async function pilotGate(ctx, S, P) {
   const c = P.counts || {};
   const u = P.usage || {};
@@ -1632,25 +1786,40 @@ async function pilotGate(ctx, S, P) {
   const perPhoto = answered ? cost / answered : null;
   const parseRate = answered ? stored / answered : 0;
   const unsure = passed ? Number(c.unsure || 0) / passed : 0;
-  const errRate = n ? Number(c.errored || 0) / n : 1;
+  const unreadable = Number(c.image_unreadable || 0);
+  const errored = Math.max(0, Number(c.errored || 0) - unreadable);
+  const noResult = Math.max(0, n - answered - Number(c.errored || 0) - Number(c.expired || 0) - Number(c.canceled || 0));
+  const notAnswered = errored + Number(c.expired || 0) + Number(c.canceled || 0) + noResult;
+  const asked = Math.max(0, n - unreadable);
+  const errRate = asked ? notAnswered / asked : 1;
+  const min = pilotMinimum(S, n);
   const retryRate = n ? Math.min(1, (n - stored) / n) : 1;
   const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
   const projected = perPhoto == null ? null
     : Number(S.spent_usd || 0) + Number(S.reserved_usd || 0) + waiting * perPhoto * (1 + retryRate);
   const share = k => (passed ? Number((Number(c[k] || 0) / passed).toFixed(3)) : 0);
   const reads = Number(u.cache_read_input_tokens || 0), writes = Number(u.cache_creation_input_tokens || 0);
+  const outlook = cacheOutlook();
+  const ttl = cacheTtl(S);
   const report = {
-    ledger_id: P.ledger_id, photos: n, answered, stored, parse_rate: Number(parseRate.toFixed(3)),
+    ledger_id: P.ledger_id, photos: n, answered, stored, stored_needed: min.need, pilot_photos: min.planned,
+    parse_rate: Number(parseRate.toFixed(3)),
     refused: Number(c.refused || 0), malformed: Number(c.malformed || 0) + Number(c.cut_off || 0),
-    image_unreadable: Number(c.image_unreadable || 0),
+    image_unreadable: unreadable,
+    not_answered: { errored, expired: Number(c.expired || 0), canceled: Number(c.canceled || 0), no_result: noResult },
     unsure_share: Number(unsure.toFixed(3)),
     unsure_by_answer: { subject_other: share('unsure_subject'), view_other: share('unsure_view'),
                         stage_other: share('unsure_stage'), where_not_clear: share('unsure_where'),
-                        weather_not_clear: share('unsure_weather') },
+                        weather_not_clear: share('unsure_weather'), view_and_subject_other: share('unsure_both') },
     error_rate: Number(errRate.toFixed(3)), cost_usd: Number(cost.toFixed(4)),
     per_photo_usd: perPhoto == null ? null : Number(perPhoto.toFixed(7)),
-    prompt_cache: { ttl: cacheTtl(S), read_tokens: reads, write_tokens: writes,
-                    hit_rate: reads + writes ? Number((reads / (reads + writes)).toFixed(3)) : null },
+    prompt_cache: { ttl, applied: ttl === 'off' ? false : reads + writes > 0, read_tokens: reads, write_tokens: writes,
+                    hit_rate: reads + writes ? Number((reads / (reads + writes)).toFixed(3)) : null,
+                    marked_tokens_estimate: outlook.marked_tokens_estimate, minimum_tokens: outlook.minimum_tokens,
+                    note: ttl === 'off' ? 'no cache mark is sent (cache_ttl off)'
+                      : reads + writes > 0 ? 'the cache applied: the pilot cost already counts its writes and reads'
+                      : 'the cache did not apply: nothing was cached and nothing extra was charged (the marked part is ' +
+                        'under the model\'s ' + outlook.minimum_tokens + '-token minimum, or the batch did not reuse it)' },
     waiting, projected_usd: projected == null ? null : Number(projected.toFixed(2)), cap_usd: Number(S.cap_usd),
     rules: c.rules || {}, database_rules: c.database_rules || {}
   };
@@ -1660,7 +1829,17 @@ async function pilotGate(ctx, S, P) {
   const top = topRule(addRules({}, c));
   if (answered && parseRate < CFG.parseMin) problems.push('only ' + stored + ' of ' + answered + ' answers were stored' + (top ? ' (most often: ' + top + ')' : ''));
   if (passed && unsure > CFG.unsureMax) problems.push(Number(c.unsure || 0) + ' of ' + passed + ' answers could not tell what the photo is (view or subject other)');
-  if (errRate > CFG.errorMax) problems.push(Number(c.errored || 0) + ' of ' + n + ' requests errored');
+  if (errRate > CFG.errorMax) {
+    const kinds = [errored ? errored + ' errored' : null, c.expired ? c.expired + ' expired' : null,
+                   c.canceled ? c.canceled + ' canceled' : null, noResult ? noResult + ' with no result' : null].filter(Boolean).join(', ');
+    problems.push(notAnswered + ' of ' + asked + ' requests errored, expired or were canceled (' + (kinds || 'none') + ')');
+  }
+  // last: the shares above may look fine on a handful of answers, which prove nothing (not said again when the
+  // answers were already refused above)
+  if (answered && stored < min.need && !(parseRate < CFG.parseMin)) {
+    problems.push('only ' + stored + ' answers were stored, too few to judge (at least ' + min.need + ' for a ' +
+                  min.planned + '-photo pilot)');
+  }
   const patch = { expect_mode: 'pilot', pilot_report: report };
   if (perPhoto != null) patch.per_photo_usd = Number(perPhoto.toFixed(10));
   // a failed pilot is fixed (a new build, a new prompt) and then tested again on a NEW pilot sample - resume_mode
@@ -1690,6 +1869,16 @@ async function runMode(ctx, S, deadline) {
       reason: 'run: only ' + pass.stored + ' of ' + pass.answered + ' first answers in the latest batches were stored' +
               (pass.top ? ' (most often: ' + pass.top + ')' : '') + '; check the samples, fix the build if needed, then resume' });
     return { stopped: 'pass rate', answered: pass.answered, stored: pass.stored, rule: pass.top };
+  }
+  const q = qualityCheck(S);
+  if (q) {
+    const pct = Math.round(CFG.unsureMax * 100);
+    await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
+      reason: 'run: in each of the last ' + q.batches.length + ' batches more than ' + pct + '% of the stored answers could ' +
+              'not tell what the photo is (view and subject both other: ' +
+              q.batches.map(b => b.unsure_both + ' of ' + b.passed).join(', ') + '). The answers are stored; check the ' +
+              'samples (dark, tiny or broken images?), fix the build if needed, then resume' });
+    return { stopped: 'quality', batches: q.batches };
   }
   const proj = projection(S);
   if (proj != null && proj > Number(S.cap_usd)) {

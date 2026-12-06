@@ -24,6 +24,7 @@
       "on_roof": "Rooftop view",
       "close_up": "Close-up",
       "attic_or_interior": "Inside view",
+      "measurement": "Measurement shot",
       "other": "Photo"
     },
     "stage": {
@@ -69,15 +70,23 @@
       "ridge_vent": "ridge vent",
       "hip": "hip",
       "valley": "valley",
+      "gable": "gable",
+      "dormer": "dormer",
       "eave": "eave",
       "rake": "rake edge",
       "drip_edge": "drip edge",
       "flashing": "flashing",
       "step_flashing": "step flashing",
       "chimney": "chimney",
+      "chimney_cap": "chimney cap or crown",
+      "cricket": "chimney cricket",
       "skylight": "skylight",
       "pipe_boot": "pipe boot",
       "roof_vent": "roof vent",
+      "gable_vent": "attic or gable vent",
+      "satellite_dish": "satellite dish",
+      "solar_panel": "solar panels",
+      "electrical_mast": "electrical mast",
       "gutter": "gutter",
       "downspout": "downspout",
       "gutter_guard": "gutter guard",
@@ -120,7 +129,8 @@
       "plywood": "plywood",
       "glass": "glass",
       "sealant": "sealant or caulk",
-      "copper": "copper"
+      "copper": "copper",
+      "drywall_plaster": "drywall or plaster"
     },
     "colours": {
       "black": "black",
@@ -130,11 +140,14 @@
       "white": "white",
       "red": "red",
       "blue": "blue",
-      "green": "green"
+      "green": "green",
+      "yellow": "yellow"
     },
     "conditions": {
       "missing_shingles": "missing shingles",
       "lifted_shingles": "lifted or creased shingles",
+      "curling_shingles": "curling or cupped shingles",
+      "blistering": "blistering",
       "granule_loss": "granule loss",
       "hail_marks": "hail marks",
       "wind_damage": "wind damage",
@@ -145,9 +158,11 @@
       "missing_flashing": "missing flashing",
       "worn_sealant": "worn sealant",
       "moss_algae": "moss or algae",
+      "mold": "mold",
       "rot": "rot",
       "water_stain": "water stains",
       "soft_decking": "soft decking",
+      "patched_repair": "a patched or old repair",
       "sagging": "sagging",
       "hole": "a hole",
       "rust": "rust",
@@ -205,9 +220,9 @@
   },
   "counts": {
     "fields": 11,
-    "codes": 158,
-    "sentence_cases": 246,
+    "codes": 173,
+    "sentence_cases": 261,
     "refused_cases": 16,
-    "schema_chars": 2508
+    "schema_chars": 2708
   }
 }

@@ -229,7 +229,15 @@ put(path.join(WT, 'photo_describe.dryrun.sql'), repoBody(DRY_END));
 // prompt.txt: exactly what goes with every photo (the image goes first, then the user text)
 const schema = engine.schemaFor();
 const promptTxt = '# The fixed prompt sent with every photo (generated from api/_describe_prompt.js and api/_describe_choices.js)\n\n' +
-  '## system (marked for the prompt cache: photo_ai_state.cache_ttl, default 5m)\n\n' + promptMod.SYSTEM + '\n\n' +
+  '## system (carries the prompt-cache mark: photo_ai_state.cache_ttl, default 1h. About ' +
+  engine.cacheOutlook().marked_tokens_estimate + ' tokens by a generous estimate, ' +
+  (engine.cacheOutlook().can_apply === 'unlikely'
+    ? 'under Claude Haiku 5.5\'s ' + engine.CACHE_MIN_TOKENS + '-token minimum, so the mark most likely caches nothing: no\n' +
+      'error, no extra charge.'
+    : 'at or over Claude Haiku 5.5\'s ' + engine.CACHE_MIN_TOKENS + '-token minimum, so the mark may cache it.') +
+  ' Whether the answer format below counts toward the cached part the docs do not say; the pilot report\n' +
+  'shows what happened.)\n\n' +
+  promptMod.SYSTEM + '\n\n' +
   '## user message (after the image)\n\n' + promptMod.USER_TEXT + '\n\n' +
   '## request settings\n\n' +
   'model claude-haiku-5-5 (photo_ai_state.model), max_tokens ' + engine.CFG.maxTokens.disabled +

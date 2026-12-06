@@ -8,7 +8,10 @@
 //
 // The lists were made from the July tag list (the old api/_describe_tags.js), the owner's roofing words, and a
 // read-only word count of the CompanyCam captions already in Supabase (aggregate counts only, 5 Dec 2026: water
-// stains, granule loss, soft decking, nail pops, sealant, ventilation, chimney, fascia, soffit, ...).
+// stains, granule loss, soft decking, nail pops, sealant, ventilation, chimney, fascia, soffit, ...). Round 9 (6 Dec)
+// added what the reviewers found missing in the same counts: gable, dormer, chimney cap, cricket, satellite dish,
+// solar panels, attic or gable vent, electrical mast; curling, blistering, patched repairs, mold; drywall or plaster;
+// yellow; and the measurement photo (a tape measure on a part).
 //
 // Rules every list keeps (tests/choices.test.mjs checks each one):
 //   - a code is lowercase snake_case (a-z and _), unique within its list; codes never differ only in case
@@ -29,7 +32,8 @@ export const ONE = {
   ],
   view: [
     ['aerial', 'Aerial view'], ['from_ground', 'Ground view'], ['on_roof', 'Rooftop view'],
-    ['close_up', 'Close-up'], ['attic_or_interior', 'Inside view'], ['other', 'Photo']
+    ['close_up', 'Close-up'], ['attic_or_interior', 'Inside view'], ['measurement', 'Measurement shot'],
+    ['other', 'Photo']
   ],
   // the stage of the job; never a word about claims or who pays
   stage: [
@@ -55,9 +59,13 @@ export const ONE = {
 export const MANY = {
   parts: [
     ['shingles', 'shingles'], ['ridge', 'ridge'], ['ridge_vent', 'ridge vent'], ['hip', 'hip'], ['valley', 'valley'],
+    ['gable', 'gable'], ['dormer', 'dormer'],
     ['eave', 'eave'], ['rake', 'rake edge'], ['drip_edge', 'drip edge'], ['flashing', 'flashing'],
-    ['step_flashing', 'step flashing'], ['chimney', 'chimney'], ['skylight', 'skylight'], ['pipe_boot', 'pipe boot'],
-    ['roof_vent', 'roof vent'], ['gutter', 'gutter'], ['downspout', 'downspout'], ['gutter_guard', 'gutter guard'],
+    ['step_flashing', 'step flashing'], ['chimney', 'chimney'], ['chimney_cap', 'chimney cap or crown'],
+    ['cricket', 'chimney cricket'], ['skylight', 'skylight'], ['pipe_boot', 'pipe boot'],
+    ['roof_vent', 'roof vent'], ['gable_vent', 'attic or gable vent'], ['satellite_dish', 'satellite dish'],
+    ['solar_panel', 'solar panels'], ['electrical_mast', 'electrical mast'],
+    ['gutter', 'gutter'], ['downspout', 'downspout'], ['gutter_guard', 'gutter guard'],
     ['fascia', 'fascia'], ['soffit', 'soffit'], ['siding', 'siding'], ['trim', 'trim'], ['wall', 'wall'],
     ['window', 'window'], ['door', 'door'], ['garage_door', 'garage door'], ['shutters', 'shutters'],
     ['deck_boards', 'deck boards or sheathing'], ['underlayment', 'underlayment'],
@@ -70,18 +78,20 @@ export const MANY = {
     ['slate', 'slate'], ['tile', 'roof tile'], ['wood_shake', 'wood shakes'], ['brick', 'brick'], ['stone', 'stone'],
     ['vinyl', 'vinyl'], ['wood', 'wood'], ['fiber_cement', 'fiber cement'], ['stucco', 'stucco'],
     ['aluminum', 'aluminum'], ['osb', 'OSB board'], ['plywood', 'plywood'], ['glass', 'glass'],
-    ['sealant', 'sealant or caulk'], ['copper', 'copper']
+    ['sealant', 'sealant or caulk'], ['copper', 'copper'], ['drywall_plaster', 'drywall or plaster']
   ],
   colours: [
     ['black', 'black'], ['grey', 'grey'], ['brown', 'brown'], ['tan', 'tan'], ['white', 'white'], ['red', 'red'],
-    ['blue', 'blue'], ['green', 'green']
+    ['blue', 'blue'], ['green', 'green'], ['yellow', 'yellow']
   ],
   conditions: [
     ['missing_shingles', 'missing shingles'], ['lifted_shingles', 'lifted or creased shingles'],
+    ['curling_shingles', 'curling or cupped shingles'], ['blistering', 'blistering'],
     ['granule_loss', 'granule loss'], ['hail_marks', 'hail marks'], ['wind_damage', 'wind damage'],
     ['cracked', 'cracking'], ['nail_pops', 'nail pops'], ['exposed_nails', 'exposed nails'],
     ['loose_flashing', 'loose flashing'], ['missing_flashing', 'missing flashing'], ['worn_sealant', 'worn sealant'],
-    ['moss_algae', 'moss or algae'], ['rot', 'rot'], ['water_stain', 'water stains'], ['soft_decking', 'soft decking'],
+    ['moss_algae', 'moss or algae'], ['mold', 'mold'], ['rot', 'rot'], ['water_stain', 'water stains'],
+    ['soft_decking', 'soft decking'], ['patched_repair', 'a patched or old repair'],
     ['sagging', 'sagging'], ['hole', 'a hole'], ['rust', 'rust'], ['ice_dam', 'an ice dam'],
     ['standing_water', 'standing water'], ['debris', 'debris'], ['clogged_gutter', 'clogged gutter'],
     ['damaged_gutter', 'damaged gutter'], ['damaged_downspout', 'damaged downspout'],

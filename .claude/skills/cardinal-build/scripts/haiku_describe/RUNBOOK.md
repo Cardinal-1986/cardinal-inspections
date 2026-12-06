@@ -7,8 +7,10 @@ with new photos.
 
 **Since review round 7 the model writes no text at all.** It answers only by picking codes from fixed lists (what the
 photo is of, how it was taken, the stage of the work, where on the house, people, weather, and lists of parts,
-materials, colours, damage and equipment: 158 codes). The answer format Anthropic enforces has no free string
-anywhere. The sentence is built from fixed words, for example:
+materials, colours, damage and equipment: 173 codes; round 9 added gable, dormer, chimney cap or crown, chimney
+cricket, attic or gable vent, satellite dish, solar panels, electrical mast, drywall or plaster, yellow, curling or
+cupped shingles, blistering, mold, a patched or old repair, and the view "measurement shot"). The answer format
+Anthropic enforces has no free string anywhere. The sentence is built from fixed words, for example:
 
 > Close-up of a roof: missing shingles and granule loss near the ridge; shingles and ridge; brown asphalt shingles.
 
@@ -32,7 +34,9 @@ A private copy of the build folder (the same files, outside the repo) is on the 
 `%USERPROFILE%\Projects\haiku-describe-build\`.
 
 **What it sends.** Only the photo's pixels and the fixed prompt and answer format in `prompt.txt`, through the official
-Anthropic SDK (`@anthropic-ai/sdk`, the same package the CRM assistant uses):
+Anthropic SDK (`@anthropic-ai/sdk`, the same package the CRM assistant uses). **The SDK is pinned to exactly
+`0.117.1`** (no `^`) in all three `package.json` files: the repo root, `api/` and the test package. A newer SDK comes
+only by a reviewed change that moves all three together, after `npm test` passes on it:
 - no job name, address, client, date, place or link;
 - GPS, camera and other hidden data are stripped from every image first: only the parts that draw the picture are
   kept (an allow-list), and a check of the file's structure refuses anything else. That check never searches the
@@ -40,7 +44,8 @@ Anthropic SDK (`@anthropic-ai/sdk`, the same package the CRM assistant uses):
 - no image over 5 MB as base64, and no single batch upload over 64 MB (the rest wait for the next pass, no try used).
 
 **Which copy of each photo.** The job tries, in this order, until one gives a usable picture:
-1. our own copy in storage, `cc/<id>.jpg` (none exist yet: measured 5 Dec, 0 objects);
+1. our own copy in storage, `cc/<id>.jpg` (1600 px; the CompanyCam copy job is making them now and should be done
+   about 11:00 UTC on 6 Dec 2026);
 2. the Studio copy, `studio/<id>.jpg`, but only when its long edge is at least 1000 px (24,698 of the 60,503 Studio
    copies; the other 35,730 are 240-558 px thumbnails, too small to judge a roof by);
 3. the CompanyCam CDN (about 1024 px), but only until `photo_ai_state.cdn_until`, 5 Jan 2027, when the CompanyCam
@@ -50,6 +55,17 @@ Perch photos use their own storage: the 1600 px display copy, never the full-siz
 source left is given up as `no source`. After 5 Jan 2027 that is every CompanyCam photo still waiting that has neither a
 `cc/` copy nor a large Studio copy: copying the photos into `cc/` before then (the CompanyCam exit plan) and then running
 `photo_describe_retry_no_source.sql` brings them back.
+
+**The 12 old Perch photos that are only a CompanyCam link** (their stored data is a CDN address, no Perch copy;
+read-only count, 5 Dec) follow the same rule: their CompanyCam photo's own `cc/` copy first (found by the link: the
+same address before the `?`, which matches all 12 on live), the CDN only until `cdn_until`, otherwise `no source`.
+
+**The CDN is borrowed, and it ends.** It never pauses the job. A photo the CDN refuses for good (404, 403, or a web
+page instead of an image) has lost that source: with nothing else to try it is `no source` at once, nothing is sent
+and nothing is billed, and `photo_describe_retry_no_source.sql` brings it back once its `cc/` copy exists. A CDN that
+errors (5xx, a timeout) is a soft failure as before (no try used). If the CDN stops answering before 5 Jan, set
+`cdn_until` to now (SQL, Theo's word) so no pass even tries it. The image-host check (step 11) judges only Cardinal
+photo storage, and its control photo is always one of our own storage copies, never the CDN.
 
 **What it writes.** The job writes photos only through one database function, `photo_ai_batch_collect`, and that
 function writes only these columns:
@@ -65,25 +81,31 @@ characters, with no digit and never Insurance or Retail in its letters. The rout
 key, which could write any column of any table: only the route's code keeps it to the `photo_ai_*` functions. A bug
 in the route could write elsewhere; it could not store a description that breaks the CHECK.
 
-**What it costs.** About $12-16 for everything, under the **$30 lifetime cap** (the database refuses a cap above $30).
-Before round 7 the estimate was about $9. Per photo, at Message Batches' half price:
-- the closed lists go with every photo as the answer format: about 1,500 text tokens (prompt + format), up from about
-  1,300 with the old free-text format;
-- the answer: about 110 tokens of codes, up from about 90 (eleven fields instead of a sentence and tags);
-- the image: a 1024 px CDN copy is about 1,040 tokens, as before; a 1600 px Studio copy about 2,500; a very large one
-  is capped at about 4,800 (the API shrinks it to 2576 px on its long side). **This is most of the rise**: about
-  24,700 photos now go as their larger Studio copy.
+**What it costs.** About $16-17 for everything, under the **$30 lifetime cap** (the database refuses a cap above $30).
+It was about $9 before round 7 and $12-16 before round 9. Per photo, at Message Batches' half price ($0.05 per million
+input tokens, $0.25 per million output tokens for `claude-haiku-5-5`):
+- the closed lists go with every photo as the answer format: about 1,700 text tokens (prompt + format, 173 codes), up
+  from about 1,500 with 158 codes;
+- the answer: about 110 tokens of codes;
+- the image: a 1600 px copy (`cc/<id>.jpg`, the large Studio copy, Perch's display copy) is about 2,500 tokens; a
+  1024 px CDN copy about 1,040; a very large one is capped at about 4,800 (the API shrinks it to 2576 px on its long
+  side). **Most photos now go as their 1600 px `cc/` copy**, so that is the usual case.
 
-That is about $0.00015 a photo from the CDN (about $10 if every photo went that way) and $0.00023-0.00034 from a large
-Studio copy (about $2-5 more over those photos). The pilot measures the real cost per photo and prices the rest from
+That is about **$0.00024 a photo** from a 1600 px copy (4,200 input + 110 output tokens), $0.00016 from the CDN and at
+most about $0.00035 for the largest image. Over the backlog (about 66,940 photos, nearly all from `cc/` copies) that is
+about $16, plus a little for the photos sent twice. The pilot measures the real cost per photo and prices the rest from
 it.
 
-**Prompt caching.** The fixed prompt carries a cache mark (`photo_ai_state.cache_ttl`: '5m' by default, '1h' or
-'off'). A cache write costs 1.25 times the normal input price (2 times for '1h'), a read 0.1 times. If the prompt and
-format are cached, that can save up to about $4.5 over the backlog. Two cautions: Haiku 5.5 caches nothing under
-512 tokens, and the prompt alone is about 300; whether the answer format counts toward the cached part is not
-documented. If nothing caches, nothing is charged for it either. The pilot report shows `prompt_cache` (read and
-write tokens, hit rate): with no reads at all, set `cache_ttl = 'off'` (SQL, Theo's word) and nothing changes.
+**Prompt caching: it will almost certainly not apply.** The fixed prompt (the system text, the same for every photo)
+carries a cache mark (`photo_ai_state.cache_ttl`: **'1h' by default** since round 9, because a batch can take longer
+than 5 minutes; '5m' or 'off' are the other settings). Haiku 5.5 caches nothing shorter than **512 tokens**, and the
+marked part is 1,284 characters, about 430 tokens (the job's own estimate, characters / 3): under the minimum, so
+nothing is cached and nothing extra is charged. Anthropic's documentation does not say whether the answer format
+(`output_config.format`) counts toward the cached part, so the job does not count on it and prices every photo
+without a cache. Were it to apply, a write would cost 2 times the input price ('1h'; 1.25 times for '5m') and a read
+0.1 times: the cap check always counts the write. The dry-run report says `prompt_cache_can_apply: unlikely`, and the
+pilot report's `prompt_cache` says plainly whether it applied (read and write tokens, hit rate, a note). Either way
+there is nothing to do; `cache_ttl = 'off'` (SQL, Theo's word) only drops the mark.
 
 The job checks the cap before every batch (the worst case of each request, cache write included). After the pilot it
 also checks the projected total, and it pauses itself if either would pass the cap.
@@ -146,12 +168,20 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
 5. **[PC]** Run `photo_describe.dryrun.sql` (repo root; the same as `sql/photo_describe_setup.dryrun.sql`) on the live
    database. Its last statement raises `photo_describe DRY RUN: every statement above ran and every check passed;
    this error rolls it all back on purpose, nothing was kept`, so it changes nothing.
-   - Don't run it around 03:00 UTC (22:00 Eastern), when the CompanyCam mirror cron runs.
-   - It takes a short lock on the two photo tables, a few seconds, and fails rather than waits if they are busy.
+   - **Run it at night: 06:00-09:00 UTC (01:00-04:00 Eastern).** Never around 03:00 UTC (22:00 Eastern), when the
+     CompanyCam mirror cron runs, and not while the CompanyCam copy job is still writing (it should finish about
+     11:00 UTC on 6 Dec 2026), so the first window is the night after.
+   - **The lock.** From its first statement to its last it holds an exclusive lock on the two photo tables
+     (`project_photos`, `companycam_photos`): every read and write of a photo waits meanwhile - the app's photo
+     pages, Perch, the mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487
+     Perch rows, scaled by a whole-table hash the reviewer timed on live): **under 3 seconds (2.3 and 2.8 in two measurements)** on a first run
+     (about 12 seconds before round 9, when the checks hashed every row; they now look only at the rows this run
+     wrote). It fails rather than waits (`lock_timeout` 5 s) if a table is busy, and then nothing changed: try again
+     a few minutes later.
    - Before that DRY RUN error it must print two NOTICE lines and no other ERROR:
      - `self-test passed (...)`
      - `photo_describe checks passed`
-   - The checks compare 246 sentences built by the database with the ones the route builds; any difference stops it.
+   - The checks compare 261 sentences built by the database with the ones the route builds; any difference stops it.
    - Each run re-makes its own two CHECKs (`project_photos_ai_rules`, `companycam_photos_ai_rules`; it drops no
      other constraint) and checks them over every row. On a database that already holds descriptions (a run after a
      change to the lists or their words) it first rebuilds each stored sentence from that row's own stored choices
@@ -167,7 +197,8 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
 
    Show Theo those two lines.
 6. **[Theo]** One word to run it, e.g. "run photo SQL".
-   **[PC]** then runs `photo_describe.sql`, the same text ending in COMMIT. It prints the same two lines.
+   **[PC]** then runs `photo_describe.sql`, the same text ending in COMMIT, in the same night window (the same lock).
+   It prints the same two lines.
    - The job is now set up but idle, in mode `dry_run`, because the route is not deployed yet.
    - The undo steps are written at its foot as comments.
 
@@ -189,9 +220,16 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       - the estimate is under the cap.
 
       Otherwise it pauses with the reason.
-   2. **One test call.** A normal call (about $0.0003) proves the request shape. Right before it, the job checks
-      again, under a lock, that it is still in the same mode and within the cap, so a pause or "off" given while
-      it was reading images always wins.
+   2. **One test call.** A normal call (about $0.0005 at the standard price) proves the request shape. Right before
+      it, the job books it (`photo_ai_probe_open`): under a lock it checks again that it is still in the same mode
+      and within the cap (the batch's worst case and this call's), so a pause or "off" given while it was reading
+      images always wins, and it holds the call's worst case in the ledger (a `probe` row). After the call that row
+      is settled: the measured cost when it was answered, nothing when Anthropic refused it outright (a 4xx is not
+      billed), its worst case when no clear answer came back (no reply, a timeout, a 5xx: it may have been billed).
+      A pass that dies in between, or whose settling call fails, leaves the row held, and the next pass books its
+      worst case: a test call is never under-counted. No test call is made with less than 8 seconds of the pass left
+      after the time kept for the batch upload (the photos wait for the next pass, no try used), and its timeout is
+      what is left of the pass (at most 30 seconds).
       - If Anthropic cannot process that photo's image, the photo is set aside and the next one is tried, up to 3.
         Once one passes, the ones set aside are given up (`image unreadable`).
       - If all 3 are refused for their image, nothing proved the request, and three in a row is more likely the way
@@ -200,20 +238,30 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         Anthropic could not process ...`. A photo already put back once that is refused again on its own is given up.
       - Any other refusal (the model, the answer format, the key, the size of the request) **pauses** at once: the
         request itself is wrong, whatever the photo. **[PC]** reads the Vercel log line, fixes, resumes.
-   3. **Pilot.** One batch of those 200 photos, about $0.04. It usually comes back within minutes, and at most within
+   3. **Pilot.** One batch of those 200 photos, about $0.05. It usually comes back within minutes, and at most within
       24 hours.
    4. **Gate.** The run starts only if all of these hold:
+      - **enough answers to judge:** at least 30 answers stored, or 80% of the pilot's photos if that is fewer, and
+        never fewer than 10. The pilot's photos are `pilot_n` (200), or every photo the job had if that is fewer. A
+        pilot whose images mostly failed to load, or whose requests mostly came back unanswered, has too few answers
+        to show anything and is never passed, however good the few look (so never set `pilot_n` under 10: such a
+        pilot cannot pass; and since the pilot takes one photo per job, it fills only while at least `pilot_n` jobs
+        still have photos waiting - the mirror has 869 jobs, so 200 is safe);
       - at least 95% of the answers Anthropic completed were stored (the format makes a well-formed answer the rule,
         so most of the rest are refusals);
       - at most 35% of the stored answers say `other` for what the photo is or how it was taken (the model could not
         tell: images too small or too dark, or lists that do not fit the photos);
-      - at most 5% of the requests errored;
+      - at most 5% of the requests went unanswered: errored, **expired, canceled**, or with no result at all. An image
+        Anthropic could not process (`image unreadable`) is that photo's own outcome: it is left out of this count
+        and never fails the pilot (it is reported on its own);
       - the **projected total** stays within $30. That is the money spent so far, plus every waiting photo times the
         measured cost per photo, plus the measured retry rate.
 
       Otherwise it pauses with the reason in plain words. The report is in `photo_ai_state.pilot_report`: photos,
-      answered, stored, the parse rate, refused, malformed, image unreadable, the share of each "cannot tell"
-      answer, the error rate, the cost and the cost per photo, and the prompt cache (read and write tokens, hit rate).
+      answered, stored and `stored_needed`, the parse rate, refused, malformed, image unreadable, `not_answered`
+      (errored, expired, canceled, no result), the share of each "cannot tell" answer (with
+      `view_and_subject_other`), the error rate, the cost and the cost per photo, and `prompt_cache` (applied or not,
+      read and write tokens, hit rate, the marked part's size against the 512-token minimum, and a plain note).
 
       **A failed pilot never leads straight into the full run.** It pauses with `resume_mode` set to `pilot`. After
       the fix (usually a new build) and a resume, the job sends a **new pilot**: photos not tried yet, one per job,
@@ -262,12 +310,13 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       ever paid for twice.
     - Photos whose copies are all missing or can't be read use one of their two tries (a project deleted at
       CompanyCam, a file removed). A photo with no copy to try at all is given up at once as `no source`.
-    - **Unless the image host is the problem.** The host is blamed only when a pass reaches 10 or more photos on it
-      (the CompanyCam image host, or Cardinal photo storage), half or more of them fail for good (403, 404, 400, a
+    - **Unless the image host is the problem.** Only Cardinal photo storage is ever judged so (the CompanyCam CDN
+      never pauses the job: see "Which copy of each photo"). It is blamed only when a pass reaches 10 or more photos
+      on it, half or more of them fail for good (403, 404, 400, a
       200 that is a web page, an empty file), at most 1 in 10 loaded, **and** up to 3 photos the job described
-      before from that host do not load either (or none was described yet). Then those photos wait 15 minutes or
+      before from storage do not load either (or none was described yet). Then those photos wait 15 minutes or
       more with **no try used** (a soft failure, below), nothing is sent, and the job pauses with `images: N of M
-      from <host> answered 403` (or `came back as unsupported image`). Because they wait, a resume reaches other
+      from Cardinal photo storage answered 403` (or `came back as unsupported image`). Because they wait, a resume reaches other
       photos first: the same photos can never pause the job pass after pass. Dead photos beside good ones, or while
       photos described before still load, are the photos' own problem and use their tries.
     - **Soft failures use no try:** the image host errors or times out, or Anthropic answers a request with a server
@@ -295,8 +344,19 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       half of those were stored, it pauses with `run: only N of M first answers in the latest batches were stored
       (most often: <rule>)`. Retries are not counted (a batch of only retries is skipped): they have their own limit
       of two tries. A resume starts the count afresh.
+    - **The quality watch.** If in each of the last 2 run batches (since the job last changed mode; a batch with
+      fewer than 5 stored answers is passed over) more than 35% of the stored answers could not tell what the photo
+      is at all - `other` for both what it is of and how it was taken - the model has stopped seeing the photos (dark
+      or tiny images from one source, a broken image step). The job pauses with `run: in each of the last 2 batches
+      more than 35% of the stored answers could not tell what the photo is ...`. The answers are stored; nothing is
+      lost.
+    - **Results that cannot be downloaded.** Every failed results download is counted, for its batch and for the job
+      in a row (a download that works resets the job's count). The third in a row, or one batch's third, pauses the
+      job with `results: 3 result downloads in a row failed (last: HTTP 500) ...` (or `the results of one batch
+      (ledger N) failed to download 3 times`): no new batch is opened, and paid for, while answers cannot be read.
+      The batches stay at Anthropic with their photos (no try used); a paused job keeps trying to read them.
 12. **[PC]** Twice a day while it runs, run `photo_describe_status.sql`. Check:
-    - spent is rising by about $0.30-0.45 an hour, and the projection stays well under $30;
+    - spent is rising by about $0.40-0.45 an hour, and the projection stays well under $30;
     - waiting is falling;
     - "gave up" stays small, under 1-2% (`no source` and `image unreadable` are counted apart);
     - "backing off" (photos waiting out a soft failure) stays small; the soft-failure table says why;
@@ -330,8 +390,9 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
     Ask works on CompanyCam photos at once: perch 21's `find_photos` already reads `ai_description`. Perch photos need
     the small follow-up build, (E) in perch 21's args (`args21.haiku.json`, in the private build folder).
 
-    **The CDN date.** From `cdn_until` (5 Jan 2027) the job no longer reads the CompanyCam CDN. If the backlog is not
-    done by then, the CompanyCam photos with no `cc/` copy and no large Studio copy are given up as `no source`.
+    **The CDN date.** From `cdn_until` (5 Jan 2027) the job no longer reads the CompanyCam CDN, for CompanyCam photos
+    and for the 12 Perch photos that are only a CDN link. If the backlog is not done by then, those with no `cc/` copy
+    (and, for CompanyCam photos, no large Studio copy) are given up as `no source`.
     Once the CompanyCam exit has copied them into storage as `cc/<id>.jpg`, **[PC]** runs
     `photo_describe_retry_no_source.sql` (dry run first, Theo's word) and they are queued again with two fresh tries.
 
@@ -344,7 +405,7 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
     They are described once 25 are waiting, or once the oldest has waited 2 hours. Typically that is within 2 hours,
     at about $0.02-0.03 per 100 photos. Nothing for anyone to do.
 15. **[PC]** Once a week, run `photo_describe_status.sql`. The $30 cap is **lifetime**: after the backlog (about
-    $12-16) there is about $14-18 left, roughly 60,000 more photos, which is years at today's pace. When the cap is
+    $16-17) there is about $13-14 left, roughly 55,000 more photos, which is years at today's pace. When the cap is
     reached, the job pauses with a "cap:" reason. Raising the cap past $30 needs a reviewed SQL change and Theo's word.
 
 ## G. Pause, resume, switch off
@@ -372,30 +433,36 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 
 ## H. Undo
 
-16. **[PC]** Run `photo_describe_pause.sql`. Wait until `photo_describe_status.sql` shows `in_flight`, `to_delete`
-    and `watching` all 0 (a paused job still collects, looks for lost batches and deletes). In flight and to delete
-    clear in one or two passes. `watching` counts batches given up as lost (their upload got no reply and none was
-    found): the job keeps looking for each for 26 hours, so one that turns up late is still collected and deleted;
-    wait those hours out. Then run `photo_describe_off.sql`.
+The SQL holds the order of these three steps: step 17 refuses until step 16 is done, and step 18 refuses until
+step 17 is done.
+
+16. **[PC]** Run `photo_describe_pause.sql` (it works from off too). Wait until `photo_describe_status.sql` shows
+    `in_flight`, `to_delete` and `watching` all 0 (a paused job still collects, looks for lost batches and deletes;
+    what it collects meanwhile is stored, and step 17 takes it back). In flight and to delete clear in one or two
+    passes. `watching` counts batches given up as lost (their upload got no reply and none was found): the job keeps
+    looking for each for 26 hours, so one that turns up late is still collected and deleted; wait those hours out.
+    Leave the job paused.
 17. **[PC]** Run `photo_describe_undo_descriptions.dryrun.sql` and show Theo the line
     `undo_descriptions checks passed`. **[Theo]** says yes. **[PC]** runs `photo_describe_undo_descriptions.sql`.
-    That:
-    - clears every description and every set of choices the job wrote, on both tables;
-    - puts the 107 July Gemini captions back exactly;
-    - empties the queue;
-    - clears the sample answers kept in the batch ledger (`photo_ai_batches.samples`); the costs and counts stay;
-    - changes nothing else. A check proves this.
+    - It **refuses while any batch may still be at Anthropic** - sent and not collected, collected and not deleted
+      there yet, `pending` (its upload got no reply: a batch may exist with no id written down yet), or a lost one
+      still watched (26 hours) - and names each one (`batches still at Anthropic, not deleted there yet:
+      msgbatch_... (ledger N, status)`, `no batch id yet (ledger N, pending)`, `a lost batch still looked for (ledger
+      N, ...)`). Nothing is changed then: a batch collected after the undo would write descriptions back, or its
+      photos would be sent and paid for twice. Go back to step 16.
+    - Otherwise it clears every description and every set of choices the job wrote, on both tables; puts the 107
+      July Gemini captions back exactly; empties the queue; clears the sample answers kept in the batch ledger
+      (`photo_ai_batches.samples`; the costs and counts stay); and changes nothing else (a check proves this).
+    - It **leaves the job paused**, with `resume_mode` `dry_run` and the test call to be proved again: a resume
+      after an undo starts again at the dry run and the pilot, never straight into the full run.
 18. **[Theo] (only to remove it completely)** Say yes.
     **[PC]** runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
     columns, tables, functions, trigger, CHECKs and the choice lists (`photo_ai_vocab`). `photo_ai_gemini_backup` is
     kept until someone drops it by hand.
-    - It refuses while any batch may still be at Anthropic - sent and not collected, collected and not deleted
-      there yet, `pending` (its upload got no reply: a batch may exist with no id written down yet), or a lost one
-      still watched (26 hours) - and names each one (`batches still at Anthropic, not deleted there yet:
-      msgbatch_... (ledger N, status)`, `no batch id yet (ledger N, pending)`, `a lost batch still looked for (ledger
-      N, ...)`), so no batch is ever forgotten. Then: `photo_describe_pause.sql` (it works from off), wait as in
-      step 16 (nothing is written back: the queue is empty after step 17), `photo_describe_off.sql`, step 17 again,
-      and this step again.
+    - It refuses unless the job is paused or off (`the job is in run: ...`: a job resumed after step 17 may be
+      sending again), while any batch may still be at Anthropic (the same guard as step 17, named the same way), and
+      while any description is still stored (`descriptions are still stored: run undo_descriptions first`). Then:
+      pause, wait as in step 16, step 17 again, and this step again.
     **[PC]** then reverts the branch's commit on main, and Theo gives the publish word.
 19. Anthropic side:
     - batches are deleted there as soon as their answers are stored (also while the job is off);
@@ -432,11 +499,14 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | `the first test call: each of the 3 photos tried was refused as an image Anthropic could not process ...` | Three photos in a row refused for their image, and no call passed to prove the request: more likely the way the image is sent (a build or a change at Anthropic) than three bad photos. They went back with no try used (the reason gives the counts; one refused before is given up). Nothing was sent. | [PC] read the Vercel log; check the image part of the request (new build if needed); resume. The resume tries photos never refused first; each marked photo comes back later on its own and is given up if refused again. If the same pause comes back at once with new photos, it is the request: fix before resuming again. |
 | `run batch: N of M requests errored, expired or were canceled (...); in this batch ...` | Anthropic trouble (overloaded, outage). The photos counted went back with no try used; the reason says how many, and how many of the batch were given up for their own reasons. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. |
 | `run batch: N of M requests were refused as invalid (K request error, J image unreadable). So many at once ...` | Many requests of one kind refused as invalid in one batch: the request itself may be wrong (a change at Anthropic, or a bug, for instance in the way the images are sent). Those photos went back with no try used (the reason ends with the collector's counts). | [PC] read the Vercel log. Resume: each comes back in a later batch on its own and is given up if refused again, with no new pause. If the next batches are refused as invalid too: fix (new build), resume; after a fix, `photo_describe_retry_image_unreadable.sql` queues again any given up as `image unreadable` meanwhile. |
-| `pilot: only N of M answers were stored (most often: <rule>)` | Many refusals, or answers outside the lists (a bug or a change in the format). | [PC] status.sql: which rule; fix (new build), resume. The resume sends a **new pilot** of photos not tried yet (about $0.04); the run starts only if that one passes. |
+| `pilot: only N of M answers were stored (most often: <rule>)` | Many refusals, or answers outside the lists (a bug or a change in the format). | [PC] status.sql: which rule; fix (new build), resume. The resume sends a **new pilot** of photos not tried yet (about $0.05); the run starts only if that one passes. |
 | `pilot: N of M answers could not tell what the photo is (view or subject other)` | The images are too small or dark, or the lists do not fit these photos. | [PC] status.sql: the code counts and the samples; tell Theo; adjust the lists (new build, `npm run gen`), resume (a new pilot). |
-| `pilot: N of M requests errored` | Anthropic trouble during the pilot. | [PC] resume when it is over (a new pilot). |
+| `pilot: N of M requests errored, expired or were canceled (...)` | Anthropic trouble during the pilot (an image it could not process is not counted here). | [PC] resume when it is over (a new pilot). |
+| `pilot: only N answers were stored, too few to judge (at least K for a P-photo pilot)` | Too few answers to show anything: most images failed to load, or most requests came back unanswered. | [PC] status.sql and the Vercel log: which images failed, or Anthropic's status; fix or wait, resume (a new pilot). |
+| `run: in each of the last 2 batches more than 35% of the stored answers could not tell what the photo is (...)` | The model has stopped seeing the photos: dark, tiny or broken images from one source, or a broken image step. The answers are stored. | [PC] status.sql: the samples and the copy counts; tell Theo; fix (new build) if needed, resume. |
+| `results: 3 result downloads in a row failed (last: ...)` / `results: the results of one batch (ledger N) failed to download 3 times` | Anthropic's results files cannot be read (an outage, a change). Nothing new was sent; the batches stay at Anthropic with their photos. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. A paused job keeps trying to read them. |
 | `run: only N of M first answers in the latest batches were stored (most often: <rule>)` | Mid-run, most first answers (retries are not counted) were not stored: a model change, or a bug. | [PC] status.sql: which rule and the samples; tell Theo; fix (new build) if needed, resume. The count starts afresh. |
-| `images: N of M from the CompanyCam image host answered 403` (or 404, 400, `came back as unsupported image`) / `... from Cardinal photo storage ...` | The image host refused or changed for almost every photo of a pass, and a photo described before does not load either (a storage policy, a CDN or firewall change, a sign-in page). Nothing was sent; the failed photos wait 15 minutes or more with no try used. | [PC] open one image link by hand (or check the storage bucket); when it loads again, resume. A resume reaches other photos first. |
+| `images: N of M from Cardinal photo storage answered 403` (or 404, 400, `came back as unsupported image`) | Our storage refused or changed for almost every photo of a pass, and a photo described before does not load from it either (a storage policy or firewall change). Nothing was sent; the failed photos wait 15 minutes or more with no try used. (The CompanyCam CDN never pauses the job: photos it refuses become `no source`.) | [PC] check the storage bucket; when it loads again, resume. A resume reaches other photos first. |
 | `pilot: projected total $X passes the $30 cap` / `projected total ...` | It would cost more than $30. | [PC] tell Theo the measured cost per photo. |
 | `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
 | `Anthropic refused the batch (HTTP 413 ...)` | A batch is too big (the job keeps each upload under 64 MB, so this should not happen). | [PC] `update photo_ai_state set batch_n = 75` (SQL, Theo's word), resume. |
@@ -475,7 +545,17 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     from the collector's own counts, `retry_image_unreadable`, the model list in the CHECKs, and a setup run again
     after a word change (stored sentences rebuilt, both CHECKs re-made and re-checked) or after a code was removed
     (stops, nothing changed).
+  - `tests/round9.test.mjs`: the round-9 cases: the pilot gate (29 of 30 expired, canceled or errored; image
+    unreadable never fails it; 3 images of 30 loaded; the minimum), the CDN's end for the Perch rows that link to it
+    (no CDN read, no pause, `no source`; their `cc/` copy first), the control photo, undo with a batch in flight
+    (refused, nothing changed) and the undo order (left paused, a resume starts at the dry run), results downloads
+    that keep failing (at most 3 batches, a pause, then all collected once), the test call's booking (answered,
+    refused, a 500, a lost reply, a failed settling call, too little time, the cap), the 1h cache default, the
+    quality watch, and the new codes' sentences (the database builds the same).
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.
   Run it after any change to `api/_describe_choices.js`, the prompt or `sql/src/`.
+- `node --import ./tests/lib/register.mjs tests/lockwin.mjs .` (not part of `npm test`) measures how long the setup
+  holds its lock, section by section, on a stand-in the size of live (fake rows), scaled to live by a whole-table
+  hash timed there. Round 9: under 3 seconds (2.3 and 2.8 in two measurements; about 12 before).

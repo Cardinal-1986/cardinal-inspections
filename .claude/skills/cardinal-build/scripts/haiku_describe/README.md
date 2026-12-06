@@ -14,10 +14,10 @@ repo's `api/` folder (`photo-describe.js`, `_describe.js`, `_describe_prompt.js`
 | `prompt.txt`, `choices.json` | Generated: exactly what goes with every photo (the prompt and the answer format), and the lists with the fixed words each code becomes. |
 | `cli/describe.mjs` | A local dry run on local image files. It sends nothing and reads no keys. |
 
-**One source for the lists.** `api/_describe_choices.js` holds every list (158 codes in 11 fields) and the fixed words
+**One source for the lists.** `api/_describe_choices.js` holds every list (173 codes in 11 fields since round 9) and the fixed words
 for each code, the answer format (an enum-only JSON schema), the sentence builder and the final check. `sql/gen.mjs`
-generates from it the database's list functions, the `photo_ai_vocab` table, 246 sentence cases compared inside the
-setup, and the test cases. The database builds the same sentence step for step (`photo_ai_sentence`) and its CHECK
+generates from it the database's list functions, the `photo_ai_vocab` table, 261 sentence cases compared inside the
+setup (before it takes its lock on the photo tables), and the test cases. The database builds the same sentence step for step (`photo_ai_sentence`) and its CHECK
 refuses any row the job wrote whose sentence is not exactly the one built from its choices. The models `ai_model` may
 hold (`photo_ai_models`) are generated from `PRICES` in `api/_describe.js`.
 
@@ -30,8 +30,9 @@ npm test
 ```
 
 The tests find the repo by walking up from this folder. Run from a copy outside the repo, set `HAIKU_REPO` to the
-repo's folder first. Node 22. `npm install` fetches the two dev dependencies only (`@electric-sql/pglite`, `@anthropic-ai/sdk` in the
-same range as `api/package.json`); `node_modules` is not committed. The tests strip images with Python (`python` with
+repo's folder first. Node 22. `npm install` fetches the two dev dependencies only (`@electric-sql/pglite`, and
+`@anthropic-ai/sdk` pinned to exactly `0.117.1`, the same pin as the repo's `package.json` and `api/package.json`;
+move all three together, and only after `npm test` passes on the new version); `node_modules` is not committed. The tests strip images with Python (`python` with
 Pillow) for the pixel-for-pixel check.
 
 What the tests run against:
@@ -62,6 +63,9 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   `tests/choices.test.mjs` compares the two on every code and on thousands of random answers, and the setup itself
   stops if any generated case differs.
 - The repo's `MIGRATIONS.md` lists both repo SQL files: `python -X utf8 -I .claude/skills/cardinal-build/scripts/migration_manifest.py --check`.
+- After a change to `sql/src/setup.body.sql`, measure the lock again: `node --import ./tests/lib/register.mjs
+  tests/lockwin.mjs .` (a live-sized stand-in, fake rows; round 9: under 3 seconds on live, from about 12), and put
+  the figure in the RUNBOOK (step 5) and the setup's header.
 
 ## The local dry run
 

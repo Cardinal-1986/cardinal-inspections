@@ -216,12 +216,14 @@ test('H3. undo_remove refuses while a row is pending (the POST reply was lost, t
   const A = [...w.anthropic.batches.keys()][0];
   assert.equal(Number((await w.state()).in_flight), 1);
   await run(w, 'photo_describe_off.sql');
-  await run(w, 'photo_describe_undo_descriptions.sql');
-  let refused = null;
-  try { await run(w, 'photo_describe_undo_remove.sql'); } catch (e) { refused = e.message; await w.db.exec('rollback'); }
-  say('undo_remove:', refused ? refused.slice(0, 160) : 'PASSED');
-  assert.ok(refused, 'undo_remove removed the ledger while a row was pending and its batch ' + A + ' sat at Anthropic');
-  assert.match(refused, new RegExp('no batch id yet \\(ledger ' + t.run.pending + ', pending\\)'));
+  // round 9: undo_descriptions holds the same guard (the first file of the undo), and so does undo_remove
+  for (const f of ['photo_describe_undo_descriptions.sql', 'photo_describe_undo_remove.sql']) {
+    let refused = null;
+    try { await run(w, f); } catch (e) { refused = e.message; await w.db.exec('rollback'); }
+    say(f + ':', refused ? refused.slice(0, 160) : 'PASSED');
+    assert.ok(refused, f + ' went through while a row was pending and its batch ' + A + ' sat at Anthropic');
+    assert.match(refused, new RegExp('no batch id yet \\(ledger ' + t.run.pending + ', pending\\)'));
+  }
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_batches where id = $1`, [t.run.pending]), 1, 'the ledger is kept');
 });
 
@@ -245,10 +247,13 @@ test('H3b. RUNBOOK H.16: a lost row stays on the watch list; undo_remove waits f
   say('after the paused passes: in_flight', S.in_flight, '| to_delete', S.to_delete, '| watching', S.watching);
   assert.deepEqual([Number(S.in_flight), Number(S.to_delete), Number(S.watching)], [0, 0, 1]);
   await run(w, 'photo_describe_off.sql');
-  await run(w, 'photo_describe_undo_descriptions.sql');
   let refused = null;
+  try { await run(w, 'photo_describe_undo_descriptions.sql'); } catch (e) { refused = e.message; await w.db.exec('rollback'); }
+  say('undo_descriptions:', refused ? refused.slice(0, 160) : 'PASSED');
+  assert.ok(refused, 'undo_descriptions went through while lost row ' + L1 + ' was still watched');
+  assert.match(refused, new RegExp('a lost batch still looked for \\(ledger ' + L1 + ','));
+  refused = null;
   try { await run(w, 'photo_describe_undo_remove.sql'); } catch (e) { refused = e.message; await w.db.exec('rollback'); }
-  say('undo_remove:', refused ? refused.slice(0, 160) : 'PASSED');
   assert.ok(refused, 'undo_remove dropped the ledger while lost row ' + L1 + ' was still watched');
   assert.match(refused, new RegExp('a lost batch still looked for \\(ledger ' + L1 + ','));
   // A turns up within the 26 hours: the paused job finds it, collects it for its cost and deletes it

@@ -33,45 +33,22 @@
 --   8. Functions photo_ai_*: the only way the job reads and writes any of this. EXECUTE for service_role
 --      only - not anon, not authenticated, not public. The list helpers and the sentence builder are pure
 --      (immutable) functions the CHECKs call.
--- Locks: the ALTERs take an exclusive lock on project_photos and companycam_photos until the end of the
--- file (lock_timeout 5s: if a table is busy the whole file fails and nothing changes). Validating the two
--- CHECKs reads every row once (about 66.5k; the 107 Gemini captions pass the rules for text not written by the
--- job), and the self-test and checks read them again: expect a few seconds in all, during which app writes to
--- photos wait.
+-- Locks: after making the pure list functions (2a, which read no photo table) the file takes an exclusive lock on
+-- project_photos and companycam_photos and holds it to the end (lock_timeout 5s: if a table is busy the whole file
+-- fails and nothing changes). While it is held, every read and write of a photo waits - the app's photo pages, Perch,
+-- the CompanyCam mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch
+-- rows; tests/lockwin.mjs, scaled by a whole-table hash timed on live): under 3 seconds on a first run (2.3 and 2.8
+-- in two measurements; about 12 before round 9, when the checks hashed every row under the lock). What is left under
+-- it: validating the two CHECKs reads every row once (the 107 Gemini captions pass the rules for text not written by
+-- the job), the job's tables and functions, the self-test, and the checks, which now look only at the rows this run
+-- wrote (xmin) and at the descriptions the job stored. Run it at night all the same (06:00-09:00 UTC is quiet; never
+-- near 03:00 UTC, the mirror cron; and not while the CompanyCam copy job is still writing).
 
 set local lock_timeout = '5s';
 set local statement_timeout = '180s';
 
--- 0. snapshots for the checks at the end
-create temp table _pd_before_pp on commit drop as
-  select id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h
-  from public.project_photos p;
-create temp table _pd_before_cc on commit drop as
-  select id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h,
-         ai_description, ai_captioned_at
-  from public.companycam_photos c;
-
--- 1. description columns
-alter table public.project_photos
-  add column if not exists ai_description  text,
-  add column if not exists ai_choices      jsonb,
-  add column if not exists ai_model        text,
-  add column if not exists ai_described_at timestamptz;
-alter table public.companycam_photos
-  add column if not exists ai_choices jsonb,
-  add column if not exists ai_model   text;
-
-comment on column public.project_photos.ai_description is
-  'One sentence built by code from ai_choices (fixed words only; the model writes no text). The job writes it only through photo_ai_batch_collect(); the CHECK project_photos_ai_rules holds for any writer.';
-comment on column public.project_photos.ai_choices is
-  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
-comment on column public.project_photos.ai_model is 'Model that chose ai_choices, e.g. claude-haiku-5-5. Null = not described yet.';
-comment on column public.project_photos.ai_described_at is 'When ai_description was written.';
-comment on column public.companycam_photos.ai_choices is
-  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
-comment on column public.companycam_photos.ai_model is
-  'Model that chose ai_choices. Null = not described by the Haiku job (the July Gemini sample rows are null).';
-
+-- (2a comes first, before the lock: pure functions that read no photo table, and the check of the sentence
+-- builder, so the photo tables are not held while they are made. Until COMMIT nobody else sees them.)
 -- 2a. the lists, generated from api/_describe_choices.js (the route's own copy of them), the models the job prices
 --     (generated from PRICES in api/_describe.js), and the sentence builder. Pure functions: the CHECKs call them, so
 --     a list holds for good once this file has run. A list changed later needs this file run again: it replaces these
@@ -207,6 +184,63 @@ begin
 end
 $fn$;
 
+-- 2a's check, before the lock: the sentence builder gives the same sentence as api/_describe_choices.js
+-- buildSentence() for every case written out by gen.mjs from the route's own code (every code of every list at least
+-- once), and refuses answers that are not one stored answer
+do $sent$
+declare v_c jsonb; v_x text;
+begin
+  for v_c, v_x in select v.c, v.x from (values
+--@@SENTENCE_CASES@@
+  ) as v(c, x) loop
+    if public.photo_ai_sentence(v_c) is distinct from v_x then
+      raise exception 'the sentence built here differs from the route''s for %: % / %', v_c, public.photo_ai_sentence(v_c), v_x;
+    end if;
+  end loop;
+  for v_c in select v.c from (values
+--@@BAD_CHOICES@@
+  ) as v(c) loop
+    if public.photo_ai_choices_ok(v_c) or public.photo_ai_sentence(v_c) is not null then
+      raise exception 'an answer that is not one stored answer passed: %', v_c;
+    end if;
+  end loop;
+end
+$sent$;
+
+-- 0. the lock first: under it nobody else can write a photo row, so the checks at the end need no copy of every row
+lock table public.project_photos, public.companycam_photos in access exclusive mode;
+
+-- 1. description columns (added empty: no row is rewritten)
+alter table public.project_photos
+  add column if not exists ai_description  text,
+  add column if not exists ai_choices      jsonb,
+  add column if not exists ai_model        text,
+  add column if not exists ai_described_at timestamptz;
+alter table public.companycam_photos
+  add column if not exists ai_choices jsonb,
+  add column if not exists ai_model   text;
+
+-- snapshots for the checks at the end: the row counts, and the rows that already hold a description the job stored
+-- (2b may rebuild their sentence, and nothing else in them). Every row this run writes is found again at the end by
+-- its xmin; a row it does not write cannot change while the lock is held.
+create temp table _pd_counts on commit drop as
+  select (select count(*) from public.project_photos) as pp, (select count(*) from public.companycam_photos) as cc;
+create temp table _pd_before_pp on commit drop as
+  select id, md5((to_jsonb(p) - 'ai_description')::text) as h from public.project_photos p where ai_model is not null;
+create temp table _pd_before_cc on commit drop as
+  select id, md5((to_jsonb(c) - 'ai_description')::text) as h from public.companycam_photos c where ai_model is not null;
+
+comment on column public.project_photos.ai_description is
+  'One sentence built by code from ai_choices (fixed words only; the model writes no text). The job writes it only through photo_ai_batch_collect(); the CHECK project_photos_ai_rules holds for any writer.';
+comment on column public.project_photos.ai_choices is
+  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
+comment on column public.project_photos.ai_model is 'Model that chose ai_choices, e.g. claude-haiku-5-5. Null = not described yet.';
+comment on column public.project_photos.ai_described_at is 'When ai_description was written.';
+comment on column public.companycam_photos.ai_choices is
+  'The model''s closed choices for this photo (codes from photo_ai_vocab). The job writes them only through photo_ai_batch_collect().';
+comment on column public.companycam_photos.ai_model is
+  'Model that chose ai_choices. Null = not described by the Haiku job (the July Gemini sample rows are null).';
+
 -- 2b. the CHECKs. Any text in ai_description (the job's, or a July Gemini caption with ai_model null): no digits, no
 --     Insurance / Retail in its letters, printable ASCII, 3-600 characters. What the job writes (ai_model set): the
 --     model is one this job prices (photo_ai_models, generated from PRICES in api/_describe.js), its choices are one
@@ -324,8 +358,9 @@ create table if not exists public.photo_ai_state (
   cap_usd        numeric(10,4) not null default 30 check (cap_usd > 0 and cap_usd <= 30),
   model          text not null default 'claude-haiku-5-5' check (model ~ '^[a-z][a-z0-9.-]{2,40}$'),
   thinking       text not null default 'disabled' check (thinking in ('disabled', 'adaptive')),
-  cache_ttl      text not null default '5m' check (cache_ttl in ('off', '5m', '1h')),  -- the prompt cache mark
+  cache_ttl      text not null default '1h' check (cache_ttl in ('off', '5m', '1h')),  -- the prompt cache mark
   cdn_until      timestamptz not null default '2027-01-05 00:00:00+00',  -- the CompanyCam CDN is a source until then
+  dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0), -- result downloads failed in a row (any batch)
   probe_ok       boolean not null default false,  -- one standard call proved the request shape
   per_photo_usd  numeric(14,10),                  -- measured: batch cost / answered requests
   dry_run_report jsonb,
@@ -338,8 +373,11 @@ create table if not exists public.photo_ai_state (
 );
 insert into public.photo_ai_state (id) values (1) on conflict (id) do nothing;
 alter table public.photo_ai_state
-  add column if not exists cache_ttl text not null default '5m' check (cache_ttl in ('off', '5m', '1h')),
-  add column if not exists cdn_until timestamptz not null default '2027-01-05 00:00:00+00';
+  add column if not exists cache_ttl text not null default '1h' check (cache_ttl in ('off', '5m', '1h')),
+  add column if not exists cdn_until timestamptz not null default '2027-01-05 00:00:00+00',
+  add column if not exists dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0);
+-- the one-hour cache is the default since round 9 (the batch docs advise it); a value set by hand is kept
+alter table public.photo_ai_state alter column cache_ttl set default '1h';
 
 create table if not exists public.photo_ai_batches (
   id           bigint generated always as identity primary key,
@@ -361,10 +399,12 @@ create table if not exists public.photo_ai_batches (
   lease_until  timestamptz,
   collected_at timestamptz,
   deleted_at   timestamptz,                        -- when the batch was deleted at Anthropic
-  key_tag      text check (key_tag ~ '^[0-9a-f]{8}$') -- 8 hex characters of the SHA-256 of the key that sent
+  key_tag      text check (key_tag ~ '^[0-9a-f]{8}$'), -- 8 hex characters of the SHA-256 of the key that sent
                                                    -- it (never the key): a 404 to that same key means gone
+  dl_fails     smallint not null default 0 check (dl_fails between 0 and 10000) -- its results failed to download
 );
 alter table public.photo_ai_batches add column if not exists key_tag text check (key_tag ~ '^[0-9a-f]{8}$');
+alter table public.photo_ai_batches add column if not exists dl_fails smallint not null default 0 check (dl_fails between 0 and 10000);
 
 create table if not exists public.photo_ai_queue (
   source      text not null check (source in ('cc', 'pp')),
@@ -461,7 +501,8 @@ begin
     'spent_usd', coalesce((select sum(cost_usd) from public.photo_ai_batches where status in ('collected', 'failed')), 0),
     'reserved_usd', coalesce((select sum(reserved_usd) from public.photo_ai_batches
                                where status in ('pending', 'submitted', 'collecting')), 0),
-    'in_flight', (select count(*) from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting')),
+    'in_flight', (select count(*) from public.photo_ai_batches
+                   where status in ('pending', 'submitted', 'collecting') and kind <> 'probe'),
     -- still to delete at Anthropic (collected, or closed as gone - see photo_ai_batch_list), and the rows given up
     -- as lost whose batch is still looked for (26 hours): undo_remove waits until all three are 0
     'to_delete', (select count(*) from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as x
@@ -485,9 +526,13 @@ begin
                                         'usage', usage)
                 from public.photo_ai_batches where kind = 'pilot' order by id desc limit 1),
     -- the run batches collected since the job last changed state (a resume, a switch, a pause), newest first:
-    -- the route pauses the run when too few of their answers were stored (runPassCheck)
+    -- the route pauses the run when too few of their answers were stored (runPassCheck), or when two in a row could
+    -- not tell what too many photos were (qualityCheck: passed and unsure_both, the route's own counts; null for a
+    -- batch collected before they were counted)
     'recent_runs', coalesce((select jsonb_agg(jsonb_build_object(
                      'ledger_id', r.id,
+                     'passed', (r.counts->>'passed')::int,
+                     'unsure_both', (r.counts->>'unsure_both')::int,
                      'answered', coalesce((r.counts->>'succeeded')::int, 0),
                      'stored', coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0),
                      -- the photos' FIRST answers only (a batch collected before these were counted: all of it)
@@ -558,7 +603,11 @@ $fn$;
 --   CompanyCam: its own copy in the photos bucket (cc/<id>.jpg) when that object exists; its Studio copy
 --   (studio/<id>.jpg, from studio_photos) when that object exists and its long edge is at least studio_min_side
 --   (default 1000); the CompanyCam CDN link (preview_url) until photo_ai_state.cdn_until (the account's end).
---   Perch: its storage path (the display copy), an inline data URL, or a URL in data.
+--   Perch: its storage path (the display copy), an inline data URL, or a URL in data. An old Perch row whose data is
+--   a CompanyCam CDN link (12 rows, read-only count 6 Dec 2026; each one is the preview link of a CompanyCam photo in
+--   the mirror) is treated exactly like that CompanyCam photo: its own copy (cc/<id>.jpg), its Studio copy, then the
+--   CDN link only until cdn_until. The CompanyCam photo is found by the link without its query string (one scan of
+--   the mirror per claim, only when the claim holds such a row).
 --   No source at all: srcs is empty and the route gives the photo up as 'no source'.
 create or replace function public.photo_ai_claim(p jsonb)
 returns jsonb
@@ -583,6 +632,7 @@ declare
   v_pick   jsonb;
   v_got    jsonb;
   v_out    jsonb;
+  v_ppcc   jsonb := '{}'::jsonb;   -- Perch row id -> the CompanyCam photo whose CDN link it holds
 begin
   if v_n = 0 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb); end if;
   if not v_pilot and v_min > 0 then
@@ -653,22 +703,36 @@ begin
       into v_got from up join want on want.s = up.source and want.i = up.photo_id;
   end if;
 
-  -- where each photo's bytes are, best first (see above)
+  -- Perch rows that hold a CompanyCam CDN link: the CompanyCam photo with that link (see above)
+  if exists (select 1 from jsonb_array_elements(v_got) as g(x)
+               join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+              where pp.storage_path is null and pp.data like 'https://static.companycam.com/%') then
+    select coalesce(jsonb_object_agg(m.pid, m.ccid), '{}'::jsonb) into v_ppcc
+      from (select distinct on (pp.id) pp.id::text as pid, c.id as ccid
+              from jsonb_array_elements(v_got) as g(x)
+              join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+              join public.companycam_photos c on split_part(c.preview_url, '?', 1) = split_part(pp.data, '?', 1)
+             where pp.storage_path is null and pp.data like 'https://static.companycam.com/%'
+             order by pp.id, c.id) m;
+  end if;
+
+  -- where each photo's bytes are, best first (see above). A CompanyCam source (k: the CompanyCam photo's id, its CDN
+  -- link) is the same for a CompanyCam row and for a Perch row that holds one of its links.
   select coalesce(jsonb_agg(g.x || jsonb_build_object('srcs', case
-           when g.x->>'source' = 'cc' then coalesce((
+           when k.ccid is not null or k.cdn is not null then coalesce((
              select jsonb_agg(s.v order by s.k) from (
-               select 1 as k, jsonb_build_object('kind', 'storage', 'src', 'cc/' || cc.id || '.jpg') as v
-                where cc.id ~ '^[0-9]{1,20}$'
-                  and exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = 'cc/' || cc.id || '.jpg')
+               select 1 as k, jsonb_build_object('kind', 'storage', 'src', 'cc/' || k.ccid || '.jpg') as v
+                where k.ccid ~ '^[0-9]{1,20}$'
+                  and exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = 'cc/' || k.ccid || '.jpg')
                union all
                select 2, jsonb_build_object('kind', 'storage', 'src', st.storage_path)
                  from public.studio_photos st
-                where st.id = cc.id and cc.id ~ '^[0-9]{1,20}$' and st.storage_path = 'studio/' || cc.id || '.jpg'
+                where st.id = k.ccid and k.ccid ~ '^[0-9]{1,20}$' and st.storage_path = 'studio/' || k.ccid || '.jpg'
                   and greatest(coalesce(st.width, 0), coalesce(st.height, 0)) >= v_side
                   and exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = st.storage_path)
                union all
-               select 3, jsonb_build_object('kind', 'cdn', 'src', cc.preview_url)
-                where v_cdn and cc.preview_url is not null) s), '[]'::jsonb)
+               select 3, jsonb_build_object('kind', 'cdn', 'src', k.cdn)
+                where v_cdn and k.cdn is not null) s), '[]'::jsonb)
            when pp.storage_path is not null then jsonb_build_array(jsonb_build_object('kind', 'storage', 'src', pp.storage_path))
            when pp.data like 'data:image/%' then jsonb_build_array(jsonb_build_object('kind', 'inline', 'src', pp.data))
            when pp.data like 'https://%' then jsonb_build_array(jsonb_build_object('kind', 'url', 'src', pp.data))
@@ -676,7 +740,11 @@ begin
     into v_out
     from jsonb_array_elements(v_got) with ordinality as g(x, o)
     left join public.companycam_photos cc on g.x->>'source' = 'cc' and cc.id = g.x->>'id'
-    left join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id';
+    left join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+    cross join lateral (
+      select case when cc.id is not null then cc.id else v_ppcc->>(pp.id::text) end as ccid,
+             case when cc.id is not null then cc.preview_url
+                  when pp.storage_path is null and pp.data like 'https://static.companycam.com/%' then pp.data end as cdn) k;
   return jsonb_build_object('ok', true, 'items', v_out, 'peek', v_peek);
 end
 $fn$;
@@ -756,19 +824,27 @@ begin
 end
 $fn$;
 
--- may_send: asked right before the one-off test call. Under a lock on the state row: the job is still in the
--- mode the pass started in (pilot or run), and money spent + money held for batches in flight + need_usd stays
--- within the cap. Writes nothing.
-create or replace function public.photo_ai_may_send(p jsonb)
+-- probe_open: books the one-off test call BEFORE it is made. Under a lock on the state row: the job is still in the
+-- mode the pass started in (pilot or run), and money spent + money held (batches in flight and test calls not yet
+-- settled) + need_usd (the batch's worst case and this call's) stays within the cap. Then it opens a 'probe' ledger row,
+-- status 'pending', holding reserved_usd (the call's worst case at the standard price): it counts as held until
+-- photo_ai_probe_log settles it, and if the pass dies first (or the log call fails), the next pass's photo_ai_tick
+-- books it at that worst case. So a test call can never go uncounted.
+create or replace function public.photo_ai_probe_open(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
 declare
-  s public.photo_ai_state; v_spent numeric; v_held numeric;
+  s public.photo_ai_state; v_spent numeric; v_held numeric; v_id bigint;
   v_need numeric := greatest(coalesce((p->>'need_usd')::numeric, 0), 0);
+  v_res  numeric := greatest(coalesce((p->>'reserved_usd')::numeric, 0), 0);
 begin
+  if v_res <= 0 or v_res > 5 then return jsonb_build_object('ok', false, 'error', 'bad reserve'); end if;
+  if p->>'model' is null or not (p->>'model' = any(public.photo_ai_models())) then
+    return jsonb_build_object('ok', false, 'error', 'bad model');
+  end if;
   select * into s from public.photo_ai_state where id = 1 for update;
   if not found then return jsonb_build_object('ok', false, 'error', 'no state row'); end if;
   if s.mode not in ('pilot', 'run') or s.mode is distinct from p->>'expect_mode' then
@@ -776,14 +852,20 @@ begin
   end if;
   select coalesce(sum(cost_usd), 0) into v_spent from public.photo_ai_batches where status in ('collected', 'failed');
   select coalesce(sum(reserved_usd), 0) into v_held from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting');
-  if v_spent + v_held + v_need > s.cap_usd then
+  if v_spent + v_held + greatest(v_need, v_res) > s.cap_usd then
     return jsonb_build_object('ok', false, 'error', 'cap', 'spent_usd', v_spent, 'reserved_usd', v_held, 'cap_usd', s.cap_usd);
   end if;
-  return jsonb_build_object('ok', true, 'mode', s.mode);
+  insert into public.photo_ai_batches (kind, status, n, model, reserved_usd, note)
+  values ('probe', 'pending', 1, p->>'model', v_res, 'probe: in flight')
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'mode', s.mode, 'ledger_id', v_id);
 end
 $fn$;
 
 -- tick: one pass at a time. begin takes a lease (refused while another pass holds one); end gives it back.
+-- begin also settles any test call a dead pass left booked but not logged (a 'probe' row still 'pending': only one
+-- pass runs at a time and a pass lives at most 60 s, under the 75 s lease, so no live pass owns it): it may have been
+-- billed and nothing can be measured, so its worst case is booked as spent.
 create or replace function public.photo_ai_tick(p jsonb)
 returns jsonb
 language plpgsql
@@ -802,6 +884,10 @@ begin
     if not found then
       return jsonb_build_object('ok', false, 'busy', true, 'mode', (select mode from public.photo_ai_state where id = 1));
     end if;
+    update public.photo_ai_batches
+       set status = 'failed', cost_usd = reserved_usd, collected_at = now(), deleted_at = now(),
+           note = 'probe: no outcome was logged (the pass ended first); its worst case is booked'
+     where kind = 'probe' and status = 'pending';
     return jsonb_build_object('ok', true, 'token', v_token, 'mode', v_mode);
   elsif p->>'action' = 'end' then
     update public.photo_ai_state set tick_until = null, tick_token = null where id = 1 and tick_token = p->>'token';
@@ -961,9 +1047,11 @@ begin
 end
 $fn$;
 
--- control: up to n photos this job already described from one image host (companycam: the CDN; storage: Perch
--- storage). When most of a pass failed there, the route loads these: if one loads, the host is up and the
--- failures are those photos' own. Reads only; the links go to the route, never into a reply or the ledger.
+-- control: up to n photos this job already described from Cardinal photo storage (Perch display copies and CompanyCam
+-- photos' own copies). When most of a pass failed there, the route loads these: if one loads, storage is up and the
+-- failures are those photos' own. Reads only; the paths go to the route, never into a reply or the ledger.
+-- Only our own storage: never a source that can die. The CompanyCam CDN is never judged as a host (it never pauses
+-- the job; a photo it refuses for good has lost that source), so there is no control photo from it.
 create or replace function public.photo_ai_control(p jsonb)
 returns jsonb
 language plpgsql
@@ -973,13 +1061,7 @@ set search_path = public, pg_temp
 as $fn$
 declare v_n int := least(greatest(coalesce((p->>'n')::int, 3), 1), 10);
 begin
-  if p->>'host' = 'companycam' then
-    return jsonb_build_object('ok', true, 'items', coalesce((
-      select jsonb_agg(jsonb_build_object('source', 'cc', 'id', c.id, 'kind', 'cdn', 'src', c.preview_url))
-        from (select id, preview_url from public.companycam_photos
-               where ai_model is not null and preview_url is not null
-               order by ai_captioned_at desc nulls last limit v_n) c), '[]'::jsonb));
-  elsif p->>'host' = 'storage' then
+  if p->>'host' = 'storage' then
     -- Perch display copies and CompanyCam photos' own copies (cc/<id>.jpg) already described
     return jsonb_build_object('ok', true, 'items', coalesce((
       select jsonb_agg(y.v) from (
@@ -999,7 +1081,8 @@ end
 $fn$;
 
 -- batch_list: what the collector has to look at, plus recent batch ids (to match a pending row after a crash).
--- 'open': the batches in flight, the collected ones not yet deleted at Anthropic, and (for 30 days) the ones closed
+-- 'open': the batches in flight (a test call booked by photo_ai_probe_open is not a batch: never listed), the collected
+-- ones not yet deleted at Anthropic, and (for 30 days) the ones closed
 -- as gone by a 404 to the key that sent them - if that 404 was a passing fault the batch is still there, so the
 -- collector deletes it too (a 404 to the delete settles it).
 -- 'watch': rows given up as lost (note 'lost: ...') in the last 26 hours. The collector keeps looking for their
@@ -1017,7 +1100,7 @@ begin
                        'lease_until', b.lease_until, 'key_tag', b.key_tag,
                        'age_s', extract(epoch from now() - b.created_at)::int) order by b.id)
                         from public.photo_ai_batches b
-                       where b.status in ('pending', 'submitted', 'collecting')
+                       where (b.status in ('pending', 'submitted', 'collecting') and b.kind <> 'probe')
                           or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)
                           or (b.status = 'failed' and b.batch_id is not null and b.deleted_at is null
                               and b.note like 'gone: not found%' and b.created_at > now() - interval '30 days')), '[]'::jsonb),
@@ -1201,6 +1284,9 @@ begin
                     'no_result', v_lost, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost,
                     'database_rules', v_dbrules, 'first_answered', v_first_answered, 'first_stored', v_first_stored)
    where id = v_id;
+  -- a download that worked ends a run of failed ones (photo_ai_batch_dl_failed); updated_at is left alone (it marks
+  -- the job's last change of state, which recent_runs counts from)
+  update public.photo_ai_state set dl_fails_in_row = 0 where id = 1 and dl_fails_in_row <> 0;
   return jsonb_build_object('ok', true, 'written', v_written, 'already', v_already, 'retry_later', v_failed,
                             'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip, 'no_result', v_lost,
                             'released', v_rel);
@@ -1221,25 +1307,66 @@ begin
 end
 $fn$;
 
--- probe_log: a standard (non-batch) call that proved the request shape; its cost counts toward the cap
+-- batch_dl_failed: a batch's results could not be downloaded (it has ended and this key sees it). Counts the failure
+-- on the batch (dl_fails) and for the job (dl_fails_in_row: any batch, one after another; photo_ai_batch_collect puts
+-- it back to 0). The route pauses the job at the third (api/_describe.js downloadsFailing). updated_at is left alone.
+create or replace function public.photo_ai_batch_dl_failed(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_id bigint := (p->>'ledger_id')::bigint; v_b int; v_j int;
+begin
+  update public.photo_ai_batches set dl_fails = least(dl_fails + 1, 10000)
+   where id = v_id and status in ('submitted', 'collecting') and kind <> 'probe'
+  returning dl_fails into v_b;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not open'); end if;
+  update public.photo_ai_state set dl_fails_in_row = dl_fails_in_row + 1 where id = 1 returning dl_fails_in_row into v_j;
+  return jsonb_build_object('ok', true, 'batch_fails', v_b, 'job_in_row', v_j);
+end
+$fn$;
+
+-- probe_log: settles the test call photo_ai_probe_open booked (ledger_id), by what came back:
+--   'answered': its measured cost (usage), at most $5; ok true also records that the request shape is proved;
+--   'refused':  Anthropic refused it outright (a 4xx: invalid, 401, 403, 404, 413, 429) - not billed, cost 0;
+--   anything else ('no clear answer': no reply, a timeout, a 5xx): it may have been billed and nothing was measured, so
+--               its worst case (reserved_usd) is booked.
+-- A row already settled (photo_ai_tick booked its worst case because the pass looked dead) keeps that cost; ok true
+-- still records probe_ok.
 create or replace function public.photo_ai_probe_log(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
-declare v_cost numeric := greatest(coalesce((p->>'cost_usd')::numeric, 0), 0);
+declare
+  v_cost numeric := greatest(coalesce((p->>'cost_usd')::numeric, 0), 0);
+  v_id   bigint := (p->>'ledger_id')::bigint;
+  v_out  text := coalesce(p->>'outcome', 'no clear answer');
+  b      public.photo_ai_batches;
 begin
   if v_cost > 5 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
-  insert into public.photo_ai_batches (kind, status, n, model, cost_usd, usage, note, created_at, collected_at, deleted_at)
-  values ('probe', 'collected', 1, case when p->>'model' = any(public.photo_ai_models()) then p->>'model' end,
-          v_cost, p->'usage', left(p->>'note', 300), now(), now(), now());
-  if coalesce((p->>'ok')::boolean, false) then
+  select * into b from public.photo_ai_batches where id = v_id and kind = 'probe' for update;
+  if not found then return jsonb_build_object('ok', false, 'error', 'no such test call'); end if;
+  if b.status = 'pending' then
+    update public.photo_ai_batches
+       set status       = case when v_out = 'answered' then 'collected' else 'failed' end,
+           cost_usd     = case when v_out = 'answered' then v_cost when v_out = 'refused' then 0 else reserved_usd end,
+           usage        = case when v_out = 'answered' then p->'usage' end,
+           note         = left(coalesce(p->>'note', 'probe'), 300),
+           collected_at = now(), deleted_at = now()
+     where id = v_id;
+  end if;
+  if v_out = 'answered' and coalesce((p->>'ok')::boolean, false) then
     update public.photo_ai_state set probe_ok = true, updated_at = now(), updated_by = 'describer' where id = 1;
   end if;
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'settled', b.status = 'pending');
 end
 $fn$;
+
+-- the test call's old money check (before round 9), replaced by photo_ai_probe_open, which books the call as well
+drop function if exists public.photo_ai_may_send(jsonb);
 
 -- grants: the RPCs to service_role only; the internal helpers to nobody (only the security-definer functions above
 -- call them). The list helpers, the model list and the sentence builder (photo_ai_codes ... photo_ai_sentence,
@@ -1252,10 +1379,10 @@ declare f text;
 begin
   foreach f in array array[
     'photo_ai_state(jsonb)', 'photo_ai_state_set(jsonb)', 'photo_ai_claim(jsonb)',
-    'photo_ai_unclaim(jsonb)', 'photo_ai_may_send(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
+    'photo_ai_unclaim(jsonb)', 'photo_ai_probe_open(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)',
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
     'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
@@ -1287,7 +1414,8 @@ declare
 begin
   begin
     update public.photo_ai_state set mode = 'pilot' where id = 1;   -- undone with the rest of this block
-    r := public.photo_ai_claim('{"n": 2, "pilot": true}'::jsonb);
+    -- the newest two (an index read), not the pilot's spread over every waiting photo: the lock is held meanwhile
+    r := public.photo_ai_claim('{"n": 2, "pilot": false}'::jsonb);
     v_items := r->'items';
     if jsonb_array_length(v_items) = 0 then
       raise notice 'self-test: no waiting photos, skipped';
@@ -1366,27 +1494,30 @@ begin
        or (table_name = 'companycam_photos' and column_name in ('ai_description', 'ai_captioned_at', 'ai_choices', 'ai_model')));
   if v_n <> 8 then raise exception 'expected 8 description columns, found %', v_n; end if;
 
+  -- the photo rows. The lock (section 0) kept every other writer out, so a row this run did not write is as it was. A row
+  -- it wrote carries this transaction's id in its xmin (age 0; the self-test's writes were rolled back): each must be
+  -- one that already held a description the job stored (the snapshot), with nothing changed but its sentence (2b
+  -- rebuilds it from the row's own choices; the CHECK, validated again above, holds it to exactly that). No row added
+  -- or removed. (Before round 9 this hashed every row twice, most of the time the lock was held.)
   select count(*) into v_n from public.project_photos;
-  select count(*) into v_b from _pd_before_pp;
-  if v_n <> v_b then raise exception 'project_photos rows % -> %', v_b, v_n; end if;
-  select count(*) into v_n from public.project_photos p join _pd_before_pp b on b.id = p.id
-   where b.h <> md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text);
-  if v_n <> 0 then raise exception '% project_photos rows changed outside the description columns', v_n; end if;
+  if v_n <> (select pp from _pd_counts) then raise exception 'project_photos rows % -> %', (select pp from _pd_counts), v_n; end if;
+  select count(*) into v_n from public.project_photos p
+    left join _pd_before_pp b on b.id = p.id
+   where age(p.xmin) <= 0 and (b.id is null or b.h <> md5((to_jsonb(p) - 'ai_description')::text));
+  if v_n <> 0 then raise exception '% project_photos rows changed outside a stored sentence', v_n; end if;
   if not exists (select 1 from public.photo_ai_batches where kind <> 'probe') then   -- first run only
     select count(*) into v_n from public.project_photos where ai_description is not null or ai_model is not null;
     if v_n <> 0 then raise exception '% project_photos rows already have a description', v_n; end if;
   end if;
 
   select count(*) into v_n from public.companycam_photos;
-  select count(*) into v_b from _pd_before_cc;
-  if v_n <> v_b then raise exception 'companycam_photos rows % -> %', v_b, v_n; end if;
-  -- a July caption (ai_model null) is never touched; a sentence the job stored may only have been rebuilt from its own
-  -- choices (2b; the CHECK, validated again above, holds it to exactly that); no timestamp changes
-  select count(*) into v_n from public.companycam_photos c join _pd_before_cc b on b.id = c.id
-   where b.h <> md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text)
-      or (c.ai_model is null and c.ai_description is distinct from b.ai_description)
-      or c.ai_captioned_at is distinct from b.ai_captioned_at;
-  if v_n <> 0 then raise exception '% companycam_photos rows changed', v_n; end if;
+  if v_n <> (select cc from _pd_counts) then raise exception 'companycam_photos rows % -> %', (select cc from _pd_counts), v_n; end if;
+  -- a July caption (ai_model null) is never written, so it is never in this list; no timestamp changes (ai_captioned_at
+  -- is in the hash)
+  select count(*) into v_n from public.companycam_photos c
+    left join _pd_before_cc b on b.id = c.id
+   where age(c.xmin) <= 0 and (b.id is null or b.h <> md5((to_jsonb(c) - 'ai_description')::text));
+  if v_n <> 0 then raise exception '% companycam_photos rows changed outside a stored sentence', v_n; end if;
 
   select count(*) into v_n from public.photo_ai_gemini_backup;
   select count(*) into v_b from public.companycam_photos where ai_description is not null and ai_model is null;
@@ -1414,10 +1545,10 @@ begin
 
   foreach f in array array[
     'photo_ai_state(jsonb)', 'photo_ai_state_set(jsonb)', 'photo_ai_claim(jsonb)',
-    'photo_ai_unclaim(jsonb)', 'photo_ai_may_send(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
+    'photo_ai_unclaim(jsonb)', 'photo_ai_probe_open(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)']
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
@@ -1437,23 +1568,7 @@ begin
     end if;
   end loop;
 
-  -- the sentence builder: the same sentence as api/_describe_choices.js buildSentence() for every case written
-  -- out by gen.mjs from the route's own code (every code of every list at least once), and refusals of answers
-  -- that are not one stored answer
-  for v_c, v_x in select v.c, v.x from (values
---@@SENTENCE_CASES@@
-  ) as v(c, x) loop
-    if public.photo_ai_sentence(v_c) is distinct from v_x then
-      raise exception 'the sentence built here differs from the route''s for %: % / %', v_c, public.photo_ai_sentence(v_c), v_x;
-    end if;
-  end loop;
-  for v_c in select v.c from (values
---@@BAD_CHOICES@@
-  ) as v(c) loop
-    if public.photo_ai_choices_ok(v_c) or public.photo_ai_sentence(v_c) is not null then
-      raise exception 'an answer that is not one stored answer passed: %', v_c;
-    end if;
-  end loop;
+  -- (the sentence builder was checked before the lock, right after 2a)
 
   foreach t in array array['photo_ai_state', 'photo_ai_batches', 'photo_ai_queue', 'photo_ai_gemini_backup', 'photo_ai_work'] loop
     if has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select')
