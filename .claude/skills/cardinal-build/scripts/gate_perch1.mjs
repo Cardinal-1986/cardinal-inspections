@@ -141,6 +141,21 @@ const FAKE = () => {
   if (window.__chatC3) msgs.push({ id: 'm9', project_id: 'c3', body: 'Gutter guards are in\nSecond line', photo_id: null, created_by: 'crew@cardinal.test', created_at: iso(0.01), deleted: false });
   /* perch 19 (4), after the review: three newer notes from the crew on a1 (with PERCH_FEED_N = 3 they fill the read) */
   if (window.__manyNotes19) [0.05, 0.04, 0.03].forEach((d, i) => msgs.push({ id: 'mn' + i, project_id: 'a1', body: 'Crew note ' + (i + 1), photo_id: null, created_by: 'crew@cardinal.test', created_at: iso(d), deleted: false }));
+  /* perch 20: a1 linked to a made-up CompanyCam job (__cc20); a crew note that explains one of c3's shots (__cant20) and
+     a photo of that shot taken later (__cant20b); a1's newest photos as real JPEG files with a camera block, a saved
+     fingerprint (p1's is its real one) and a facing (__jpg20); photos in the bin (__bin20old: the rep's from 2 days ago,
+     the crew's from yesterday, the rep's from 31 days ago); the fixes and notes made in a tab kept over a reload (__keep20) */
+  if (window.__cc20) { const p = projects.find(x => x.id === 'a1'); let c = {}; try { c = JSON.parse(p.checklist || '{}') || {}; } catch (e) {} c.cc_project_id = 'cc-test-1'; p.checklist = JSON.stringify(c); }
+  if (window.__cant20) msgs.push({ id: 'cn1', project_id: 'c3', body: "Can't take Old gutters, each run: Not part of this job", photo_id: null, created_by: 'crew@cardinal.test', created_at: iso(0.5), deleted: false });
+  if (window.__cant20b) photos.push({ id: 'c5', project_id: 'c3', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null, created_by: 'crew@cardinal.test', created_at: iso(0.2), source: 'camera', taken_at: iso(0.2), shot_key: 'gutters.old-gutters-each-run' });
+  if (window.__jpg20) photos.forEach(p => { const m = /^p(\d+)$/.exec(p.id); if (!m || p.project_id !== 'a1' || +m[1] > 7) return; p.data = window.__jpg20; p.original_sha256 = p.id === 'p1' ? window.__sha20 : p.id === 'p0' ? null : 'ab'.repeat(32); if (p.id === 'p1') p.heading_deg = 45;
+    if (window.__orig20 && (p.id === 'p1' || p.id === 'p2')) p.original_path = 'projects/a1/orig/' + p.id + '.jpg'; });   /* perch 20: originals kept for p1 and p2 only */
+  if (window.__bin20old) { const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    photos.push({ id: 'bn1', project_id: 'a1', data: GIF, storage_path: null, created_by: 'rep@cardinal.test', created_at: iso(5), source: 'camera', taken_at: iso(5), binned_at: iso(2), binned_by: 'rep@cardinal.test' },
+      { id: 'bn2', project_id: 'c3', data: GIF, storage_path: null, created_by: 'crew@cardinal.test', created_at: iso(4), source: 'camera', taken_at: iso(4), binned_at: iso(1), binned_by: 'crew@cardinal.test' },
+      { id: 'bn3', project_id: 'a1', data: GIF, storage_path: null, created_by: 'rep@cardinal.test', created_at: iso(40), source: 'camera', taken_at: iso(40), binned_at: iso(31), binned_by: 'rep@cardinal.test' }); }
+  window.__pp20 = {};
+  if (window.__keep20) { try { window.__pp20 = JSON.parse(localStorage.getItem('__ppatch20') || '{}') || {}; JSON.parse(localStorage.getItem('__mins20') || '[]').forEach(m => { if (!msgs.some(x => x.id === m.id)) msgs.push(m); }); } catch (e) {} }
   window.__msgs = msgs;
   const table = (name) => {
     const st = { name, filters: [], lte: null, lim: null, count: false };
@@ -151,10 +166,12 @@ const FAKE = () => {
       lte(k, v) { st.lte = [k, v]; return q; },
       gte(k, v) { st.gte = [k, v]; return q; },
       not(k) { st.notnull = k; return q; },
+      is(k, v) { (st.isf = st.isf || []).push([k, v]); return q; },   /* perch 20 */
+      like(k, p) { st.like = [k, String(p)]; return q; },
       order() { return q; },
       limit(n) { st.lim = n; return q; },
       update(patch) { st.patch = patch; return q; },
-      insert(row) { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.inserts.push({ table: name, row, ups: calls.uploads.length, as: window.__auth ? who() : undefined }); if (window.__srvMode && name === 'project_photos') return window.__srv('insert', row); if (name === 'projects') { if (window.__projRefuse) return Promise.resolve({ data: null, error: { code: '42501', message: 'new row violates row-level security policy for table "projects"', details: null, hint: null }, status: 403, statusText: 'Forbidden' }); if (window.__proj5xx > 0) { window.__proj5xx--; return Promise.resolve({ data: null, error: { message: 'Internal Server Error', code: '', details: null, hint: null }, status: 500, statusText: 'Internal Server Error' }); } if (window.__proj502 > 0) { window.__proj502--; return Promise.resolve({ data: null, error: { message: '<html><head><title>502 Bad Gateway</title></head><body>502 Bad Gateway</body></html>', code: '', details: null, hint: null }, status: 502, statusText: 'Bad Gateway' }); } if (projects.some(p => p.id === row.id)) return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "projects_pkey"', details: null, hint: null }, status: 409, statusText: 'Conflict' }); projects.push(Object.assign({ created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, row)); return Promise.resolve({ data: null, error: null, status: 201, statusText: 'Created' }); } if (name === 'job_messages') { if (window.__noSend) return Promise.resolve({ error: { message: 'no' } }); if (row.photo_id && window.__chat503 > 0) { window.__chat503--; return Promise.resolve({ data: null, error: { code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.', details: null, hint: null }, status: 503, statusText: 'Service Unavailable' }); } if (row.photo_id && window.__chatRefuse) return Promise.resolve({ data: null, error: { code: '42501', message: 'new row violates row-level security policy for table "job_messages"', details: null, hint: null }, status: 403, statusText: 'Forbidden' }); if (row.id && msgs.some(m => m.id === row.id)) return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "job_messages_pkey"', details: null, hint: null }, status: 409 }); msgs.push(Object.assign({ id: 'm' + (msgs.length + 1), created_by: who(), created_at: new Date().toISOString(), deleted: false, photo_id: null }, row)); if (window.__sendLost > 0) { window.__sendLost--; return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }); } } if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
+      insert(row) { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.inserts.push({ table: name, row, ups: calls.uploads.length, as: window.__auth ? who() : undefined }); if (window.__srvMode && name === 'project_photos') return window.__srv('insert', row); if (name === 'projects') { if (window.__projRefuse) return Promise.resolve({ data: null, error: { code: '42501', message: 'new row violates row-level security policy for table "projects"', details: null, hint: null }, status: 403, statusText: 'Forbidden' }); if (window.__proj5xx > 0) { window.__proj5xx--; return Promise.resolve({ data: null, error: { message: 'Internal Server Error', code: '', details: null, hint: null }, status: 500, statusText: 'Internal Server Error' }); } if (window.__proj502 > 0) { window.__proj502--; return Promise.resolve({ data: null, error: { message: '<html><head><title>502 Bad Gateway</title></head><body>502 Bad Gateway</body></html>', code: '', details: null, hint: null }, status: 502, statusText: 'Bad Gateway' }); } if (projects.some(p => p.id === row.id)) return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "projects_pkey"', details: null, hint: null }, status: 409, statusText: 'Conflict' }); projects.push(Object.assign({ created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, row)); return Promise.resolve({ data: null, error: null, status: 201, statusText: 'Created' }); } if (name === 'job_messages') { if (window.__noSend) return Promise.resolve({ error: { message: 'no' } }); if (row.photo_id && window.__chat503 > 0) { window.__chat503--; return Promise.resolve({ data: null, error: { code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.', details: null, hint: null }, status: 503, statusText: 'Service Unavailable' }); } if (row.photo_id && window.__chatRefuse) return Promise.resolve({ data: null, error: { code: '42501', message: 'new row violates row-level security policy for table "job_messages"', details: null, hint: null }, status: 403, statusText: 'Forbidden' }); if (row.id && msgs.some(m => m.id === row.id)) return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "job_messages_pkey"', details: null, hint: null }, status: 409 }); msgs.push(Object.assign({ id: 'm' + (msgs.length + 1), created_by: who(), created_at: new Date().toISOString(), deleted: false, photo_id: null }, row)); if (window.__keep20) { try { const k = JSON.parse(localStorage.getItem('__mins20') || '[]'); k.push(msgs[msgs.length - 1]); localStorage.setItem('__mins20', JSON.stringify(k)); } catch (e) {} } if (window.__sendLost > 0) { window.__sendLost--; return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }); } } if (name === 'project_photos') photos.unshift(Object.assign({ id: 'n' + photos.length, created_at: new Date().toISOString(), received_at: new Date().toISOString() }, row, { data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', storage_path: null })); return Promise.resolve({ error: null }); },
       then(res) {
         if (!navigator.onLine) return Promise.resolve(NOSIG).then(res);
         if (window.__unreach) return new Promise(() => {});   /* bars showing, the database not answering */
@@ -166,6 +183,19 @@ const FAKE = () => {
         if (name === 'job_messages' && !st.patch && window.__pg002 > 0 && st.filters.some(f => f[0] === 'project_id')) { window.__pg002--; return Promise.resolve({ data: null, error: { code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.', details: null, hint: null } }).then(res); }
         if (name === 'projects' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters }); const hit = window.__projNoUpd ? [] : projects.filter(p => st.filters.every(([k, v]) => p[k] === v)); hit.forEach(p => Object.assign(p, st.patch)); return Promise.resolve(st.sel != null ? { data: hit.map(p => ({ id: p.id })), error: null, status: 200 } : { data: null, error: null, status: 204 }).then(res); }   /* perch 16: Add name */
         if (name === 'job_messages' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters }); msgs.forEach(m => { if (st.filters.every(([k, v]) => m[k] === v)) Object.assign(m, st.patch); }); return Promise.resolve({ error: null }).then(res); }
+        /* perch 20 (6): until the bin's SQL has run there is no binned_at / binned_by: a read that names them fails as the
+           API says it (42703), and so does a write (PGRST204) */
+        const bin20 = name === 'project_photos' && (/binned_/.test(String(st.sel || '')) || (st.isf || []).some(f => /binned_/.test(f[0])) || /binned_/.test(String(st.notnull || '')) || Object.keys(st.patch || {}).some(k => /binned_/.test(k)));
+        if (bin20 && !window.__bin20) return Promise.resolve(st.patch ? { data: null, error: { code: 'PGRST204', message: "Could not find the 'binned_at' column of 'project_photos' in the schema cache", details: null, hint: null }, status: 400 } : { data: null, error: { code: '42703', message: 'column project_photos.binned_at does not exist', details: null, hint: null }, status: 400 }).then(res);
+        /* perch 20 (2, 6): a photo's caption, client, shot, mark or bin, by its id; the bin's rule (the taker, Theo or Joan) */
+        if (name === 'project_photos' && st.patch) { calls.updates.push({ table: name, patch: st.patch, filters: st.filters, sel: st.sel == null ? null : st.sel });
+          if (window.__photoUpdFail) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res);
+          const me = who(), adm = me === 'theo@cardinalrenovations.net' || me === 'joan@cardinalrenovations.net';
+          const hit = photos.map(p => Object.assign({}, p, window.__pp20[p.id] || {})).filter(p => st.filters.every(([k, v]) => p[k] === v));
+          if (Object.keys(st.patch).some(k => /binned_/.test(k)) && hit.some(p => !adm && String(p.created_by || '').toLowerCase() !== me)) return Promise.resolve({ data: null, error: { code: '42501', message: 'only the person who took a photo, Theo or Joan can bin it', details: null, hint: null }, status: 403 }).then(res);
+          hit.forEach(p => { window.__pp20[p.id] = Object.assign(window.__pp20[p.id] || {}, st.patch); });
+          if (window.__keep20) { try { localStorage.setItem('__ppatch20', JSON.stringify(window.__pp20)); } catch (e) {} }
+          return Promise.resolve(st.sel != null ? { data: hit.map(p => ({ id: p.id })), error: null, status: 200 } : { data: null, error: null, status: 204 }).then(res); }
         let rows = name === 'job_messages' ? msgs.slice() : name === 'projects' ? projects.slice() : name === 'project_photos' ? photos.concat(SRV.rows) : name === 'inspection_reports' ? reports.slice() : name === 'appointments' ? (window.__appts19 ? [['b2', '09:00', 'rep@cardinal.test'], ['f6', '13:30', 'rep@cardinal.test'], ['a1', '10:00', 'other@cardinal.test']].concat(window.__apptsTwo19 ? [['b2', '09:00', 'crew@cardinal.test']] : []).map(([p, t, c]) => ({ project_id: p, appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: t, kind: 'appt', title: null, created_by: c })) : [{ project_id: 'b2', appt_date: st.filters.length ? st.filters[0][1] : '', appt_time: '2:00 PM', kind: 'Inspection', created_by: 'rep@cardinal.test' }]) : [];
         /* perch 19 (5), after the review: __apptDay19 holds the appointments to one day (the next day has none);
            the team notes across clients come newest first, as the database gives them */
@@ -195,8 +225,11 @@ const FAKE = () => {
         if (name === 'project_photos' && window.__shots17) rows = rows.map(r => { const k = { p2: 'roofing.underlayment', p3: 'roofing.ridge', p4: 'roofing.underlayment', p6: 'gutters.hangers-and-spacing' }[r.id]; return k && r.project_id === 'a1' ? Object.assign({}, r, { shot_key: k }) : r; });
         if (name === 'project_photos' && window.__marks) rows = rows.map(r => { const m = /^p(\d+)$/.exec(r.id), k = m ? +m[1] : -1; return k >= 40 && k < 100 ? Object.assign({}, r, { stage_mark: 'before' }) : k >= 100 && k < 103 ? Object.assign({}, r, { stage_mark: 'after' }) : r; });
         if (name === 'projects' && window.__geo) rows = rows.map(r => { const gp = window.__geo[r.id]; if (!gp) return r; let c = {}; try { c = JSON.parse(r.checklist || '{}') || {}; } catch (e) {} c.geo = gp; return Object.assign({}, r, { checklist: JSON.stringify(c) }); });
+        if (name === 'project_photos') rows = rows.map(r => window.__pp20[r.id] ? Object.assign({}, r, window.__pp20[r.id]) : r);   /* perch 20: the fixes made */
         if (st.inf) rows = rows.filter(r => st.inf[1].includes(String(r[st.inf[0]])));
         st.filters.forEach(([k, v]) => { rows = rows.filter(r => r[k] === v); });
+        (st.isf || []).forEach(([k, v]) => { rows = rows.filter(r => v === null ? r[k] == null : r[k] === v); });   /* perch 20 */
+        if (st.like) { const lk = st.like[0], parts = st.like[1].split('%'); rows = rows.filter(r => { const s = String(r[lk] == null ? '' : r[lk]); if (!s.startsWith(parts[0])) return false; let i = parts[0].length; for (let j = 1; j < parts.length; j++) { if (j === parts.length - 1 && parts[j] === '') return true; const at = s.indexOf(parts[j], i); if (at < 0) return false; i = at + parts[j].length; } return i === s.length; }); }
         const total = rows.length;
         if (st.lte) rows = rows.filter(r => r[st.lte[0]] <= st.lte[1]);
         if (st.gte) rows = rows.filter(r => r[st.gte[0]] >= st.gte[1]);
@@ -215,7 +248,7 @@ const FAKE = () => {
        fails with no signal (no session, a retryable error, the kept sign-in left alone), or never answers when the
        server does not (__unreach) */
     auth: {
-      getSession: () => { if (!window.__auth) return Promise.resolve({ data: { session: window.__signedOut ? null : { user: { email: who() } } } });
+      getSession: () => { if (!window.__auth) return Promise.resolve({ data: { session: window.__signedOut ? null : Object.assign({ user: { email: who() } }, window.__cc20 || window.__ccTok ? { access_token: 'test-token' } : {}) } });
         if (window.__expired && navigator.onLine && window.__unreach) return new Promise(() => {});
         if (window.__expired && !navigator.onLine) return Promise.resolve({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch', status: 0 } });
         let v = null; try { v = JSON.parse(localStorage.getItem('cr-perch-auth') || 'null'); } catch (e) {} return Promise.resolve({ data: { session: v && v.user ? { user: v.user } : null }, error: null }); },
@@ -227,7 +260,7 @@ const FAKE = () => {
     from: table,
     rpc: (fn) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.rpcs.push(fn); return Promise.resolve({ data: fn === 'is_perch_admin' ? who() === 'theo@cardinalrenovations.net' : null, error: null }); },
     storage: { from: () => ({
-      createSignedUrls: (paths) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); const ps = (paths || []).filter(p => /^past-installs\//.test(p) || (window.__img17 && /^projects\//.test(p))); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => window.__img17 && /^projects\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
+      createSignedUrls: (paths) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); const ps = (paths || []).filter(p => /^past-installs\//.test(p) || (window.__img17 && /^projects\//.test(p)) || (window.__orig20 && /\/orig\//.test(p))); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => window.__orig20 && /\/orig\//.test(p) ? { path: p, signedUrl: window.__jpg20 } : window.__img17 && /^projects\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
       upload: (p, f) => { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); calls.uploads.push({ path: p, size: f.size, type: f.type, t: Date.now(), as: window.__auth ? who() : undefined });
         if (window.__upFailN > 0) { window.__upFailN--; return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } }); }
         if (window.__upFail) return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } });
@@ -447,14 +480,56 @@ ok(!/service_role|sb_secret|eyJhbGciOi/.test(src) && /sb_publishable_/.test(src)
 ok(!/cr-pwaNav|CardinalHeader|hideAllViews/.test(src), 'no CRM code in the file');
 /* perch 11: the Map. A stand-in for the map library records what the page asks it to draw. */
 const FAKE_L = () => {
-  const rec = { maps: 0, markers: [], fits: [], views: [], tiles: [], vopts: [], fopts: [] };
+  const rec = { maps: 0, markers: [], fits: [], views: [], tiles: [], vopts: [], fopts: [], mopts: [], types: [], gfields: [], gasks: [], gtok: 0 };
   window.__L = rec;
   window.L = {
     map: (id) => { rec.maps++; if (window.__zoomUi) { const z = document.createElement('div'); z.className = 'leaflet-bar'; z.innerHTML = '<a href="#" role="button" aria-label="Zoom in">+</a><a href="#" role="button" aria-label="Zoom out">-</a>'; document.getElementById(id).appendChild(z); } const m = { attributionControl: { setPrefix(v) { rec.prefix = v; } }, setView(ll, z, o) { rec.views.push([ll, z]); rec.vopts.push(o || null); return m; }, fitBounds(b, o) { rec.fits.push(b); rec.fopts.push(o || null); return m; }, remove() { rec.removed = (rec.removed || 0) + 1; }, on() { return m; }, latLngToContainerPoint(ll) { const a = Array.isArray(ll) ? ll : [ll.lat, ll.lng]; return { x: a[1] * 1000, y: -a[0] * 1000 }; } }; document.getElementById(id).setAttribute('data-drawn', '1'); return m; },
     tileLayer: (u) => ({ addTo() { rec.tiles.push(u); return this; } }),
     circleMarker: (ll, o) => { const mk = { ll, o, h: {}, addTo() { rec.markers.push(mk); return mk; }, on(e, f) { mk.h[e] = f; return mk; }, fire(e, a) { mk.h[e] && mk.h[e](a); } }; return mk; }
   };
-  try { localStorage.setItem('geo:2 Birch Rd, Kettering, OH', JSON.stringify({ lat: 39.69, lon: -84.17 })); localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); localStorage.setItem('geo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 'x', lon: null })); } catch (e) {}
+  /* perch 20: the same stand-in for Google's map (window.google.maps): the map and each plain marker are recorded the
+     same way (a marker's circle from its symbol or its small drawing), Google's logo is drawn in the map, and the
+     address suggestions answer two made-up streets. Google's points for an address are kept on the device as "pgeo:"
+     (the older "geo:" ones stay there, and perch 20 never reads them) */
+  const LL20 = (a, b) => ({ lat: () => +a, lng: () => +b });
+  const AT20 = (p) => p && typeof p.lat === 'function' ? [p.lat(), p.lng()] : [+p.lat, +p.lng];
+  const ICON20 = (ic, mo) => { const o = { interactive: !!mo.clickable, title: mo.title || '', z: mo.zIndex };
+    if (ic && ic.url) { const sv = decodeURIComponent(String(ic.url).split(',').slice(1).join(',')), at = (k) => { const m = new RegExp(' ' + k + '="([^"]*)"').exec(sv); return m ? m[1] : null; };
+      Object.assign(o, { radius: +at('r'), fillColor: at('fill'), fillOpacity: +at('fill-opacity'), color: at('stroke'), weight: +at('stroke-width'), dashArray: at('stroke-dasharray') }); }
+    else if (ic) Object.assign(o, { radius: ic.scale, fillColor: ic.fillColor, fillOpacity: ic.fillOpacity, color: ic.strokeColor, weight: ic.strokeWeight, strokeOpacity: ic.strokeOpacity });
+    return o; };
+  if (!window.google || !window.google.maps) {
+    class LatLngBounds { constructor(pts) { this.pts = (pts || []).map(AT20); } extend(p) { this.pts.push(AT20(p)); return this; }
+      contains(p) { const a = AT20(p), la = this.pts.map(x => x[0]), lo = this.pts.map(x => x[1]); return this.pts.length > 0 && a[0] >= Math.min(...la) && a[0] <= Math.max(...la) && a[1] >= Math.min(...lo) && a[1] <= Math.max(...lo); } }
+    class GMap { constructor(div, opts) { opts = opts || {}; rec.maps++; rec.mopts.push(Object.assign({}, opts)); this.z = opts.zoom || 10; this.type = opts.mapTypeId || 'roadmap'; rec.types.push(this.type);
+        const s = document.createElement('div'); s.className = 'gm-style'; s.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0';
+        s.innerHTML = '<a href="https://maps.google.com/maps?ll=39.76,-84.19&z=10" target="_blank" rel="noopener" title="Open this area in Google Maps (opens a new window)" style="position:absolute;left:4px;bottom:2px;display:block;width:66px;height:26px"><img alt="Google" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="display:block;width:66px;height:26px"></a>';
+        div.appendChild(s); div.setAttribute('data-drawn', '1'); }
+      setCenter(c) { rec.views.push([AT20(c), this.z]); rec.vopts.push({ animate: false }); }
+      panTo(c) { rec.views.push([AT20(c), this.z]); rec.vopts.push({ animate: true }); }
+      setZoom(z) { this.z = z; } getZoom() { return this.z; }
+      fitBounds(b, pad) { rec.fits.push(b && b.pts ? b.pts.slice() : b); rec.fopts.push({ animate: false, padding: pad }); }
+      setMapTypeId(t) { this.type = t; rec.types.push(t); } getMapTypeId() { return this.type; }
+      getBounds() { return window.__gBounds ? new LatLngBounds(window.__gBounds) : null; }
+      getProjection() { const self = this; return { fromLatLngToPoint(l) { const k = Math.pow(2, self.z || 0); return { x: l.lng() * 1000 / k, y: -l.lat() * 1000 / k }; } }; }
+      addListener() { return { remove() {} }; } }
+    class Marker { constructor(mo) { this.ll = AT20(mo.position); this.o = ICON20(mo.icon, mo); this.h = {}; this.map = mo.map || null; if (this.map) window.__L.markers.push(this); }
+      addListener(e, f) { this.h[e] = f; return { remove: () => { delete this.h[e]; } }; }
+      fire(e, a) { const f = this.h[e]; if (!f) return; f(a && a.latlng ? { latLng: LL20(a.latlng.lat, a.latlng.lng) } : {}); }
+      setMap(m) { const l = window.__L.markers, i = l.indexOf(this); if (!m && i !== -1) l.splice(i, 1); if (m && i === -1) l.push(this); this.map = m; }
+      setPosition(p) { this.ll = AT20(p); } getPosition() { return LL20(this.ll[0], this.ll[1]); } }
+    class AutocompleteSessionToken { constructor() { rec.gtok++; this.n = rec.gtok; } }
+    const PLACE20 = () => ({ id: 'test-place-1', fetchFields(o) { rec.gfields.push((o && o.fields) || []); if (window.__acPickFail) return Promise.reject(new Error('refused'));
+        Object.assign(this, { formattedAddress: '21 Sample St, Testville, OH 45999, USA', location: LL20(39.95, -84.3), addressComponents: [{ longText: '21', shortText: '21', types: ['street_number'] }, { longText: 'Sample Street', shortText: 'Sample St', types: ['route'] }, { longText: 'Testville', shortText: 'Testville', types: ['locality', 'political'] }, { longText: 'Ohio', shortText: 'OH', types: ['administrative_area_level_1', 'political'] }, { longText: 'United States', shortText: 'US', types: ['country', 'political'] }, { longText: '45999', shortText: '45999', types: ['postal_code'] }] });
+        return Promise.resolve({ place: this }); } });
+    const SUG20 = (main, k) => ({ placePrediction: { placeId: 'test-place-' + k, text: { text: main + ', Testville, OH, USA' }, mainText: { text: main }, secondaryText: { text: 'Testville, OH, USA' }, types: ['street_address', 'geocode'], toPlace: PLACE20 } });
+    const AutocompleteSuggestion = { fetchAutocompleteSuggestions(q) { rec.gasks.push({ input: q.input, types: q.includedPrimaryTypes || null, region: q.includedRegionCodes || null, bias: q.locationBias ? JSON.parse(JSON.stringify(q.locationBias)) : null, tok: q.sessionToken ? q.sessionToken.n : null, keys: Object.keys(q).sort().join(',') });
+        if (window.__acFail) return Promise.reject(new Error('REQUEST_DENIED'));
+        return Promise.resolve({ suggestions: [SUG20('21 Sample St', 1), SUG20('21 Sample Ct', 2)] }); } };
+    window.google = { maps: { Map: GMap, Marker, LatLngBounds, LatLng: function (a, b) { return LL20(a, b); }, Size: function (w, h) { this.width = w; this.height = h; }, Point: function (x, y) { this.x = x; this.y = y; }, SymbolPath: { CIRCLE: 0 },
+      importLibrary: () => Promise.resolve({}), places: { AutocompleteSessionToken, AutocompleteSuggestion } } };
+  }
+  try { localStorage.setItem('geo:2 Birch Rd, Kettering, OH', JSON.stringify({ lat: 39.69, lon: -84.17 })); localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); localStorage.setItem('geo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 'x', lon: null })); localStorage.setItem('pgeo:2 Birch Rd, Kettering, OH', JSON.stringify({ lat: 39.69, lng: -84.17, place_id: 'test', at: Date.now() })); localStorage.setItem('pgeo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lng: -84.2, place_id: 'test', at: Date.now() })); localStorage.setItem('pgeo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 'x', lng: null, place_id: 'test', at: Date.now() })); } catch (e) {}
 };
 try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); pg.on('pageerror', e => errs.push('map: ' + String(e)));
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard');
@@ -698,11 +773,11 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, he
   ok(!uw.missing && uw.cw <= 1410 && Math.abs(uw.off) <= 2 && uw.card >= 250 && uw.card <= 420, 'on a 3440-wide monitor Home is a centred middle column of at most 1400px (perch 18) and the client cards stay a sensible size', uw);
   await pg.close(); } catch (e) { ok(false, 'the 3440-wide Home check could not run: ' + String(e).slice(0, 120)); }
 /* perch 13: past jobs, names and pay for admins only, Show a customer, Before and after, colour on the map, To OK */
-const SEED13 = () => { try { localStorage.setItem('geo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.701, lon: -84.171 })); } catch (e) {} };
+const SEED13 = () => { try { localStorage.setItem('geo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.701, lon: -84.171 })); localStorage.setItem('pgeo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.701, lng: -84.171, place_id: 'test', at: Date.now() })); } catch (e) {} };
 const MORE = () => { window.__more = true; };
 const FLOOR = (scope) => { const bad = [], tiny = [];
   document.querySelectorAll(scope).forEach(R => {
-    R.querySelectorAll('button, a, input, select, textarea').forEach(b => { const r = b.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(b).visibility === 'hidden') return; if (r.height < 44 || r.width < 44) bad.push((b.id || b.className || b.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
+    R.querySelectorAll('button, a, input, select, textarea').forEach(b => { if (b.closest('.gm-style')) return; const r = b.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(b).visibility === 'hidden') return; if (r.height < 44 || r.width < 44) bad.push((b.id || b.className || b.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
     R.querySelectorAll('*').forEach(e => { const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()); if (own && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 11) tiny.push(e.className || e.tagName); }); });
   return { bad, tiny }; };
 const COVER = () => { const s = document.getElementById('scrim'), bg = s ? getComputedStyle(s).backgroundColor : '', nums = bg.replace(/[^0-9.,]/g, '').split(',').map(Number), alpha = !s ? 0 : nums.length === 4 ? nums[3] : 1;
@@ -713,7 +788,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 19 · chat and today · 2026-12-05', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 20 · handling photos · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -819,7 +894,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   await pg.close(); } catch (e) { ok(false, 'perch 13 phone checks could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); pg.on('pageerror', e => errs.push('p13 map: ' + String(e)));
   /* the phone checks saved a1's house location in this browser; the map counts below assume the map test's own points */
-  await pg.addInitScript(() => { try { localStorage.removeItem('geo:1 Alder Way, Dayton, OH'); } catch (e) {} });
+  await pg.addInitScript(() => { try { localStorage.removeItem('geo:1 Alder Way, Dayton, OH'); localStorage.removeItem('pgeo:1 Alder Way, Dayton, OH'); } catch (e) {} });
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L.maps === 1 && /not on the map/.test(document.getElementById('mapnote').textContent));
   const chips = await pg.locator('[data-mshow]').allInnerTexts();
   await pg.evaluate(() => { window.__L.markers = []; }); await pg.click('[data-mshow="done"]');
@@ -988,7 +1063,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   ok(m2.rows === 'Test Laurel', 'perch 13 review: To OK dates a job by when it was marked Completed: one closed or invoiced today but never marked Completed is not listed as finished today; one at Completed since today is', m2);
   ok(m2.line.length === 1 && m2.line[0] === '1:12 Laurel Ln, Dayton · Done today', 'perch 13 review: a To OK row is a line shorter: the address and Done share one line', m2.line);
   await pg.close(); } catch (e) { ok(false, 'perch 13 review: the To OK date check could not run on this build: ' + String(e).slice(0, 200)); }
-try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(() => { window.__mine = true; try { localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); } catch (e) {} }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('p13r mine: ' + String(e)));
+try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(() => { window.__mine = true; try { localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); localStorage.setItem('pgeo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lng: -84.2, place_id: 'test', at: Date.now() })); } catch (e) {} }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('p13r mine: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.click('.pcard[data-pid="c3"]'); await pg.waitForSelector('#showBtn');
   await pg.click('#showBtn'); await pg.waitForSelector('#pick .scrow');
   const mc = await pg.evaluate(() => ({ chips: [...document.querySelectorAll('#pick [data-sccol]')].map(b => b.textContent).join('|'), on: (document.querySelector('#pick [data-sccol][aria-pressed="true"]') || {}).textContent, rows: [...document.querySelectorAll('#pick .scrow b')].map(b => b.textContent).join('|') }));
@@ -1053,7 +1128,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   ok(!!dp.pi9 && dp.pi9.inst === '2024' && dp.pi9.sub === 'Troy · Windows · 2024' && dl.pi9 === 'Troy · 2024' && dk === 'Troy · 2024', 'perch 13e: a windows job shows the year only: on its page, in Past jobs and in To OK', { pi9: dp.pi9, list: dl.pi9, took: dk });
   await pg.close(); } catch (e) { ok(false, 'perch 13e: the date checks could not run on this build: ' + String(e).slice(0, 200)); }
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(() => { window.__guess = true; }); await pg.addInitScript(FAKE); await pg.addInitScript(FAKE_L); await pg.addInitScript(SEED13);
-  await pg.addInitScript(() => { try { localStorage.setItem('geo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 39.75, lon: -84.19 })); } catch (e) {} });
+  await pg.addInitScript(() => { try { localStorage.setItem('geo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 39.75, lon: -84.19 })); localStorage.setItem('pgeo:6 Fir Ln, Dayton, OH', JSON.stringify({ lat: 39.75, lng: -84.19, place_id: 'test', at: Date.now() })); } catch (e) {} });
   pg.on('pageerror', e => errs.push('p13e guess: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard');
   const gs = {};
@@ -1106,7 +1181,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
    real shape; "not confirmed" in the colour lists; Back never loops; the admin note; dates in order lists; the map
    never animates a redraw; near-white tiles; Directions with no town; long streets on the map card */
 const BACKB = '#app main button[aria-label="Back"]';
-try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(() => { window.__mine = true; try { localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); } catch (e) {} }); await pg.addInitScript(FAKE);
+try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(() => { window.__mine = true; try { localStorage.setItem('geo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lon: -84.2 })); localStorage.setItem('pgeo:3 Cedar Ct, Vandalia, OH', JSON.stringify({ lat: 39.89, lng: -84.2, place_id: 'test', at: Date.now() })); } catch (e) {} }); await pg.addInitScript(FAKE);
   pg.on('pageerror', e => errs.push('p13f reach: ' + String(e)));
   await pg.goto(P13 + '?wide'); await pg.waitForSelector('#menuBtn'); await pg.waitForTimeout(250);
   const rb = {};
@@ -1561,7 +1636,7 @@ const CONTRAST = (scope) => {
   const low = [], soon = []; let n = 0;
   document.querySelectorAll(scope).forEach(R => [R, ...R.querySelectorAll('*')].forEach(e => {
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || e.closest('[aria-hidden="true"], svg, option, .leaflet-control-attribution')) return;
+    if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || e.closest('[aria-hidden="true"], svg, option, .leaflet-control-attribution, .gm-style')) return;
     const o = opa(e); if (!o) return;
     if (e.classList.contains('soon')) { const a = getComputedStyle(e, '::after'); if (a.content && a.content !== 'none') { const bb = back(e), fg = parse(a.color), bg = parse(a.backgroundColor); if (bb && fg && bg) { const base = mix([bg[0], bg[1], bg[2], bg[3] * o], bb), k = ratio(mix([fg[0], fg[1], fg[2], fg[3] * o], base), base); soon.push({ t: e.textContent.trim().slice(0, 24), k: +k.toFixed(2), fs: parseFloat(a.fontSize), op: +o.toFixed(2), bg: a.backgroundColor }); } } }
     if (![...e.childNodes].some(x => x.nodeType === 3 && x.textContent.trim()) || e.matches(':disabled')) return;
@@ -1798,13 +1873,14 @@ await RUN('tap sizes', { __zoomUi: true }, [FAKE_L], async (pg, o) => {
   await pg.click('.tabbar [data-go="map"]'); await pg.waitForFunction(() => window.__L && window.__L.maps === 1 && /not on the map/.test((document.getElementById('mapnote') || {}).textContent || ''));
   Object.assign(o, await pg.evaluate(() => { const ms = window.__L.markers, dots = ms.filter(m => m.o.radius === 9), hits = ms.filter(m => m.o.radius === 22);
     return { dots: dots.length, dotTap: dots.filter(m => m.o.interactive !== false || m.h.click).length, hits: hits.length, hitTap: hits.filter(m => m.o.interactive !== false && m.h.click).length, under: hits.every(h => dots.some(d => d.ll[0] === h.ll[0] && d.ll[1] === h.ll[1]) && ms.indexOf(h) < ms.indexOf(dots.find(d => d.ll[0] === h.ll[0] && d.ll[1] === h.ll[1]))),
-      ring: dots.map(m => m.o.color).join(), here: ms.filter(m => m.o.radius === 6).map(m => m.o.fillColor).join(), zoom: [...document.querySelectorAll('#pmap .leaflet-bar a')].map(a => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), prefix: window.__L.prefix }; }));
+      ring: dots.map(m => m.o.color).join(), here: ms.filter(m => m.o.radius === 6).map(m => m.o.fillColor).join(), zoom: [...document.querySelectorAll('#pmap .leaflet-bar a')].map(a => { const r = a.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), prefix: window.__L.prefix,
+      csize: ((window.__L.mopts || [])[0] || {}).controlSize, logo: (() => { const a = document.querySelector('#pmap .gm-style a[href^="https://maps.google.com/maps"]'), r = a && a.getBoundingClientRect(), cs = a && getComputedStyle(a); return !!a && r.width >= 40 && r.height >= 16 && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.5; })() }; }));
   await pg.evaluate(() => { const h = window.__L.markers.find(m => m.o.radius === 22 && m.h.click); if (h) h.fire('click'); }); o.card = await WAITF(pg, () => !!document.querySelector('.mapcard'));
 });
 { const t = LD['tap sizes'] || {}, big = a => !!a && a[0] >= 44 && a[1] >= 44;
   ok(big(t.all) && !!t.seg && t.seg.length === 2 && t.seg.every(big), 'perch 14 (5): "All" by Updates and By day / By shot are 44px or more both ways', { all: t.all, seg: t.seg });
   ok(t.dots >= 2 && t.dotTap === 0 && t.hits === t.dots && t.hitTap === t.dots && t.under && t.card && (t.ring || '').split(',').every(c => c === '#142334') && t.here === '#0967D2', 'perch 14 (5): each client pin keeps its small dot, and a clear 44px circle under it takes the tap (the dot lets taps through); the pins are ringed in ink and the "you are here" dot is the blue', t);
-  ok(!!t.zoom && t.zoom.length === 2 && t.zoom.every(big) && t.prefix === false, 'perch 14 (5): the map\'s zoom buttons are 44px, and the map library\'s small link in the corner is gone (the map credit stays)', { zoom: t.zoom, prefix: t.prefix }); }
+  ok(t.csize >= 44 && t.logo === true, 'perch 14 (5), perch 20 (5): the map\'s own buttons are 44px (Google\'s controlSize 44) and Google\'s logo stays on the map', { csize: t.csize, logo: t.logo, zoom: t.zoom }); }
 
 /* 6. Soon: one message everywhere, the tag readable, no Soon button hidden */
 const SAYF = (pg, o) => async (sel, key) => { try { await pg.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = ''; t.hidden = true; } }); await pg.click(sel, { force: true, timeout: 2000 }); await pg.waitForTimeout(100); o[key] = await pg.evaluate(() => { const t = document.getElementById('toast'); return t && !t.hidden && t.textContent ? t.textContent : '(no message)'; }); } catch (e) { o[key] = '(could not: ' + String(e).slice(0, 50) + ')'; } };
@@ -2608,7 +2684,10 @@ const FETCH16 = () => { const f0 = window.fetch; window.__geoAsk = []; window.__
   const J = (o) => Promise.resolve(new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } }));
   window.fetch = function (u, o) { const s = String((u && u.url) || u);
     if (/\/api\/config$/.test(s)) { window.__cfgAsk++; if (!navigator.onLine || window.__revFail) return Promise.reject(new TypeError('Failed to fetch')); return J({ googleMapsKey: 'test-key' }); }
-    if (/^https:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json\?/.test(s) && !/[?&]latlng=/.test(s)) { if (!navigator.onLine) return Promise.reject(new TypeError('Failed to fetch')); return J({ status: 'ZERO_RESULTS', results: [] }); }
+    if (/^https:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json\?/.test(s) && !/[?&]latlng=/.test(s)) { (window.__fwdAsk = window.__fwdAsk || []).push({ s, t: Date.now() }); if (!navigator.onLine) return Promise.reject(new TypeError('Failed to fetch'));
+      const fa = decodeURIComponent((/[?&]address=([^&]*)/.exec(s) || [])[1] || ''), fx = window.__geoFwd && window.__geoFwd[fa];   /* perch 20 */
+      if (fx) return J({ status: 'OK', results: [{ place_id: 'test-fwd', formatted_address: fa, geometry: { location: { lat: fx[0], lng: fx[1] } } }] });
+      return J({ status: 'ZERO_RESULTS', results: [] }); }
     if (/^https:\/\/maps\.googleapis\.com\/maps\/api\/geocode\/json\?latlng=/.test(s)) { window.__geoAsk.push(s); if (!navigator.onLine || window.__revFail) return Promise.reject(new TypeError('Failed to fetch'));
       if (window.__revAns) return J({ status: 'OK', results: window.__revAns });
       return J({ status: 'OK', results: [
@@ -2625,7 +2704,11 @@ const PAGE16 = () => { const h = document.querySelector('.top h1, .dname h1'); r
 const NJOPEN16 = async (pg, desk) => { if (desk) { await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, () => !!document.getElementById('njDesk'), null, 4000); await CLK15(pg, '#njDesk'); }
   else { await CLK15(pg, '#shoot'); await WAITF(pg, () => !!document.getElementById('njOpen'), null, 3000); await CLK15(pg, '#njOpen'); }
   return WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000); };
-const NJFILL16 = (pg) => WAITF(pg, (a) => ((document.getElementById('njAddr') || {}).value || '') === a, ADDR16, 5000);
+/* perch 20 (5): "New job here" offers the nearest addresses to pick (nothing is filled in by itself): the first is picked */
+const PICK20 = async (pg, want) => { await WAITF(pg, () => !!document.querySelector('#njPicks [data-njpick="0"]') || ((document.getElementById('njAddr') || {}).value || '') !== '', null, 5000);
+  if (await pg.locator('#njPicks [data-njpick="0"]').count().catch(() => 0)) await CLK15(pg, '#njPicks [data-njpick="0"]');
+  return WAITF(pg, (a) => ((document.getElementById('njAddr') || {}).value || '') === a, want, 3000); };
+const NJFILL16 = (pg) => PICK20(pg, ADDR16);
 const CLEARCL16 = (pg) => EV15(pg, () => { if (window.__clicked) window.__clicked.length = 0; });
 
 /* 2, 3, 4, 7: a rep with a location makes a job with no name; Add name; the last pick; a typed name */
@@ -2790,7 +2873,7 @@ await RUN15('new job at a computer', {}, [FETCH16, CLICKS], async (pg, o) => {
   await pg.goto(P15); await pg.waitForSelector('#side .mrow'); await pg.waitForTimeout(300);
   await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, () => !!document.querySelector('.ctable'), null, 4000);
   o.btn = await EV15(pg, () => { const b = document.getElementById('njDesk'), h = document.querySelector('.top h1'); if (!b || !h) return null; const r = b.getBoundingClientRect(), q = h.getBoundingClientRect(); return { t: b.textContent.trim(), icon: !!b.querySelector('svg circle'), h: Math.round(r.height), row: Math.abs((r.top + r.height / 2) - (q.top + q.height / 2)) < 20 }; });
-  await CLK15(pg, '#njDesk'); o.form = await WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000); o.filled = await NJFILL16(pg);
+  await CLK15(pg, '#njDesk'); o.form = await WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000); o.focus0 = await EV15(pg, () => document.activeElement ? document.activeElement.id : ''); o.filled = await NJFILL16(pg);
   o.f = await EV15(pg, () => { const p = document.getElementById('pick'), r = p ? p.getBoundingClientRect() : null; return { h3: ((document.querySelector('#pick h3') || {}).textContent || ''), go: document.querySelectorAll('#njGo').length, make: ((document.getElementById('njMake') || {}).textContent || '').trim(), focus: document.activeElement ? document.activeElement.id : '', cams: document.querySelectorAll('#shoot,[data-cam],#njGo').length, box: r ? { w: Math.round(r.width), mid: Math.round(r.left + r.width / 2 - innerWidth / 2) } : null }; });
   await CLK15(pg, '#njSrc [data-src="Referral"]'); await CLEARCL16(pg);
   await CLK15(pg, '#njMake'); o.made = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects'), null, 6000); await pg.waitForTimeout(300);
@@ -2804,7 +2887,7 @@ await RUN15('new job at a computer, location not shared', {}, [FETCH16], async (
 }, { vp: DESK });
 { const o = LD['new job at a computer'] || {}, b = o.btn || {}, f = o.f || {}, a = o.after || {}, n = LD['new job at a computer, location not shared'] || {}, nf = n.f || {};
   ok(b.t === 'New job' && b.icon && b.h >= 44 && b.row, 'perch 16 (2): at a computer the Clients page has a New job button beside its heading', { btn: o.btn });
-  ok(o.form && f.h3 === 'New job' && f.go === 0 && f.cams === 0 && f.make === 'Start job' && f.focus === 'njAddr' && !!f.box && Math.abs(f.box.mid) <= 2 && f.box.w <= 480, 'perch 16 (2, 8): it opens the same form, labelled New job, as a centred box, with no camera anywhere: one Start job, the typing starting in the address', f);
+  ok(o.form && f.h3 === 'New job' && f.go === 0 && f.cams === 0 && f.make === 'Start job' && o.focus0 === 'njAddr' && !!f.box && Math.abs(f.box.mid) <= 2 && f.box.w <= 480, 'perch 16 (2, 8): it opens the same form, labelled New job, as a centred box, with no camera anywhere: one Start job, the typing starting in the address', Object.assign({ focus0: o.focus0 }, f));
   ok(o.filled && o.made && a.clicked === '' && a.view === 'profile' && a.h1 === '21 Sample Street' && a.src === 'Referral' && a.add && a.stage === 'Lead', 'perch 16 (2, 7): with the browser already sharing its location the address is filled in; Start job makes the job and opens its page, with no camera', a);
   ok(n.form && nf.addr === '' && nf.geo === 0 && nf.ask === 0 && nf.focus === 'njAddr', 'perch 16 (2, 4): at a computer that has not shared its location the form asks for nothing (no location prompt, no lookup) and the address is typed', nf); }
 
@@ -2834,7 +2917,7 @@ const REVN16 = [{ types: ['street_address'], formatted_address: '15 N Sample St,
 const ADD16 = [{ id: 'n1', name: 'Test North', address: '15 N Sample St, Testville, OH', street: '15 N Sample St', city: 'Testville' }, { id: 'n2', name: 'Test Boulevard', address: '20 Sample Blvd, Testville, OH', street: '20 Sample Blvd', city: 'Testville' }];
 await RUN15('new job, street forms', { __projAdd: ADD16, __revAns: REVN16 }, [FETCH16], async (pg, o) => {
   await pg.goto(P15); await pg.waitForSelector('#home .pcard');
-  o.open = await NJOPEN16(pg); o.filled = await WAITF(pg, () => ((document.getElementById('njAddr') || {}).value || '') === '15 N Sample St, Testville, OH 45999', null, 5000); await pg.waitForTimeout(300);
+  o.open = await NJOPEN16(pg); o.filled = await PICK20(pg, '15 N Sample St, Testville, OH 45999'); await pg.waitForTimeout(300);
   const DUP = () => { const d = document.getElementById('njDup'); return d ? [...d.querySelectorAll('[data-dup]')].map(b => b.getAttribute('data-dup')).join() : null; };
   o.found = await EV15(pg, DUP);
   for (const [k, a] of [['blvd', '20 Sample Boulevard, Testville, OH'], ['north', '15 North Sample Street, Testville, OH'], ['south', '15 S Sample St, Testville, OH']]) { await pg.fill('#njAddr', a).catch(() => {}); await pg.waitForTimeout(450); o[k] = await EV15(pg, DUP); }
@@ -3007,7 +3090,7 @@ try { const mctx = await browser.newContext({ viewport: { width: 375, height: 66
   await step('home after the menu', async () => { await tap('#scrim'); await pg.waitForFunction(() => !document.getElementById('drawer')); });
   await step('clients list', async () => { await tap('#seeAll'); await pg.waitForSelector('#rows .client'); });
   await step('camera chooser', async () => { await tap('#shoot'); await pg.waitForSelector('#pick #chq'); });
-  await step('new job form', async () => { await tap('#njOpen'); await pg.waitForSelector('#njAddr'); await pg.waitForFunction(() => document.getElementById('njAddr').value !== ''); });
+  await step('new job form', async () => { await tap('#njOpen'); await pg.waitForSelector('#njAddr'); await pg.waitForFunction(() => document.getElementById('njAddr').value !== '' || !!document.querySelector('#njPicks [data-njpick]')); });
   await step('long client page', async () => { await tap('#scrim'); await tap('[data-pid="l8"]'); await pg.waitForSelector('.status'); });
   await step('job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick'); });
   await step('chat page', async () => { await tap('#jobClose'); await tap('.chatrow'); await pg.waitForSelector('#chatpage'); });
@@ -3526,7 +3609,7 @@ const BAR18 = () => { const b = document.getElementById('cbar'), f = document.ge
   return { bar: true, y: Math.round(scrollY), top: Math.round(r.top), h: Math.round(r.height), back: !!b.querySelector('[data-back]'), name: (b.querySelector('h1') || {}).textContent || '', call: !!b.querySelector('#callBar,#call'), chat: !!b.querySelector('[data-go="chat"]'), ftop: q ? Math.round(q.top) : null, fgap: q ? Math.round(q.top - r.bottom) : null }; };
 /* every text size on the screen (own text, input text and pseudo-element text) and every corner shape (each corner) */
 const LOOK18 = () => { const sizes = {}, rad = {}, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
-  const els = [...document.querySelectorAll('body *')].filter(e => !e.closest('.leaflet-container') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !/^(SCRIPT|STYLE|svg|path|circle|rect|line|polyline|polygon)$/i.test(e.tagName));
+  const els = [...document.querySelectorAll('body *')].filter(e => !e.closest('.leaflet-container, .gm-style') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !/^(SCRIPT|STYLE|svg|path|circle|rect|line|polyline|polygon)$/i.test(e.tagName));
   els.forEach(e => { const cs = getComputedStyle(e), own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || (/^(INPUT|TEXTAREA)$/.test(e.tagName) && (e.value || e.placeholder));
     if (own) add(sizes, cs.fontSize);
     [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].forEach(v => { if (v && v !== '0px') add(rad, v); });
@@ -3779,11 +3862,15 @@ await RUN15('p18 look desk', { __staff: true, __img17: true, __a1s19: true }, [S
 
 /* 7. By shot as compact rows: a tick or an open circle, the name, "Missing", Take on the right (Upload at a computer),
    "N of M done" on top, 14 shots in about 950px on a phone */
+const GH20 = [1200, 1400];
 await RUN15('p18 by shot rows', { __shots17: true, __a1s19: true }, [], async (pg, o) => {
   const RD = () => { const g = document.getElementById('gal'); if (!g) return null; const rows = [...g.querySelectorAll('.srow')];
     return { n: rows.length, tall: rows.length ? Math.max(...rows.map(r => Math.round(r.getBoundingClientRect().height))) : 0, head: ((g.querySelector('.sdone b') || {}).textContent || '').trim(), on: g.querySelectorAll('.srow .tick.on').length,
       take: rows.filter(r => { const b = r.querySelector('.takeit'), rr = r.getBoundingClientRect(), br = b && b.getBoundingClientRect(); return !!br && b.textContent.trim() === 'Take' && rr.right - br.right <= 20 && !!r.querySelector('.miss') && !!r.querySelector('.tick:not(.on)'); }).length,
-      gh: Math.round(g.getBoundingClientRect().height) }; };
+      gh: Math.round(g.getBoundingClientRect().height),
+      two: rows.filter(r => { const s = r.querySelector('.stx'), k = r.querySelector('.cant'), t = r.querySelector('.takeit'); if (!s || !k || !t) return false; const sr = s.getBoundingClientRect(), kr = k.getBoundingClientRect(), tr = t.getBoundingClientRect();
+        return kr.top >= sr.bottom - 2 && tr.top >= sr.bottom - 2 && Math.abs(kr.top - tr.top) <= 2 && sr.width >= 250 && kr.height >= 44 && tr.height >= 44; }).length,
+      doneTall: Math.max(0, ...rows.filter(r => !r.querySelector('.cant')).map(r => Math.round(r.getBoundingClientRect().height))) }; };
   await pg.goto(P18); await HOME18(pg); await CLK15(pg, '#seeAll'); await WAITF(pg, () => !!document.querySelector('.card.client'), null, 4000);
   await CLK15(pg, '.card.client .open[data-pid="c3"]'); await WAITF(pg, () => !!document.querySelector('.clbar'), null, 5000); await CLK15(pg, '.clbar'); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300);
   o.c3 = await EV15(pg, RD);
@@ -3792,8 +3879,8 @@ await RUN15('p18 by shot rows', { __shots17: true, __a1s19: true }, [], async (p
   o.a1 = await EV15(pg, RD);
 }, { touch: true });
 { const o = LD['p18 by shot rows'] || {}, c = o.c3 || {}, a = o.a1 || {};
-  ok(c.n === 14 && c.tall <= 60 && c.head === '0 of 14 done' && c.take === 14 && c.gh >= 850 && c.gh <= 1050, 'perch 18 (7): By shot is one compact row per shot (an open circle, the name, "Missing", Take on the right) under "0 of 14 done"; 14 shots take about 950px on a phone', c);
-  ok(a.n === 14 && a.on === 3 && a.head === '3 of 14 done' && a.take === 11, 'perch 18 (7): a shot that has its photo shows a tick and no Take, and the count on top says "3 of 14 done"', a); }
+  ok(c.n === 14 && c.tall <= 84 && c.two === 14 && c.head === '0 of 14 done' && c.take === 14 && c.gh >= GH20[0] && c.gh <= GH20[1], 'perch 18 (7), changed on purpose at perch 20 after the review: By shot is one row per shot (an open circle, the name, "Missing", Take on the right) under "0 of 14 done"; on a phone a missing shot\'s row is two lines, the name across the row beside its circle, then "Missing", "Can\'t take it?" and Take on the right, each 44px tall (a row 84px at most; 14 missing shots about ' + GH20.join(' to ') + 'px)', c);
+  ok(a.n === 14 && a.on === 3 && a.head === '3 of 14 done' && a.take === 11 && a.doneTall > 0 && a.doneTall <= 60, 'perch 18 (7): a shot that has its photo shows a tick and no Take, and the count on top says "3 of 14 done"; perch 20: its row stays one compact line (60px at most) on a phone', a); }
 
 /* 8. people by name: the CRM's team list gives the name (made-up names here), two-letter initials, and with no name
    the email's first part, capitalised; never an email address */
@@ -4495,6 +4582,748 @@ for (const [sz, o19] of [SIZES19[0], SIZES19[2]]) {
     ok(o.rep1 && r.later === 0 && r.cs === false && o.pv && t.length === 1 && /^Coming soon: spoken notes and AI guesses to OK\. "Preview"$/.test(t[0]), 'perch 19 (6, after the review) at ' + sz + ': To OK\'s "Coming soon: spoken notes and AI guesses" line is not shown to a rep; Theo sees it tagged "Preview"', o); }
 }
 
+
+/* ==================================================================================================================
+   perch 20, handling photos: each check below is red on perch 19 for the reason its line names. The gate's own made-up
+   clients, photos, streets, Google answers and CompanyCam rows only; nothing leaves this machine ---- */
+const P20 = pathToFileURL(file).href;
+const RUN20 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p20 ' + key); await T('perch 20: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 20: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
+const { createHash } = await import('crypto');
+/* a made-up photo as a real JPEG file with a camera block (APP1 "Exif") right after its start, as a phone writes one */
+const JPG20B = (() => { const b = Buffer.from(JP15[0] || '', 'base64'); if (b.length < 4) return Buffer.alloc(0);
+  const body = Buffer.concat([Buffer.from([0x45, 0x78, 0x69, 0x66, 0, 0]), Buffer.from([0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0])]), n = body.length + 2;
+  return Buffer.concat([b.slice(0, 2), Buffer.from([0xFF, 0xE1, n >> 8, n & 255]), body, b.slice(2)]); })();
+const SHA20 = createHash('sha256').update(JPG20B).digest('hex');
+const IMG20 = { __jpg20: 'data:image/jpeg;base64,' + JPG20B.toString('base64'), __sha20: SHA20 };
+/* the phone's share sheet and the computer's downloads, read back: each file's name, type, size, whether it is a JPEG and
+   still has a camera block, its size in pixels, a text file's words; and every line drawn on a canvas */
+const SHARE20 = () => { window.__sh20 = []; window.__dl20 = []; window.__ft20 = []; window.__an20 = [];
+  const look = async (f) => { const b = new Uint8Array(await f.arrayBuffer()); let app1 = false, i = 2; while (i + 4 <= b.length && b[i] === 0xFF) { const m = b[i + 1]; if (m === 0xE1) { app1 = true; break; } if (m === 0xDA) break; i += 2 + ((b[i + 2] << 8) | b[i + 3]); }
+    let w = 0, h = 0; try { const bm = await createImageBitmap(f); w = bm.width; h = bm.height; } catch (e) {}
+    return { name: f.name, type: f.type, size: f.size, jpeg: b[0] === 0xFF && b[1] === 0xD8, app1, w, h, text: /^text\//.test(f.type) ? await f.text() : '' }; };
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: (d) => !!(d && d.files && d.files.length) });
+  Object.defineProperty(navigator, 'share', { configurable: true, value: (d) => { const p = Promise.all(((d && d.files) || []).map(look)).then(a => { window.__sh20.push(a); }); window.__an20.push(p); return p.then(() => undefined); } });
+  const c0 = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { const name = this.download; window.__an20.push(fetch(this.href).then(r => r.blob()).then(b => look(new File([b], name, { type: b.type }))).then(x => { window.__dl20.push(x); })); return; } return c0.apply(this, arguments); };
+  const ft = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { window.__ft20.push(String(t)); return ft.apply(this, arguments); }; };
+/* Perch's own CompanyCam route (and the old one) as made-up answers: every ask kept (where, its sign-in, what) */
+const CCF20 = () => { const f0 = window.fetch; window.__ccAsk = [];
+  const J = (st, o) => Promise.resolve(new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json' } }));
+  const IMG = (k, w, h) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="' + w + '" height="' + h + '" fill="#c9d3dc"/><path d="M0 ' + Math.round(h * 0.7) + 'L' + Math.round(w / 2) + ' ' + Math.round(h * 0.3) + 'L' + w + ' ' + Math.round(h * 0.7) + 'V' + h + 'H0Z" fill="#6b7885"/><text x="20" y="60" font-size="36" font-family="sans-serif" fill="#142334">Sample CompanyCam ' + k + '</text></svg>');
+  window.fetch = function (u, o) { const s = String((u && u.url) || u);
+    if (/\/api\/perch-cc$/.test(s) || /\/api\/companycam-job$/.test(s)) { const h = (o && o.headers) || {}; let body = null; try { body = JSON.parse((o && o.body) || 'null'); } catch (e) {}
+      window.__ccAsk.push({ url: s.replace(/^.*\/api\//, '/api/'), auth: h.Authorization || h.authorization || '', body });
+      const m = window.__ccMode || 'ok';
+      if (/companycam-job$/.test(s)) return J(200, { photos: [{ id: 'ccp3', thumb: IMG(3, 320, 240), full: IMG(3, 1200, 900), at: '2025-03-02T15:00:00Z' }] });
+      if (m === 'refuse') return J(403, { error: 'Cardinal staff only' });
+      if (m === 'fail') return J(502, { error: 'Could not read the CompanyCam photos' });
+      if (m === 'unauth') return J(401, { error: 'Invalid session' });
+      if (m === 'nojob' || m === 'several') return J(200, { ok: true, linked: false, several: m === 'several' ? 2 : 0, photos: [], missing: [] });
+      const ph = [{ id: 'ccp1', at: '2025-05-02T15:00:00Z', caption: 'Sample caption', by: 'Sample Person', thumb: IMG(1, 320, 240), full: IMG(1, 1200, 900) }, { id: 'ccp2', at: '2025-04-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: IMG(2, 320, 240), full: IMG(2, 1200, 900) }];
+      return J(200, m === 'missing' ? { ok: true, linked: true, expires_in: 600, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, expires_in: 600, photos: ph, missing: [] }); }
+    return f0.apply(this, arguments); }; };
+const SELST20 = () => { const b = document.getElementById('selbar'); return { bar: !!b, n: ((document.getElementById('selN') || {}).textContent || '').trim(), picked: [...document.querySelectorAll('#app .ph.picked')].map(t => t.getAttribute('data-ph') || t.getAttribute('data-rec')), pressed: document.querySelectorAll('#app .ph[aria-pressed="true"]').length, btn: ((document.getElementById('selBtn') || {}).textContent || '').trim(), viewer: !!document.getElementById('viewer'), acts: b ? [...b.querySelectorAll('.selacts button')].map(x => x.id + (x.disabled ? ':off' : '')).join('|') : '', words: b ? b.innerText.replace(/\s+/g, ' ').trim() : '' }; };
+const GALN20 = (pg, n) => WAITF(pg, (k) => document.querySelectorAll('#gal .ph[data-ph]').length >= k, n || 3, 6000);
+const VOPEN20 = async (pg, id) => { await CLK15(pg, '#gal .ph[data-ph="' + id + '"]'); return WAITF(pg, (i) => { const v = document.getElementById('viewer'); return !!v && v.dataset.ph === i; }, id, 4000); };
+const FIX20 = () => { const p = document.getElementById('vPanel'); return p ? { mode: p.getAttribute('data-mode'), h3: ((p.querySelector('h3') || {}).textContent || ''), rows: [...p.querySelectorAll('[data-fx], [data-mv]')].filter(b => !b.matches('.iconbtn')).map(b => (b.hasAttribute('data-mv') ? 'mv:' + b.getAttribute('data-mv') : b.getAttribute('data-fx')) + (b.hasAttribute('data-k') ? ':' + b.getAttribute('data-k') + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') : '')).join('|'), text: p.innerText.replace(/\s+/g, ' ').trim(), err: ((document.getElementById('fxErr') || {}).textContent || '') } : null; };
+const MORE20 = async (pg) => { await CLK15(pg, '#vMore'); return WAITF(pg, () => !!document.getElementById('vPanel'), null, 2500); };
+const UPD20 = () => window.__calls.updates.filter(u => u.table === 'project_photos').map(u => ({ patch: u.patch, filters: u.filters, sel: u.sel }));
+const TOAST20 = (pg) => EV15(pg, () => ((document.getElementById('toast') || {}).textContent || '').trim());
+
+/* ---- 1. select several: Select (a client's photos and Recents), a long press on a touch screen, a ctrl / shift click at
+   a computer; a bar with the count; Cancel ---- */
+await RUN20('select, phone', IMG20, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+  o.btn = await CLK15(pg, '#selBtn'); await pg.waitForTimeout(150); o.s0 = await EV15(pg, SELST20);
+  for (const i of [0, 1, 2]) await CLK15(pg, '#gal .ph[data-ph] >> nth=' + i);
+  await pg.waitForTimeout(150); o.s1 = await EV15(pg, SELST20);
+  await CLK15(pg, '#gal .ph[data-ph] >> nth=1'); await pg.waitForTimeout(120); o.s2 = await EV15(pg, SELST20);
+  await CLK15(pg, '#selX'); await pg.waitForTimeout(150); o.s3 = await EV15(pg, SELST20);
+  await NAV19(pg, 'recents'); await WAITF(pg, () => document.querySelectorAll('#rec .ph[data-rec]').length >= 2, null, 6000);
+  o.rbtn = await CLK15(pg, '#selBtn'); await CLK15(pg, '#rec .ph[data-rec] >> nth=0'); await CLK15(pg, '#rec .ph[data-rec] >> nth=1'); await pg.waitForTimeout(150); o.r1 = await EV15(pg, SELST20);
+}, PHONE19);
+{ const o = LD['select, phone'] || {}, s0 = o.s0 || {}, s1 = o.s1 || {}, s2 = o.s2 || {}, s3 = o.s3 || {}, r1 = o.r1 || {};
+  ok(o.open && o.btn && s0.bar && s0.n === 'Tap photos to pick them' && s0.btn === 'Done' && /selShare:off/.test(s0.acts || '') && s1.n === '3 selected' && (s1.picked || []).join() === 'p0,p1,p2' && s1.pressed === 3 && !s1.viewer && /^selShare\|selStamp/.test(s1.acts || '') && /Share clean/.test(s1.words || '') && /Share stamped/.test(s1.words || '') && s2.n === '2 selected' && (s2.picked || []).join() === 'p0,p2',
+    'perch 20 (1): on a phone, Select by a client\'s photos starts picking: a bar counts them ("3 selected") and offers Share clean and Share stamped; a tap picks or unpicks a photo (it does not open it)', { s0, s1, s2 });
+  ok(o.btn && !s3.bar && (s3.picked || ['x']).length === 0 && s3.btn === 'Select', 'perch 20 (1): Cancel leaves picking: the bar goes and no photo stays picked', s3);
+  ok(o.rbtn && r1.n === '2 selected' && (r1.picked || []).length === 2 && !r1.viewer, 'perch 20 (1): Recents has Select too, and a tap there picks a photo', r1); }
+
+const LP20 = (pg, sel, i) => EV15(pg, async ([s, k]) => { const t = document.querySelectorAll(s)[k]; if (!t) return 'none'; const r = t.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }));
+  await new Promise(z => setTimeout(z, 650));
+  t.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }));
+  t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y })); return 'ok'; }, [sel, i]);
+for (const [sz, o20] of [['390x844', PHONE19], ['iPad 1194x834', IPAD17]]) {
+  const key = 'long press ' + sz;
+  await RUN20(key, IMG20, [], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+    o.lp1 = await LP20(pg, '#gal .ph[data-ph]', 0); await pg.waitForTimeout(150); o.s1 = await EV15(pg, SELST20);
+    o.lp2 = await LP20(pg, '#gal .ph[data-ph]', 2); await pg.waitForTimeout(150); o.s2 = await EV15(pg, SELST20);
+  }, o20);
+  { const o = LD[key] || {}, s1 = o.s1 || {}, s2 = o.s2 || {};
+    ok(o.open && s1.bar && s1.n === '1 selected' && (s1.picked || []).join() === 'p0' && !s1.viewer && s2.n === '2 selected' && (s2.picked || []).join() === 'p0,p2' && !s2.viewer, 'perch 20 (1) at ' + sz + ': a long press on a photo starts picking with that photo (it does not open it), and another long press adds one', { s1, s2 }); }
+}
+/* after the review: the bar appears under the finger during a long press; the click the finger leaves when it lifts lands
+   on the bar (Cancel or Share) and must do nothing; the next tap works as usual */
+const LPBAR20 = (pg, sel, i, tgt) => EV15(pg, async ([s, k, tg]) => { const t = document.querySelectorAll(s)[k]; if (!t) return 'none'; const r = t.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }));
+  await new Promise(z => setTimeout(z, 650)); const b = document.querySelector(tg); if (!b) return 'nobar';
+  b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }));
+  await new Promise(z => setTimeout(z, 40));
+  b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y })); return 'ok'; }, [sel, i, tgt]);
+for (const tg of ['#selX', '#selShare']) {
+  const key = 'long press, lifted on the bar ' + tg;
+  await RUN20(key, IMG20, [SHARE20], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+    o.lp = await LPBAR20(pg, '#gal .ph[data-ph]', 0, tg); await pg.waitForTimeout(700); o.s1 = await EV15(pg, SELST20); o.t1 = await TOAST20(pg); o.sh = await EV15(pg, () => window.__sh20.length + window.__dl20.length);
+    await CLK15(pg, '#gal .ph[data-ph] >> nth=1'); await pg.waitForTimeout(150); o.s2 = await EV15(pg, SELST20);
+  }, PHONE19);
+  { const o = LD[key] || {}, s1 = o.s1 || {}, s2 = o.s2 || {};
+    ok(o.open && o.lp === 'ok' && s1.bar && s1.n === '1 selected' && (s1.picked || []).join() === 'p0' && o.sh === 0 && !/share|saved/i.test(o.t1 || '') && s2.n === '2 selected' && (s2.picked || []).join() === 'p0,p1',
+      'perch 20 (1), after the review: when the finger of a long press lifts on the new bar (' + (tg === '#selX' ? 'Cancel' : 'Share clean') + '), that lift does nothing (picking stays, nothing is shared); the next tap picks as usual', { s1, s2, t1: o.t1, sh: o.sh }); }
+}
+for (const [sz, vp] of [['1720x1000', DESK], ['3440x1440', WIDE]]) {
+  const key = 'ctrl and shift click ' + sz;
+  await RUN20(key, IMG20, [], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg, 5);
+    await pg.click('#gal .ph[data-ph] >> nth=1', { modifiers: ['Control'], timeout: 2500 }).catch(() => {}); await pg.waitForTimeout(150); o.s1 = await EV15(pg, SELST20);
+    await pg.click('#gal .ph[data-ph] >> nth=4', { modifiers: ['Shift'], timeout: 2500 }).catch(() => {}); await pg.waitForTimeout(150); o.s2 = await EV15(pg, SELST20);
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); o.s3 = await EV15(pg, SELST20);
+    o.btn = await EV15(pg, () => { const b = document.getElementById('selBtn'); if (!b) return null; const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), h: Math.round(r.height), w: Math.round(r.width) }; });
+  }, { vp });
+  { const o = LD[key] || {}, s1 = o.s1 || {}, s2 = o.s2 || {}, s3 = o.s3 || {};
+    ok(o.open && s1.bar && s1.n === '1 selected' && (s1.picked || []).join() === 'p1' && !s1.viewer && s2.n === '4 selected' && (s2.picked || []).join() === 'p1,p2,p3,p4' && !s2.viewer && /Download clean/.test(s2.words || '') && /Download stamped/.test(s2.words || '') && !s3.bar && !(s3.picked || ['x']).length && !!o.btn && o.btn.t === 'Select' && o.btn.h >= 44,
+      'perch 20 (1) at ' + sz + ': at a computer a ctrl-click starts picking with that photo, a shift-click picks the run between, the bar offers Download clean and Download stamped, Esc leaves picking; Select is there too', { s1, s2, s3, btn: o.btn }); }
+}
+
+/* ---- 1. Share clean, Share stamped, Save originals ---- */
+await RUN20('share, phone', IMG20, [SHARE20], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+  await CLK15(pg, '#selBtn'); for (const i of [0, 1, 2]) await CLK15(pg, '#gal .ph[data-ph] >> nth=' + i);
+  o.ft0 = await EV15(pg, () => window.__ft20.length);
+  o.clean = await CLK15(pg, '#selShare'); await WAITF(pg, () => window.__sh20.length >= 1, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1));
+  o.c = await EV15(pg, () => ({ files: window.__sh20[0] || [], ft: window.__ft20.length }));
+  await CLK15(pg, '#selX'); await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p0"]'); await CLK15(pg, '#gal .ph[data-ph="p1"]');
+  o.stamp = await CLK15(pg, '#selStamp'); await WAITF(pg, () => window.__sh20.length >= 2, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1));
+  o.s = await EV15(pg, () => ({ files: window.__sh20[1] || [], texts: window.__ft20.slice() }));
+}, PHONE19);
+{ const o = LD['share, phone'] || {}, c = o.c || {}, cf = c.files || [], sf = (o.s || {}).files || [], tx = ((o.s || {}).texts || []).join(' | ');
+  ok(JPG20B.includes(Buffer.from([0xFF, 0xE1])) && o.clean && cf.length === 3 && cf.every(f => f.jpeg && f.type === 'image/jpeg' && !f.app1 && f.w === 640 && f.h === 480) && new Set(cf.map(f => f.name)).size === 3 && c.ft === o.ft0,
+    'perch 20 (1): Share clean sends the picked photos to the phone\'s share sheet, each redrawn as a JPEG with no camera or location block (the originals have one) and nothing drawn on it', c);
+  ok(o.stamp && sf.length === 2 && sf.every(f => f.jpeg && !f.app1 && f.w === 640 && f.h > 520) && tx.includes('Original fingerprint ' + SHA20.slice(0, 12)) && !tx.includes(SHA20.slice(0, 13)) && /No proof stamp/.test(tx) && /Taken /.test(tx) && /Place: 39\.8800 N, 84\.2000 W, within 6 m/.test(tx) && !/Place: 1 Alder Way/.test(tx) && /Place: no location/.test(tx) && /By /.test(tx) && /Facing NE/.test(tx),
+    'perch 20 (1): Share stamped redraws each photo with a band under it (the photo itself is not covered): when it was taken, the place the phone measured and how close (or "no location"; after the review: no street named when the client has no map point to compare it with), who took it, the facing, and "Original fingerprint" with the first 12 characters of its SHA-256; a photo with no Perch stamp says "No proof stamp"', { files: sf, texts: tx.slice(0, 700) }); }
+
+/* after the review: the band names the client's street only when the photo's point is at the house (150 m from the
+   client's map point); farther, it says how far from it; the measured point is always there */
+const ALDERPT20 = () => { try { localStorage.setItem('pgeo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.8801, lng: -84.2002, place_id: 'test', at: Date.now() })); } catch (e) {} };
+await RUN20('stamp place', IMG20, [SHARE20, ALDERPT20], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p1"]');
+  o.s1 = await CLK15(pg, '#selStamp'); await WAITF(pg, () => window.__sh20.length >= 1, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1));
+  o.near = await EV15(pg, () => window.__ft20.join(' ')); const n0 = await EV15(pg, () => window.__ft20.length);
+  await EV15(pg, () => { localStorage.setItem('pgeo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.85, lng: -84.2, place_id: 'test', at: Date.now() })); });
+  o.s2 = await CLK15(pg, '#selStamp'); await WAITF(pg, () => window.__sh20.length >= 2, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1));
+  o.far = await EV15(pg, (n) => window.__ft20.slice(n).join(' '), n0);
+}, PHONE19);
+{ const o = LD['stamp place'] || {}, nr = String(o.near || ''), fr = String(o.far || '');
+  ok(o.s1 && /Place: 1 Alder Way, Dayton \(39\.8800 N, 84\.2000 W, within 6 m\)/.test(nr) && o.s2 && /Place: 39\.8800 N, 84\.2000 W, within 6 m · 2\.1 mi from 1 Alder Way, Dayton/.test(fr) && !/Place: 1 Alder Way/.test(fr),
+    'perch 20 (1), after the review: the stamp names the client\'s street only when the photo was taken at the house (within 150 m of the client\'s map point), with the measured point; a photo taken miles away gets its point and how far it was from that street, never the street as its place', { near: nr.slice(0, 300), far: fr.slice(0, 300) }); }
+
+await RUN20('download, computer', IMG20, [SHARE20], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+  await pg.click('#gal .ph[data-ph="p1"]', { modifiers: ['Control'], timeout: 2500 }).catch(() => {}); await pg.click('#gal .ph[data-ph="p2"]', { modifiers: ['Control'], timeout: 2500 }).catch(() => {}); await pg.waitForTimeout(150);
+  o.go = await CLK15(pg, '#selShare'); await WAITF(pg, () => window.__dl20.length >= 2, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1));
+  o.d = await EV15(pg, () => ({ dl: window.__dl20.slice(), sh: window.__sh20.length }));
+  o.go2 = await CLK15(pg, '#selStamp'); await WAITF(pg, () => window.__dl20.length >= 4, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1));
+  o.d2 = await EV15(pg, () => window.__dl20.slice(2));
+}, { vp: DESK });
+{ const o = LD['download, computer'] || {}, d = (o.d || {}).dl || [], d2 = Array.isArray(o.d2) ? o.d2 : [];
+  ok(o.go && d.length === 2 && d.map(f => f.name).sort().join() === 'cardinal-photo-1.jpg,cardinal-photo-2.jpg' && d.every(f => f.jpeg && !f.app1) && (o.d || {}).sh === 0 && d2.length === 2 && d2.every(f => /-stamped\.jpg$/.test(f.name) && f.jpeg && f.h > 520),
+    'perch 20 (1): at a computer the same buttons download the files instead: clean ones with no camera block, stamped ones with the band (no share sheet)', { d, d2 }); }
+
+await RUN20('save originals', Object.assign({ __orig20: true }, IMG20), [SHARE20], async (pg, o) => {
+  o.open = await OPEN19(pg, 'c3'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="c0"]'), null, 6000);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="c0"]'); await pg.waitForTimeout(150); o.crew = await EV15(pg, SELST20);
+  o.open2 = await OPEN19(pg, 'a1'); await GALN20(pg);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p1"]'); await CLK15(pg, '#gal .ph[data-ph="p2"]'); await CLK15(pg, '#gal .ph[data-ph="p3"]'); await pg.waitForTimeout(150); o.own = await EV15(pg, SELST20);
+  o.go = await CLK15(pg, '#selOrig'); await WAITF(pg, () => window.__dl20.length >= 4, null, 9000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1)); o.dl = await EV15(pg, () => window.__dl20.slice()); o.toast = await TOAST20(pg);
+  o.open3 = await OPEN19(pg, 'c3', 'wide'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="c0"]'), null, 6000);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="c0"]'); await pg.waitForTimeout(150); o.office = await EV15(pg, SELST20);
+}, PHONE19);
+{ const o = LD['save originals'] || {}, dl = Array.isArray(o.dl) ? o.dl : [], fp = (dl.find(f => f.name === 'fingerprints.txt') || {}).text || '', o1 = dl.find(f => f.name === 'original-1.jpg') || {};
+  ok(o.open && (o.crew || {}).n === '1 selected' && !/selOrig/.test((o.crew || {}).acts || 'selOrig') && /selOrig/.test((o.own || {}).acts || '') && /selOrig/.test((o.office || {}).acts || ''), 'perch 20 (1): Save originals is offered only for one\'s own photos and to the office and production: a rep picking a photo the crew took gets no Save originals; the rep\'s own, and the office on the crew\'s photo, get it', { crew: o.crew, own: o.own, office: o.office });
+  ok(o.go && dl.map(f => f.name).sort().join() === 'copy-3.jpg,fingerprints.txt,original-1.jpg,original-2.jpg' && o1.app1 === true && fp.includes('original-1.jpg  ' + SHA20 + '  matches the saved fingerprint') && /original-2\.jpg  [0-9a-f]{64}  DIFFERS from the saved fingerprint/.test(fp) && /copy-3\.jpg  [0-9a-f]{64}  no original kept: this is the stored copy/.test(fp) && /1 had no original kept/.test(o.toast || ''),
+    'perch 20 (1): Save originals saves the files as they were kept (the camera block still in) and fingerprints.txt with each file\'s SHA-256 and whether it matches the fingerprint saved when it was taken; after the review: a photo with no original kept is saved as its stored copy, named copy-N, and the text file and the message say so', { names: dl.map(f => f.name), app1: o1.app1, fp: fp.slice(0, 500), toast: o.toast }); }
+
+/* ---- 2. fix a photo from the viewer's menu ---- */
+await RUN20('fix, caption', { __keep20: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+  o.v = await VOPEN20(pg, 'p1'); o.more = await MORE20(pg); o.m0 = await EV15(pg, FIX20);
+  await CLK15(pg, '#vPanel [data-fx="cap"]'); await WAITF(pg, () => !!document.getElementById('fxCap'), null, 2500);
+  await pg.fill('#fxCap', 'Test caption twenty').catch(() => {}); await CLK15(pg, '#vPanel [data-fx="capgo"]');
+  await WAITF(pg, () => !document.getElementById('vPanel'), null, 4000); await pg.waitForTimeout(200);
+  o.upd = await EV15(pg, UPD20); o.cap = await TXT19(pg, '#viewer .cap'); o.toast = await TOAST20(pg);
+  await pg.reload(); await READY19(pg); await GALN20(pg); await VOPEN20(pg, 'p1'); o.cap2 = await TXT19(pg, '#viewer .cap');
+}, PHONE19);
+await RUN20('fix, caption fails', { __photoUpdFail: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await VOPEN20(pg, 'p1'); await MORE20(pg);
+  await CLK15(pg, '#vPanel [data-fx="cap"]'); await WAITF(pg, () => !!document.getElementById('fxCap'), null, 2500);
+  await pg.fill('#fxCap', 'Test caption lost').catch(() => {}); await CLK15(pg, '#vPanel [data-fx="capgo"]'); await pg.waitForTimeout(500);
+  o.f = await EV15(pg, FIX20); o.ph = await EV15(pg, () => (window.Perch.state.photos.find(x => x.id === 'p1') || {}).caption || null); o.upd = await EV15(pg, UPD20);
+}, PHONE19);
+{ const o = LD['fix, caption'] || {}, u = (o.upd || [])[0] || {}, m0 = o.m0 || {}, f = (LD['fix, caption fails'] || {}).f || {}, fo = LD['fix, caption fails'] || {};
+  ok(o.v && o.more && m0.h3 === 'Fix this photo' && /^cap\|tag$/.test(m0.rows || ''), 'perch 20 (2): the viewer\'s menu (the "..." button) opens Fix this photo: Edit caption, Tag a shot or Before / Build / After (after the review: a rep is not offered Move to another client, see below)', m0);
+  ok((o.upd || []).length === 1 && JSON.stringify(u.patch) === '{"caption":"Test caption twenty"}' && JSON.stringify(u.filters) === '[["id","p1"]]' && u.sel === 'id' && o.cap === 'Test caption twenty' && o.cap2 === 'Test caption twenty' && /Caption saved/.test(o.toast || ''), 'perch 20 (2): a new caption saves that one column of that photo (read back), shows at once and is still there after a reload', { upd: o.upd, cap: o.cap, cap2: o.cap2, toast: o.toast });
+  ok(fo.open && (fo.upd || []).length === 1 && f.mode === 'cap' && /Couldn’t save the caption, so it is still the old one/.test(f.err || '') && fo.ph === null, 'perch 20 (2): a caption that could not be saved says so and keeps the old one', { f, ph: fo.ph }); }
+/* after the review: Enter pressed again (or Save tapped) while the caption is saving sends nothing more */
+await RUN20('fix, caption Enter twice', { __updMs: 900 }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await VOPEN20(pg, 'p1'); await MORE20(pg);
+  await CLK15(pg, '#vPanel [data-fx="cap"]'); await WAITF(pg, () => !!document.getElementById('fxCap'), null, 2500);
+  await pg.fill('#fxCap', 'Test caption once').catch(() => {});
+  await EV15(pg, () => { const i = document.getElementById('fxCap'); for (let k = 0; k < 2; k++) i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); const b = document.querySelector('[data-fx="capgo"]'); if (b) b.click(); });
+  await pg.waitForTimeout(1600); o.upd = await EV15(pg, UPD20); o.cap = await TXT19(pg, '#viewer .cap');
+}, PHONE19);
+{ const o = LD['fix, caption Enter twice'] || {};
+  ok(o.open && (o.upd || []).length === 1 && o.cap === 'Test caption once', 'perch 20 (2), after the review: Enter pressed twice and Save tapped while a caption is saving send it once', { upd: o.upd, cap: o.cap }); }
+
+await RUN20('fix, move', { __keep20: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1', 'wide'); await GALN20(pg); await VOPEN20(pg, 'p1'); await MORE20(pg); o.m0 = await EV15(pg, FIX20);
+  await CLK15(pg, '#vPanel [data-fx="move"]'); await WAITF(pg, () => !!document.getElementById('fxQ'), null, 2500); await pg.fill('#fxQ', 'Cedar').catch(() => {}); await pg.waitForTimeout(150);
+  o.list = await EV15(pg, FIX20); await CLK15(pg, '#vPanel [data-mv="c3"]'); await pg.waitForTimeout(120); o.conf = await EV15(pg, FIX20);
+  await CLK15(pg, '#vPanel [data-fx="mvgo"]'); await WAITF(pg, () => !document.getElementById('viewer'), null, 4000); await pg.waitForTimeout(200);
+  o.upd = await EV15(pg, UPD20); o.toast = await TOAST20(pg); o.gone = await EV15(pg, () => !document.querySelector('#gal .ph[data-ph="p1"]') && !window.Perch.state.photos.some(x => x.id === 'p1'));
+  await OPEN19(pg, 'c3', 'wide'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="c0"]'), null, 6000); o.inC3 = await EV15(pg, () => !!document.querySelector('#gal .ph[data-ph="p1"]'));
+  await OPEN19(pg, 'a1', 'wide'); await GALN20(pg); o.inA1 = await EV15(pg, () => !!document.querySelector('#gal .ph[data-ph="p1"]'));
+  /* a rep (the sales rep who can see both clients) is not offered it */
+  await OPEN19(pg, 'a1'); await GALN20(pg); await VOPEN20(pg, 'p2'); await MORE20(pg); o.rep = await EV15(pg, FIX20);
+}, PHONE19);
+{ const o = LD['fix, move'] || {}, u = (o.upd || [])[0] || {};
+  ok(o.open && /^cap\|move\|tag$/.test((o.m0 || {}).rows || '') && /^cap\|tag$/.test((o.rep || {}).rows || '') && !/Move to another client/.test((o.rep || {}).text || 'Move to another client'),
+    'perch 20 (2), after the review: Move to another client is offered only to Theo, Joan and Curtis (the photo\'s files stay in the first client\'s folder, which only they can open in the photo store); a rep is not offered it', { office: o.m0, rep: o.rep });
+  ok(o.open && /^mv:c3$/.test((o.list || {}).rows || '') && /Move this photo from Test Alder to Test Cedar\?/.test((o.conf || {}).text || ''), 'perch 20 (2): Move to another client finds the client by name or street, and asks with both names ("Move this photo from <one> to <other>?")', { list: o.list, conf: o.conf });
+  ok((o.upd || []).length === 1 && JSON.stringify(u.patch) === '{"project_id":"c3"}' && JSON.stringify(u.filters) === '[["id","p1"]]' && o.gone === true && /Moved to Test Cedar/.test(o.toast || '') && o.inC3 === true && o.inA1 === false, 'perch 20 (2): the move changes only project_photos.project_id (the files stay where they are): the photo leaves this client at once and is with the other after a reload', { upd: o.upd, gone: o.gone, inC3: o.inC3, inA1: o.inA1, toast: o.toast }); }
+
+await RUN20('fix, tags', { __keep20: true, __a1s19: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await VOPEN20(pg, 'p1'); await MORE20(pg);
+  await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(120); o.t0 = await EV15(pg, FIX20);
+  await CLK15(pg, '#vPanel [data-fx="shot"][data-k="roofing.ridge"]'); await WAITF(pg, () => !document.getElementById('vPanel'), null, 4000); await pg.waitForTimeout(150);
+  o.cap = await TXT19(pg, '#viewer .cap');
+  await MORE20(pg); await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(100); await CLK15(pg, '#vPanel [data-fx="mark"][data-k="after"]'); await WAITF(pg, () => !document.getElementById('vPanel'), null, 4000);
+  o.upd = await EV15(pg, UPD20);
+  await pg.reload(); await READY19(pg); await GALN20(pg); await pg.waitForTimeout(300);
+  o.bar = await TXT19(pg, '.clbar .pill'); await VOPEN20(pg, 'p1'); await MORE20(pg); await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(100); o.t1 = await EV15(pg, FIX20);
+}, PHONE19);
+{ const o = LD['fix, tags'] || {}, up = o.upd || [], t0 = (o.t0 || {}).rows || '', t1 = (o.t1 || {}).rows || '';
+  ok(/mark:before\|mark:build\|mark:after\|mark:\*?\|/.test(t0) && /shot:roofing\.ridge/.test(t0) && /shot:gutters\.hangers-and-spacing/.test(t0) && o.cap === 'Ridge', 'perch 20 (2): Tag lists Before, Build, After and the job\'s own shots; a shot picked shows on the photo at once', { t0, cap: o.cap });
+  ok(up.length === 2 && JSON.stringify(up[0].patch) === '{"shot_key":"roofing.ridge"}' && JSON.stringify(up[1].patch) === '{"stage_mark":"after"}' && up.every(u => JSON.stringify(u.filters) === '[["id","p1"]]') && /shot:roofing\.ridge\*/.test(t1) && /mark:after\*/.test(t1) && o.bar === '1 of 14 done', 'perch 20 (2): a shot tag and a Before / Build / After mark each save one column (shot_key, stage_mark), and after a reload the photo still has them and the shot list counts it', { up, t1, bar: o.bar }); }
+for (const [sz, vp] of [['1720x1000', DESK], ['3440x1440', WIDE]]) {
+  const key = 'fix panel ' + sz;
+  await RUN20(key, {}, [], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg); o.v = await VOPEN20(pg, 'p1'); o.more = await MORE20(pg); await pg.waitForTimeout(200);
+    o.r = await EV15(pg, () => { const p = document.getElementById('vPanel'), v = document.getElementById('viewer'); if (!p || !v) return { panel: !!p, viewer: !!v };
+      const r = p.getBoundingClientRect(), q = v.getBoundingClientRect(), cs = getComputedStyle(p), R = (b) => ({ l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) });
+      return { panel: R(r), viewer: R(q), radius: cs.borderTopLeftRadius, dview: v.classList.contains('dview') }; });
+  }, { vp });
+  { const o = LD[key] || {}, r = o.r || {}, p = r.panel || {}, v = r.viewer || {};
+    ok(o.open && o.v && o.more && r.dview === true && Math.abs(p.r - v.r) <= 1 && Math.abs(p.t - v.t) <= 1 && Math.abs(p.b - v.b) <= 1 && p.w === 380 && r.radius === '0px',
+      'perch 20 (2) at ' + sz + ': at a computer Fix this photo stands as a side panel at the right edge of the viewer, its full height and 380px wide (not the phone\'s bottom sheet pinned to the left)', Object.assign({ more: !!o.more }, r)); }
+}
+
+/* ---- 3. "Can't take it?" on a missing shot ---- */
+const BYSHOT20 = async (pg, pid) => { await OPEN19(pg, pid); await CLK15(pg, '.clbar'); return WAITF(pg, () => !!document.querySelector('#gal .srow'), null, 6000); };
+const SROWS20 = () => [...document.querySelectorAll('#gal .srow')].map(r => ({ name: ((r.querySelector('.sname') || {}).textContent || ''), ex: !!r.querySelector('.tick.ex'), on: !!r.querySelector('.tick.on'), why: ((r.querySelector('.cwhy') || {}).textContent || ''), cant: !!r.querySelector('[data-cant]'), take: !!r.querySelector('.takeit') }));
+const HEAD20 = () => ((document.querySelector('#gal .sdone') || {}).innerText || '').replace(/\s+/g, ' ').trim();
+await RUN20('cant take', { __keep20: true }, [], async (pg, o) => {
+  o.open = await BYSHOT20(pg, 'c3'); o.h0 = await EV15(pg, HEAD20); o.r0 = await EV15(pg, SROWS20);
+  o.b = await CLK15(pg, '#gal [data-cant="gutters.old-gutters-each-run"]'); await WAITF(pg, () => !!document.querySelector('#pick [data-why]'), null, 2500);
+  o.sheet = await EV15(pg, () => { const p = document.getElementById('pick'); return p ? { h3: (p.querySelector('h3') || {}).textContent, why: [...p.querySelectorAll('[data-why]')].map(b => b.textContent.trim()) } : null; });
+  await CLK15(pg, '#pick [data-why="0"]'); await WAITF(pg, () => !document.getElementById('pick'), null, 4000); await pg.waitForTimeout(250);
+  o.ins = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row)); o.toast = await TOAST20(pg);
+  o.h1 = await EV15(pg, HEAD20); o.r1 = await EV15(pg, SROWS20);
+  await WAITF(pg, () => { const t = document.getElementById('toast'); return !t || t.hidden; }, null, 4500);   /* the toast covers the bottom rows for 3 s */
+  await CLK15(pg, '#gal [data-cant="windows.label-on-the-new-window"]'); await WAITF(pg, () => !!document.querySelector('#pick [data-why="other"]'), null, 2500);
+  await CLK15(pg, '#pick [data-why="other"]'); o.other = await WAITF(pg, () => { const x = document.getElementById('cantOther'); return !!x && !x.hidden && !!document.activeElement && document.activeElement.id === 'cantTxt'; }, null, 2500);
+  await CLK15(pg, '#cantSend'); await pg.waitForTimeout(150); o.empty = await TXT19(pg, '#cantErr');
+  await pg.fill('#cantTxt', 'Label already taken off').catch(() => {}); await CLK15(pg, '#cantSend'); await WAITF(pg, () => !document.getElementById('pick'), null, 4000);
+  o.ins2 = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row.body));
+  await pg.reload(); await READY19(pg); await CLK15(pg, '.clbar'); await WAITF(pg, () => !!document.querySelector('#gal .srow .tick.ex'), null, 6000); await pg.waitForTimeout(300);
+  o.h2 = await EV15(pg, HEAD20); o.r2 = await EV15(pg, SROWS20);
+}, PHONE19);
+{ const o = LD['cant take'] || {}, r0 = o.r0 || [], r1 = o.r1 || [], r2 = o.r2 || [], ins = o.ins || [], i0 = ins[0] || {}, g1 = r1.find(r => r.name === 'Old gutters, each run') || {}, w2 = r2.find(r => r.name === 'Label on the new window') || {};
+  ok(o.open && r0.length === 14 && r0.every(r => r.cant && r.take && !r.ex) && o.h0 === '0 of 14 done 14 missing' && !!o.sheet && o.sheet.h3 === 'Can’t take “Old gutters, each run”?' && (o.sheet.why || []).join('|') === 'Rain or roof too slick|Not reachable safely|Not part of this job|Other…',
+    'perch 20 (3): each missing shot offers "Can\'t take it?" by its Missing, with four reasons: Rain or roof too slick, Not reachable safely, Not part of this job, Other', { h0: o.h0, r0: r0.slice(0, 2), sheet: o.sheet });
+  ok(ins.length === 1 && i0.project_id === 'c3' && i0.body === "Can't take Old gutters, each run: Rain or roof too slick" && /Posted to the team chat/.test(o.toast || '') && g1.ex && !g1.cant && g1.take && g1.why === 'Can’t take: Rain or roof too slick' && o.h1 === '1 of 14 done 13 missing · 1 can’t be taken',
+    'perch 20 (3): a reason posts one staff note to the team chat ("Can\'t take <shot>: <reason>"); the shot then counts as explained (a dash, the reason, no longer missing), and Take stays', { ins, g1, h1: o.h1, toast: o.toast });
+  ok(o.other && o.empty === 'Type why, or pick a reason.' && (o.ins2 || [])[1] === "Can't take Label on the new window: Label already taken off" && w2.ex && o.h2 === '2 of 14 done 12 missing · 2 can’t be taken', 'perch 20 (3): Other asks for the reason in words (none typed says so); after a reload both shots still count as explained, read from the notes', { other: o.other, empty: o.empty, ins2: o.ins2, w2, h2: o.h2 }); }
+/* which way the notes are read (after the review: the newest first, so 2000 of them are the newest 2000) */
+const ORD20 = () => { const c = window.PERCH_TEST_CLIENT, f0 = c.from; window.__ord20 = [];
+  c.from = (name) => { const q = f0(name); if (name !== 'job_messages') return q; let lk = false; const l0 = q.like, o0 = q.order;
+    q.like = (k, p) => { lk = true; return l0(k, p); }; q.order = (k, op) => { if (lk) window.__ord20.push({ k, asc: !!(op && op.ascending) }); return o0(k, op); }; return q; }; };
+await RUN20('cant take, a note from the crew', { __cant20: true }, [ORD20], async (pg, o) => { o.open = await BYSHOT20(pg, 'c3'); await WAITF(pg, () => !!document.querySelector('#gal .srow .tick.ex'), null, 5000); o.h = await EV15(pg, HEAD20); o.r = await EV15(pg, SROWS20); o.ord = await EV15(pg, () => window.__ord20.slice()); }, PHONE19);
+await RUN20('cant take, then a photo', { __cant20: true, __cant20b: true }, [], async (pg, o) => { o.open = await BYSHOT20(pg, 'c3'); await pg.waitForTimeout(700); o.h = await EV15(pg, HEAD20); o.r = await EV15(pg, SROWS20); }, PHONE19);
+{ const a = LD['cant take, a note from the crew'] || {}, b = LD['cant take, then a photo'] || {}, ga = (a.r || []).find(r => r.name === 'Old gutters, each run') || {}, gb = (b.r || []).find(r => r.name === 'Old gutters, each run') || {}, ord = Array.isArray(a.ord) ? a.ord : [];
+  ok(a.open && ga.ex && ga.why === 'Can’t take: Not part of this job' && a.h === '1 of 14 done 13 missing · 1 can’t be taken' && ord.length >= 1 && ord.every(x => x.k === 'created_at' && x.asc === false), 'perch 20 (3): a shot someone else explained in the team chat counts as explained for everyone (read from the notes; after the review: the newest notes are read first, so the 2000 read are the newest)', { ga, h: a.h, ord });
+  ok(a.open && ga.ex && b.open && gb.on && !gb.ex && !gb.why && b.h === '1 of 14 done 13 missing', 'perch 20 (3): a photo of that shot taken later counts as taken (a tick, not the dash): the same note that alone marks the shot explained gives way to the photo', { before: { ex: !!ga.ex, why: ga.why || '' }, gb, h: b.h }); }
+
+const SHOTS20 = async (pg, pid) => { await OPEN19(pg, pid); await CLK15(pg, '[data-go="shots"]'); return WAITF(pg, () => !!document.querySelector('#gal [data-cant]'), null, 6000); };
+/* after the review: on a phone and an iPad "Can't take it?" is written out by each missing shot (it was a chevron only) */
+for (const [sz, o20] of [['390x844', PHONE19], ['iPad 1194x834', IPAD17]]) {
+  const key = 'cant take words ' + sz;
+  await RUN20(key, {}, [], async (pg, o) => {
+    o.open = await SHOTS20(pg, 'c3');
+    o.c = await EV15(pg, () => { const b = document.querySelector('#gal [data-cant]'), t = b && b.querySelector('.cantt'), r = t && t.getBoundingClientRect(), br = b && b.getBoundingClientRect(), row = b && b.closest('.srow'), rr = row && row.getBoundingClientRect();
+      return b ? { text: b.innerText.replace(/\s+/g, ' ').trim(), w: r ? Math.round(r.width) : 0, h: br ? Math.round(br.height) : 0, inRow: !!rr && br.right <= rr.right + 1 && br.left >= rr.left - 1, n: document.querySelectorAll('#gal [data-cant] .cantt').length, shown: [...document.querySelectorAll('#gal [data-cant] .cantt')].filter(x => x.getBoundingClientRect().width > 0).length,
+        names: Math.min(...[...document.querySelectorAll('#gal .srow .stx')].map(x => Math.round(x.getBoundingClientRect().width))), take: [...document.querySelectorAll('#gal .srow .takeit')].every(t => t.getBoundingClientRect().right <= t.closest('.srow').getBoundingClientRect().right + 1) } : null; });
+  }, o20);
+  { const o = LD[key] || {}, c = o.c || {};
+    ok(o.open && /Can’t take it\?/.test(c.text || '') && c.w > 0 && c.h >= 44 && c.inRow && c.n > 0 && c.shown === c.n && c.names >= 150 && c.take, 'perch 20 (3) at ' + sz + ', after the review: by each missing shot the words "Can\'t take it?" show on a touch screen too (not a chevron alone), inside the row and 44px tall; on a phone they go on a line of their own under the name, so the shot\'s name keeps its width', c); }
+}
+
+/* after the review: a Can't take note removed from the chat stops explaining its shot at once (no reload) */
+await RUN20('cant take, the note removed', { PERCH_UNDO_MS: 300, __keep20: true }, [], async (pg, o) => {
+  o.open = await SHOTS20(pg, 'c3');
+  await CLK15(pg, '#gal [data-cant="gutters.old-gutters-each-run"]'); await WAITF(pg, () => !!document.querySelector('#pick [data-why]'), null, 2500);
+  await CLK15(pg, '#pick [data-why="1"]'); await WAITF(pg, () => !document.getElementById('pick'), null, 4000); await pg.waitForTimeout(200);
+  o.h1 = await EV15(pg, HEAD20); o.id = await EV15(pg, () => ((window.__calls.inserts.filter(i => i.table === 'job_messages').pop() || {}).row || {}).id || '');
+  o.again = await SHOTS20(pg, 'c3'); o.h1b = await EV15(pg, HEAD20);   /* opened again: the note is read with the others */
+  await pg.goBack().catch(() => {}); await WAITF(pg, () => !!document.querySelector('.chatrow') || !!document.getElementById('chatlist'), null, 4000);
+  o.chat = await CHATOPEN19(pg); await WAITF(pg, (id) => !!document.querySelector('#chatlist .cmsg[data-mid="' + id + '"]'), o.id, 5000);
+  await CLK15(pg, '#chatlist .cmsg[data-mid="' + o.id + '"]'); o.rm = await CLK15(pg, '#chatlist [data-crm="' + o.id + '"]');
+  await WAITF(pg, () => window.__calls.updates.some(u => u.table === 'job_messages' && u.patch && u.patch.deleted === true), null, 4000); await pg.waitForTimeout(400);
+  await pg.goBack().catch(() => {}); await pg.waitForTimeout(300);
+  if (!(await EV15(pg, () => !!document.querySelector('#gal .srow')))) { await CLK15(pg, '[data-go="shots"]'); }
+  await WAITF(pg, () => !!document.querySelector('#gal .srow'), null, 4000); await pg.waitForTimeout(200);
+  o.h2 = await EV15(pg, HEAD20); o.r2 = await EV15(pg, SROWS20); o.reloads = await EV15(pg, () => performance.getEntriesByType('navigation').length);
+}, PHONE19);
+{ const o = LD['cant take, the note removed'] || {}, g2 = (o.r2 || []).find(r => r.name === 'Old gutters, each run') || {};
+  ok(o.open && o.h1 === '1 of 14 done 13 missing · 1 can’t be taken' && o.h1b === o.h1 && !!o.id && o.rm && o.h2 === '0 of 14 done 14 missing' && !g2.ex && g2.cant && o.reloads === 1, 'perch 20 (3), after the review: a Can\'t take note removed from the team chat stops explaining its shot at once: the shot is missing again, with Can\'t take it?', { h1: o.h1, h1b: o.h1b, id: o.id, rm: o.rm, h2: o.h2, g2 }); }
+
+/* ---- Show a customer is never closed by something finishing in the background (after the review) ---- */
+const SLOWINS20 = () => { const c = window.PERCH_TEST_CLIENT, f0 = c.from;
+  c.from = (name) => { const q = f0(name); if (name !== 'job_messages') return q; const i0 = q.insert; q.insert = (row) => i0(row).then(x => new Promise(z => setTimeout(() => z(x), window.__insMs || 2500))); return q; }; };
+const SLOWDATA20 = () => { const f0 = window.fetch; window.fetch = function (u, o) { const s = String((u && u.url) || u); if (/^data:image/.test(s) && window.__slowData) return new Promise(z => setTimeout(z, window.__slowData)).then(() => f0.call(this, u, o)); return f0.apply(this, arguments); };
+  const sh = navigator.share; Object.defineProperty(navigator, 'share', { configurable: true, value: (d) => { window.__shareWhileScs = (window.__shareWhileScs || 0) + (document.body.classList.contains('scs-on') ? 1 : 0); if (window.__notAllowed && !window.__shareOk) { const e = new Error('Must be handling a user gesture'); e.name = 'NotAllowedError'; return Promise.reject(e); } return sh(d); } }); };
+const SC20 = () => { const t = document.getElementById('toast'); return { scs: !!document.querySelector('#pick.scs'), body: document.body.classList.contains('scs-on'), picks: document.querySelectorAll('#pick').length, other: ((document.querySelector('#pick:not(.scs) h3') || {}).textContent || ''), app: getComputedStyle(document.getElementById('app')).visibility, toast: t && !t.hidden && getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().height > 0 ? t.textContent : '', whileScs: window.__shareWhileScs || 0, shared: (window.__sh20 || []).length }; };
+for (const [sz, o20] of [['390x844', PHONE19], ['1720x1000', { vp: DESK }]]) {
+  const key = 'show a customer, a note lands ' + sz;
+  await RUN20(key, { __insMs: 2500 }, [SLOWINS20], async (pg, o) => {
+    o.open = await SHOTS20(pg, 'c3');
+    o.b = await CLK15(pg, '#gal [data-cant="gutters.old-gutters-each-run"]'); await WAITF(pg, () => !!document.querySelector('#pick [data-why]'), null, 2500);
+    await CLK15(pg, '#pick [data-why="0"]'); await pg.waitForTimeout(150);
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); o.closed = await EV15(pg, () => !document.getElementById('pick'));
+    if (!(await EV15(pg, () => !!document.getElementById('showBtn')))) { await pg.goBack().catch(() => {}); await WAITF(pg, () => !!document.getElementById('showBtn'), null, 3000); }
+    o.show = await CLK15(pg, '#showBtn'); await WAITF(pg, () => !!document.querySelector('#pick.scs'), null, 3000);
+    o.s1 = await EV15(pg, SC20); await pg.waitForTimeout(3200); o.s2 = await EV15(pg, SC20);
+    o.ins = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'job_messages').length);
+    o.x = await CLK15(pg, '#scX'); await pg.waitForTimeout(300); o.s3 = await EV15(pg, SC20);
+  }, o20);
+  { const o = LD[key] || {}, s1 = o.s1 || {}, s2 = o.s2 || {}, s3 = o.s3 || {};
+    ok(o.b && o.closed && o.show && s1.scs && s2.scs && s2.body && s2.picks === 1 && s2.app === 'hidden' && !/team chat/i.test(s2.toast) && o.ins === 1 && o.x && !s3.scs && !s3.body,
+      'perch 20 (3) at ' + sz + ', after the review: a Can\'t take note still posting when its sheet is closed and Show a customer is opened lands without closing Show a customer or showing staff words over it; only its X closes it', { s1, s2, s3, ins: o.ins }); }
+}
+for (const [k, na] of [['share refused', true], ['share allowed', false]]) {
+  const key = 'show a customer, photos get ready, ' + k;
+  await RUN20(key, Object.assign({ __slowData: 700, __notAllowed: na }, IMG20), [SHARE20, SLOWDATA20], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+    await CLK15(pg, '#selBtn'); for (const i of [0, 1, 2]) await CLK15(pg, '#gal .ph[data-ph] >> nth=' + i);
+    o.go = await CLK15(pg, '#selShare'); await pg.waitForTimeout(150);
+    o.show = await CLK15(pg, '#showBtn'); await WAITF(pg, () => !!document.querySelector('#pick.scs'), null, 3000);
+    o.s1 = await EV15(pg, SC20); o.held = await WAITF(pg, () => !!window.SHHOLD || (window.__sh20 || []).length > 0 || !document.querySelector('#pick.scs'), null, 9000); await pg.waitForTimeout(300); o.s2 = await EV15(pg, SC20);
+    o.x = await CLK15(pg, '#scX'); await WAITF(pg, () => !!document.querySelector('#pick:not(.scs) h3'), null, 2500); o.s3 = await EV15(pg, SC20);
+    await EV15(pg, () => { window.__shareOk = true; }); o.sg = await CLK15(pg, '#srGo'); await WAITF(pg, () => (window.__sh20 || []).length >= 1, null, 4000); await EV15(pg, () => Promise.all(window.__an20).then(() => 1)); o.s4 = await EV15(pg, SC20);
+  }, PHONE19);
+  { const o = LD[key] || {}, s1 = o.s1 || {}, s2 = o.s2 || {}, s3 = o.s3 || {}, s4 = o.s4 || {};
+    ok(o.go && o.show && s1.scs && s2.scs && s2.body && s2.picks === 1 && !s2.other && s2.app === 'hidden' && s2.whileScs === 0 && s2.shared === 0 && !s1.toast && !s2.toast && o.x && !s3.scs && s3.other === '3 photos are ready' && !s3.toast && o.sg && s4.shared === 1 && s4.whileScs === 0,
+      'perch 20 (1), after the review (' + k + '): photos still getting ready when Show a customer is opened never close it, never open the share sheet, a staff sheet or the "getting ready" words over it; once its X closes it they are offered with one tap (Share), the old words not left over the sheet', { s1, s2, s3, s4 }); }
+}
+
+/* ---- 4. CompanyCam history, read-only, only on a tap ---- */
+const CCST20 = () => { const s = document.getElementById('ccsec'); return { sec: !!s, show: !!document.getElementById('ccShow'), tiles: s ? s.querySelectorAll('[data-ccph]').length : 0, labels: s ? [...s.querySelectorAll('[data-ccph] em')].map(e => e.textContent).join('|') : '', fail: s ? !!s.querySelector('.lfail [data-retry="cc"]') : false, text: s ? s.innerText.replace(/\s+/g, ' ').trim() : '', asks: (window.__ccAsk || []).map(a => a.url + ' ' + a.auth + ' ' + JSON.stringify(a.body)) }; };
+await RUN20('companycam', { __cc20: true }, [CCF20], async (pg, o) => {
+  const reqs = []; pg.on('request', r => { if (/companycam\.com/i.test(r.url())) reqs.push(r.url()); });
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(500); o.s0 = await EV15(pg, CCST20);
+  o.tap = await CLK15(pg, '#ccShow'); await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length > 0, null, 5000); o.s1 = await EV15(pg, CCST20);
+  await CLK15(pg, '#ccsec [data-ccph] >> nth=0'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
+  o.v = await EV15(pg, () => { const v = document.getElementById('viewer'); return v ? { label: v.getAttribute('aria-label'), text: v.innerText.replace(/\s+/g, ' ').trim(), more: !!document.getElementById('vMore'), share: !!v.querySelector('#vShare'), stamp: !!v.querySelector('.stamp'), word: ((v.querySelector('.vword') || {}).textContent || '') } : null; });
+  o.reqs = reqs;
+}, PHONE19);
+{ const o = LD['companycam'] || {}, s0 = o.s0 || {}, s1 = o.s1 || {}, v = o.v || {};
+  ok(o.open && s0.show && s0.tiles === 0 && (s0.asks || ['x']).length === 0 && o.tap && (s1.asks || []).length === 1 && s1.asks[0] === '/api/perch-cc Bearer test-token {"project_id":"a1"}' && s1.tiles === 2 && s1.labels === 'CompanyCam|CompanyCam' && /^From CompanyCam/.test(s1.text || ''),
+    'perch 20 (4): a client linked to CompanyCam shows "Show CompanyCam photos" and reads nothing until it is tapped; then one ask to Perch\'s own route (the person\'s sign-in, the client), and a read-only From CompanyCam section, each tile labelled CompanyCam', { s0, s1 });
+  ok(v.label === 'CompanyCam photo' && !v.more && !v.share && !v.stamp && v.word === ' · CompanyCam' && !/Taken|° | [NS], \d|within \d+ m/.test(v.text || '') && (o.reqs || ['x']).length === 0 && !/api\.companycam\.com|companycam_token|COMPANYCAM_TOKEN/i.test(src),
+    'perch 20 (4): a CompanyCam photo opens in the viewer read-only: no location, no stamp or proof, nothing to fix or share; Perch never asks CompanyCam itself and holds no CompanyCam token', { v, reqs: o.reqs }); }
+for (const [k, fl] of [['refused', { __ccMode: 'refuse' }], ['fails', { __ccMode: 'fail' }], ['copy missing', { __ccMode: 'missing', PERCH_NOW: Date.parse('2026-12-20T12:00:00-05:00') }], ['after 5 Jan', { __ccMode: 'missing', PERCH_NOW: Date.parse('2027-01-06T12:00:00-05:00') }]]) {
+  await RUN20('companycam, ' + k, Object.assign({ __cc20: true }, fl), [CCF20], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg); o.tap = await CLK15(pg, '#ccShow'); await pg.waitForTimeout(900); o.s = await EV15(pg, CCST20);
+    if (k === 'fails') { await EV15(pg, () => { window.__ccMode = 'ok'; }); o.retry = await CLK15(pg, '#ccsec [data-retry="cc"]'); await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length === 2, null, 4000); o.s2 = await EV15(pg, CCST20); }
+  }, PHONE19);
+}
+{ const L = k => LD['companycam, ' + k] || {}, rf = L('refused').s || {}, fa = L('fails'), fs = fa.s || {}, mi = L('copy missing').s || {}, af = L('after 5 Jan').s || {};
+  ok(L('refused').tap && !rf.sec && !rf.fail && (rf.asks || []).length === 1, 'perch 20 (4): when the route refuses (not this person\'s client), nothing shows: no section, no error', rf);
+  ok(fa.tap && fs.fail && /^CompanyCam photos could not load\.\s*Retry$/.test(fs.text || '') && fa.retry && (fa.s2 || {}).tiles === 2, 'perch 20 (4): a failure says it quietly ("CompanyCam photos could not load." with Retry), and Retry loads them', { s: fs, s2: fa.s2 });
+  ok(L('copy missing').tap && (mi.asks || []).length === 2 && /^\/api\/perch-cc /.test(mi.asks[0]) && mi.asks[1] === '/api/companycam-job Bearer test-token {"action":"photos","client_id":"a1"}' && mi.tiles === 2, 'perch 20 (4): a photo whose copy is missing is asked of the old companycam-job route (once), before 5 Jan 2027', mi);
+  ok(L('after 5 Jan').tap && (af.asks || []).length === 1 && /^\/api\/perch-cc /.test(af.asks[0]) && af.tiles === 1, 'perch 20 (4): from 5 Jan 2027 the old route is never asked: only the photos with a copy show', af); }
+/* after the review: a client NOT linked to CompanyCam (most of them) is offered it too; the route finds the one job at
+   the same street and town, or says there is none, or more than one; a sign-in not accepted (401) is a failure with Retry */
+for (const [k, fl] of [['not linked', { __ccTok: true }], ['not linked, no job', { __ccTok: true, __ccMode: 'nojob' }], ['not linked, several', { __ccTok: true, __ccMode: 'several' }], ['sign-in refused', { __cc20: true, __ccMode: 'unauth' }]]) {
+  await RUN20('companycam, ' + k, fl, [CCF20], async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(300); o.s0 = await EV15(pg, CCST20);
+    o.tap = await CLK15(pg, '#ccShow'); await pg.waitForTimeout(900); o.s = await EV15(pg, CCST20);
+    if (k === 'sign-in refused') { await EV15(pg, () => { window.__ccMode = 'ok'; }); o.retry = await CLK15(pg, '#ccsec [data-retry="cc"]'); await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length === 2, null, 4000); o.s2 = await EV15(pg, CCST20); }
+  }, PHONE19);
+}
+{ const L = k => LD['companycam, ' + k] || {}, nl = L('not linked'), nj = L('not linked, no job').s || {}, sv = L('not linked, several').s || {}, ua = L('sign-in refused');
+  ok(nl.open && (nl.s0 || {}).show && (nl.s0.asks || ['x']).length === 0 && nl.tap && ((nl.s || {}).asks || [])[0] === '/api/perch-cc Bearer test-token {"project_id":"a1"}' && (nl.s || {}).tiles === 2,
+    'perch 20 (4), after the review: a client not linked to a CompanyCam job (most clients) shows Show CompanyCam photos too (nothing read until the tap); the route finds the job at its address', { s0: nl.s0, s: nl.s });
+  ok(L('not linked, no job').tap && nj.sec && nj.tiles === 0 && /No CompanyCam job found for this address\./.test(nj.text || '') && L('not linked, several').tap && /More than one CompanyCam job is at this address\. The office can link the right one\./.test(sv.text || ''),
+    'perch 20 (4), after the review: when no CompanyCam job is at the client\'s address, or more than one, it says so (never a guess)', { nj, sv });
+  ok(ua.tap && (ua.s || {}).fail && /^CompanyCam photos could not load\.\s*Retry$/.test((ua.s || {}).text || '') && ua.retry && (ua.s2 || {}).tiles === 2,
+    'perch 20 (4), after the review: a sign-in the route does not accept (401) is a failure with Retry, not hidden silently; Retry loads the photos', { s: ua.s, s2: ua.s2 }); }
+
+/* the route itself (api/perch-cc.js next to this page), run here in node against a stand-in database and storage: made-up
+   ids, emails, tokens and keys; the stand-in answers only the stand-in host */
+const ROUTE20 = {};
+{ const rp = path.resolve(path.dirname(file), '..', 'api', 'perch-cc.js'), rsrc = fs.existsSync(rp) ? fs.readFileSync(rp, 'utf8') : '';
+  ROUTE20.src = { has: !!rsrc, esm: /export default async function handler/.test(rsrc), cjs: /module\.exports/.test(rsrc), logs: /console\./.test(rsrc), name: !/\s/.test(path.basename(rp)), lf: !rsrc.includes('\r') };
+  if (rsrc) { const f0 = globalThis.fetch, e0 = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ANON_KEY'].map(k => [k, process.env[k]]), c0 = {}, logs = [], asks = [], SKEY = 'made-up-service-key-for-the-gate-only';
+    process.env.SUPABASE_URL = 'https://db.example.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = SKEY; process.env.SUPABASE_ANON_KEY = 'made-up-anon-key';
+    globalThis.fetch = async (u, o) => { u = String(u); o = o || {}; const h = o.headers || {}, a = { u: u.replace('https://db.example.test', ''), auth: h.Authorization || h.authorization || '', apikey: h.apikey || '', body: null }; try { a.body = o.body ? JSON.parse(o.body) : null; } catch (e) {} asks.push(a);
+      const J = (st, x) => new Response(JSON.stringify(x), { status: st, headers: { 'content-type': 'application/json' } });
+      if (!u.startsWith('https://db.example.test/')) return J(599, {});
+      if (a.u === '/auth/v1/user') return a.auth === 'Bearer tok-rep' ? J(200, { email: 'sample.rep@cardinalrenovations.net' }) : a.auth === 'Bearer tok-out' ? J(200, { email: 'someone@example.test' }) : J(401, { msg: 'bad jwt' });
+      if (a.u.startsWith('/rest/v1/team_profiles')) return J(200, [{ role: 'sales' }]);
+      const CLI = { 'cl-1': { id: 'cl-1', address: '21 Sample St, Testville, OH 45999', checklist: JSON.stringify({ cc_project_id: 'ccj1' }) }, 'cl-3': { id: 'cl-3', address: '25 Sample St, Testville, OH 45999', checklist: '{}' },
+        'cl-4': { id: 'cl-4', address: '27 Sample St, Testville, OH 45999', checklist: '{}' }, 'cl-5': { id: 'cl-5', address: '29 Sample St, Testville, OH 45999', checklist: '{}' } };
+      const JOBS = [{ id: 'ccj1', address: '21 Sample St, Testville, OH' }, { id: 'ccj3', address: '25 Sample St, Testville, OH 45999' }, { id: 'ccj9', address: '25 Sample St, Othertown, OH 45001' }, { id: 'ccj7', address: '250 Sample St, Testville, OH 45999' },
+        { id: 'ccj4a', address: '27 Sample St, Testville, OH 45999' }, { id: 'ccj4b', address: '27 Sample St., Testville, OH 45999-1234' }, { id: 'ccj5', address: '29 Sample St, Othertown, OH 45001' }];
+      if (a.u.startsWith('/rest/v1/projects?')) { const m = a.u.match(/id=eq\.([^&]+)/); return J(200, a.auth === 'Bearer tok-rep' && m && CLI[m[1]] ? [CLI[m[1]]] : []); }
+      if (a.u.startsWith('/rest/v1/companycam_projects')) { const mi = a.u.match(/id=eq\.([^&]+)/), ml = a.u.match(/address=ilike\.([^&]+)/);
+        if (mi) return J(200, JOBS.filter(j => j.id === decodeURIComponent(mi[1])));
+        if (ml) { const pre = decodeURIComponent(ml[1]).replace(/\*$/, '').toLowerCase(); return J(200, JOBS.filter(j => j.address.toLowerCase().startsWith(pre))); }
+        return J(200, JOBS); }
+      if (a.u.startsWith('/rest/v1/companycam_photos')) return J(200, [{ id: 'ccA', captured_at: '2025-05-02T15:00:00Z', description: 'Sample', creator_name: 'Sample Person' }, { id: 'ccB', captured_at: '2025-04-02T15:00:00Z', description: '', creator_name: 'Sample Person' }]);
+      if (a.u === '/storage/v1/object/sign/photos') return J(200, ((a.body || {}).paths || []).map(p => /ccB/.test(p) ? { path: p, error: 'Object not found', signedURL: null } : { path: p, signedURL: '/object/sign/photos/' + p + '?token=sample' }));
+      return J(404, {}); };
+    try {
+      const mod = await import(pathToFileURL(rp).href + '?gate20=' + Date.now());
+      ['log', 'error', 'warn', 'info', 'debug'].forEach(k => { c0[k] = console[k]; console[k] = (...a) => { logs.push(a.map(String).join(' ')); }; });
+      const run = async (method, auth, body) => { const res = { code: 0, headers: {}, body: null, setHeader(k, v) { this.headers[String(k).toLowerCase()] = v; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; const k0 = asks.length;
+        await mod.default({ method, headers: auth ? { authorization: auth } : {}, body }, res); return { code: res.code, headers: res.headers, body: res.body, asks: asks.slice(k0) }; };
+      ROUTE20.ok = await run('POST', 'Bearer tok-rep', { project_id: 'cl-1' });
+      ROUTE20.notMine = await run('POST', 'Bearer tok-rep', { project_id: 'cl-2' });
+      ROUTE20.noTok = await run('POST', '', { project_id: 'cl-1' });
+      ROUTE20.outsider = await run('POST', 'Bearer tok-out', { project_id: 'cl-1' });
+      ROUTE20.get = await run('GET', 'Bearer tok-rep', null);
+      ROUTE20.st3 = await run('POST', 'Bearer tok-rep', { project_id: 'cl-3' });
+      ROUTE20.st4 = await run('POST', 'Bearer tok-rep', { project_id: 'cl-4' });
+      ROUTE20.st5 = await run('POST', 'Bearer tok-rep', { project_id: 'cl-5' });
+    } catch (e) { ROUTE20.err = String(e).slice(0, 200); }
+    finally { Object.keys(c0).forEach(k => { console[k] = c0[k]; }); globalThis.fetch = f0; e0.forEach(([k, v]) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; }); }
+    ROUTE20.logs = logs; ROUTE20.leak = JSON.stringify(['ok', 'notMine', 'noTok', 'outsider', 'get'].map(k => ROUTE20[k] && { b: ROUTE20[k].body, h: ROUTE20[k].headers })).includes(SKEY); } }
+{ const R = ROUTE20, s = R.src || {}, a = R.ok || {}, b = a.body || {}, ph = (b.photos || [])[0] || {}, sg = (a.asks || []).find(x => x.u === '/storage/v1/object/sign/photos') || {}, pj = (a.asks || []).find(x => x.u.startsWith('/rest/v1/projects?')) || {};
+  ok(s.has && s.esm && !s.cjs && !s.logs && s.name && s.lf && src.includes("'/api/perch-cc'") && !/['"]cc\//.test(src), 'perch 20 (4): Perch reads CompanyCam history through its own route, api/perch-cc.js (an ES module with export default, no module.exports, no console output, no space in the name); Perch itself never names the cc/ copies', s);
+  ok(!R.err && a.code === 200 && b.ok === true && b.linked === true && b.expires_in === 600 && (b.photos || []).length === 1 && Object.keys(ph).sort().join() === 'at,by,caption,full,id,thumb' && ph.id === 'ccA' && ph.thumb === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA-t.jpg?token=sample' && ph.full === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA.jpg?token=sample' && JSON.stringify(b.missing) === '[{"id":"ccB","at":"2025-04-02T15:00:00Z","caption":"","by":"Sample Person"}]' && a.headers['cache-control'] === 'no-store' && (sg.body || {}).expiresIn === 600 && ((sg.body || {}).paths || []).join() === 'cc/ccA-t.jpg,cc/ccA.jpg,cc/ccB-t.jpg,cc/ccB.jpg' && pj.auth === 'Bearer tok-rep' && pj.apikey === 'made-up-anon-key',
+    'perch 20 (4): the route reads the client as the caller (their own sign-in, so the database decides), maps it to its CompanyCam job, and answers ten-minute signed links to cc/<id>-t.jpg and cc/<id>.jpg; a photo with no copy is listed as missing; no location; not cached', { err: R.err, code: a.code, body: b, sign: sg.body, pj: { u: pj.u, auth: pj.auth } });
+  ok((R.notMine || {}).code === 404 && !(R.notMine.asks || []).some(x => /companycam_|\/sign\//.test(x.u)) && (R.noTok || {}).code === 401 && !(R.noTok.asks || []).length && (R.outsider || {}).code === 403 && !(R.outsider.asks || []).some(x => /\/rest\/v1\//.test(x.u)) && (R.get || {}).code === 405 && !(R.logs || ['x']).length && R.leak === false,
+    'perch 20 (4): a client the caller cannot read gets 404 and nothing of CompanyCam is read; no sign-in 401; not staff 403; only POST; nothing printed, and no key in any answer', { notMine: R.notMine && R.notMine.code, noTok: R.noTok && R.noTok.code, outsider: R.outsider && R.outsider.code, get: R.get && R.get.code, logs: R.logs, leak: R.leak });
+  { const t3 = R.st3 || {}, b3 = t3.body || {}, q3 = (t3.asks || []).find(x => /companycam_projects\?address=ilike\./.test(x.u)) || {}, p3 = (t3.asks || []).find(x => x.u.startsWith('/rest/v1/companycam_photos')) || {}, t4 = R.st4 || {}, b4 = t4.body || {}, t5 = R.st5 || {}, b5 = t5.body || {};
+    ok(!R.err && t3.code === 200 && b3.linked === true && b3.match === 'street' && (b3.photos || []).length === 1 && /project_id=eq\.ccj3&/.test(p3.u || '') && /address=ilike\.25%20\*&/.test(q3.u || '') && q3.auth === 'Bearer made-up-service-key-for-the-gate-only'
+      && t4.code === 200 && b4.linked === false && b4.several === 2 && (b4.photos || ['x']).length === 0 && !(t4.asks || []).some(x => /companycam_photos|\/sign\//.test(x.u))
+      && t5.code === 200 && b5.linked === false && b5.several === 0 && !(t5.asks || []).some(x => /companycam_photos|\/sign\//.test(x.u)),
+      'perch 20 (4), after the review: for a client with no linked job the route uses the one CompanyCam job at the same street AND town (not the same street in another town, not another house number), says linked: false with several: N when there is more than one (nothing of their photos read), and linked: false when none is in that town', { st3: { code: t3.code, linked: b3.linked, match: b3.match, n: (b3.photos || []).length, q: q3.u, p: p3.u }, st4: { code: t4.code, body: b4 }, st5: { code: t5.code, body: b5 } }); } }
+
+/* ---- 5. Google's map, Map | Satellite, loaded on first use ---- */
+await RUN20('map, Google', {}, [FAKE_L], async (pg, o) => {
+  const osm = []; pg.on('request', r => { if (/openstreetmap|tile\.|leaflet/i.test(r.url())) osm.push(r.url()); });
+  await pg.goto(P20); await READY19(pg); await NAV19(pg, 'map'); o.drawn = await WAITF(pg, () => !!window.__L && window.__L.maps === 1 && /not on the map/.test((document.getElementById('mapnote') || {}).textContent || ''), null, 6000);
+  const SEG = () => [...document.querySelectorAll('[data-mtype]')].map(b => b.textContent.trim() + ':' + b.getAttribute('aria-pressed')).join('|');
+  o.m0 = await EV15(pg, (sg) => ({ opts: Object.assign({}, window.__L.mopts[0] || {}, { center: null }), seg: eval(sg)(), logo: !!document.querySelector('#pmap .gm-style a[href^="https://maps.google.com/maps"]'), tiles: window.__L.tiles.length, pins: window.__L.markers.filter(m => m.o.radius === 9).length }), '(' + SEG.toString() + ')');
+  o.sat = await CLK15(pg, '[data-mtype="sat"]'); await pg.waitForTimeout(150);
+  o.m1 = await EV15(pg, (sg) => ({ type: window.__L.types.slice(-1)[0], seg: eval(sg)(), kept: localStorage.getItem('perch.maptype') }), '(' + SEG.toString() + ')');
+  await pg.reload(); await READY19(pg); await NAV19(pg, 'map'); await WAITF(pg, () => !!window.__L && window.__L.maps === 1, null, 6000);
+  o.m2 = await EV15(pg, (sg) => ({ type: (window.__L.mopts[0] || {}).mapTypeId, seg: eval(sg)() }), '(' + SEG.toString() + ')');
+  await CLK15(pg, '[data-mtype="map"]'); await pg.waitForTimeout(100); o.m3 = await EV15(pg, () => ({ type: window.__L.types.slice(-1)[0], kept: localStorage.getItem('perch.maptype') }));
+  o.osm = osm;
+}, PHONE19);
+{ const o = LD['map, Google'] || {}, m0 = o.m0 || {}, op = m0.opts || {}, m1 = o.m1 || {}, m2 = o.m2 || {}, m3 = o.m3 || {};
+  ok(o.drawn && op.controlSize === 44 && op.mapTypeId === 'roadmap' && op.mapTypeControl === false && m0.logo && m0.tiles === 0 && m0.pins === 2 && (o.osm || ['x']).length === 0 && m0.seg === 'Map:true|Satellite:false',
+    'perch 20 (5): the Map is Google\'s map (its own buttons 44px, its logo kept; no open-map tiles or library asked for) with the clients\' pins as before, and Map | Satellite above it', { m0, osm: o.osm });
+  ok(o.sat && m1.type === 'hybrid' && m1.seg === 'Map:false|Satellite:true' && m1.kept === 'sat' && m2.type === 'hybrid' && m2.seg === 'Map:false|Satellite:true' && m3.type === 'roadmap' && m3.kept === 'map', 'perch 20 (5): Satellite shows Google\'s satellite with the names over it (hybrid) and is kept on this device for next time; Map goes back', { m1, m2, m3 }); }
+
+await RUN20('map, loaded on first use', {}, [FETCH16], async (pg, o) => {
+  const js = []; await pg.route(/maps\.googleapis\.com\/maps\/api\/js/, r => { js.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/javascript', body: '(' + FAKE_L.toString() + ')(); window.__perchG && window.__perchG();' }); });
+  await pg.goto(P20); await READY19(pg); await pg.waitForTimeout(1500);
+  o.before = { js: js.length, g: await EV15(pg, () => typeof window.google) };
+  await NAV19(pg, 'map'); o.drawn = await WAITF(pg, () => !!window.__L && window.__L.maps === 1 && /not on the map/.test((document.getElementById('mapnote') || {}).textContent || ''), null, 8000);
+  o.after = js.slice();
+  await NAV19(pg, 'home'); await pg.waitForTimeout(300); await NAV19(pg, 'map'); await WAITF(pg, () => !!document.getElementById('pmap') && /not on the map/.test((document.getElementById('mapnote') || {}).textContent || ''), null, 6000);
+  o.again = { js: js.length, maps: await EV15(pg, () => window.__L.maps) };
+  await pg.goto(P20 + '?again=1'); await READY19(pg); await pg.waitForTimeout(600); const j0 = js.length;
+  o.form = await NJOPEN16(pg); for (let i = 0; i < 25 && js.length === j0; i++) await pg.waitForTimeout(100); o.byForm = js.length - j0;
+}, PHONE19);
+{ const o = LD['map, loaded on first use'] || {}, b = o.before || {}, a = o.after || [];
+  ok(b.js === 0 && b.g === 'undefined' && o.drawn && a.length === 1 && /[?&]key=test-key/.test(a[0]) && /[?&]libraries=places/.test(a[0]) && /[?&]callback=__perchG/.test(a[0]) && /[?&]loading=async/.test(a[0]) && (o.again || {}).js === 1 && (o.again || {}).maps === 1 && o.form && o.byForm === 1,
+    'perch 20 (5): Google\'s map script is not loaded at start; it loads once (the key from /api/config) when the Map is first opened, one map serves every visit to the Map, and the New job form starts it too (for the suggestions)', { before: b, after: a, again: o.again, byForm: o.byForm }); }
+
+/* the New job address: Google's suggestions as one types */
+const ACST20 = () => { const b = document.getElementById('njAc'), a = document.getElementById('njAddr'); if (!a) return null; const ar = a.getBoundingClientRect(), rows = b ? [...b.querySelectorAll('.acrow')] : [];
+  return { list: !!b, rows: rows.map(r => r.innerText.replace(/\s+/g, ' ').trim()), h: rows.map(r => Math.round(r.getBoundingClientRect().height)), fs: rows.map(r => getComputedStyle(r).fontSize), below: b ? Math.round(b.getBoundingClientRect().top - ar.bottom) : null, by: b ? ((b.querySelector('.acby') || {}).textContent || '') : '',
+    attrs: ['autocomplete', 'autocorrect', 'spellcheck', 'autocapitalize', 'role', 'aria-controls'].map(k => k + '=' + a.getAttribute(k)).join(' '), afs: getComputedStyle(a).fontSize, value: a.value, where: ((document.getElementById('njWhere') || {}).textContent || '') }; };
+await RUN20('address suggestions', {}, [FAKE_L, FETCH16], async (pg, o) => {
+  await pg.goto(P20); await READY19(pg);
+  o.open = await NJOPEN16(pg); await WAITF(pg, () => !!document.querySelector('#njPicks [data-njpick]'), null, 5000); o.a0 = await EV15(pg, ACST20);
+  await pg.fill('#njName', 'Test Gumdrop').catch(() => {}); await pg.fill('#njPhone', '937-555-0142').catch(() => {});
+  await pg.click('#njAddr').catch(() => {}); await pg.type('#njAddr', '21 Sam', { delay: 40 }).catch(() => {}); await WAITF(pg, () => document.querySelectorAll('#njAc .acrow').length > 0, null, 4000); await pg.waitForTimeout(150);
+  o.a1 = await EV15(pg, ACST20); o.asks = await EV15(pg, () => window.__L.gasks.slice());
+  await CLK15(pg, '#njAc .acrow >> nth=0'); await WAITF(pg, () => ((document.getElementById('njAddr') || {}).value || '') === '21 Sample St, Testville, OH 45999', null, 4000); await pg.waitForTimeout(150);
+  o.a2 = await EV15(pg, ACST20); o.fields = await EV15(pg, () => window.__L.gfields.slice()); o.pgeo = await LS19(pg, 'pgeo:21 Sample St, Testville, OH 45999');
+  /* a pick ends the session: typing again starts a new one; so does leaving the form */
+  const n1 = (o.asks || []).length || 0; await pg.fill('#njAddr', '').catch(() => {}); await pg.type('#njAddr', '9 Te', { delay: 40 }).catch(() => {}); await WAITF(pg, (n) => window.__L.gasks.length > n, n1, 4000); await pg.waitForTimeout(300);
+  o.k2 = await EV15(pg, (n) => window.__L.gasks.slice(n), n1); const n2 = n1 + ((Array.isArray(o.k2) ? o.k2 : []).length);
+  o.back = await CLK15(pg, '#njBack'); await WAITF(pg, () => !!document.getElementById('njOpen'), null, 3000); await CLK15(pg, '#njOpen'); o.open2 = await WAITF(pg, () => !!document.getElementById('njAddr'), null, 3000);
+  await pg.fill('#njName', 'Test Gumdrop').catch(() => {}); await pg.fill('#njPhone', '937-555-0142').catch(() => {});
+  await pg.click('#njAddr').catch(() => {}); await pg.type('#njAddr', '21 Sa', { delay: 40 }).catch(() => {}); await WAITF(pg, () => document.querySelectorAll('#njAc .acrow').length > 0, null, 4000); await pg.waitForTimeout(150);
+  o.k3 = await EV15(pg, (n) => window.__L.gasks.slice(n), n2);
+  await CLK15(pg, '#njAc .acrow >> nth=0'); await WAITF(pg, () => ((document.getElementById('njAddr') || {}).value || '') === '21 Sample St, Testville, OH 45999', null, 4000);
+  await CLK15(pg, '#njSrc [data-src="Door knock"]'); await CLK15(pg, '#njMake'); await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects'), null, 6000); await pg.waitForTimeout(300);
+  o.row = await EV15(pg, PROJINS16);
+  o.google = await EV15(pg, () => JSON.stringify({ g: window.__L.gasks, fl: window.__L.gfields, f: (window.__fwdAsk || []).map(x => x.s), r: window.__geoAsk || [] }));
+}, PHONE19);
+{ const o = LD['address suggestions'] || {}, a0 = o.a0 || {}, a1 = o.a1 || {}, a2 = o.a2 || {}, asks = Array.isArray(o.asks) ? o.asks : [], k1 = asks[asks.length - 1] || {}, rows = Array.isArray(o.row) ? o.row : [], r = rows[0] || {}, k2 = Array.isArray(o.k2) ? o.k2 : [], k3 = Array.isArray(o.k3) ? o.k3 : [];
+  let ck = {}; try { ck = JSON.parse(r.checklist || '{}') || {}; } catch (e) {}
+  let pgv = null; try { pgv = JSON.parse(o.pgeo || 'null'); } catch (e) {}
+  ok(o.open && a0.attrs === 'autocomplete=off autocorrect=off spellcheck=false autocapitalize=words role=combobox aria-controls=njAc' && a0.afs === '16px' && a1.list && a1.rows.length === 2 && /^21 Sample St/.test(a1.rows[0]) && a1.h.every(h => h >= 44) && a1.fs.every(f => f === '16px') && a1.below >= 0 && a1.by === 'Google Maps',
+    'perch 20 (5): the New job address suggests addresses as one types (Google Places): 16px text, rows 44px or taller, under the field, marked Google Maps; the field has autocorrect and spellcheck off and capitalises words', { a0, a1 });
+  ok(asks.length >= 1 && k1.input === '21 Sam' && (k1.types || []).join() === 'street_address,premise,subpremise,route' && (k1.region || []).join() === 'us' && !!k1.bias && k1.bias.radius === 10000 && Math.abs(k1.bias.center.lat - 39.8876) < 1e-6 && Math.abs(k1.bias.center.lng + 84.1994) < 1e-6 && asks.every(x => x.tok === asks[0].tok && x.tok != null),
+    'perch 20 (5): the suggestions are addresses only, in the US, near the phone (10 km), one session token for the form', asks);
+  ok(JSON.stringify(o.fields) === '[["formattedAddress","addressComponents","location"]]' && a2.value === '21 Sample St, Testville, OH 45999' && !a2.list && a2.where === 'Check the address, then start the job.' && !!pgv && pgv.lat === 39.95 && pgv.lng === -84.3 && pgv.place_id === 'test-place-1',
+    'perch 20 (5): a pick asks Google for three fields only (formatted address, its parts, its point), fills the field and asks the person to check it; Google\'s point is kept on this device only', { fields: o.fields, a2, pgeo: pgv });
+  ok(rows.length === 1 && r.street === '21 Sample Street' && r.city === 'Testville' && r.state === 'OH' && r.zip === '45999' && r.address === '21 Sample St, Testville, OH 45999' && !('geo' in ck) && !/39\.95|-84\.3\b/.test(JSON.stringify(r)), 'perch 20 (5): the job is saved with the picked address split into street, town, state and zip, and no Google point is written to the database (the phone was not at that address)', { r, ck });
+  const t1 = (asks[0] || {}).tok, t2 = (k2[0] || {}).tok;
+  ok(k2.length >= 1 && k2.every(x => x.tok != null && x.tok === t2 && x.tok !== t1) && o.back && o.open2 && k3.length >= 1 && k3.every(x => x.tok != null && x.tok !== t1 && x.tok !== t2) && /Gumdrop/.test(JSON.stringify(r)) && !/Gumdrop|555|%40|@/.test(o.google || 'x'),
+    'perch 20 (5): a pick ends the suggestions\' session (typing again starts a new token) and so does leaving the form; the name and phone typed in the form never go to Google', { t1, k2, k3, back: o.back, open2: o.open2, google: (o.google || '').slice(0, 400) }); }
+/* at a computer with no location given: the suggestions lean on Dayton (50 km), and the keyboard picks one */
+await RUN20('address suggestions, computer', {}, [FAKE_L, FETCH16], async (pg, o, c) => {
+  await c.clearPermissions(); await pg.goto(P20); await READY19(pg);
+  o.open = await NJOPEN16(pg, true); await pg.waitForTimeout(400);
+  await pg.click('#njAddr').catch(() => {}); await pg.type('#njAddr', '21 Sam', { delay: 40 }).catch(() => {}); o.list = await WAITF(pg, () => document.querySelectorAll('#njAc .acrow').length > 0, null, 4000);
+  o.ask = await EV15(pg, () => window.__L.gasks.slice(-1)[0] || null);
+  await pg.keyboard.press('ArrowDown'); await pg.waitForTimeout(80); o.sel = await EV15(pg, () => [...document.querySelectorAll('#njAc .acrow')].map(b => b.getAttribute('aria-selected')).join() + ' ' + document.getElementById('njAddr').getAttribute('aria-activedescendant'));
+  await pg.keyboard.press('Enter'); o.filled = await WAITF(pg, () => ((document.getElementById('njAddr') || {}).value || '') === '21 Sample St, Testville, OH 45999', null, 4000);
+}, { vp: DESK });
+{ const o = LD['address suggestions, computer'] || {}, k = o.ask || {};
+  ok(o.open && o.list && !!k.bias && k.bias.radius === 50000 && Math.abs(k.bias.center.lat - 39.7589) < 1e-6 && Math.abs(k.bias.center.lng + 84.1916) < 1e-6 && o.sel === 'true,false njAc0' && o.filled, 'perch 20 (5): with no location the suggestions lean on Dayton (50 km); at a computer the arrow keys and Enter pick one', { ask: k, sel: o.sel, filled: o.filled }); }
+await RUN20('address suggestions refused', { __acFail: true }, [FAKE_L, FETCH16], async (pg, o) => {
+  await pg.goto(P20); await READY19(pg); o.open = await NJOPEN16(pg); await WAITF(pg, () => !!document.querySelector('#njPicks [data-njpick]'), null, 5000);
+  await pg.click('#njAddr').catch(() => {}); await pg.type('#njAddr', '9 Typed Ave, Sampletown, OH 45998', { delay: 15 }).catch(() => {}); await pg.waitForTimeout(800);
+  o.a = await EV15(pg, ACST20); o.asks = await EV15(pg, () => window.__L.gasks.length);
+  await CLK15(pg, '#njSrc [data-src="Door knock"]'); await CLK15(pg, '#njMake'); await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects'), null, 6000); o.row = await EV15(pg, PROJINS16);
+}, PHONE19);
+{ const o = LD['address suggestions refused'] || {}, a = o.a || {}, r = (Array.isArray(o.row) ? o.row : [])[0] || {};
+  ok(o.open && o.asks >= 1 && !a.list && a.value === '9 Typed Ave, Sampletown, OH 45998' && r.street === '9 Typed Ave' && r.city === 'Sampletown' && r.state === 'OH' && r.zip === '45998', 'perch 20 (5): when Google refuses the suggestions the field is plain typing: no list, and the typed address is split and saved', { a, asks: o.asks, r }); }
+
+/* "New job here": the nearest addresses to pick, the phone's own point stays the pin */
+const AC20 = (n) => [{ long_name: String(n), short_name: String(n), types: ['street_number'] }, { long_name: 'Sample Street', short_name: 'Sample St', types: ['route'] }, { long_name: 'Testville', short_name: 'Testville', types: ['locality', 'political'] }, { long_name: 'Ohio', short_name: 'OH', types: ['administrative_area_level_1', 'political'] }, { long_name: 'United States', short_name: 'US', types: ['country', 'political'] }, { long_name: '45999', short_name: '45999', types: ['postal_code'] }];
+const REV20 = [[25, 39.8880, -84.1990, 'street_address'], [21, 39.8876, -84.1994, 'street_address'], [30, 39.8900, -84.1960, 'premise'], [21, 39.8876, -84.1994, 'street_address'], [40, 39.8950, -84.1900, 'street_address']].map(([n, la, lo, t]) => ({ types: [t], formatted_address: n + ' Sample St, Testville, OH 45999, USA', geometry: { location: { lat: la, lng: lo } }, address_components: AC20(n) }));
+await RUN20('nearest addresses', { __revAns: REV20 }, [FETCH16], async (pg, o) => {
+  await pg.goto(P20); await READY19(pg); o.open = await NJOPEN16(pg); await WAITF(pg, () => document.querySelectorAll('#njPicks [data-njpick]').length > 0, null, 5000); await pg.waitForTimeout(300);
+  const PK = () => ({ picks: [...document.querySelectorAll('#njPicks [data-njpick]')].map(b => b.textContent.trim()), pressed: [...document.querySelectorAll('#njPicks [data-njpick]')].map(b => b.getAttribute('aria-pressed')).join(), value: document.getElementById('njAddr').value, where: document.getElementById('njWhere').textContent, head: ((document.querySelector('#njPicks .njpicks b') || {}).textContent || ''), h: [...document.querySelectorAll('#njPicks [data-njpick]')].map(b => Math.round(b.getBoundingClientRect().height)), focus: document.activeElement ? document.activeElement.getAttribute('data-njpick') : null });
+  o.p0 = await EV15(pg, PK); await CLK15(pg, '#njPicks [data-njpick="1"]'); await pg.waitForTimeout(200); o.p1 = await EV15(pg, PK);
+  await CLK15(pg, '#njSrc [data-src="Door knock"]'); await CLK15(pg, '#njMake'); await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'projects'), null, 6000); o.row = await EV15(pg, PROJINS16);
+}, PHONE19);
+{ const o = LD['nearest addresses'] || {}, p0 = o.p0 || {}, p1 = o.p1 || {}, r = (Array.isArray(o.row) ? o.row : [])[0] || {}; let ck = {}; try { ck = JSON.parse(r.checklist || '{}') || {}; } catch (e) {}
+  ok(o.open && (p0.picks || []).join('|') === '21 Sample St, Testville, OH 45999|25 Sample St, Testville, OH 45999|30 Sample St, Testville, OH 45999' && p0.value === '' && p0.where === 'Pick the address you are at, or type it.' && p0.head === 'Addresses near you' && (p0.h || []).every(h => h >= 44),
+    'perch 20 (5): New job here offers the three nearest addresses to pick (nearest first, each once), and fills nothing in by itself', p0);
+  ok(p1.value === '25 Sample St, Testville, OH 45999' && p1.where === 'Address from where you are.' && p1.pressed === 'false,true,false' && p1.focus === '1' && r.street === '25 Sample Street' && !!ck.geo && ck.geo.lat === 39.8876 && ck.geo.lon === -84.1994 && !/39\.888\b|39\.89\b/.test(JSON.stringify(r)), 'perch 20 (5): a picked address fills the field (the picked button keeps the focus), and the job\'s pin is the phone\'s own point (not Google\'s point for the address)', { p1, r, geo: ck.geo }); }
+
+/* the map's points: Google's, kept on this device for 30 days ("pgeo:"); the Cardinal app's "geo:" never read; nothing
+   written to the database */
+const OLDPGEO20 = () => { try { localStorage.setItem('pgeo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.6, lng: -84.1, place_id: 'old', at: Date.now() - 31 * 864e5 })); localStorage.setItem('geo:1 Alder Way, Dayton, OH', JSON.stringify({ lat: 39.701, lon: -84.171 })); localStorage.setItem('geo:7 Gum St, Dayton, OH', JSON.stringify({ lat: 39.79, lon: -84.22 })); } catch (e) {} };
+const GETSPY20 = () => { const gi = Storage.prototype.getItem; window.__gi20 = []; Storage.prototype.getItem = function (k) { window.__gi20.push(String(k)); return gi.call(this, k); }; };
+await RUN20('map points on this device', { __geoFwd: { '1 Alder Way, Dayton, OH': [39.705, -84.175], '7 Gum St, Dayton, OH': [39.78, -84.21] } }, [FAKE_L, FETCH16, OLDPGEO20, GETSPY20], async (pg, o) => {
+  await pg.goto(P20); await READY19(pg); await NAV19(pg, 'map');
+  o.done = await WAITF(pg, () => (document.getElementById('mapcount') || {}).textContent === '4 of 5' && !/Finding/.test((document.getElementById('mapnote') || {}).textContent || ''), null, 9000);
+  o.s = await EV15(pg, () => { const g = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return 'bad'; } }, a = g('pgeo:1 Alder Way, Dayton, OH'), b = g('pgeo:7 Gum St, Dayton, OH'), f = window.__fwdAsk || [];
+    return { alder: a, gum: b, fresh: !!a && Date.now() - a.at < 60000, geoReads: window.__gi20.filter(k => /^geo:/.test(k)), fwd: f.map(x => decodeURIComponent((/[?&]address=([^&]*)/.exec(x.s) || [])[1] || '')), gaps: f.map((x, i) => i ? x.t - f[i - 1].t : 999).slice(1), dbw: window.__calls.updates.length + window.__calls.inserts.length, pins: window.__L.markers.filter(m => m.o.radius === 9).map(m => m.ll.join(',')).sort(), note: (document.getElementById('mapnote') || {}).textContent }; });
+}, PHONE19);
+{ const o = LD['map points on this device'] || {}, s = o.s || {}, f = s.fwd || [];
+  ok(o.done && !!s.alder && s.alder.lat === 39.705 && s.alder.lng === -84.175 && s.alder.place_id === 'test-fwd' && s.fresh && !!s.gum && s.gum.lat === 39.78 && (s.pins || []).includes('39.705,-84.175') && !(s.pins || []).includes('39.6,-84.1') && f.includes('1 Alder Way, Dayton, OH') && f.includes('7 Gum St, Dayton, OH') && !f.some(x => /Birch|Cedar/.test(x)),
+    'perch 20 (5): a client\'s map point is Google\'s, kept on this device ("pgeo:", with its place id and when); one older than 30 days counts as missing, is looked up again and replaced; a fresh one is not asked for again', s);
+  ok(Array.isArray(s.geoReads) && s.geoReads.length === 0 && !(s.pins || []).includes('39.701,-84.171') && s.dbw === 0 && (s.gaps || []).every(x => x >= 300), 'perch 20 (5): the Cardinal app\'s own "geo:" points are never read, no Google point is written to the database, and the lookups go a few a second at most', { geoReads: s.geoReads, dbw: s.dbw, gaps: s.gaps }); }
+
+/* finished roofs: the Census point is drawn as approximate (a soft blue halo); Google's point for the address (on this device)
+   is drawn instead when there is one, and looked up a few a second */
+const PASTPG20 = () => { try { localStorage.setItem('pgeo:12 Sample Ave, Dayton, OH 45400', JSON.stringify({ lat: 39.7605, lng: -84.1905, place_id: 'test', at: Date.now() })); } catch (e) {} };
+const PST20 = () => { const ms = window.__L.markers, hs = ms.filter(m => m.o.radius === 16 && m.o.fillColor === '#0967D2' && m.o.interactive === false), sw = document.querySelector('#mapleg .apxleg i');
+  return { edge: hs.map(m => [m.o.color, m.o.weight, m.o.strokeOpacity].join(' ')).filter((x, i, a) => a.indexOf(x) === i), rings: ms.filter(m => m.o.radius === 18 && /^#fff(fff)?$/i.test(m.o.color || '') && m.o.weight >= 2 && m.o.strokeOpacity === 1 && m.o.fillOpacity === 0 && m.o.interactive === false).map(m => m.ll.join(',')).sort(), swatch: sw ? getComputedStyle(sw).boxShadow : '',
+    halos: hs.map(m => m.ll.join(',')).sort(), dots: ms.filter(m => m.o.radius === 9).map(m => m.ll.join(',')).sort(), leg: ((document.querySelector('#mapleg .apxleg') || {}).textContent || ''), count: (document.getElementById('mapcount') || {}).textContent, title: (ms.find(m => m.o.radius === 16) || { o: {} }).o.title, fwd: (window.__fwdAsk || []).map(x => x.t) }; };
+for (const [k, ex, fl] of [['Census', [], {}], ['Google here', [PASTPG20], {}], ['looked up', [FETCH16], { __geoFwd: { '30 Sample Ave, Dayton, OH 45400': [39.7712, -84.1812] } }]]) {
+  await RUN20('finished roofs, ' + k, fl, [FAKE_L].concat(ex), async (pg, o) => {
+    await pg.goto(P20); await READY19(pg); await NAV19(pg, 'map'); await WAITF(pg, () => !!window.__L && window.__L.maps === 1, null, 6000);
+    await CLK15(pg, '[data-mshow="done"]'); o.six = await WAITF(pg, () => (document.getElementById('mapcount') || {}).textContent === '6 of 7', null, 6000);
+    if (k === 'looked up') await WAITF(pg, () => window.__L.markers.some(m => m.o.radius === 9 && m.ll[0] === 39.7712) && (window.__fwdAsk || []).length >= 6, null, 9000);
+    await pg.waitForTimeout(300); o.s = await EV15(pg, PST20);
+  }, PHONE19);
+}
+{ const c = LD['finished roofs, Census'] || {}, cs = c.s || {}, g = LD['finished roofs, Google here'] || {}, gs = g.s || {}, l = LD['finished roofs, looked up'] || {}, ls = l.s || {}, fw = ls.fwd || [];
+  ok(c.six && (cs.halos || []).length === 6 && (cs.halos || []).join() === (cs.dots || []).join() && cs.leg === 'Blue halo: place is approximate' && cs.title === 'Approximate place', 'perch 20 (5): a finished roof placed only by its Census point is drawn as approximate: a soft blue halo under its pin, and the legend says so', cs);
+  ok(g.six && (gs.halos || []).length === 5 && (gs.dots || []).includes('39.7605,-84.1905') && !(gs.dots || []).includes('39.76,-84.19') && !(gs.halos || []).includes('39.7605,-84.1905'), 'perch 20 (5): a finished roof whose address has Google\'s point on this device is drawn there, with no halo', gs);
+  ok(l.six && (ls.dots || []).includes('39.7712,-84.1812') && !(ls.dots || []).includes('39.77,-84.18') && (ls.halos || []).length === 5 && fw.length >= 6 && fw.length <= 40 && fw.slice(1).every((t, i) => t - fw[i] >= 300), 'perch 20 (5): the approximate roofs are looked up with Google a few a second (40 at most at a time) and move to Google\'s point, losing their halo', { dots: ls.dots, halos: ls.halos, asks: fw.length });
+  const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }, cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  ok(c.six && JSON.stringify(cs.edge) === '["#0967D2 2 1"]' && (cs.rings || []).join() === (cs.halos || []).join() && (gs.rings || []).join() === (gs.halos || []).join() && (ls.rings || []).join() === (ls.halos || []).join() && /rgb\(9, 103, 210\) 0px 0px 0px 2px inset/.test(cs.swatch || '') && cr('#0967D2', '#ffffff') >= 3,
+    'perch 20 (5), after the review: the approximate halo has a solid 2px blue edge (#0967D2, ' + cr('#0967D2', '#ffffff').toFixed(1) + ':1 on white) with a white ring outside it, so it shows 3:1 or better on the map and the satellite; the ring goes with the halo when Google\'s point is found; the legend\'s swatch has the same 2px blue edge', { edge: cs.edge, rings: (cs.rings || []).length, halos: (cs.halos || []).length, after: [(ls.rings || []).length, (ls.halos || []).length], swatch: cs.swatch }); }
+
+/* ---- 6. Move to bin ---- */
+await RUN20('bin, before the SQL', IMG20, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(400);
+  o.probe = await EV15(pg, () => window.__calls.selects.filter(s => s.table === 'project_photos' && /binned_/.test(s.cols || '')).map(s => s.cols));
+  o.tiles = await EV15(pg, () => document.querySelectorAll('#gal .ph[data-ph]').length);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p1"]'); await pg.waitForTimeout(150); o.sel = await EV15(pg, SELST20); await CLK15(pg, '#selX');
+  await VOPEN20(pg, 'p1'); await MORE20(pg); o.fix = await EV15(pg, FIX20); await CLK15(pg, '#vPanel [data-fx="close"]'); await CLK15(pg, '#vClose'); await pg.waitForTimeout(200);
+  await CLK15(pg, '#menuBtn'); await WAITF(pg, () => !!document.getElementById('drawer'), null, 2500);
+  o.menu = await EV15(pg, () => [...document.querySelectorAll('#drawer .mrow')].map(r => r.textContent.replace(/\d+$/, '').trim()).join('|'));
+}, PHONE19);
+{ const o = LD['bin, before the SQL'] || {};
+  ok(o.open && JSON.stringify(o.probe) === '["id,shot_key,binned_at"]' && o.tiles >= 3 && /selShare/.test((o.sel || {}).acts || '') && !/selBin/.test((o.sel || {}).acts || 'selBin') && /^cap\|tag$/.test((o.fix || {}).rows || '') && o.menu === ROWS19,
+    'perch 20 (6): before the bin\'s SQL has run, Perch asks once whether the bin is there, sees the column is missing, and shows no bin anywhere (no Move to bin, no Bin page); the photos load as before', { probe: o.probe, tiles: o.tiles, sel: o.sel, fix: o.fix, menu: o.menu }); }
+
+await RUN20('bin, the taker', { __bin20: true, __keep20: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(300);
+  o.t0 = await EV15(pg, () => ({ total: window.Perch.state.total, meta: (window.Perch.state.meta.a1 || {}).n }));
+  await VOPEN20(pg, 'p1'); await MORE20(pg); o.fix = await EV15(pg, FIX20);
+  o.bin = await CLK15(pg, '#vPanel [data-fx="bin"]'); await WAITF(pg, () => !document.getElementById('viewer'), null, 4000); await pg.waitForTimeout(250);
+  o.upd = await EV15(pg, UPD20); o.toast = await TOAST20(pg);
+  o.t1 = await EV15(pg, () => ({ total: window.Perch.state.total, meta: (window.Perch.state.meta.a1 || {}).n, gone: !document.querySelector('#gal .ph[data-ph="p1"]'), inList: window.Perch.state.photos.some(x => x.id === 'p1') }));
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p2"]'); await CLK15(pg, '#gal .ph[data-ph="p3"]'); o.bb = await CLK15(pg, '#selBin'); await WAITF(pg, () => !document.getElementById('selbar'), null, 4000); await pg.waitForTimeout(250);
+  o.t2 = await EV15(pg, () => ({ total: window.Perch.state.total, left: ['p2', 'p3'].filter(id => !!document.querySelector('#gal .ph[data-ph="' + id + '"]')) }));
+  await NAV19(pg, 'recents'); await WAITF(pg, () => document.querySelectorAll('#rec .ph[data-rec]').length > 0, null, 6000);
+  o.rec = await EV15(pg, () => ['p1', 'p2', 'p3'].filter(id => !!document.querySelector('#rec [data-rec="' + id + '"]')));
+  o.nav = await NAV19(pg, 'bin'); await WAITF(pg, () => document.querySelectorAll('.binrow').length >= 3, null, 6000);
+  o.page = await EV15(pg, () => ({ h1: ((document.querySelector('.top h1') || {}).textContent || ''), ids: [...document.querySelectorAll('.binrow')].map(r => r.getAttribute('data-binph')).sort().join(), text: ((document.querySelector('.binrow') || {}).innerText || '').replace(/\s+/g, ' '), note: ((document.querySelector('.binnote') || {}).textContent || ''), restore: [...document.querySelectorAll('.binrow [data-restore]')].map(b => Math.round(b.getBoundingClientRect().height)) }));
+  await CLK15(pg, '[data-restore="p1"]'); await WAITF(pg, () => !document.querySelector('.binrow[data-binph="p1"]'), null, 4000); await pg.waitForTimeout(200);
+  o.upd2 = await EV15(pg, UPD20); o.toast2 = await TOAST20(pg);
+  await OPEN19(pg, 'a1'); await GALN20(pg); o.back = await EV15(pg, () => ({ p1: !!document.querySelector('#gal .ph[data-ph="p1"]'), p2: !!document.querySelector('#gal .ph[data-ph="p2"]') }));
+}, PHONE19);
+{ const o = LD['bin, the taker'] || {}, up = o.upd || [], u0 = up[0] || {}, p0 = u0.patch || {}, t0 = o.t0 || {}, t1 = o.t1 || {}, up2 = o.upd2 || [], last = (up2[up2.length - 1] || {}).patch || {};
+  ok(o.open && /\|bin$/.test((o.fix || {}).rows || '') && o.bin && up.length === 1 && Object.keys(p0).sort().join() === 'binned_at,binned_by' && p0.binned_by === 'rep@cardinal.test' && !isNaN(Date.parse(p0.binned_at)) && JSON.stringify(u0.filters) === '[["id","p1"]]' && t1.gone && !t1.inList && t1.total === t0.total - 1 && t1.meta === t0.meta - 1 && /Moved to the bin/.test(o.toast || ''),
+    'perch 20 (6): the person who took a photo can Move to bin from the viewer\'s menu: binned_at and binned_by are saved, and the photo is gone at once (the photos, the count)', { fix: o.fix, upd: up, t0, t1, toast: o.toast });
+  ok(o.bb && (o.t2 || {}).left && o.t2.left.length === 0 && (o.t2 || {}).total === t0.total - 3 && Array.isArray(o.rec) && o.rec.length === 0, 'perch 20 (6): Move to bin from the selection bar bins every picked photo; binned photos are gone from Recents too', { t2: o.t2, rec: o.rec });
+  ok(o.nav && (o.page || {}).h1 === 'Bin' && (o.page || {}).ids === 'p1,p2,p3' && /Binned by .+ · /.test((o.page || {}).text || '') && /Restore/.test((o.page || {}).text || '') && /^Your photos in the bin, for 30 days/.test((o.page || {}).note || '') && ((o.page || {}).restore || []).every(h => h >= 44),
+    'perch 20 (6): the Bin page lists them with who binned each and when, and Restore (44px)', o.page);
+  ok(last.binned_at === null && last.binned_by === null && Object.keys(last).length === 2 && /^Restored/.test(o.toast2 || '') && (o.back || {}).p1 === true && (o.back || {}).p2 === false, 'perch 20 (6): Restore clears the bin columns and the photo is back with its client (the others stay binned)', { last, toast: o.toast2, back: o.back }); }
+
+await RUN20('bin, who may', { __bin20: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'c3'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="c0"]'), null, 6000); await pg.waitForTimeout(300);
+  await VOPEN20(pg, 'c0'); await MORE20(pg); o.rep = await EV15(pg, FIX20); await CLK15(pg, '#vPanel [data-fx="close"]'); await CLK15(pg, '#vClose'); await pg.waitForTimeout(150);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="c0"]'); await pg.waitForTimeout(150); o.repSel = await EV15(pg, SELST20); await CLK15(pg, '#selX');
+  o.open2 = await OPEN19(pg, 'c3', 'wide'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="c0"]'), null, 6000); await pg.waitForTimeout(300);
+  await VOPEN20(pg, 'c0'); await MORE20(pg); o.adm = await EV15(pg, FIX20);
+  o.bin = await CLK15(pg, '#vPanel [data-fx="bin"]'); await WAITF(pg, () => !document.getElementById('viewer'), null, 4000); await pg.waitForTimeout(200);
+  o.upd = await EV15(pg, UPD20); o.gone = await EV15(pg, () => !document.querySelector('#gal .ph[data-ph="c0"]'));
+}, PHONE19);
+{ const o = LD['bin, who may'] || {}, up = o.upd || [];
+  ok(o.open && /^cap\|tag$/.test((o.rep || {}).rows || '') && (o.repSel || {}).n === '1 selected' && !/selBin|selOrig/.test((o.repSel || {}).acts || 'selBin') && /\|bin$/.test((o.adm || {}).rows || '') && o.bin && up.length === 1 && (up[0].patch || {}).binned_by === 'theo@cardinalrenovations.net' && o.gone,
+    'perch 20 (6): only the person who took a photo, or Theo and Joan, may bin it: a rep gets no Move to bin on a photo the crew took; Theo does, and it goes', { rep: o.rep, repSel: o.repSel, adm: o.adm, upd: up }); }
+
+for (const [who, q] of [['a rep', ''], ['the office', 'wide']]) {
+  await RUN20('bin page, ' + who, { __bin20: true, __bin20old: true }, [], async (pg, o) => {
+    await pg.goto(P20 + (q ? '?' + q : '')); o.ready = await READY19(pg); await pg.waitForTimeout(300); o.nav = await NAV19(pg, 'bin');
+    await WAITF(pg, () => document.querySelectorAll('.binrow').length > 0, null, 6000); await pg.waitForTimeout(200);
+    o.page = await EV15(pg, () => ({ ids: [...document.querySelectorAll('.binrow')].map(r => r.getAttribute('data-binph')).sort().join(), note: ((document.querySelector('.binnote') || {}).textContent || ''), rows: [...document.querySelectorAll('.binrow')].map(r => r.innerText.replace(/\s+/g, ' ').trim()) }));
+  }, PHONE19);
+}
+{ const r = LD['bin page, a rep'] || {}, a = LD['bin page, the office'] || {};
+  ok(r.nav && (r.page || {}).ids === 'bn1' && /^Your photos in the bin/.test((r.page || {}).note || '') && a.nav && (a.page || {}).ids === 'bn1,bn2' && /^Photos anyone moved to the bin/.test((a.page || {}).note || '') && ((a.page || {}).rows || []).every(t => /Binned by .+ · .+ago|Binned by .+ · /.test(t) && /Restore/.test(t)),
+    'perch 20 (6): the Bin page shows a rep their own binned photos and Theo and Joan everyone\'s, each with who binned it and Restore; a photo binned more than 30 days ago is not listed', { rep: r.page, office: a.page }); }
+
+await RUN20('bin, kept out of every view', { __bin20: true, __bin20old: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(400);
+  o.a1 = await EV15(pg, () => ({ total: window.Perch.state.total, list: window.Perch.state.photos.filter(x => /^bn/.test(x.id)).length, meta: (window.Perch.state.meta.a1 || {}).n }));
+  await NAV19(pg, 'recents'); await WAITF(pg, () => document.querySelectorAll('#rec .ph[data-rec]').length > 0, null, 6000);
+  o.rec = await EV15(pg, () => [...document.querySelectorAll('[data-rec]')].map(t => t.getAttribute('data-rec')).filter(id => /^bn/.test(id)).concat((window.Perch.state.recents || []).reduce((a, g) => a.concat(g.rows), []).map(x => x.id).filter(id => /^bn/.test(id))));
+}, PHONE19);
+{ const o = LD['bin, kept out of every view'] || {}, a = o.a1 || {};
+  ok(o.open && a.total === 130 && a.list === 0 && a.meta === 130 && Array.isArray(o.rec) && o.rec.length === 0, 'perch 20 (6): a binned photo is in no view: not in the client\'s photos or their count, not in Recents', { a1: a, rec: o.rec }); }
+
+/* after the review: two fast taps on Move to bin (the bar, or the viewer's menu) bin the photos once: one write each,
+   the count down once */
+await RUN20('bin, two fast taps', { __bin20: true }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg);
+  o.n0 = await EV15(pg, () => ({ meta: window.Perch.state.meta.a1.n, total: window.Perch.state.total }));
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p4"]'); await CLK15(pg, '#gal .ph[data-ph="p5"]');
+  o.tap = await EV15(pg, () => { const b = document.getElementById('selBin'); if (!b) return false; b.click(); b.click(); return true; }); await pg.waitForTimeout(1500);
+  o.n1 = await EV15(pg, () => ({ meta: window.Perch.state.meta.a1.n, total: window.Perch.state.total })); o.u1 = ((await EV15(pg, UPD20)) || []).length;
+  await VOPEN20(pg, 'p6'); await MORE20(pg);
+  o.vtap = await EV15(pg, () => { const b = document.querySelector('#vPanel [data-fx="bin"]'); if (!b) return false; b.click(); b.click(); return true; }); await pg.waitForTimeout(1500);
+  o.n2 = await EV15(pg, () => ({ meta: window.Perch.state.meta.a1.n, total: window.Perch.state.total })); o.u2 = ((await EV15(pg, UPD20)) || []).length;
+}, PHONE19);
+{ const o = LD['bin, two fast taps'] || {}, n0 = o.n0 || {}, n1 = o.n1 || {}, n2 = o.n2 || {};
+  ok(o.open && o.tap && n0.meta - n1.meta === 2 && n0.total - n1.total === 2 && o.u1 === 2 && o.vtap && n1.meta - n2.meta === 1 && n1.total - n2.total === 1 && o.u2 === 3,
+    'perch 20 (6), after the review: two fast taps on Move to bin (on the bar, and in the viewer\'s menu) bin each photo once: one write a photo, the counts down once', { n0, n1, n2, u1: o.u1, u2: o.u2 }); }
+
+/* after the review: one failed or slow look for the bin must not turn the bin off for the visit. The look is asked again
+   (here every 1.2 s), and when it answers the counts, Recents and the open client are read again with binned photos left
+   out; a device that has seen the bin keeps leaving them out while the look keeps failing */
+const PROBE20 = () => { const c = window.PERCH_TEST_CLIENT, f0 = c.from; window.__probes = 0;
+  c.from = (name) => { const q = f0(name); if (name !== 'project_photos') return q; const s0 = q.select;
+    q.select = (cols, op) => { const r = s0(cols, op); if (cols !== 'id,shot_key,binned_at') return r; const n = ++window.__probes, t0 = q.then, m = window.__probeMode;
+      if ((m === 'e503' && n === 1) || m === 'e503all') q.then = (res) => Promise.resolve({ data: null, error: { code: '', message: 'Service Unavailable', details: null, hint: null }, status: 503 }).then(res);
+      else if (m === 'slow' && n === 1) q.then = (res) => new Promise(z => setTimeout(z, window.__probeMs || 5000)).then(() => t0.call(q, res));
+      return r; }; return q; }; };
+const BINSEEN20 = () => { try { localStorage.setItem('perch.bin', '1'); } catch (e) {} };
+const BINST20 = () => ({ meta: (window.Perch.state.meta.a1 || {}).n, total: window.Perch.state.total, list: window.Perch.state.photos.filter(x => /^bn/.test(x.id)).length, probes: window.__probes, kept: localStorage.getItem('perch.bin') });
+for (const [k, fl, ex] of [['a 503', { __probeMode: 'e503' }, [PROBE20]], ['slow', { __probeMode: 'slow', __probeMs: 5000 }, [PROBE20]], ['failing, seen before', { __probeMode: 'e503all' }, [PROBE20, BINSEEN20]]]) {
+  await RUN20('bin, the look ' + k, Object.assign({ __bin20: true, __bin20old: true, PERCH_BIN_RETRY_MS: 1200 }, fl), ex, async (pg, o) => {
+    o.open = await OPEN19(pg, 'a1'); await GALN20(pg); o.s0 = await EV15(pg, BINST20);
+    o.fixed = await WAITF(pg, () => (window.Perch.state.meta.a1 || {}).n === 130 && window.Perch.state.total === 130 && window.__probes >= 2, null, 14000); await pg.waitForTimeout(500);
+    o.s1 = await EV15(pg, BINST20);
+    await NAV19(pg, 'recents'); await WAITF(pg, () => document.querySelectorAll('#rec .ph[data-rec]').length > 0, null, 6000);
+    o.rec = await EV15(pg, () => [...document.querySelectorAll('[data-rec]')].map(t => t.getAttribute('data-rec')).filter(id => /^bn/.test(id)));
+    await CLK15(pg, '#menuBtn'); await WAITF(pg, () => !!document.getElementById('drawer'), null, 2500);
+    o.menu = await EV15(pg, () => [...document.querySelectorAll('#drawer .mrow')].map(r => r.textContent.replace(/\d+$/, '').trim()).join('|'));
+  }, PHONE19);
+  { const o = LD['bin, the look ' + k] || {}, s1 = o.s1 || {};
+    ok(o.open && o.fixed && s1.meta === 130 && s1.total === 130 && s1.list === 0 && Array.isArray(o.rec) && o.rec.length === 0 && /(^|\|)Bin(\||$)/.test(o.menu || '') && s1.kept === '1',
+      'perch 20 (6), after the review (the look for the bin ' + k + '): ' + (k === 'failing, seen before' ? 'a device that has seen the bin keeps leaving binned photos out while the look keeps failing, and keeps asking' : 'the bin is asked again; when it answers, the counts, Recents and the open client are read again with the binned photos left out, and the Bin page is in the menu'), { s0: o.s0, s1, rec: o.rec, menu: o.menu }); }
+}
+
+/* after the review: Google's points kept on this device go when the person signs out (and any older than 30 days go when
+   Perch starts) */
+const OLDPG20 = () => { try { localStorage.setItem('pgeo:9 Sample Old Rd, Dayton, OH', JSON.stringify({ lat: 39.7, lng: -84.2, place_id: 'old', at: Date.now() - 31 * 864e5 })); } catch (e) {} };
+const PGK20 = () => Object.keys(localStorage).filter(k => k.indexOf('pgeo:') === 0).sort();
+await RUN20('google points, signed out', {}, [OLDPG20, ALDERPT20], async (pg, o) => {
+  await pg.goto(P20); o.ready = await READY19(pg); await pg.waitForTimeout(300); o.k0 = await EV15(pg, PGK20);
+  o.so = await SIGNOUT15(pg); await pg.waitForTimeout(200); o.k1 = await EV15(pg, PGK20);
+}, PHONE19);
+{ const o = LD['google points, signed out'] || {}, k0 = o.k0 || [], k1 = o.k1 || ['x'];
+  ok(o.ready && k0.length >= 1 && !k0.includes('pgeo:9 Sample Old Rd, Dayton, OH') && k0.includes('pgeo:1 Alder Way, Dayton, OH') && o.so && k1.length === 0,
+    'perch 20 (5), after the review: the map points for addresses kept on this device ("pgeo:") go at Sign out, and one older than 30 days is gone when Perch starts', { k0, k1 }); }
+
+/* ---- the floors on every new screen, at a phone, an iPad, a computer and an ultrawide ---- */
+for (const [sz, o20] of SIZES19) {
+  const key = 'floors ' + sz, desk = /^(1720|3440)/.test(sz);
+  await RUN20(key, Object.assign({ __bin20: true, __bin20old: true, __cc20: true }, IMG20), [FAKE_L, FETCH16, CCF20], async (pg, o) => {
+    const st = async (name, fn) => { try { await fn(); } catch (e) { (o.sw = o.sw || []).push({ name, there: false, err: String(e).slice(0, 120), n: 0, low: [], soonBad: [], bad: [], tiny: [] }); } };
+    await st('selection bar', async () => { await OPEN19(pg, 'a1', 'wide'); await GALN20(pg);   /* Theo: Move to another client is offered to the office only */ await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph="p1"]'); await CLK15(pg, '#gal .ph[data-ph="p2"]'); await pg.waitForTimeout(150);
+      await SW19(pg, o, 'selection bar', '#selbar', null, '#selbar #selBin'); await CLK15(pg, '#selX'); await pg.waitForTimeout(100); });
+    await st('fix', async () => { await VOPEN20(pg, 'p1'); await MORE20(pg); await SW19(pg, o, 'fix menu', '#vPanel', null, '#vPanel [data-fx="bin"]');
+      await CLK15(pg, '#vPanel [data-fx="cap"]'); await WAITF(pg, () => !!document.getElementById('fxCap'), null, 2500); await SW19(pg, o, 'caption', '#vPanel', null, '#fxCap');
+      await CLK15(pg, '#vPanel [data-fx="menu"]'); await CLK15(pg, '#vPanel [data-fx="move"]'); await WAITF(pg, () => !!document.getElementById('fxQ'), null, 2500); await SW19(pg, o, 'move list', '#vPanel', null, '#vPanel [data-mv]');
+      await CLK15(pg, '#vPanel [data-mv="c3"]'); await pg.waitForTimeout(100); await SW19(pg, o, 'move confirm', '#vPanel', null, '#vPanel [data-fx="mvgo"]');
+      await CLK15(pg, '#vPanel [data-fx="menu"]'); await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(100); await SW19(pg, o, 'tags', '#vPanel', null, '#vPanel [data-fx="mark"]');
+      await CLK15(pg, '#vPanel [data-fx="close"]'); await CLK15(pg, '#vClose'); await pg.waitForTimeout(100); });
+    await st('CompanyCam', async () => { await CLK15(pg, '#ccShow'); await WAITF(pg, () => !!document.querySelector('#ccsec [data-ccph]'), null, 5000); await SW19(pg, o, 'CompanyCam', '#ccsec', null, '#ccsec [data-ccph] em');
+      await CLK15(pg, '#ccsec [data-ccph] >> nth=0'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000); await SW19(pg, o, 'CompanyCam photo', '#viewer', null, '#viewer[aria-label="CompanyCam photo"]'); await CLK15(pg, '#vClose'); });
+    await st('shot list', async () => { await OPEN19(pg, 'c3'); await CLK15(pg, '[data-go="shots"]'); await WAITF(pg, () => !!document.querySelector('#gal [data-cant]'), null, 6000); await SW19(pg, o, 'shot list', '#gal', null, '#gal [data-cant]');
+      await CLK15(pg, '#gal [data-cant] >> nth=0'); await WAITF(pg, () => !!document.querySelector('#pick [data-why]'), null, 2500); await SW19(pg, o, 'can\'t take sheet', '#pick', null, '#pick [data-why]');
+      await CLK15(pg, '#pick [data-why="other"]'); await pg.waitForTimeout(120); await SW19(pg, o, 'can\'t take, other', '#pick', null, '#cantOther:not([hidden]) #cantTxt'); await CLK15(pg, '#cantX'); await pg.waitForTimeout(100); });
+    await st('bin page', async () => { await NAV19(pg, 'bin'); await WAITF(pg, () => !!document.querySelector('.binrow'), null, 6000); await SW19(pg, o, 'bin page', '#app main', null, '.binrow [data-restore]'); });
+    await st('map', async () => { await NAV19(pg, 'map'); await WAITF(pg, () => !!document.querySelector('[data-mtype]'), null, 6000); await SW19(pg, o, 'map type', '#app main .top', null, '[data-mtype="sat"]'); });
+    await st('new job', async () => { if (desk) { await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, () => !!document.getElementById('njDesk'), null, 4000); await CLK15(pg, '#njDesk'); } else { await CLK15(pg, '#shoot'); await WAITF(pg, () => !!document.getElementById('njOpen'), null, 3000); await CLK15(pg, '#njOpen'); }
+      await WAITF(pg, () => !!document.querySelector('#njPicks [data-njpick]'), null, 6000); await SW19(pg, o, 'nearest addresses', '#njPicks', null, '#njPicks [data-njpick]');
+      await pg.click('#njAddr').catch(() => {}); await pg.type('#njAddr', '21 Sam', { delay: 40 }).catch(() => {}); await WAITF(pg, () => !!document.querySelector('#njAc .acrow'), null, 4000); await SW19(pg, o, 'address suggestions', '#njAc', null, '#njAc .acrow'); });
+  }, o20);
+  ok(SWOK19(LD[key] || {}), 'perch 20 at ' + sz + ': every new screen keeps the floors (text 4.5:1 on its background, every tap 44px, no text under 11px): the selection bar, the fix menu, caption, move list and confirm, tags, CompanyCam and its photo, the shot list with Can\'t take it?, its sheet and Other, the Bin page, Map | Satellite, the nearest addresses and the address suggestions', (LD[key] || {}).sw);
+}
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);

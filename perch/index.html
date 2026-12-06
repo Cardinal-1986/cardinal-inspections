@@ -623,8 +623,8 @@ a.addr,.hsec button,.ghead .gbtns button{color:var(--primary)}
 .drawer :focus-visible{outline-color:#0CE8D6}
 .signin .msg{color:var(--red-ink)}
 .drawer .mrow .n.alert{background:var(--red-ink);color:#fff}
-/* perch 14: the map's zoom buttons are 44px */
-#pmap .leaflet-bar a{display:block;width:44px;height:44px;line-height:44px;font-size:20px;text-align:center}
+/* perch 20: the map is Google's; its own buttons are 44px (controlSize) and its logo stays */
+#pmap .gmap{position:absolute;inset:0}
 /* perch 14: a load that failed or is taking too long: a plain line with Retry */
 .lfail{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;color:var(--ink)}
 .retry{min-height:44px;min-width:88px;padding:0 16px;border:1px solid var(--primary);border-radius:8px;background:var(--card);color:var(--primary);font-weight:700}
@@ -884,6 +884,84 @@ body.chat-docked .toast{bottom:calc(var(--cft,150px) + 10px)}
 .tdhead h2{margin:0;font-size:20px}
 .tdhead span{color:var(--muted);font-size:14px}
 .msgrow .mm b,.tdhead h2{font-family:var(--head)!important}
+/* perch 20: handling photos */
+.ph{-webkit-touch-callout:none}
+.ph.picked{outline:3px solid var(--primary);outline-offset:-3px}
+.ph.picked img{opacity:.8}
+.ph .pk{position:absolute;right:5px;top:5px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:inset 0 0 0 2px #4D5A68;display:grid;place-items:center;color:#fff;pointer-events:none}
+.ph.picked .pk{background:var(--primary);box-shadow:inset 0 0 0 2px #fff}
+.ph .pk svg{width:15px;height:15px;stroke-width:3}
+.srow .sth .ph .pk{width:20px;height:20px;right:3px;top:3px}
+body.sel-on .ph{user-select:none;-webkit-user-select:none}
+#selbar{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--navy);color:#fff;padding:8px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));box-shadow:0 -6px 24px rgba(20,35,52,.25)}
+#selbar .selrow{display:flex;align-items:center;gap:12px;margin:0 0 6px}
+#selbar #selN{font:700 16px var(--body)}
+#selbar button{min-height:44px;min-width:44px;padding:0 12px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:transparent;color:#fff;font:600 14px var(--body);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+#selbar button svg{width:17px;height:17px;flex:none}
+#selbar button.solid{background:#fff;color:var(--navy);border-color:#fff}
+#selbar button:disabled{opacity:.5}
+#selbar .selacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px}
+body.sel-on .tabbar{display:none}
+body.sel-on main.wrap{padding-bottom:190px}
+@media (min-width:1100px) and (hover:hover) and (pointer:fine){
+  #selbar{display:flex;align-items:center;gap:14px;padding:10px 32px}
+  body.has-side #selbar{left:340px}
+  #selbar .selrow{margin:0}
+  #selbar .selacts{display:flex;flex:1;justify-content:flex-end;flex-wrap:wrap}
+  body.sel-on main.wrap{padding-bottom:96px}
+}
+.top #selBtn{margin-left:auto;align-self:center;min-height:44px;min-width:44px;padding:0 2px 0 12px;border:0;background:transparent;color:var(--primary);font:600 14px var(--body)}
+.gbar .gright{display:flex;align-items:center;gap:4px}
+.gbar #selBtn{min-height:44px;min-width:44px;padding:0 2px 0 10px;border:0;background:transparent;color:var(--primary);font:600 14px var(--body)}
+#viewer .vdim{position:absolute;inset:0;z-index:4;background:rgba(13,27,42,.55)}
+#viewer .vpanel{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:84%;overflow-y:auto;overscroll-behavior:contain;background:var(--card);color:var(--ink);border-radius:12px 12px 0 0;padding:8px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -8px 30px rgba(0,0,0,.3)}
+#viewer.dview .vpanel{left:auto;right:0;top:0;bottom:0;width:380px;max-height:none;border-radius:0;padding:12px 20px 24px;box-shadow:-8px 0 30px rgba(0,0,0,.3)}
+.vpanel .fxhead{display:flex;align-items:center;gap:6px;min-height:48px;margin:0 0 4px}
+.vpanel .fxhead h3{flex:1;min-width:0;margin:0;font:800 20px var(--head);overflow-wrap:anywhere}
+#viewer .vpanel .iconbtn{color:var(--ink);margin:0}
+.vpanel .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:600 16px var(--body);text-align:left}
+.vpanel .opt > svg{flex:none;width:20px;height:20px;color:var(--slate)}
+.vpanel .opt span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.vpanel .opt small{font:500 13px var(--body);color:var(--muted);overflow-wrap:anywhere}
+.vpanel .opt[aria-pressed="true"]{background:var(--bg);box-shadow:inset 3px 0 0 var(--primary)}
+.vpanel .fxlab{margin:14px 0 2px;font:700 12px var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.vpanel .fxnote{margin:0 0 10px;color:var(--muted);font-size:14px}
+.vpanel .fxnote b{color:var(--ink)}
+.vpanel .big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:10px 0 0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 16px var(--body)}
+.vpanel .big.solid{background:var(--primary);border-color:var(--primary);color:#fff}
+.vpanel .field{color:var(--ink)}
+.vpanel .field input{font-size:16px;color:var(--ink)}
+.vpanel .search{margin:0 0 6px}
+.vpanel .search input{font-size:16px;color:var(--ink)}
+.vpanel .msg{color:var(--red-ink);margin:8px 0 0;font-size:14px;min-height:0}
+.cant{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:44px;min-width:44px;padding:0;border:0;background:transparent;color:var(--amber-ink);font:inherit}
+.cant svg{width:14px;height:14px;stroke-width:2.5}
+.cant .cantt{display:inline;margin-left:8px;color:var(--primary);font:600 13px var(--body);text-decoration:underline;white-space:nowrap}
+@media (max-width:600px){.srow:has(> .cant){flex-wrap:wrap;row-gap:0;padding-top:8px;padding-bottom:4px}.srow:has(> .cant) > .stx{flex:1 1 calc(100% - 32px)}.srow > .cant{order:5;margin-left:32px}.srow:has(> .cant) > .takeit{order:6;margin-left:auto}}
+.tick.ex{background:var(--bg);box-shadow:inset 0 0 0 2px var(--muted);color:var(--muted)}
+.lrow .cwhy{display:block;margin-top:2px;font:500 12px var(--body);color:var(--muted)}
+#ccsec{margin:18px 0 0}
+#ccsec .ccshow{width:100%;justify-content:flex-start}
+#ccsec .ccnote{margin:4px 0 8px;color:var(--muted);font-size:13px}
+.binnote{margin:0 0 12px;color:var(--muted);font-size:14px}
+.binrow{display:flex;align-items:center;gap:12px;padding:8px 10px;margin:0 0 8px}
+.binrow img{flex:none;width:72px;height:56px;object-fit:cover;border-radius:4px;background:var(--wait)}
+.binrow .bi{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.binrow .bi b{font:700 16px var(--head);overflow-wrap:anywhere}
+.binrow .bi span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.top .mtype{margin-left:auto;align-self:center}
+#mapleg .apxleg{display:inline-flex;align-items:center;gap:6px;font-style:normal}
+#mapleg .apxleg i{width:14px;height:14px;border-radius:50%;background:rgba(9,103,210,.2);box-shadow:inset 0 0 0 2px #0967D2,0 0 0 1px #fff}
+body.scs-on #selbar{display:none}
+body.scs-on #toast{display:none !important}
+#njAc{position:fixed;z-index:17;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(20,35,52,.18);overflow-y:auto;overscroll-behavior:contain}
+#njAc .acrow{display:flex;flex-direction:column;justify-content:center;width:100%;min-height:44px;padding:6px 12px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:var(--ink);font:600 16px var(--body)}
+#njAc .acrow small{font:500 13px var(--body);color:var(--muted)}
+#njAc .acrow[aria-selected="true"]{background:var(--bg)}
+#njAc .acby{padding:6px 12px;font:500 12px var(--body);color:var(--muted);text-align:right}
+.njpicks{margin:0 0 12px}
+.njpicks b{display:block;font:700 14px var(--body);margin:0 0 2px}
+.pick .njpicks .opt[aria-pressed="true"]{background:var(--bg);box-shadow:inset 3px 0 0 var(--primary)}
 </style>
 </head>
 <body>
@@ -893,7 +971,7 @@ body.chat-docked .toast{bottom:calc(var(--cft,150px) + 10px)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 19 · chat and today · 2026-12-05';
+var PERCH_BUILD = 'perch 20 · handling photos · 2026-12-06';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1071,7 +1149,12 @@ var ICON = {
   tick: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   retry: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
   save: svg('<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>'),
-  plus: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/>')
+  plus: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/>'),
+  bin: svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>'),
+  tag: svg('<path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.4"/>'),
+  edit: svg('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>'),
+  move: svg('<path d="M4 12h14M13 7l5 5-5 5"/>'),
+  dash: svg('<path d="M7.5 12h9"/>')
 };
 
 /* ---- the status bar: one rule for every job --------------------------------------------- */
@@ -1120,7 +1203,7 @@ function soonSay(x){ x = String(x || '').trim(); return 'Coming soon: ' + x.char
 
 /* ---- data --------------------------------------------------------------------------------- */
 async function loadClients(){
-  var g0 = QG;
+  var g0 = QG, bp = binProbe();   /* perch 20 (6): is the bin there? (one light read, alongside) */
   loadStaff().then(function(ch){ if(ch) staffRepaint(); });   /* perch 18: the staff names, read alongside; never waited for */
   var r = await sb.from('projects').select('id,name,address,street,city,state,zip,phone,stage,checklist,updated_at,created_at').order('updated_at', { ascending: false }).limit(1000);
   if(r.error) throw r.error;
@@ -1138,14 +1221,15 @@ async function loadClients(){
     if(!d.error) (d.data || []).forEach(function(x){ if(x.project_id && S.evidence[x.project_id] && isInspTitle(x.title)) S.evidence[x.project_id].inspected = true; });
   }catch(e){}
   try{
-    var c2 = await sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key,stage_mark,storage_path').order('created_at', { ascending: false }).limit(5000);
+    await bp; cantSoon();   /* perch 20 (3): the notes that explain a shot that can't be taken, read alongside */
+    var c2 = await binF(sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key,stage_mark,storage_path')).order('created_at', { ascending: false }).limit(5000);
     var today = new Date().toDateString();
     if(!c2.error) (c2.data || []).forEach(function(x){
       var ev = S.evidence[x.project_id]; if(!ev) return;
       var m = S.meta[x.project_id] || (S.meta[x.project_id] = { n: 0, last: x.created_at, who: whoOf(x), cb: x.created_by, tb: x.taken_by, today: 0, cam: 0, shots: {} });
       m.n++;
       if(!m.cover && x.storage_path) m.cover = x.storage_path;   /* rows come newest first */
-      if(x.shot_key) m.shots[x.shot_key] = 1;
+      if(x.shot_key) m.shots[x.shot_key] = (m.shots[x.shot_key] || 0) + 1;   /* perch 20: how many, so a photo binned or moved takes one off */
       if(x.stage_mark === 'after' || /\.finished/.test(x.shot_key || '')) m.after = true;   /* perch 13: a finished photo, for To OK */
       if(new Date(x.created_at).toDateString() === today){ m.today++;
         /* perch 19 (5): a camera photo today means the crew is on site (rows come newest first: the first is the last) */
@@ -1180,10 +1264,10 @@ async function sign(rows){
   rows.forEach(function(r){ if(r.storage_path && QURL[r.storage_path]) r._thumb = QURL[r.storage_path]; });
   return rows;
 }
-var PCOLS = 'id,project_id,data,storage_path,created_by,created_at,section,caption,taken_at,received_at,lat,lng,place_accuracy_m,heading_deg,taken_by,source,stage_mark,shot_key,original_path';
+var PCOLS = 'id,project_id,data,storage_path,created_by,created_at,section,caption,taken_at,received_at,lat,lng,place_accuracy_m,heading_deg,taken_by,source,stage_mark,shot_key,original_path,original_sha256';
 async function loadPhotos(pid, before){
   var g0 = QG;
-  var q = sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid);
+  var q = binF(sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid));
   if(before) q = q.lte('created_at', before);
   var r = await q.order('created_at', { ascending: false }).limit(before ? PAGE + 5 : PAGE);
   if(r.error) throw r.error;
@@ -1206,20 +1290,22 @@ async function loadPhotos(pid, before){
 /* every photo of this job that answers a shot, whatever page of the album it is on */
 async function loadShots(pid){
   var g0 = QG;
-  var r = await sb.from('project_photos').select(PCOLS).eq('project_id', pid).not('shot_key', 'is', null).order('created_at', { ascending: false }).limit(500);
+  var r = await binF(sb.from('project_photos').select(PCOLS).eq('project_id', pid)).not('shot_key', 'is', null).order('created_at', { ascending: false }).limit(500);
   if(r.error) throw r.error;
   var srows = await sign(r.data || []); if(pid !== S.pid) return;
   S.shotRows = srows; S.sgen = g0;
   var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.shots = {};
-  S.shotRows.forEach(function(x){ m.shots[x.shot_key] = 1; });
+  S.shotRows.forEach(function(x){ m.shots[x.shot_key] = (m.shots[x.shot_key] || 0) + 1; });
 }
 function shotHave(p){ var have = Object.assign({}, (S.meta[p.id] || {}).shots || {});
   qItems(p.id).forEach(function(m){ if(m.shot && !m.gone) have[m.shot] = 1; });   /* perch 15: a shot waiting to send counts */
   return have; }
-function shotCount(p){ if(!shotsOn(p)) return { need: 0, got: 0, off: true }; var need = shotsFor(p), have = shotHave(p); return { need: need.length, got: need.filter(function(x){ return have[x.key]; }).length }; }
+/* perch 20 (3): a shot explained in the team chat ("Can't take ...") counts as done; a photo of it counts as taken */
+function shotCount(p){ if(!shotsOn(p)) return { need: 0, got: 0, off: true }; var need = shotsFor(p), have = shotHave(p), ex = cantOf(p), t = 0, e = 0;
+  need.forEach(function(x){ if(have[x.key]) t++; else if(ex[x.key] != null) e++; }); return { need: need.length, got: t + e, taken: t, expl: e }; }
 async function loadRecents(){
   var g0 = QG;
-  var r = await sb.from('project_photos').select(PCOLS).order('created_at', { ascending: false }).limit(160);
+  var r = await binF(sb.from('project_photos').select(PCOLS)).order('created_at', { ascending: false }).limit(160);
   if(r.error) throw r.error;
   var rows = await sign((r.data || []).filter(function(x){ return S.evidence[x.project_id]; }));
   S.recents = recGroups(rows); S.rgen = g0;   /* perch 18: grouped in one place, so new names can regroup them */
@@ -1249,7 +1335,11 @@ function markWord(){ return (S.view === 'profile' || (S.view === 'gallery' && S.
 /* perch 12: at a computer there is no bottom bar. perch 18: the search is in the side panel and Marking as sits with
    the client's buttons, so nothing is drawn here */
 function deskTop(){ return ''; }
-function closeOver(keepShot){ if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
+var SCX = { scx: 1 };   /* perch 20: only Show a customer's own X and Esc pass this */
+function closeOver(keepShot){ acHide(); var sc = !!document.querySelector('#pick.scs'); if(sc && keepShot !== SCX) return false;   /* perch 20: nothing else closes Show a customer */
+  if(!keepShot || keepShot === SCX) S.shot = null; ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on');
+  if(sc){ scUnguard(); if(SHHOLD) setTimeout(shareHeld, 0); }   /* perch 20: photos got ready while it was open are offered now */
+  return true; }
 /* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
    The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
    (at a computer the Team-only chat). Only the sheet's X and Esc close it. Every other sheet still closes on a tap
@@ -1362,7 +1452,7 @@ function hShow(d){
   /* a past job comes back without its Admin details (those open only from the Past jobs list, perch 13e/13f) */
   if(v === 'pastjob'){ if(d.ppid == null) return go('past'); S.ppid = d.ppid; S.pfrom = d.pfrom || 'past'; S.plist = false; if(d.from) S.from = d.from; return go('pastjob'); }
   if(v === 'soon') return go('soon', d.soon);
-  return go(['list', 'map', 'recents', 'past', 'took', 'home', 'messages'].indexOf(v) !== -1 ? v : 'home');
+  return go(['list', 'map', 'recents', 'past', 'took', 'home', 'messages', 'bin'].indexOf(v) !== -1 ? v : 'home');
 }
 function hUser(st){
   if(HEXP >= 0){ HEXP = -1; clearTimeout(HEXPT); }
@@ -1450,6 +1540,7 @@ function menuRowsHtml(){
     row(ICON.ok, 'To OK', 'data-go="took"', okCount() || null, v === 'took') +
     /* perch 13g: Past jobs is a staff screen (every photo, also those not cleared for customers): under Work */
     row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, v === 'past' || v === 'pastjob') +
+    (BIN.has ? row(ICON.bin, 'Bin', 'data-go="bin"', null, v === 'bin') : '') +   /* perch 20 (6): only once the bin is there */
     (pv() ? '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="Showcase" aria-disabled="true"') : '') +
     '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || '/') + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
       row(ICON.out, 'Sign out', 'data-go="signout"') + '<div class="lab" style="padding-top:8px">' + esc(PERCH_BUILD) + '</div></div>';
@@ -1654,7 +1745,7 @@ async function readAppts(day){
 }
 async function readTodayPhotos(){
   var t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  var r = await withTimeout(sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key').gte('created_at', t0.toISOString()).order('created_at', { ascending: false }).limit(2000));
+  var r = await withTimeout(binF(sb.from('project_photos').select('project_id,created_at,created_by,taken_by,source,shot_key')).gte('created_at', t0.toISOString()).order('created_at', { ascending: false }).limit(2000));
   if(!r || r.error) throw (r && r.error) || new Error('no answer');
   return r.data || [];
 }
@@ -2028,7 +2119,7 @@ async function loadCounts(pid){
   var g0 = QG, ids = inspIds().filter(uuidish), ks = ['before', 'build', 'after', 'insp'];
   var one = async function(k){
     if(k === 'insp' && !ids.length) return 0;
-    var q = sb.from('project_photos').select('id', { count: 'exact', head: true }).eq('project_id', pid);
+    var q = binF(sb.from('project_photos').select('id', { count: 'exact', head: true }).eq('project_id', pid));
     var r = await (k === 'insp' ? q.in('id', ids) : q.eq('stage_mark', k));
     if(r.error) throw r.error;
     return typeof r.count === 'number' ? r.count : null;
@@ -2040,7 +2131,7 @@ async function loadCounts(pid){
 async function loadFilt(pid, k, before){
   var g0 = QG, seq = FSEQ, ids = k === 'insp' ? inspIds().filter(uuidish) : null;
   if(k === 'insp' && !ids.length){ if(!before && pid === S.pid && S.filt === k && seq === FSEQ){ S.fp = []; S.ftotal = 0; S.fc.insp = 0; } return; }
-  var q = sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid);
+  var q = binF(sb.from('project_photos').select(PCOLS, { count: 'exact' }).eq('project_id', pid));
   q = k === 'insp' ? q.in('id', ids) : q.eq('stage_mark', k);
   if(before) q = q.lte('created_at', before);
   var r = await q.order('created_at', { ascending: false }).limit(before ? PAGE + 5 : PAGE);
@@ -2085,7 +2176,7 @@ function galleryHtml(limitDays){
   return html;
 }
 function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '';
-  return '<button class="ph" data-ph="' + esc(ph.id) + '" aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
+  return '<button class="ph' + selCls(ph.id) + '" data-ph="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + selPk() + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
 function mapsUrl(p){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.address || place(p)); }
 function renderProfile(){
   S.view = 'profile';
@@ -2108,8 +2199,8 @@ function renderProfile(){
       '<div class="trio">' + (pv() ? '<button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button>' : '') + '<button id="jobBtn">' + ICON.info + 'Job details</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
     (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.chat + '<b>Team chat</b><small class="staffonly">Staff only</small><span id="chatcount" class="' + chatCls() + '">' + chatNum() + '</span>' + ICON.chev + '</button>') +
     shotBar(p) +
-    '<div class="ghead"><h2>Photos' + (ptot() == null ? '' : ' <span>' + ptot() + '</span>') + '</h2><div class="gbtns">' + (noCam() ? '<button id="upBtn">Upload</button>' : '<button id="libBtn">From phone</button>') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
-    filtChips() + '<div id="gal">' + galleryHtml() + '</div></main>' + tabbar();
+    '<div class="ghead"><h2>Photos' + (ptot() == null ? '' : ' <span>' + ptot() + '</span>') + '</h2><div class="gbtns">' + (S.photos.length ? selBtnHtml() : '') + (noCam() ? '<button id="upBtn">Upload</button>' : '<button id="libBtn">From phone</button>') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
+    filtChips() + '<div id="gal">' + galleryHtml() + '</div>' + ccSecHtml(p) + '</main>' + tabbar();
 }
 /* perch 12: a client at a computer. Name and buttons on top, a strip of facts, then the photos with tabs
    (Photos, By shot). The status bar, the job details and the chat sit in the right-hand column. */
@@ -2133,8 +2224,8 @@ function renderProfileDesk(p){
     (chatDock() ? '' : '<div class="dinfo2" id="dinfo2">' + deskInfoHtml(p) + '</div>') +
     '<div class="facts">' + fact('Photos', S.lerr.photos ? 'Not loaded yet' : S.pbusy ? 'Loading…' : String(ptot())) + (c.need ? fact('Shot list', c.got + ' of ' + c.need + ' done') : '') + fact('Last photo', last ? ago(last) : 'None yet') + fact('Added today', String(today)) + '</div>' +
     '<div class="dtabs" role="tablist" aria-label="Photos">' + tab('day', 'Photos', ptot()) + (c.need || wait.length ? tab('shot', 'By shot', c.got + ' of ' + c.need) : '') + '<span class="sp"></span>' +
-      '<button class="dbtn" id="upBtn">' + ICON.img + 'Upload</button><span class="dhint">or drop photos on this page</span></div>' +
-    (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
+      (S.photos.length ? selBtnHtml('dbtn') : '') + '<button class="dbtn" id="upBtn">' + ICON.img + 'Upload</button><span class="dhint">or drop photos on this page</span></div>' +
+    (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>' + ccSecHtml(p)) + '</main>' + tabbar();
 }
 /* the job's status bar and its details: in the chat column on a wide screen, above the photos on a narrower computer.
    perch 18 (audit 3.5): Job details is the shot list with ticks (deck page 8), not the facts again */
@@ -2150,7 +2241,7 @@ function noListHtml(wait){ return wait.length ? 'The ' + esc(wait.join(' and ').
 /* Job details: the shot list with a tick for each shot taken, "Missing" for the rest, and when the job was added */
 function jobShotsHtml(p){
   var son = shotsOn(p), need = son ? shotsFor(p) : [], wait = son ? tradesWaiting(p) : [], have = shotHave(p), many = {}, last = '', got = 0, html = '';
-  need.forEach(function(x){ many[x.trade] = 1; if(have[x.key]) got++; });
+  var ex = cantOf(p); need.forEach(function(x){ many[x.trade] = 1; if(have[x.key] || ex[x.key] != null) got++; });
   var multi = Object.keys(many).length > 1;
   if(!son) html = '<div class="jnone">' + SHOTS_LATER + '</div>';   /* perch 19 (8) */
   else if(!need.length) html = '<div class="jnone">' + noListHtml(wait) + '</div>';
@@ -2158,8 +2249,8 @@ function jobShotsHtml(p){
     html = '<div class="sdone"><b>Shot list</b><span>' + got + ' of ' + need.length + ' done</span></div>';
     need.forEach(function(x){
       if(multi && x.trade !== last){ html += '<div class="jtrade">' + esc(x.trade) + '</div>'; last = x.trade; }
-      var on = !!have[x.key];
-      html += '<div class="lrow jrow">' + tickHtml(on) + '<span class="stx">' + esc(x.label) + '</span>' + (on ? '' : '<span class="miss">Missing</span>') + '</div>'; });
+      var on = !!have[x.key], why = on ? null : ex[x.key] != null ? ex[x.key] : null;
+      html += '<div class="lrow jrow">' + (why != null ? cantTick() : tickHtml(on)) + '<span class="stx">' + esc(x.label) + (why != null ? '<small class="cwhy">Can’t take: ' + esc(why) + '</small>' : '') + '</span>' + (on || why != null ? '' : '<span class="miss">Missing</span>') + '</div>'; });
     if(wait.length) html += '<div class="jnone">' + noListHtml(wait) + '</div>';
   }
   var dl = [p.created_at ? 'Added ' + agoDay(p.created_at) : '', p.updated_at ? 'last change ' + agoDay(p.updated_at) : ''].filter(Boolean).join(' · ');
@@ -2177,14 +2268,15 @@ function byShotHtml(p){
   if(!need.length) return '<div class="empty">' + noListHtml(wait) + '</div>';
   var by = {}; shotAll().forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
   var have = shotHave(p), many = {}, last = '', got = 0, cam = !noCam(), html = '';
-  need.forEach(function(x){ many[x.trade] = 1; if((by[x.key] || []).length || have[x.key]) got++; });
-  html = '<div class="sdone"><b>' + got + ' of ' + need.length + ' done</b><span>' + (got < need.length ? (need.length - got) + ' missing' : 'Every shot taken') + '</span></div>';
+  var ex = cantOf(p), expl = 0;
+  need.forEach(function(x){ many[x.trade] = 1; if((by[x.key] || []).length || have[x.key]) got++; else if(ex[x.key] != null){ got++; expl++; } });
+  html = '<div class="sdone"><b>' + got + ' of ' + need.length + ' done</b><span>' + (got < need.length ? (need.length - got) + ' missing' : expl ? 'None missing' : 'Every shot taken') + (expl ? ' · ' + expl + ' can’t be taken' : '') + '</span></div>';
   need.forEach(function(x){
     if(Object.keys(many).length > 1 && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
-    var rows = by[x.key] || [], on = rows.length > 0 || !!have[x.key];
-    html += '<div class="lrow srow">' + tickHtml(on) + '<span class="stx"><span class="sname">' + esc(x.label) + '</span>' + (rows.length ? '<span class="sn"> · ' + rows.length + '</span>' : '') + '</span>' +
+    var rows = by[x.key] || [], on = rows.length > 0 || !!have[x.key], why = on ? null : ex[x.key] != null ? ex[x.key] : null;
+    html += '<div class="lrow srow">' + (why != null ? cantTick() : tickHtml(on)) + '<span class="stx"><span class="sname">' + esc(x.label) + '</span>' + (rows.length ? '<span class="sn"> · ' + rows.length + '</span>' : '') + (why != null ? '<small class="cwhy">Can’t take: ' + esc(why) + '</small>' : '') + '</span>' +
       (rows.length ? '<span class="sth">' + rows.slice(0, cam ? 2 : 4).map(tile).join('') + '</span>' : '') +
-      (on ? '' : '<span class="miss">Missing</span><button class="takeit" data-shot="' + esc(x.key) + '" aria-label="' + (cam ? 'Take: ' : 'Upload: ') + esc(x.label) + '">' + (cam ? ICON.cam + 'Take' : ICON.img + 'Upload') + '</button>') + '</div>';
+      (on ? '' : (why != null ? '' : cantBtn(x)) + '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="' + (cam ? 'Take: ' : 'Upload: ') + esc(x.label) + '">' + (cam ? ICON.cam + 'Take' : ICON.img + 'Upload') + '</button>') + '</div>';
   });
   if(wait.length) html += '<div class="empty">' + noListHtml(wait) + '</div>';
   return html;
@@ -2197,8 +2289,8 @@ function renderGallery(){
   app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back to ' + esc(p.name || 'client') + '">' + ICON.back + '</button><h1>Photos</h1></div>' +
     '<span class="addr" style="min-height:24px">' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</span>' +
     '<div class="gbar"><div class="seg" role="group" aria-label="Group photos"><button data-gmode="day" aria-pressed="' + (S.gmode === 'day') + '">By day</button><button data-gmode="shot" aria-pressed="' + (S.gmode === 'shot') + '">By shot</button></div>' +
-    '<span class="count" style="color:var(--muted);font-weight:600;font-size:14px">' + galCount() + '</span></div>' +
-    (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
+    '<span class="gright"><span class="count" style="color:var(--muted);font-weight:600;font-size:14px">' + galCount() + '</span>' + (S.photos.length ? selBtnHtml() : '') + '</span></div>' +
+    (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>' + ccSecHtml(p)) + '</main>' + tabbar();
 }
 function renderRecents(){
   S.view = 'recents'; markSeen();   /* perch 18: the Photos row's dot goes */
@@ -2207,8 +2299,8 @@ function renderRecents(){
   var body = !rec || !rec.length ? (tail || '<div class="empty">No photos yet.</div>') :
     rec.map(function(g){ var p = byId[g.pid] || {};
       return '<section class="card rec"><button type="button" class="l1" data-pid="' + esc(g.pid) + '"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><span class="l1t"><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</small></span><time>' + esc(agoShort(g.at)) + '</time>' + ICON.chev + '</button>' +
-        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
-  app.innerHTML = '<main class="wrap"><div class="top"><h1>Recents</h1></div><div id="rec">' + body + '</div></main>' + tabbar();
+        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph' + selCls(ph.id) + '" data-rec="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + selPk() + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
+  app.innerHTML = '<main class="wrap"><div class="top"><h1>Recents</h1>' + (rec && rec.length ? selBtnHtml() : '') + '</div><div id="rec">' + body + '</div></main>' + tabbar();
 }
 function renderSoon(){
   S.view = 'soon';
@@ -2233,18 +2325,19 @@ function renderViewer(id, focusId){
   if(String(id).indexOf('q:') === 0) return qViewer(String(id).slice(2));   /* perch 15: a photo waiting to send */
   if(!VSET) VSET = { kind: 'job' };
   if(VSET.kind === 'past') return vPast(id, focusId);   /* perch 17: a past job's photos */
+  if(VSET.kind === 'cc') return vCC(id, focusId);   /* perch 20 (4): a CompanyCam photo, read-only */
   var fx = function(x){ return String(x.id) === String(id); }, ph = (VSET.rows ? VSET.rows.find(fx) : null) || (S.filt !== 'all' && S.fp ? S.fp.find(fx) : null) || S.photos.find(fx) || S.shotRows.find(fx); if(!ph) return;
   var shotLabel = ''; if(ph.shot_key){ var cl = S.clients.find(function(x){ return x.id === (ph.project_id || S.pid); }); (shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0] || {}).label && (shotLabel = shotsFor(cl).filter(function(x){ return x.key === ph.shot_key; })[0].label); }
   var el = document.createElement('section'); el.className = 'sheet'; el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo');
   var lib = ph.source === 'library', when = ph.taken_at || ph.created_at;
-  el.dataset.ph = String(ph.id);
+  el.dataset.ph = String(ph.id); VCUR = ph;   /* perch 20 (2): the photo the menu fixes */
   if(isDesk()) return viewerDesk(el, ph, shotLabel, lib, focusId);
   var lines = lib
     ? '<b>Added from phone · not stamped</b>Reached Cardinal ' + esc(fmtTime(ph.received_at || ph.created_at))
     : '<b>' + (ph.taken_at ? ICON.lock : '') + esc(new Date(when).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</b>' +
       (ph.lat != null ? esc(Math.abs(Number(ph.lat)).toFixed(4) + (ph.lat >= 0 ? ' N, ' : ' S, ') + Math.abs(Number(ph.lng)).toFixed(4) + (ph.lng >= 0 ? ' E' : ' W')) + (ph.place_accuracy_m ? ' · within ' + Math.round(ph.place_accuracy_m) + ' m' : '') + '<br>' : '') +
       (ph.received_at ? 'received ' + esc(new Date(ph.received_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + ' · ' : '') + '<span class="vwho">' + esc(whoOf(ph)) + '</span>';
-  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + vHead(ph, shotLabel) + '<span style="width:44px"></span></div>' +
+  el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + vHead(ph, shotLabel) + vMoreHtml(ph) + '</div>' +
     '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"></div><div class="vfoot"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div>' +
     '<div class="cap">' + esc(ph.caption || shotLabel || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>' +
     '<div class="vacts"><button class="vact" id="vShare">' + ICON.share + 'Share clean</button><button class="vact" id="vChat">' + ICON.chat + 'Chat</button>' + (pv() ? '<button class="vact soon" data-soon="Adding to a report" aria-disabled="true">' + ICON.doc + 'Report</button>' +
@@ -2333,8 +2426,9 @@ function vOpenPast(t){
   renderViewer('pj:' + t.getAttribute('data-pjph'));
 }
 document.addEventListener('click', function(e){
-  var t = e.target && e.target.closest ? e.target.closest('[data-rec],[data-pjph]') : null; if(!t || !S.user) return;
+  var t = e.target && e.target.closest ? e.target.closest('[data-rec],[data-pjph],[data-ccph]') : null; if(!t || !S.user) return;
   if(t.hasAttribute('data-rec')) return vOpenRec(t);
+  if(t.hasAttribute('data-ccph')) return vOpenCC(t);   /* perch 20 (4) */
   vOpenPast(t);
 });
 /* Chat about a photo of another client (from Recents): that client opens first */
@@ -2450,7 +2544,8 @@ function viewerMove(d){
 }
 function closeViewer(){
   var v = document.getElementById('viewer'); if(!v) return;
-  var id = v.dataset.ph, vs = VSET; v.remove(); VSET = null;
+  var id = v.dataset.ph, vs = VSET; v.remove(); VSET = null; VCUR = null;
+  if(FIXDIRTY){ FIXDIRTY = false; fixRepaint(); }   /* perch 20 (2, 6): a photo fixed, moved or binned: the page behind shows it */
   var t = id && document.querySelector('#gal [data-ph="' + String(id).replace(/["\\]/g, '') + '"]'); if(t) try{ t.focus(); }catch(e){}
   if(!t && vs && vs.from && document.body.contains(vs.from)) try{ vs.from.focus(); }catch(e){}
 }
@@ -2467,7 +2562,7 @@ function viewerDesk(el, ph, shotLabel, lib, focusId){
     : ph.taken_at ? '<p class="vproof">' + ICON.lock + 'Proof-stamped when it was taken</p>'
     : '<p class="vproof old">' + ICON.info + 'Taken in the Cardinal app, before proof stamps</p>';
   el.className = 'sheet dview';
-  el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button><span class="vcount" id="vCount"><b>' + (i !== -1 ? (i + 1) + ' of ' + n : esc(shotLabel || 'Photo')) + '</b>' + (i !== -1 ? vLab(ph, shotLabel) : '') + '</span><span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span></div>' +
+  el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button><span class="vcount" id="vCount"><b>' + (i !== -1 ? (i + 1) + ' of ' + n : esc(shotLabel || 'Photo')) + '</b>' + (i !== -1 ? vLab(ph, shotLabel) : '') + '</span><span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span>' + (fixOk(ph) ? vMoreHtml(ph) : '') + '</div>' +
     '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '">' +
       '<button class="vnav prev" id="vPrev" aria-label="Previous photo"' + (i > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>' +
       '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i !== -1 && (i < list.length - 1 || vHasMore()) ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
@@ -2492,14 +2587,7 @@ function viewerDesk(el, ph, shotLabel, lib, focusId){
   var f = focusId && document.getElementById(focusId); (f && !f.disabled ? f : document.getElementById('vClose')).focus();
   vDone(el);
 }
-async function shareClean(ph, dl){
-  try{
-    var blob = await (await fetch(ph._src)).blob();
-    var file = new File([blob], 'cardinal-photo.jpg', { type: blob.type || 'image/jpeg' });
-    if(!dl && navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file] }); return; }
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cardinal-photo.jpg'; a.click(); toast('Saved to this device, with no location in the file.');
-  }catch(e){ if(!e || e.name !== 'AbortError') toast('Could not share this photo.'); }
-}
+function shareClean(ph, dl){ return shareMany([ph], 'clean', dl); }
 
 /* ---- the camera: keep the original, stamp it, make the copies the album already reads ------- */
 function scale(file, max, q){
@@ -3185,7 +3273,7 @@ function netDown(em){ return navigator.onLine === false || /failed to fetch|netw
 function netSoft(em){ em = String(em || ''); return netDown(em) || em === 'timeout' || /retryable|gateway|unavailable|\b50[234]\b/i.test(em); }
 function hasLast(){ try{ return !!localStorage.getItem(lastKey()); }catch(e){ return false; } }
 /* the lists kept for offline use go when no one is signed in on this phone any more (the session ended elsewhere) */
-function forgetLast(){ try{ Object.keys(localStorage).filter(function(k){ return k.indexOf('perch.last.') === 0; }).forEach(function(k){ localStorage.removeItem(k); }); }catch(e){} }
+function forgetLast(){ pgeoSweep(true); try{ Object.keys(localStorage).filter(function(k){ return k.indexOf('perch.last.') === 0; }).forEach(function(k){ localStorage.removeItem(k); }); }catch(e){} }
 /* supabase-js keeps the session when a refresh fails for want of a signal (getSession then answers with no session and
    a retryable error): Perch stays signed in on the one it kept */
 var SKEPT = false;   /* the sign-in came from the one kept on the phone (it could not be checked) */
@@ -3302,14 +3390,14 @@ function njList(sh, popped){
 function njLast(){ try{ var v = localStorage.getItem('perch.lsrc') || ''; return NJSRC.indexOf(v) !== -1 ? v : ''; }catch(e){ return ''; } }
 function njShow(sh, only){
   if(NJ) NJ.seq++;
-  NJ = { only: !!only, seq: 0, fix: null, at: null, fill: '', parts: null, src: njLast(), seen: '', t: null, busy: false };
+  NJ = { only: !!only, seq: 0, fix: null, at: null, fill: '', parts: null, src: njLast(), seen: '', t: null, busy: false, tok: null, picks: [] };
   var cam = !noCam(), chip = function(attr, v, on){ return '<button type="button" class="chip" ' + attr + '="' + esc(v) + '" aria-pressed="' + on + '">' + esc(v) + '</button>'; };
   sh.setAttribute('aria-label', 'New job');
   sh.innerHTML = '<div class="njhead"><button type="button" class="iconbtn" id="njBack" aria-label="' + (only ? 'Close' : 'Back to the clients') + '">' + (only ? ICON.x : ICON.back) + '</button><h3>' + (cam ? 'New job here' : 'New job') + '</h3></div>' +
     '<p>It goes into the Cardinal app as a Lead.</p>' +
-    '<label class="field">Address<input id="njAddr" type="text" autocomplete="street-address" placeholder="Street, city, state zip" enterkeyhint="next"></label>' +
+    '<label class="field">Address<input id="njAddr" type="text" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="njAc" placeholder="Street, city, state zip" enterkeyhint="next"></label>' +
     '<div class="njwhere"><span id="njWhere" aria-live="polite"></span><button type="button" class="dbtn" id="njLoc">' + ICON.pin + 'Use my location</button></div>' +
-    '<div id="njDup"></div>' +
+    '<div id="njPicks"></div><div id="njDup"></div>' +
     '<label class="field">Name<span class="njopt">optional</span><input id="njName" type="text" autocomplete="off" placeholder="Add later" enterkeyhint="next"></label>' +
     '<label class="field">Phone<span class="njopt">optional</span><input id="njPhone" type="tel" inputmode="tel" autocomplete="off" enterkeyhint="done"></label>' +
     '<fieldset class="njset"><legend>Where did this lead come from?</legend><div class="njchips" id="njSrc">' + NJSRC.map(function(s){ return chip('data-src', s, NJ.src === s); }).join('') + '</div></fieldset>' +
@@ -3321,6 +3409,7 @@ function njShow(sh, only){
   /* on a phone the keyboard stays down (the address fills itself in); at a computer the typing starts in the address */
   var f = document.getElementById(cam ? 'njBack' : 'njAddr'); if(f) f.focus();
   njLocate(false);
+  gLoad().catch(function(){});   /* perch 20 (5): Google starts loading as the form opens, for the suggestions */
   hSync();   /* perch 17: opened from the chooser, the form is one more layer, so Back returns to the chooser */
 }
 function njSay(t, bad){ var w = document.getElementById('njWhere'); if(w){ w.textContent = t || ''; w.classList.toggle('bad', !!(t && bad)); } }
@@ -3342,10 +3431,9 @@ function njLocate(force){
         revGeo(pt.lat, pt.lon).then(function(r){
           if(!NJ || seq !== NJ.seq) return;
           var a = document.getElementById('njAddr'); if(!a) return;
-          if(!r){ njSay(a.value.trim() ? '' : navigator.onLine === false ? 'No signal to look up the address. Type it.' : 'Couldn’t find the address here. Type it.'); return; }
-          if(force || !a.value.trim() || njNorm(a.value) === NJ.fill) a.value = r.line;
-          NJ.fill = r.line; NJ.parts = r.parts; NJ.at = pt;
-          njSay(njNorm(a.value) === r.line ? 'Address from where you are.' : ''); njDupPaint();
+          if(!r || !r.length){ njPicksPaint([]); njSay(a.value.trim() ? '' : navigator.onLine === false ? 'No signal to look up the address. Type it.' : 'Couldn’t find the address here. Type it.'); return; }
+          /* perch 20 (5): the nearest addresses to pick from, nothing filled in by itself; the phone's fix stays the pin */
+          njPicksPaint(r); njSay(njIsFill(a.value) ? 'Address from where you are.' : a.value.trim() ? '' : 'Pick the address you are at, or type it.'); njDupPaint();
         });
       }, function(){ if(NJ && seq === NJ.seq) njSay('Location is off. Type the address.'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: force ? 0 : 30000 });
     }catch(e){ njSay(''); }
@@ -3360,7 +3448,7 @@ function njLocate(force){
    US, ", USA" dropped, split the way the Cardinal app splits a Google address (crAddrParts: the number and the route's
    long name, the town, the state's short name, the zip). Any failure gives null and the field stays as it is. The form
    is a person's press, so a key that could not be read a moment ago is asked for again (mapKey's fresh) */
-async function revGeo(lat, lon){
+async function revGeo(lat, lon){   /* perch 20: up to three street addresses, nearest first */
   try{
     var key = await mapKey(true); if(!key) return null;
     var r = await withTimeout(fetch('https://maps.googleapis.com/maps/api/geocode/json?latlng=' + (+lat).toFixed(6) + ',' + (+lon).toFixed(6) + '&key=' + encodeURIComponent(key)), 8000);
@@ -3368,11 +3456,13 @@ async function revGeo(lat, lon){
     var j = await withTimeout(r.json(), 8000);
     if(!j || j.status !== 'OK' || !Array.isArray(j.results)) return null;
     var us = j.results.filter(function(x){ return (x.address_components || []).some(function(c){ return (c.types || []).indexOf('country') !== -1 && c.short_name === 'US'; }); });
-    var best = us.filter(function(x){ return (x.types || []).some(function(t){ return t === 'street_address' || t === 'premise' || t === 'subpremise'; }); })[0] || us[0];
-    if(!best) return null;
-    var line = njNorm(best.formatted_address); if(!line) return null;
-    var cs = best.address_components || [], g = function(t, sh){ var c = cs.filter(function(x){ return (x.types || []).indexOf(t) !== -1; })[0]; return c ? String(sh ? c.short_name : c.long_name) : ''; };
-    return { line: line, parts: { street: [g('street_number'), g('route')].filter(Boolean).join(' '), city: g('locality') || g('sublocality') || g('postal_town'), state: g('administrative_area_level_1', true), zip: g('postal_code') } };
+    var st = us.filter(function(x){ return (x.types || []).some(function(t){ return t === 'street_address' || t === 'premise' || t === 'subpremise'; }); });
+    if(!st.length && us[0]) st = [us[0]];
+    var d = function(x){ var l = x.geometry && x.geometry.location; return l && geoOk(l.lat, l.lng) ? distMi({ lat: lat, lon: lon }, { lat: +l.lat, lon: +l.lng }) : 99; }, seen = {}, out = [];
+    st.map(function(x, i){ return { x: x, d: d(x), i: i }; }).sort(function(a, b){ return a.d - b.d || a.i - b.i; }).forEach(function(o){
+      var line = njNorm(o.x.formatted_address); if(!line || seen[line] || out.length >= 3) return; seen[line] = 1;
+      out.push({ line: line, parts: njParts(o.x.address_components) }); });
+    return out.length ? out : null;
   }catch(e){ return null; }
 }
 /* a typed "street, city, ST zip" (a comma or a space before the state) */
@@ -3415,16 +3505,17 @@ function njDupPaint(){
     box.innerHTML = d.length ? '<div class="njdup" role="status"><b>Already a client here?</b>' + d.map(function(p){ return '<div class="njdrow"><span>' + esc(p.name || 'No name') + ' · ' + esc(street(p) || place(p) || 'No address yet') + '</span><button type="button" class="dbtn" data-dup="' + esc(p.id) + '">Use this one</button></div>'; }).join('') + '<small>Or start a new job below.</small></div>' : ''; }
   return d;
 }
-function njInput(e){ if(!NJ || !e.target || e.target.id !== 'njAddr') return; njErr('');
+function njInput(e){ if(!NJ || !e.target || e.target.id !== 'njAddr') return; njErr(''); acInput(e.target);   /* perch 20 (5) */
   /* the line under the address says where it came from only while it is still the one found there */
   var w = document.getElementById('njWhere'); if(w && /^Address from where you are|^Type the address/.test(w.textContent)) njSay(njIsFill(e.target.value) ? 'Address from where you are.' : '');
   clearTimeout(NJ.t); NJ.t = setTimeout(njDupPaint, 250); }
 function njClick(e){
-  var t = e.target.closest('#njOpen,#njBack,#njLoc,#njGo,#njMake,[data-src],[data-trade],[data-dup]'), sh = document.getElementById('pick'); if(!t || !sh) return;
+  var t = e.target.closest('#njOpen,#njBack,#njLoc,#njGo,#njMake,[data-src],[data-trade],[data-dup],[data-njpick]'), sh = document.getElementById('pick'); if(!t || !sh) return;
   if(t.id === 'njOpen') return njShow(sh, false);
   if(!NJ) return;
   if(t.id === 'njBack'){ if(NJ.only){ NJ.seq++; NJ = null; return closeOver(); } return njList(sh); }
   if(t.id === 'njLoc') return njLocate(true);
+  if(t.hasAttribute('data-njpick')) return njPick(+t.getAttribute('data-njpick'));   /* perch 20 (5) */
   if(t.hasAttribute('data-src')){ NJ.src = t.getAttribute('data-src'); [].forEach.call(sh.querySelectorAll('[data-src]'), function(b){ b.setAttribute('aria-pressed', String(b === t)); }); njErr(''); return; }
   if(t.hasAttribute('data-trade')){ t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')); return; }
   if(t.hasAttribute('data-dup')){ var id = t.getAttribute('data-dup'); S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list'; NJ.seq++; NJ = null; closeOver(); njGuard(e); openClient(id); if(!noCam()) camOpen(); return; }
@@ -3619,7 +3710,7 @@ async function openClient(pid, thenCamera, filt){
   noteOpened(pid);   /* perch 18: for Jump back in */
   if(QPICK && QPICK.pid !== pid) QPICK = null;   /* a camera or the phone's photos opened for another client earlier, and closed */
   S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = []; S.pgen = null; S.fgen = null; S.fcg = {}; S.sgen = null;
-  S.chat = []; S.chatErr = ''; S.chatPhoto = null; CHATOPEN = ''; chatRetryStop();
+  S.chat = []; S.chatErr = ''; S.chatPhoto = null; CHATOPEN = ''; chatRetryStop(); ccReset();
   S.fc = {}; S.fp = null; S.ftotal = 0; delete S.lerr.photos; delete S.lerr.filt; delete S.lerr.chat;
   if(!noCam()) setTimeout(geoWarm, 0);   /* perch 15: the place starts loading as the client page opens */
   var seq = ++OPENSEQ, nav = NAVSEQ, first = true, mine = function(){ return seq === OPENSEQ && pid === S.pid; };
@@ -3662,6 +3753,7 @@ async function go(where, what){
   else if(where === 'shots'){ S.gmode = 'shot'; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
   else if(where === 'soon'){ S.soon = what || 'Map'; renderSoon(); }
   else if(where === 'messages'){ S.pid = null; renderMessages(); window.scrollTo(0, 0); }   /* perch 19 (4) */
+  else if(where === 'bin'){ S.pid = null; BINROWS = null; renderBin(); window.scrollTo(0, 0); }   /* perch 20 (6) */
   else if(where === 'recents'){ if(S.recents == null && !RECP) delete S.lerr.recents; renderRecents(); window.scrollTo(0, 0); recentsSoon(true); }
   else if(where === 'past'){ if(!S.past) S.pastErr = ''; renderPast(); window.scrollTo(0, 0); }
   else if(where === 'pastjob'){ renderPastJob(); window.scrollTo(0, 0); }
@@ -3681,7 +3773,7 @@ async function go(where, what){
     /* perch 17, after the review: the clients, their photos, Recents and the chat go too (a client page still opening
        stops), and the person's screens leave the history, so Back never draws them again with nobody signed in */
     OPENSEQ++; NAVSEQ++; LSEQ.recents = (LSEQ.recents || 0) + 1; RECP = null; VSET = null;
-    S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {}; S.pv = false; chatReset(); TDAY = { day: '', at: 0, p: null }; S.apptsDay = ''; delete S.lerr.appts;   /* perch 19 */
+    S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {}; S.pv = false; chatReset(); selEnd(); ccReset(); BINROWS = null; SHHOLD = null; pgeoSweep(true); TDAY = { day: '', at: 0, p: null }; S.apptsDay = ''; delete S.lerr.appts;   /* perch 19 */
     renderSignIn(); qPaint(); hOut(); }
 }
 function nearby(){
@@ -3691,47 +3783,86 @@ function nearby(){
     if(!S.clients.some(function(p){ return milesTo(p) != null; })) toast('No client has a map location saved yet, so the order did not change.'); },
     function(){ toast('The phone did not share its location, so Nearby cannot sort.'); }, { timeout: 8000, maximumAge: 60000 });
 }
-/* perch 11: the Map. */
-S.mapShow = 'active'; S.mapPick = null;
-var PMAP = null, PMARK = {}, MAPSEQ = 0, GKEY = null, GKEYT = 0;
-function loadLeaflet(){
-  return new Promise(function(res, rej){
-    if(window.L) return res();
-    var c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
-    var sc = document.createElement('script'); sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    sc.onload = function(){ if(window.L) res(); else rej(new Error('no map')); }; sc.onerror = function(){ rej(new Error('no map')); };
-    document.head.appendChild(sc);
+/* perch 11: the Map. perch 20 (Theo, 6 Dec): Google's map in place of the open one. It loads (with the key /api/config
+   gives) only when the Map or an address box is first used, and once; Google's logo stays; Map | Satellite (with the
+   names over it); plain pins, no clustering. Every pin as before: the clients in their stage colours, the finished
+   roofs, the blue "you are here" dot, a tap on a pin's 44px circle shows its card */
+S.mapShow = 'active'; S.mapPick = null; S.mapType = 'map'; try{ if(localStorage.getItem('perch.maptype') === 'sat') S.mapType = 'sat'; }catch(_m){}
+var PMAP = null, PMARK = {}, MAPSEQ = 0, GKEY = null, GKEYT = 0, GKEYP = null, GDIV = null, GPINS = [], GDRAW = 0, GLOADP = null, GGAP = 0;
+function gReady(){ var g = window.google; return !!(g && g.maps && typeof g.maps.Map === 'function' && typeof g.maps.Marker === 'function'); }
+function gLoad(){
+  if(gReady()) return Promise.resolve(window.google.maps);
+  if(GLOADP) return GLOADP;
+  var p = GLOADP = new Promise(function(res, rej){
+    mapKey(true).then(function(key){
+      if(!key) return rej(new Error('no key'));
+      if(gReady()) return res(window.google.maps);
+      var done = false, t = null;
+      var fin = function(err){ if(done) return; done = true; clearTimeout(t);
+        if(err) return rej(err);
+        var g = window.google && window.google.maps, libs = g && typeof g.importLibrary === 'function' ? Promise.all(['maps', 'marker', 'places'].map(function(n){ return g.importLibrary(n).catch(function(){}); })) : Promise.resolve();
+        libs.then(function(){ if(gReady()) res(window.google.maps); else rej(new Error('no map')); }); };
+      t = setTimeout(function(){ fin(new Error('slow')); }, 15000);
+      window.__perchG = function(){ fin(null); };
+      window.gm_authFailure = function(){ fin(new Error('refused')); var nn = document.getElementById('mapnote'); if(nn && S.view === 'map') nn.innerHTML = failHtml('map', 'Google refused the map. Tell the office.', 'span'); };
+      var sc = document.createElement('script'); sc.async = true; sc.id = 'gmapsjs';
+      sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&libraries=places&loading=async&callback=__perchG';
+      sc.onerror = function(){ fin(new Error('no map')); };
+      sc.onload = function(){ if(!(window.google && window.google.maps)) fin(new Error('no map')); };
+      document.head.appendChild(sc);
+    }, rej);
   });
+  p.catch(function(){ if(GLOADP !== p) return; GLOADP = null; var old = document.getElementById('gmapsjs'); if(old && !gReady()) old.remove(); });
+  return p;
 }
 function geoAddr(p){ return String(p.address || '').trim(); }
 function geoOk(la, lo){ return la != null && lo != null && la !== '' && lo !== '' && !isNaN(+la) && !isNaN(+lo) && Math.abs(+la) <= 90 && Math.abs(+lo) <= 180; }
+/* Google's point for an address is kept on this device only ("pgeo:" and the address: lat, lng, place_id and when),
+   for 30 days at most: an older one counts as missing, is looked up again and goes. It is never written to the
+   database, and the Cardinal app's own "geo:" points are never read */
+var PGEO_MS = 30 * 864e5;
+function nowMs(){ var t = +window.PERCH_NOW; return t > 0 ? t : Date.now(); }
+function pgeoGet(a){
+  a = njNorm(a); if(!a) return null;
+  var k = 'pgeo:' + a, x = null; try{ x = JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ x = null; }
+  if(!x) return null;
+  if(!geoOk(x.lat, x.lng) || !(+x.at > 0) || nowMs() - +x.at > PGEO_MS){ try{ localStorage.removeItem(k); }catch(e){} return null; }
+  return { lat: +x.lat, lon: +x.lng, place_id: String(x.place_id || '') };
+}
+function pgeoSet(a, lat, lng, pid){ a = njNorm(a); if(!a || !geoOk(lat, lng)) return; try{ localStorage.setItem('pgeo:' + a, JSON.stringify({ lat: +lat, lng: +lng, place_id: String(pid || ''), at: nowMs() })); }catch(e){} }
 function geoCached(p){
-  var g = ck(p).geo; if(g && geoOk(g.lat, g.lon)) return { lat: +g.lat, lon: +g.lon };
-  var a = geoAddr(p); if(!a) return null;
-  try{ var h = JSON.parse(localStorage.getItem('geo:' + a) || 'null'); if(h && geoOk(h.lat, h.lon)) return { lat: +h.lat, lon: +h.lon }; }catch(e){}
-  return null;
+  var g = ck(p).geo; if(g && geoOk(g.lat, g.lon)) return { lat: +g.lat, lon: +g.lon };   /* the phone's own fix, saved with the job */
+  var x = pgeoGet(geoAddr(p)); return x ? { lat: x.lat, lon: x.lon } : null;
 }
 async function mapKey(fresh){
   if(GKEY != null) return GKEY;
   /* perch 16: a key that could not be read is not kept (GKEY stays null); the Map's lookups wait GKEYT out, a press
-     of the new job form (fresh) asks again at once. Only a 200 answer without a key means there is none */
+     of the new job form (fresh) asks again at once. Only a 200 answer without a key means there is none.
+     perch 20: asked once at a time (the map, the address box and the lookup share one answer) */
   if(!fresh && Date.now() < GKEYT) return '';
-  try{ var r = await withTimeout(fetch('/api/config')); if(!r || !r.ok) throw new Error('config ' + (r && r.status)); var j = await withTimeout(r.json()); GKEY = (j && j.googleMapsKey) || ''; }catch(e){ GKEY = null; GKEYT = Date.now() + (navigator.onLine === false ? 0 : 30000); return ''; }
-  return GKEY;
+  if(GKEYP) return GKEYP;
+  var p = GKEYP = (async function(){
+    try{ var r = await withTimeout(fetch('/api/config')); if(!r || !r.ok) throw new Error('config ' + (r && r.status)); var j = await withTimeout(r.json()); GKEY = (j && j.googleMapsKey) || ''; }catch(e){ GKEY = null; GKEYT = Date.now() + (navigator.onLine === false ? 0 : 30000); return ''; }
+    return GKEY;
+  })();
+  p.then(function(){ if(GKEYP === p) GKEYP = null; });
+  return p;
 }
-async function geoFind(p){
-  var a = geoAddr(p); if(!a) return null;
+/* Google's point for an address: a few a second at most, kept on this device (above) */
+async function geoLook(a){
+  a = njNorm(a); if(!a) return null;
   var key = await mapKey(); if(!key) return null;
+  var t0 = Date.now(), at = Math.max(t0, GGAP); GGAP = at + 350; if(at > t0) await sleep(at - t0);
   try{
     var r = await fetch('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(a) + '&components=country:US&key=' + encodeURIComponent(key));
     if(!r.ok) return null;
-    var j = await r.json(), loc = j && j.status === 'OK' && j.results && j.results[0] && j.results[0].geometry && j.results[0].geometry.location;
+    var j = await r.json(), x = j && j.status === 'OK' && j.results && j.results[0], loc = x && x.geometry && x.geometry.location;
     if(!loc || !geoOk(loc.lat, loc.lng)) return null;
-    var pt = { lat: +loc.lat, lon: +loc.lng };
-    try{ localStorage.setItem('geo:' + a, JSON.stringify(pt)); }catch(e){}
-    return pt;
+    pgeoSet(a, loc.lat, loc.lng, x.place_id);
+    return { lat: +loc.lat, lon: +loc.lng };
   }catch(e){ return null; }
 }
+async function geoFind(p){ return geoLook(geoAddr(p)); }
 function mapClients(){
   return S.clients.filter(function(p){
     var off = offWord(p), i = stepOf(p, S.evidence[p.id]);
@@ -3754,13 +3885,15 @@ function mapCard(){
   el.innerHTML = '<div class="card mapcard"><i style="background:' + stageDot(stepOf(p, S.evidence[p.id])) + '" aria-hidden="true"></i><div class="mi"><b>' + esc(p.name || 'No name') + '</b><span>' + esc([place(p), stepName(p)].filter(Boolean).join(' · ')) + '</span></div>' +
     (noCam() ? '' : '<button data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button>') + '<button class="go" data-pid="' + esc(p.id) + '">Open</button></div>';
 }
+function mapTypeHtml(){ var b = function(k, l){ return '<button type="button" data-mtype="' + k + '" aria-pressed="' + (S.mapType === k) + '">' + l + '</button>'; };
+  return '<div class="seg mtype" role="group" aria-label="Map or satellite">' + b('map', 'Map') + b('sat', 'Satellite') + '</div>'; }
 function renderMap(){
   S.view = 'map'; var seq = ++MAPSEQ;
-  if(PMAP){ try{ PMAP.remove(); }catch(e){} PMAP = null; } PMARK = {}; PSEL = null;
+  gClear(); PMARK = {};
   var chip = function(k, label){ return '<button class="chip" data-mshow="' + k + '" aria-pressed="' + (S.mapShow === k) + '">' + label + '</button>'; };
   var done = S.mapShow === 'done';   /* perch 13: finished roofs, coloured by their roof */
   var leg = done ? mapLegHtml() : STEPS.map(function(n, i){ return '<span><i style="background:' + stageDot(i) + '"></i>' + n + '</span>'; }).join('');
-  app.innerHTML = '<main class="wrap"><div class="top"><h1>Map</h1><span class="count" id="mapcount"></span></div>' +
+  app.innerHTML = '<main class="wrap"><div class="top"><h1>Map</h1><span class="count" id="mapcount"></span>' + mapTypeHtml() + '</div>' +
     '<div class="chips">' + chip('active', 'Active jobs') + chip('sched', 'Scheduled and in progress') + chip('all', 'Everyone') + chip('done', 'Finished roofs') +
       (done ? '<button class="chip" id="mapColChip" aria-haspopup="dialog" aria-pressed="' + (!!S.mapCol) + '">' + (S.mapCol ? '<i class="cdot" style="background:' + colourHexOf(S.mapCol) + '"></i>' + esc(colourChipLabel(S.mapCol, mapGeoRoofs())) : 'Colour') + ICON.down + '</button>' : '') + '</div>' +
     '<div id="pmap" aria-label="' + (done ? 'Map of finished roofs' : 'Map of clients') + '"></div><div id="mapcard"></div><div class="mapleg" id="mapleg">' + leg + '</div><p class="mapnote" id="mapnote" aria-live="polite"></p></main>' + tabbar();
@@ -3768,40 +3901,63 @@ function renderMap(){
   if(on && on.offsetLeft + on.offsetWidth > cb.clientWidth) cb.scrollLeft = on.offsetLeft - 16;
   mapCard(); drawMap(seq);
 }
+/* the pins of the last drawing go; a drawing still finding points stops (its token is old) */
+function gClear(){ GDRAW++; GPINS.forEach(function(m){ try{ m.setMap(null); }catch(e){} }); GPINS = []; PSEL = null; }
+/* one Google map for the whole visit, moved into each new #pmap (each new map costs a map load) */
+function gMount(gm){
+  var box = document.getElementById('pmap'); if(!box) return null;
+  if(!GDIV){ GDIV = document.createElement('div'); GDIV.className = 'gmap'; }
+  box.appendChild(GDIV);
+  var type = S.mapType === 'sat' ? 'hybrid' : 'roadmap', c = { lat: 39.7589, lng: -84.1916 };
+  if(!PMAP) PMAP = new gm.Map(GDIV, { center: c, zoom: 10, controlSize: 44, mapTypeId: type, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, rotateControl: false, clickableIcons: false, gestureHandling: 'greedy' });
+  else { try{ PMAP.setMapTypeId(type); }catch(e){} }
+  PMAP.setCenter(c); PMAP.setZoom(10);   /* never animated (perch 13f) */
+  return PMAP;
+}
+/* a pin as a plain marker: a circle (Google's own symbol) or, dashed, a small drawing */
+function gIcon(gm, o){
+  var r = o.radius, sw = o.stroke === false ? 0 : (o.weight == null ? 1 : o.weight), none = o.fill === false, fill = none ? '#000000' : (o.fillColor || '#000000');
+  var fo = none ? 0 : (o.fillOpacity == null ? 1 : o.fillOpacity); if(o.interactive && fo === 0) fo = 0.01;   /* clear, and still takes the tap */
+  if(o.dashArray){ var s = Math.ceil(r * 2 + sw + 2), c = s / 2;
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + s + '" height="' + s + '"><circle cx="' + c + '" cy="' + c + '" r="' + r + '" fill="' + fill + '" fill-opacity="' + fo + '" stroke="' + (o.color || '#142334') + '" stroke-width="' + sw + '" stroke-dasharray="' + o.dashArray + '"/></svg>';
+    return { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new gm.Size(s, s), anchor: new gm.Point(c, c) }; }
+  return { path: gm.SymbolPath.CIRCLE, scale: r, fillColor: fill, fillOpacity: fo, strokeColor: o.color || '#000000', strokeWeight: sw, strokeOpacity: sw ? 1 : 0 };
+}
+function gPin(ll, o, tap){
+  var gm = window.google.maps, m = new gm.Marker({ position: { lat: +ll[0], lng: +ll[1] }, map: PMAP, icon: gIcon(gm, o), clickable: !!o.interactive, zIndex: o.z || 1, title: o.title || '' });
+  if(tap) m.addListener('click', tap);
+  GPINS.push(m); return m;
+}
+/* the item nearest the finger within 22px (two 44px circles overlap), else the one tapped */
+function gNear(e, items, pt, dflt){
+  try{
+    var gm = window.google.maps, pr = PMAP.getProjection(), ll = e && e.latLng; if(!pr || !ll) return dflt;
+    var k = Math.pow(2, PMAP.getZoom() || 0), px = function(a){ var w = pr.fromLatLngToPoint(new gm.LatLng(a[0], a[1])); return { x: w.x * k, y: w.y * k }; };
+    var p0 = px([ll.lat(), ll.lng()]), best = dflt, bd = Infinity;
+    items.forEach(function(x){ var q = px(pt(x)), dx = q.x - p0.x, dy = q.y - p0.y, d = Math.sqrt(dx * dx + dy * dy); if(d < bd){ bd = d; best = x; } });
+    return bd <= 22 ? best : dflt;
+  }catch(_e){ return dflt; }
+}
+function gFit(pts){
+  if(!pts.length || !PMAP) return;
+  if(pts.length === 1){ PMAP.setCenter({ lat: pts[0][0], lng: pts[0][1] }); PMAP.setZoom(14); return; }
+  var b = new window.google.maps.LatLngBounds(); pts.forEach(function(a){ b.extend({ lat: a[0], lng: a[1] }); }); PMAP.fitBounds(b, 30);
+}
+function gHere(){ if(S.here && geoOk(S.here.lat, S.here.lng)) gPin([S.here.lat, S.here.lng], { radius: 6, color: '#ffffff', weight: 2, fillColor: '#0967D2', fillOpacity: 1, interactive: false, z: 30, title: 'You are here' }); }
 async function drawMap(seq){
   var note = function(t){ var n = document.getElementById('mapnote'); if(n && seq === MAPSEQ) n.textContent = t; };
-  try{ await withTimeout(loadLeaflet()); }catch(e){ var nn = document.getElementById('mapnote'); if(nn && seq === MAPSEQ) nn.innerHTML = failHtml('map', 'The map could not load. Check the connection.', 'span'); return; }
+  var gm = null; try{ gm = await withTimeout(gLoad()); }catch(e){ var nn = document.getElementById('mapnote'); if(nn && seq === MAPSEQ) nn.innerHTML = failHtml('map', 'The map could not load. Check the connection.', 'span'); return; }
   if(seq !== MAPSEQ || S.view !== 'map' || !document.getElementById('pmap')) return;
-  var L = window.L;
-  /* perch 13f: no view change is animated. A redraw (a chip or a colour tapped quickly) removes the map, and a zoom
-     still animating then threw inside the map library (it read the removed map's pane) */
-  PMAP = L.map('pmap', { zoomControl: true }).setView([39.7589, -84.1916], 10, { animate: false });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(PMAP);
-  try{ if(PMAP.attributionControl && PMAP.attributionControl.setPrefix) PMAP.attributionControl.setPrefix(false); }catch(e){}   /* perch 14: no small link in the corner */
-  if(S.mapShow === 'done') return drawPast(seq, note);
-  var list = mapClients(), pts = [], miss = [];
+  gMount(gm); var tok = GDRAW;
+  if(S.mapShow === 'done') return drawPast(seq, note, tok);
+  var list = mapClients(), pts = [], miss = [], placed = [];
   /* perch 14: a clear 44px circle under each client's dot takes the tap (the dot lets taps through), and where two
      circles overlap the tap goes to the client nearest the finger */
-  var placed = [];
-  var nearest = function(e, p){
-    try{
-      if(!e || !e.latlng || typeof PMAP.latLngToContainerPoint !== 'function') return p;
-      var p0 = PMAP.latLngToContainerPoint(e.latlng), best = p, bd = Infinity;
-      placed.forEach(function(x){ var q = PMAP.latLngToContainerPoint([x.pt.lat, x.pt.lon]), dx = q.x - p0.x, dy = q.y - p0.y, d = Math.sqrt(dx * dx + dy * dy); if(d < bd){ bd = d; best = x.p; } });
-      return bd <= 22 ? best : p;
-    }catch(_e){ return p; }
-  };
   var put = function(p, pt){
-    placed.push({ p: p, pt: pt });
-    L.circleMarker([pt.lat, pt.lon], { radius: 22, stroke: false, fill: true, fillColor: '#000000', fillOpacity: 0, interactive: true }).addTo(PMAP).on('click', function(e){ S.mapPick = nearest(e, p).id; mapCard(); });
-    var m = L.circleMarker([pt.lat, pt.lon], { radius: 9, color: '#142334', weight: 1.5, fillColor: dotHex(stepOf(p, S.evidence[p.id])), fillOpacity: 1, interactive: false }).addTo(PMAP);
-    PMARK[p.id] = m; pts.push([pt.lat, pt.lon]);
-  };
-  var fit = function(){
-    if(!pts.length) return;
-    if(pts.length === 1) return PMAP.setView(pts[0], 14, { animate: false });
-    var la = pts.map(function(a){ return a[0]; }), lo = pts.map(function(a){ return a[1]; });
-    PMAP.fitBounds([[Math.min.apply(null, la), Math.min.apply(null, lo)], [Math.max.apply(null, la), Math.max.apply(null, lo)]], { padding: [30, 30], animate: false });
+    var me = { p: p, pt: pt }; placed.push(me);
+    gPin([pt.lat, pt.lon], { radius: 22, stroke: false, fillColor: '#000000', fillOpacity: 0, interactive: true, z: 10 }, function(e){ S.mapPick = gNear(e, placed, function(x){ return [x.pt.lat, x.pt.lon]; }, me).p.id; mapCard(); });
+    PMARK[p.id] = gPin([pt.lat, pt.lon], { radius: 9, color: '#142334', weight: 1.5, fillColor: dotHex(stepOf(p, S.evidence[p.id])), fillOpacity: 1, interactive: false, z: 5 });
+    pts.push([pt.lat, pt.lon]);
   };
   var say = function(left){
     var c = document.getElementById('mapcount'); if(c && seq === MAPSEQ) c.textContent = pts.length + ' of ' + list.length;
@@ -3809,15 +3965,14 @@ async function drawMap(seq){
     note(left ? 'Finding ' + left + ' more…' : lost ? lost + (lost === 1 ? ' client is' : ' clients are') + ' not on the map: no address, or the address could not be found.' : '');
   };
   list.forEach(function(p){ var pt = geoCached(p); if(pt) put(p, pt); else miss.push(p); });
-  if(S.here && geoOk(S.here.lat, S.here.lng)) L.circleMarker([S.here.lat, S.here.lng], { radius: 6, color: '#ffffff', weight: 2, fillColor: '#0967D2', fillOpacity: 1, interactive: false }).addTo(PMAP);
-  fit(); say(miss.length);
+  gHere(); gFit(pts); say(miss.length);
   for(var k = 0; k < miss.length; k++){
     var pt = null; try{ pt = await withTimeout(geoFind(miss[k])); }catch(e){}
-    if(seq !== MAPSEQ || S.view !== 'map') return;
+    if(seq !== MAPSEQ || S.view !== 'map' || tok !== GDRAW) return;
     if(pt) put(miss[k], pt);
     say(miss.length - k - 1);
   }
-  if(miss.length) fit();
+  if(miss.length) gFit(pts);
 }
 /* ---- perch 13 (4 Dec 2026): past jobs, names and pay for admins only, Show a customer, Before and after,
    colour on the map, To OK. Theo's "Installs" pieces (deck pages 16-17).
@@ -4215,48 +4370,63 @@ function mapLegHtml(){
   return cs.filter(function(c){ return c.key !== '__none'; }).map(function(c){ return '<span><i class="cd" style="background:' + c.hex + '"></i>' + esc(c.name + guessNote(c)) + '</span>'; }).join('') +
     (!S.mapCol || S.mapCol === '__none' ? '<span><i class="cd none" style="background:' + NOHEX + '"></i>Colour not on record</span>' : '');
 }
-async function drawPast(seq, note){
-  var L = window.L, map = PMAP;
+/* perch 20: a finished roof's point: Google's for its address when this device has one, else the Census point the
+   installs list carries, drawn as approximate */
+function pastAddr(r){ if(!r || !r.street || !(r.city || r.zip)) return ''; return [r.street, r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '); }
+function pastPt(r){ var x = pgeoGet(pastAddr(r)); if(x) return { lat: x.lat, lng: x.lon, approx: false }; return r && geoOk(r.lat, r.lng) ? { lat: +r.lat, lng: +r.lng, approx: true } : null; }
+async function drawPast(seq, note, tok){
   var late = false;
   if(S.past == null){ note('Loading the finished roofs…'); await pastSoon(function(){ if(S.past && late && seq === MAPSEQ && S.view === 'map') renderMap(); }); late = true; }
-  if(seq !== MAPSEQ || S.view !== 'map' || PMAP !== map) return;
+  if(seq !== MAPSEQ || S.view !== 'map' || tok !== GDRAW) return;
   var lg = document.getElementById('mapleg'); if(lg) lg.innerHTML = mapLegHtml();
   if(S.past == null){ var nn = document.getElementById('mapnote'); if(nn) nn.innerHTML = failHtml('past', 'The finished roofs could not load. Check the connection.', 'span'); return; }
-  var list = mapRoofs(), pts = [], shown = list.filter(function(r){ return geoOk(r.lat, r.lng); });
-  /* the 44px tap circles of nearby roofs overlap: a tap goes to the roof nearest the finger, not the last one drawn */
-  var nearest = function(e, r){
-    try{
-      if(!e || !e.latlng || typeof map.latLngToContainerPoint !== 'function') return r;
-      var p0 = map.latLngToContainerPoint(e.latlng), best = r, bd = Infinity;
-      shown.forEach(function(x){ var q = map.latLngToContainerPoint([+x.lat, +x.lng]), dx = q.x - p0.x, dy = q.y - p0.y, d = Math.sqrt(dx * dx + dy * dy); if(d < bd){ bd = d; best = x; } });
-      return bd <= 22 ? best : r;
-    }catch(_e){ return r; }
-  };
+  var list = mapRoofs(), pts = [], shown = list.filter(function(r){ return !!pastPt(r); }), at = {}, apx = 0;
   shown.forEach(function(r){
-    var ll = [+r.lat, +r.lng];
+    var q = pastPt(r), ll = [q.lat, q.lng], ms = [];
+    /* a blue halo: the place is approximate (the Census point for the address). Its 2px blue edge and a white ring
+       outside it keep it 3:1 or better on the map and on the satellite (after the review: a fill alone was 1.3:1) */
+    if(q.approx){ apx++; ms.push(gPin(ll, { radius: 18, color: '#ffffff', weight: 2, fill: false, interactive: false, z: 1 }));
+      ms.push(gPin(ll, { radius: 16, color: '#0967D2', weight: 2, fillColor: '#0967D2', fillOpacity: 0.2, interactive: false, z: 2, title: 'Approximate place' })); }
     /* a white ring under the dark outline, so a dark shingle colour still stands out on the map */
-    L.circleMarker(ll, { radius: 11, stroke: false, fill: true, fillColor: '#ffffff', fillOpacity: 1, interactive: false }).addTo(map);
-    L.circleMarker(ll, { radius: 9, color: '#142334', weight: 1.5, dashArray: pastHex(r) ? null : '3 2', fillColor: pastHex(r) || NOHEX, fillOpacity: 1, interactive: false }).addTo(map);
-    /* a clear 44px circle over the 18px pin takes the tap */
-    L.circleMarker(ll, { radius: 22, stroke: false, fill: true, fillColor: '#000000', fillOpacity: 0, interactive: true }).addTo(map).on('click', function(e){ var x = nearest(e, r); S.mapPick = 'past:' + x.id; markPast(x); mapCard(); });
-    pts.push(ll);
+    ms.push(gPin(ll, { radius: 11, stroke: false, fillColor: '#ffffff', fillOpacity: 1, interactive: false, z: 3 }));
+    ms.push(gPin(ll, { radius: 9, color: '#142334', weight: 1.5, dashArray: pastHex(r) ? null : '3 2', fillColor: pastHex(r) || NOHEX, fillOpacity: 1, interactive: false, z: 4 }));
+    /* a clear 44px circle over the 18px pin takes the tap; the roof nearest the finger wins */
+    ms.push(gPin(ll, { radius: 22, stroke: false, fillColor: '#000000', fillOpacity: 0, interactive: true, z: 10 }, function(e){ var x = gNear(e, shown, function(y){ var a = pastPt(y); return [a.lat, a.lng]; }, r); S.mapPick = 'past:' + x.id; markPast(x); mapCard(); }));
+    at[r.id] = { ms: ms, approx: q.approx, nap: q.approx ? 2 : 0 }; pts.push(ll);
   });
+  if(apx && lg) lg.insertAdjacentHTML('beforeend', '<em class="apxleg"><i aria-hidden="true"></i>Blue halo: place is approximate</em>');
   var sel = String(S.mapPick || '').indexOf('past:') === 0 ? pastById(String(S.mapPick).slice(5)) : null;
   if(sel && shown.indexOf(sel) !== -1) markPast(sel);
-  if(S.here && geoOk(S.here.lat, S.here.lng)) L.circleMarker([S.here.lat, S.here.lng], { radius: 6, color: '#ffffff', weight: 2, fillColor: '#0967D2', fillOpacity: 1, interactive: false }).addTo(map);
-  if(pts.length === 1) map.setView(pts[0], 14, { animate: false });
-  else if(pts.length){ var la = pts.map(function(a){ return a[0]; }), lo = pts.map(function(a){ return a[1]; }); map.fitBounds([[Math.min.apply(null, la), Math.min.apply(null, lo)], [Math.max.apply(null, la), Math.max.apply(null, lo)]], { padding: [30, 30], animate: false }); }
+  gHere(); gFit(pts);
   var c = document.getElementById('mapcount'); if(c) c.textContent = pts.length + ' of ' + list.length;
   var miss = list.length - pts.length;
   note(!list.length ? (S.mapCol ? 'No finished roof in this colour yet.' : 'No finished roofs loaded yet.') : miss ? miss + (miss === 1 ? ' finished roof has' : ' finished roofs have') + ' no map location yet.' : '');
+  pastRefine(seq, tok, shown.filter(function(r){ return at[r.id] && at[r.id].approx; }), at);
+}
+/* the approximate roofs get Google's point, those in view first, a few a second, 40 at most each time */
+async function pastRefine(seq, tok, list, at){
+  if(!list.length || !PMAP) return;
+  var b = null; try{ b = PMAP.getBounds(); }catch(e){}
+  var vis = function(r){ try{ return !!b && b.contains({ lat: +r.lat, lng: +r.lng }); }catch(e){ return false; } };
+  list = list.filter(vis).concat(list.filter(function(r){ return !vis(r); })).slice(0, 40);
+  for(var k = 0; k < list.length; k++){
+    var r = list[k], a = pastAddr(r); if(!a) continue;
+    var pt = await geoLook(a);
+    if(seq !== MAPSEQ || S.view !== 'map' || tok !== GDRAW) return;
+    if(!pt){ if(!GKEY) return; continue; }
+    var m = at[r.id]; if(!m) continue;
+    m.ms.forEach(function(x, i){ if(i < m.nap){ try{ x.setMap(null); }catch(e){} return; } try{ x.setPosition({ lat: pt.lat, lng: pt.lon }); }catch(e){} });
+    m.ms = m.ms.slice(m.nap); m.nap = 0; m.approx = false;
+    if(String(S.mapPick) === 'past:' + r.id) markPast(r);
+  }
 }
 
 /* the tapped finished roof gets a dark ring around its pin */
 var PSEL = null;
 function markPast(r){
-  if(PSEL){ try{ PSEL.remove(); }catch(e){} PSEL = null; }
-  var L = window.L; if(!L || !PMAP || !r || !geoOk(r.lat, r.lng)) return;
-  try{ PSEL = L.circleMarker([+r.lat, +r.lng], { radius: 14, color: '#142334', weight: 3, fill: false, interactive: false }).addTo(PMAP); }catch(e){ PSEL = null; }
+  if(PSEL){ try{ PSEL.setMap(null); }catch(e){} PSEL = null; }
+  var q = r ? pastPt(r) : null; if(!q || !PMAP || !gReady()) return;
+  try{ PSEL = gPin([q.lat, q.lng], { radius: 14, color: '#142334', weight: 3, fill: false, interactive: false, z: 20 }); }catch(e){ PSEL = null; }
 }
 
 /* 7. the colour of a client's finished job, from its past-jobs row; 3. Show a customer */
@@ -4289,14 +4459,14 @@ function scColours(p){
    that it could not open again, over a hidden Home, so the reload never lands on a staff page */
 async function openShowSheet(gone){
   var p = gone ? null : S.clients.find(function(x){ return x.id === S.pid; }); if(!p && !gone) return;
-  closeOver(); scrim(); document.body.classList.add('scs-on');   /* a prospect may be looking: nothing else on the screen shows */
+  closeOver(SCX); scrim(); document.body.classList.add('scs-on');   /* a prospect may be looking: nothing else on the screen shows */
   var seq = ++SCSEQ; S.scCol = ''; S.scHome = null; S.scCols = [];
   var el = document.createElement('section'); el.className = 'pick scs'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Show a customer');
   el.innerHTML = '<div class="schead"><h3>Show a customer</h3><button class="xbtn" id="scX" aria-label="Close">' + ICON.x + '</button></div>' +
     (p ? '<p>Finished roofs near ' + esc(street(p) || 'this house') + ', closest first, to drive by.</p>' : '') +
     '<div id="scbody"><div class="empty">' + (p ? 'Finding the finished roofs…' : 'The page reloaded and this list could not open again. Close it, then open Show a customer from the client again.') + '</div></div><p class="scfoot">Street and photos only. No names, no prices.</p>';
   document.body.appendChild(el); scGuard(p ? p.id : '');   /* perch 13g: Back stays on the sheet; a reload comes back to it */
-  el.addEventListener('click', function(e){ var t = e.target.closest('[data-sccol],#scX'); if(!t) return; if(t.id === 'scX') return closeOver();
+  el.addEventListener('click', function(e){ var t = e.target.closest('[data-sccol],#scX'); if(!t) return; if(t.id === 'scX') return closeOver(SCX);
     S.scCol = t.dataset.sccol; scPaint(); var n = el.querySelector('[data-sccol="' + S.scCol + '"]'); if(n) n.focus(); });
   document.getElementById('scX').focus();
   if(!p) return;
@@ -4605,6 +4775,7 @@ async function removeNow(id){
   if(r && r.error){ if(g.pid === S.pid){ S.chatSig = ''; chatRepaint(); } toast('Could not remove that message. It is back in the chat.'); return; }
   if(g.pid === S.pid) S.chat = S.chat.filter(function(m){ return String(m.id) !== String(id); });
   if(FEED.rows) FEED.rows = FEED.rows.filter(function(m){ return String(m.id) !== String(id); });
+  if(S.cantRaw && S.cantRaw.some(function(m){ return String(m.id) === String(id); })){ S.cantRaw = S.cantRaw.filter(function(m){ return String(m.id) !== String(id); }); if(S.view === 'profile' || S.view === 'gallery') profilePaint(); }   /* perch 20 (3) */
   if(g.pid === S.pid){ chatRepaint(); try{ await loadChat(g.pid); }catch(e){} chatRepaint(); }
   unreadPaint(); feedSoon(true);
 }
@@ -4828,6 +4999,8 @@ function retry(k){
   if(k === 'todo'){ todoSoon(); var tb = document.getElementById('htodo'); if(tb && S.view === 'home') tb.innerHTML = todoHtml(); return; }   /* perch 18 */
   if(k === 'feed'){ feedSoon(true); msgsPaint(); return; }   /* perch 19 (4) */
   if(k === 'appts'){ TDAY.at = 0; todaySoon(); todayPaint(); return; }   /* perch 19 (5, after the review) */
+  if(k === 'cc') return ccLoad(S.pid);   /* perch 20 (4) */
+  if(k === 'bin'){ BINROWS = null; return renderBin(); }   /* perch 20 (6) */
   if(k === 'pad'){ var bt = document.getElementById('padBtn'); if(bt){ PADING = ''; bt.setAttribute('aria-expanded', 'false'); togglePad(bt); } return; }
   S.pastErr = ''; PASTP = null;
   if(k === 'show'){ var el = document.querySelector('#pick.scs'), p = S.clients.find(function(x){ return x.id === S.pid; }); if(el && p) scFill(p, el, SCSEQ); return; }
@@ -4862,7 +5035,7 @@ document.addEventListener('keydown', function(e){
     if(top.id === 'cmp') return closeCompare();
     if(top.id === 'viewer') return closeViewer();
     if(top.id === 'drawer'){ closeOver(); var mb = document.getElementById('menuBtn'); if(mb) mb.focus(); return; }
-    return closeOver();
+    return closeOver(top.id === 'pick' && top.classList.contains('scs') ? SCX : undefined);
   }
   var v = document.getElementById('viewer'); if(!v || topLayer() !== v) return;
   if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -4897,14 +5070,14 @@ document.addEventListener('drop', function(e){
   if(f.length > PAGE){ toast('Adding the first ' + PAGE + ' photos. Drop the rest after.'); f = f.slice(0, PAGE); }
   S.shot = null; addPhotos(f, 'library');
 });
-try{ new MutationObserver(function(){ paintSide(); paintChat(); qPaint(); cbarSync(); chatRetryKick(); chatDockSync(); }).observe(app, { childList: true }); }catch(_o){}
+try{ new MutationObserver(function(){ paintSide(); paintChat(); qPaint(); cbarSync(); chatRetryKick(); chatDockSync(); selSync(); binKick(); }).observe(app, { childList: true }); }catch(_o){}
 /* perch 12: the phone and the computer have different layouts, so crossing 1100px redraws the page in the other one */
 function rerender(){
   if(!S.user || document.querySelector('#app .signin')) return;
   var v = S.view, y = window.scrollY;
   if(v === 'home') renderHome(); else if(v === 'list') renderList(); else if(v === 'chat') renderChat(); else if(v === 'profile') renderProfile(); else if(v === 'gallery') renderGallery();
   else if(v === 'recents') renderRecents(); else if(v === 'messages') renderMessages(); else if(v === 'map') renderMap(); else if(v === 'soon') renderSoon();
-  else if(v === 'past') renderPast(); else if(v === 'pastjob') renderPastJob(); else if(v === 'took') renderToOk();
+  else if(v === 'past') renderPast(); else if(v === 'pastjob') renderPastJob(); else if(v === 'took') renderToOk(); else if(v === 'bin') renderBin();
   else return paintChat();
   window.scrollTo(0, y);
 }
@@ -4919,6 +5092,672 @@ function mqRerender(){
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', mqRerender); }catch(_c){ try{ DESK_MQ.addListener(mqRerender); }catch(_c2){} } }
 if(CHAT_MQ){ try{ CHAT_MQ.addEventListener('change', mqRerender); }catch(_c3){ try{ CHAT_MQ.addListener(mqRerender); }catch(_c4){} } }   /* perch 18 */
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', paintSide); }catch(_l){ try{ DESK_MQ.addListener(paintSide); }catch(_l2){} } }
+/* ---- perch 20 (6 Dec 2026): handling photos ------------------------------------------------------------------------
+   1 select several (a client's photos, Recents): Select, a long press on a touch screen, a shift / ctrl / cmd click at a
+     computer; a bar with the count, Share clean, Share stamped, Save originals, Move to bin and Cancel
+   2 fix a photo from the viewer's menu: caption, client, shot or Before / Build / After
+   3 "Can't take it?" on a missing shot: a note in the team chat, and the shot counts as explained
+   4 a client's CompanyCam history, read-only, on a tap
+   5 the New job address: Google's suggestions as one types, the nearest addresses to pick from (the map is above)
+   6 the bin: the taker or Theo / Joan; Restore for 30 days ---- */
+var ADMIN2 = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
+function isAdmin2(){ return ADMIN2.indexOf(myEmail()) !== -1; }
+function cliOf(pid){ return S.clients.find(function(x){ return x.id === pid; }) || null; }
+function realPhoto(ph){ return !!ph && !ph.cc && !/^(q|pj|cc):/.test(String(ph.id)); }
+function photoLists(){ var l = [S.photos, S.fp, S.shotRows, VSET && VSET.rows, VCUR ? [VCUR] : null]; (S.recents || []).forEach(function(g){ l.push(g.rows); }); return l; }
+function photoById(id){ var s = String(id), hit = null; photoLists().some(function(l){ hit = (l || []).filter(function(x){ return x && String(x.id) === s; })[0] || null; return !!hit; }); return hit; }
+function photoEach(id, f){ var s = String(id), seen = []; photoLists().forEach(function(l){ (l || []).forEach(function(x){ if(x && String(x.id) === s && seen.indexOf(x) === -1){ seen.push(x); f(x); } }); }); }
+function recFlat(){ var out = []; (S.recents || []).forEach(function(g){ out = out.concat(g.rows); }); return out; }
+/* after a fix, a move or the bin: the page behind shows it */
+function fixRepaint(){
+  if(S.view === 'profile' || S.view === 'gallery'){ if(S.filt !== 'all') filtSoon(); profilePaint(); }
+  else if(S.view === 'recents') renderRecents();
+  else if(S.view === 'home') homePhotosPaint();
+}
+
+/* ---- 1. select several ---- */
+var SEL = { on: false, ids: [], at: '', key: '', lp: null, skip: 0 }, SHARING = false;
+function selKey(){ return S.view + ':' + (S.pid || ''); }
+function selOk(){ return !!S.user && (S.view === 'profile' || S.view === 'gallery' || S.view === 'recents') && !document.body.classList.contains('scs-on'); }
+function selTile(el){ var t = el && el.closest ? el.closest('.ph[data-ph],.ph[data-rec]') : null; return t && app.contains(t) && !t.closest('.mph') ? t : null; }
+function selIdOf(t){ return t.getAttribute('data-ph') || t.getAttribute('data-rec') || ''; }
+function selCls(id){ return SEL.on && SEL.ids.indexOf(String(id)) !== -1 ? ' picked' : ''; }
+function selAttr(id){ return SEL.on ? ' aria-pressed="' + (SEL.ids.indexOf(String(id)) !== -1) + '"' : ''; }
+function selPk(){ return SEL.on ? '<span class="pk" aria-hidden="true">' + ICON.tick + '</span>' : ''; }
+function selBtnHtml(cls){ return '<button type="button" id="selBtn"' + (cls ? ' class="' + cls + '"' : '') + ' aria-pressed="' + SEL.on + '">' + (SEL.on ? 'Done' : 'Select') + '</button>'; }
+function selTiles(){ return [].filter.call(app.querySelectorAll('.ph[data-ph],.ph[data-rec]'), function(t){ return !t.closest('.mph'); }); }
+function selRows(){ return SEL.ids.map(photoById).filter(realPhoto); }
+function selStart(t){ if(!selOk()) return; SEL.on = true; SEL.ids = []; SEL.at = ''; SEL.key = selKey(); document.body.classList.add('sel-on'); if(t) selToggle(t, false); else selPaint(); }
+function selEnd(){ if(!SEL.on && !document.getElementById('selbar')) return; SEL.on = false; SEL.ids = []; SEL.at = ''; document.body.classList.remove('sel-on'); var b = document.getElementById('selbar'); if(b) b.remove(); selPaint(); }
+function selSync(){ if(!SEL.on) return; if(!selOk() || SEL.key !== selKey()) return selEnd(); selPaint(); }
+function selToggle(t, range){
+  var id = selIdOf(t); if(!id) return;
+  if(/^q:/.test(id)){ toast('This photo is still sending. Pick it once it is saved.'); return; }
+  if(range && SEL.at && SEL.at !== id){
+    var all = selTiles().map(selIdOf), a = all.indexOf(SEL.at), b = all.indexOf(id);
+    if(a !== -1 && b !== -1){ all.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function(x){ if(!/^q:/.test(x) && SEL.ids.indexOf(x) === -1) SEL.ids.push(x); }); SEL.at = id; return selPaint(); }
+  }
+  var i = SEL.ids.indexOf(id); if(i === -1) SEL.ids.push(id); else SEL.ids.splice(i, 1); SEL.at = id; selPaint();
+}
+function selBarHtml(){
+  var rows = selRows(), n = SEL.ids.length, dl = noCam(), dis = n ? '' : ' disabled';
+  return '<div class="selrow"><button type="button" id="selX">Cancel</button><b id="selN" aria-live="polite">' + (n ? n + ' selected' : 'Tap photos to pick them') + '</b></div><div class="selacts">' +
+    '<button type="button" class="solid" id="selShare"' + dis + '>' + ICON.share + (dl ? 'Download clean' : 'Share clean') + '</button>' +
+    '<button type="button" id="selStamp"' + dis + '>' + ICON.lock + (dl ? 'Download stamped' : 'Share stamped') + '</button>' +
+    (rows.some(origOk) ? '<button type="button" id="selOrig">' + ICON.save + 'Save originals</button>' : '') +
+    (rows.some(binOk) ? '<button type="button" id="selBin">' + ICON.bin + 'Move to bin</button>' : '') + '</div>';
+}
+function selPaint(){
+  selTiles().forEach(function(t){ var on = SEL.on && SEL.ids.indexOf(selIdOf(t)) !== -1, pk = t.querySelector('.pk');
+    t.classList.toggle('picked', on);
+    if(SEL.on){ t.setAttribute('aria-pressed', String(on)); if(!pk) t.insertAdjacentHTML('beforeend', '<span class="pk" aria-hidden="true">' + ICON.tick + '</span>'); }
+    else { t.removeAttribute('aria-pressed'); if(pk) pk.remove(); } });
+  [].forEach.call(document.querySelectorAll('#selBtn'), function(b){ b.textContent = SEL.on ? 'Done' : 'Select'; b.setAttribute('aria-pressed', String(SEL.on)); });
+  var bar = document.getElementById('selbar');
+  if(!SEL.on){ if(bar) bar.remove(); return; }
+  if(!bar){ bar = document.createElement('div'); bar.id = 'selbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Selected photos'); document.body.appendChild(bar); }
+  var sig = SEL.ids.join() + '|' + noCam() + '|' + BIN.has;
+  if(bar.getAttribute('data-sig') !== sig){ var f = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.id : ''; bar.setAttribute('data-sig', sig); bar.innerHTML = selBarHtml(); var g = f && document.getElementById(f); if(g && !g.disabled) g.focus(); }
+}
+/* a long press (a finger, half a second, not moving) starts it or picks one more; the click the finger leaves behind
+   when it lifts does nothing, wherever it lands (after the review: the new bar may be under the finger by then) */
+function lpStop(){ if(SEL.lp){ clearTimeout(SEL.lp.t); SEL.lp = null; } }
+function lpFire(){ var l = SEL.lp; if(!l) return; SEL.lp = null; clearTimeout(l.t); if(!document.body.contains(l.el)) return; SEL.skip = Date.now() + 30000; if(!SEL.on) selStart(l.el); else selToggle(l.el, false); try{ if(navigator.vibrate) navigator.vibrate(12); }catch(_v){} }
+document.addEventListener('pointerdown', function(e){
+  SEL.skip = 0;   /* a new touch: no click is left over from a long press any more */
+  if(e.pointerType === 'mouse' || !selOk()) return; var t = selTile(e.target); lpStop(); if(!t) return;
+  SEL.lp = { x: e.clientX, y: e.clientY, el: t, t: setTimeout(lpFire, 480) };
+}, true);
+document.addEventListener('pointermove', function(e){ if(SEL.lp && Math.abs(e.clientX - SEL.lp.x) + Math.abs(e.clientY - SEL.lp.y) > 10) lpStop(); }, true);
+document.addEventListener('pointerup', function(){ lpStop(); if(SEL.skip > Date.now()) SEL.skip = Date.now() + 600; }, true);   /* the finger's own click comes right after it lifts */
+document.addEventListener('pointercancel', lpStop, true);
+document.addEventListener('contextmenu', function(e){ var t = selTile(e.target); if(!t) return; if(SEL.lp && SEL.lp.el === t){ e.preventDefault(); lpFire(); } else if(SEL.skip > Date.now()) e.preventDefault(); }, true);
+document.addEventListener('click', function(e){
+  if(SEL.skip > Date.now()){ SEL.skip = 0; e.preventDefault(); e.stopImmediatePropagation(); return; }
+  var t = selTile(e.target); if(!t || !S.user) return;
+  if(SEL.on){ e.preventDefault(); e.stopImmediatePropagation(); selToggle(t, !!e.shiftKey); return; }
+  if((e.shiftKey || e.ctrlKey || e.metaKey) && selOk()){ e.preventDefault(); e.stopImmediatePropagation(); selStart(t); }
+}, true);
+
+/* Share clean: each photo redrawn (no location or camera details in the file, no stamp). Share stamped: redrawn with a
+   band under the photo. On a phone the share sheet; at a computer, or when the phone cannot share files, downloads */
+function cleanFile(ph, name){ return fetch(ph._src).then(function(r){ return r.blob(); }).then(function(b){ return scale(b, 4096, 0.92); }).then(function(b){ return new File([b], name, { type: 'image/jpeg' }); }); }
+function compass(d){ var n = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']; return n[Math.round(((+d % 360) + 360) % 360 / 45) % 8]; }
+/* the place on the band (after the review): the point the phone measured and how close it was; the client's street only
+   when that point is at the client's house (150 m from its map point), else how far from it; no fix, "no location" */
+function stampPlace(ph, p){
+  if(!(ph.lat != null && ph.lng != null && geoOk(ph.lat, ph.lng))) return 'no location';
+  var la = +ph.lat, lo = +ph.lng, xy = Math.abs(la).toFixed(4) + (la >= 0 ? ' N, ' : ' S, ') + Math.abs(lo).toFixed(4) + (lo >= 0 ? ' E' : ' W');
+  if(+ph.place_accuracy_m > 0) xy += ', within ' + Math.round(+ph.place_accuracy_m) + ' m';
+  var town = p ? [street(p), p.city].filter(Boolean).join(', ') : '', at = p ? geoCached(p) : null, d = at ? distMi({ lat: la, lon: lo }, at) : null;
+  if(!town || d == null || isNaN(d)) return xy;
+  if(d <= 150 / 1609.344) return town + ' (' + xy + ')';
+  return xy + ' · ' + (d < 10 ? d.toFixed(1) : String(Math.round(d))) + ' mi from ' + town;
+}
+function stampLines(ph){
+  var p = cliOf(ph.project_id), lib = ph.source === 'library', st = !!ph.taken_at && !lib, out = [];
+  out.push(st ? 'Taken ' + fmtTime(ph.taken_at) : 'No proof stamp · added ' + fmtTime(ph.received_at || ph.created_at));
+  out.push('Place: ' + stampPlace(ph, p));
+  out.push('By ' + whoOf(ph));
+  if(ph.heading_deg != null && ph.heading_deg !== '' && !isNaN(+ph.heading_deg)) out.push('Facing ' + compass(ph.heading_deg) + ' (' + Math.round(((+ph.heading_deg % 360) + 360) % 360) + '°)');
+  out.push(ph.original_sha256 ? 'Original fingerprint ' + String(ph.original_sha256).slice(0, 12) : 'Original fingerprint not saved');
+  return out;
+}
+function stampFile(ph, name){
+  return fetch(ph._src).then(function(r){ return r.blob(); }).then(function(b){ return new Promise(function(res, rej){
+    var url = URL.createObjectURL(b), img = new Image();
+    img.onload = function(){
+      try{
+        var nw = img.naturalWidth || 1, nh = img.naturalHeight || 1, W = Math.max(640, Math.min(4096, nw)), H = Math.round(nh * W / nw);
+        var fs = Math.max(14, Math.round(W / 42)), pad = Math.round(fs * 0.8), lh = Math.round(fs * 1.35), font = '600 ' + fs + 'px Figtree, Arial, sans-serif';
+        var c = document.createElement('canvas'), x = c.getContext('2d'), lines = []; x.font = font;
+        stampLines(ph).forEach(function(t){ var w = t.split(' '), cur = '';
+          w.forEach(function(word){ var nx = cur ? cur + ' ' + word : word; if(cur && x.measureText(nx).width > W - pad * 2){ lines.push(cur); cur = word; } else cur = nx; }); if(cur) lines.push(cur); });
+        var band = pad * 2 + lines.length * lh; c.width = W; c.height = H + band;
+        x = c.getContext('2d'); x.drawImage(img, 0, 0, W, H); x.fillStyle = '#142334'; x.fillRect(0, H, W, band);
+        x.fillStyle = '#ffffff'; x.font = font; x.textBaseline = 'top';
+        lines.forEach(function(t, i){ x.fillText(t, pad, H + pad + i * lh); });
+        URL.revokeObjectURL(url);
+        c.toBlob(function(o){ o ? res(new File([o], name, { type: 'image/jpeg' })) : rej(new Error('stamp')); }, 'image/jpeg', 0.9);
+      }catch(e){ URL.revokeObjectURL(url); rej(e); }
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); rej(new Error('this photo could not be opened')); };
+    img.src = url; }); });
+}
+async function shareMany(rows, kind, dl){
+  rows = (rows || []).filter(function(r){ return r && r._src; }); if(!rows.length){ toast('No photo to share.'); return; }
+  if(SHARING) return; SHARING = true;
+  var one = rows.length === 1, files = [], bad = 0, tag = kind === 'stamp' ? '-stamped' : '';
+  if(!one) toast((kind === 'stamp' ? 'Stamping ' : 'Getting ') + rows.length + ' photos ready…');
+  for(var k = 0; k < rows.length; k++){
+    var name = 'cardinal-photo' + (one ? '' : '-' + (k + 1)) + tag + '.jpg';
+    try{ files.push(await (kind === 'stamp' ? stampFile(rows[k], name) : cleanFile(rows[k], name))); }catch(e){ bad++; }
+  }
+  SHARING = false;
+  if(!files.length){ toast(one ? 'Could not share this photo.' : 'Could not get the photos ready. Try again.'); return; }
+  return shareFiles(files, dl, bad ? ' ' + bad + (bad === 1 ? ' photo' : ' photos') + ' could not be read.' : '', kind);
+}
+async function shareFiles(files, dl, note, kind){
+  if(scOpen()){ SHHOLD = { files: files, dl: dl, note: note }; return false; }   /* after the review: Show a customer opened meanwhile */
+  if(!dl && navigator.share && navigator.canShare){
+    var can = false; try{ can = navigator.canShare({ files: files }); }catch(e){}
+    if(can){ try{ await navigator.share({ files: files }); if(note) toast(note.trim()); return true; }
+      catch(e){ if(e && e.name === 'AbortError') return false; if(e && e.name === 'NotAllowedError') return shareReady(files, note); } }
+  }
+  saveFiles(files);
+  toast((files.length === 1 ? 'Saved to this device' : 'Saved ' + files.length + ' photos to this device') + (kind === 'stamp' ? ', each with its stamp band.' : ', with no location in the file' + (files.length === 1 ? '.' : 's.')) + (note || ''));
+  return true;
+}
+/* after the review: photos (or originals) that got ready while Show a customer was open are not shared, saved or offered
+   over it; they wait, and are offered with one tap once its X or Esc has closed it */
+var SHHOLD = null;
+function toastOff(){ var t = document.getElementById('toast'); if(t) t.hidden = true; clearTimeout(toastT); }
+function shareHeld(){ var x = SHHOLD; SHHOLD = null; if(x && S.user) shareReady(x.files, x.note, x.dl); }
+/* a phone allows the share sheet only right after a tap: when getting the photos ready took too long, one more tap */
+function shareReady(files, note, dl){
+  if(scOpen()){ SHHOLD = { files: files, dl: dl, note: note }; return false; }
+  closeOver(); scrim(); toastOff();   /* the "getting ready" words are done: they do not sit over this sheet's buttons */
+  var orig = files.some(function(f){ return f.name === 'fingerprints.txt'; }), n = orig ? files.length - 1 : files.length, can = !dl && !orig && !!navigator.share;
+  var el = document.createElement('section'); el.className = 'pick'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', orig ? 'Originals ready' : 'Photos ready');
+  el.innerHTML = '<h3>' + (orig ? (n === 1 ? 'The original is ready' : n + ' originals are ready') : n === 1 ? 'The photo is ready' : n + ' photos are ready') + '</h3><p>' + esc((can ? 'Tap Share to send ' : 'Tap Save to keep ') + (n === 1 ? 'it.' : 'them.') + (note || '')) + '</p>' +
+    (can ? '<button class="big solid" id="srGo">' + ICON.share + 'Share</button>' : '') + '<button class="big' + (can ? '' : ' solid') + '" id="srSave">' + ICON.save + 'Save to this device</button><button class="big" id="srX">Close</button>';
+  document.body.appendChild(el);
+  if(can) document.getElementById('srGo').onclick = function(){ closeOver(); navigator.share({ files: files }).catch(function(e){ if(!e || e.name !== 'AbortError') saveFiles(files); }); };
+  document.getElementById('srSave').onclick = function(){ closeOver(); saveFiles(files); toast('Saved to this device.'); };
+  document.getElementById('srX').onclick = closeOver;
+  document.getElementById(can ? 'srGo' : 'srSave').focus();
+  return true;
+}
+function saveFiles(files){
+  files.forEach(function(f, i){ setTimeout(function(){ var a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 60000); }, i * 250); });
+}
+/* Save originals: the office (Theo, Joan), production (Curtis, Scottie) and the person who took each photo. The files as
+   they were kept, and a text file with each one's SHA-256 and whether it matches the fingerprint saved when taken.
+   After the review: a photo with no original kept is saved as its stored copy, named copy-N, and the text file says so */
+function origOk(ph){ return realPhoto(ph) && (isWide() || String(ph.created_by || '').toLowerCase() === myEmail()); }
+async function saveOriginals(rows){
+  var ok = (rows || []).filter(origOk), skip = (rows || []).length - ok.length;
+  if(!ok.length){ toast('Only the person who took a photo, or the office, can save its original.'); return; }
+  toast('Getting ' + ok.length + (ok.length === 1 ? ' original' : ' originals') + ' ready…');
+  var paths = ok.map(function(r){ return r.original_path || r.storage_path || ''; }), need = paths.filter(Boolean), urls = {};
+  if(need.length){ try{ var res = await withTimeout(sb.storage.from('photos').createSignedUrls(need, 600)); if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, i){ if(d && d.signedUrl && !d.error) urls[d.path || need[i]] = d.signedUrl; }); }catch(e){} }
+  var files = [], lines = ['Cardinal Roofing originals, saved ' + new Date().toLocaleString(), 'SHA-256 of each file, and whether it matches the fingerprint saved when the photo was taken.', ''], miss = 0, copies = 0;
+  for(var k = 0; k < ok.length; k++){
+    var r = ok[k], orig = !!r.original_path, u = paths[k] ? urls[paths[k]] : '';
+    if(!u && orig) miss++;   /* an original that could not be read is never stood in for by the copy */
+    if(!u && orig) continue;
+    if(!u && r.data) u = r.data;
+    if(!u){ miss++; continue; }
+    try{
+      var b = await (await fetch(u)).blob(), ext = /png/.test(b.type) ? 'png' : /heic|heif/.test(b.type) ? 'heic' : /svg/.test(b.type) ? 'svg' : 'jpg', name = (orig ? 'original-' : 'copy-') + (k + 1) + '.' + ext, hx = await sha256(b);
+      files.push(new File([b], name, { type: b.type || 'image/jpeg' }));
+      if(!orig) copies++;
+      lines.push(name + '  ' + hx + '  ' + (!orig ? 'no original kept: this is the stored copy' : r.original_sha256 ? (hx === String(r.original_sha256).toLowerCase() ? 'matches the saved fingerprint' : 'DIFFERS from the saved fingerprint ' + r.original_sha256) : 'no fingerprint saved'));
+    }catch(e){ miss++; }
+  }
+  if(!files.length){ toast('Could not get the originals. Check the connection.'); return; }
+  files.push(new File([lines.join('\n') + '\n'], 'fingerprints.txt', { type: 'text/plain' }));
+  var said = (copies ? ' ' + copies + ' had no original kept: saved as the stored ' + (copies === 1 ? 'copy (copy-N).' : 'copies (copy-N).') : '') + (skip ? ' ' + skip + ' skipped: not yours to save.' : '') + (miss ? ' ' + miss + ' could not be read.' : '');
+  if(scOpen()){ SHHOLD = { files: files, dl: true, note: said }; return; }   /* after the review: not over Show a customer */
+  saveFiles(files);
+  toast('Saved ' + (files.length - 1) + (files.length === 2 ? ' file' : ' files') + ' and fingerprints.txt.' + said);
+}
+
+/* ---- 6. the bin ---- */
+var BIN = { has: false, asked: false, p: null, t: null, tries: 0, last: 0 }, BINROWS = null, BINP = null, BINNING = false;
+function binMissing(e){ var c = e && e.code, m = String((e && (e.message || e.details)) || ''); return c === '42703' || c === 'PGRST204' || /binned_(at|by)/i.test(m); }
+function binSeen(){ try{ return localStorage.getItem('perch.bin') === '1'; }catch(e){ return false; } }
+/* is the bin there? One light read: the column there or missing is an answer (kept on this device), and a failed or slow
+   read is not. After the review: a read that fails keeps what this device last saw (so binned photos stay out once the
+   bin has been seen), and is asked again (in 30 s and longer each time, on a new screen, on coming back to Perch, on the
+   signal coming back); when the answer changes, the counts, Recents and the open client are read again */
+function binProbe(){
+  if(BIN.asked) return Promise.resolve(false);
+  if(BIN.p) return BIN.p;
+  var p = BIN.p = (async function(){
+    var was = BIN.has, yes = false, miss = false; BIN.last = Date.now();
+    try{ var r = await withTimeout(sb.from('project_photos').select('id,shot_key,binned_at').limit(1), Math.min(loadMs(), 4000));
+      if(r && r.error){ if(binMissing(r.error)) miss = true; } else if(r) yes = true;
+    }catch(e){}
+    if(yes || miss){ BIN.asked = true; BIN.has = yes; clearTimeout(BIN.t); try{ if(yes) localStorage.setItem('perch.bin', '1'); else localStorage.removeItem('perch.bin'); }catch(e2){} }
+    else { if(binSeen()) BIN.has = true; binLater(); }
+    return BIN.has !== was;
+  })();
+  p.then(function(){ if(BIN.p === p) BIN.p = null; }, function(){ if(BIN.p === p) BIN.p = null; });
+  return p;
+}
+function binLater(){ clearTimeout(BIN.t); if(BIN.asked) return; var t = +window.PERCH_BIN_RETRY_MS, ms = t > 0 ? t : Math.min(300000, 30000 * Math.pow(2, BIN.tries)); BIN.tries = Math.min(BIN.tries + 1, 4); BIN.t = setTimeout(binRetry, ms); }
+async function binRetry(){ if(BIN.asked || BIN.p || !S.user) return; if(await binProbe()) binFlip(); }
+function binKick(){ if(!BIN.asked && !BIN.p && S.user && BIN.last && Date.now() - BIN.last > 10000) binRetry(); }
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') binKick(); });
+window.addEventListener('online', function(){ binKick(); });
+/* the bin's answer changed after the lists were read: read them again, binned photos left out (or back) */
+function binFlip(){
+  BINROWS = null; if(!S.user) return;
+  var pid = S.pid;
+  loadClients().then(function(){
+    if(!S.user) return;
+    retry('recents');
+    if(pid && pid === S.pid){ retry('photos'); loadShots(pid).then(function(){ if(pid === S.pid && (S.view === 'profile' || S.view === 'gallery')) profilePaint(); }, function(){}); }
+    if(S.view !== 'chat') rerender();
+  }, function(){});
+}
+function binF(q){ return BIN.has && q && typeof q.is === 'function' ? q.is('binned_at', null) : q; }
+function binOk(ph){ return BIN.has && realPhoto(ph) && (isAdmin2() || String(ph.created_by || '').toLowerCase() === myEmail()); }
+/* a binned photo goes from every list at once: the client's photos, its filter, By shot, Recents, the counts, Home */
+function photoGone(ph){
+  var s = String(ph.id), has = function(l){ return (l || []).some(function(x){ return String(x.id) === s; }); }, drop = function(l){ return (l || []).filter(function(x){ return String(x.id) !== s; }); };
+  if(!photoLists().some(has)) return;   /* after the review: already gone (a second tap): the counts change once */
+  if(has(S.photos)){ S.photos = drop(S.photos); S.total = Math.max(0, S.total - 1); }
+  if(S.fp && has(S.fp)){ S.fp = drop(S.fp); S.ftotal = Math.max(0, S.ftotal - 1); }
+  if(ph.project_id === S.pid && ph.stage_mark && S.fc[ph.stage_mark] != null) S.fc[ph.stage_mark] = Math.max(0, S.fc[ph.stage_mark] - 1);
+  S.shotRows = drop(S.shotRows);
+  if(S.recents) S.recents = recGroups(recFlat().filter(function(x){ return String(x.id) !== s; }));
+  if(VSET && VSET.rows) VSET.rows = drop(VSET.rows);
+  var m = S.meta[ph.project_id];
+  if(m){ m.n = Math.max(0, (m.n || 1) - 1);
+    if(ph.shot_key && m.shots && m.shots[ph.shot_key]){ m.shots[ph.shot_key]--; if(m.shots[ph.shot_key] <= 0) delete m.shots[ph.shot_key]; }
+    if(new Date(ph.created_at).toDateString() === new Date().toDateString()){ m.today = Math.max(0, (m.today || 1) - 1); if(ph.source === 'camera' && m.cam) m.cam--; }
+    if(m.cover && m.cover === ph.storage_path){ var nx = S.pid === ph.project_id ? S.photos.filter(function(x){ return !!x.storage_path; })[0] : null; m.cover = nx ? nx.storage_path : null; } }
+  FIXDIRTY = true;
+}
+async function binSet(rows, on){
+  var n = 0, bad = 0, me = myEmail();
+  for(var k = 0; k < rows.length && BIN.has; k++){
+    var ph = rows[k];
+    try{
+      var r = await withTimeout(sb.from('project_photos').update(on ? { binned_at: new Date().toISOString(), binned_by: me } : { binned_at: null, binned_by: null }).eq('id', ph.id).select('id'));
+      if(r && r.error){ if(binMissing(r.error)){ BIN.has = false; BIN.asked = true; try{ localStorage.removeItem('perch.bin'); }catch(e2){} } throw r.error; }
+      if(!r || !Array.isArray(r.data) || !r.data.length) throw new Error('not saved');
+      n++; if(on) photoGone(ph);
+    }catch(e){ bad++; }
+  }
+  return { n: n, bad: bad };
+}
+async function binMove(rows){
+  if(BINNING) return null;   /* after the review: a second tap while the first is saving does nothing */
+  rows = (rows || []).filter(binOk);
+  if(!rows.length){ toast('Only the person who took a photo, or Theo or Joan, can move it to the bin.'); return null; }
+  BINNING = true; var bs = [].slice.call(document.querySelectorAll('#selBin, #vPanel [data-fx="bin"]')); bs.forEach(function(b){ b.disabled = true; });
+  var r = null; try{ r = await binSet(rows, true); }finally{ BINNING = false; bs.forEach(function(b){ if(b.isConnected) b.disabled = false; }); }
+  var say = function(t){ if(!scOpen()) toast(t); };   /* after the review: no staff words over Show a customer */
+  if(!BIN.has){ say('The bin is not switched on yet.'); return r; }
+  if(r.n){ BINROWS = null; say((r.n === 1 ? 'Moved to the bin.' : 'Moved ' + r.n + ' photos to the bin.') + ' Bin in the menu restores ' + (r.n === 1 ? 'it' : 'them') + ' for 30 days.' + (r.bad ? ' ' + r.bad + ' could not be moved.' : '')); }
+  else say('Could not move ' + (rows.length === 1 ? 'the photo' : 'the photos') + ' to the bin. Check the connection and try again.');
+  return r;
+}
+function binRowHtml(ph){
+  var p = cliOf(ph.project_id), who = ph.binned_by ? whoOf({ created_by: ph.binned_by }) : 'someone';
+  return '<div class="card binrow" data-binph="' + esc(ph.id) + '"><img src="' + esc(ph._thumb || ph._src || '') + '" alt="" loading="lazy"><div class="bi"><b>' + esc(p ? titleOf(p) : 'A client') + '</b><span>' + esc('Binned by ' + who + ' · ' + agoShort(ph.binned_at)) + '</span><span>' + esc('Taken by ' + whoOf(ph) + ' · ' + fmtTime(ph.taken_at || ph.created_at)) + '</span></div><button type="button" class="dbtn" data-restore="' + esc(ph.id) + '">Restore</button></div>';
+}
+function renderBin(){
+  S.view = 'bin';
+  var body = BINROWS == null ? (S.lerr.bin ? failHtml('bin', 'Couldn’t load the bin.') : '<div class="empty">Loading…</div>') : !BINROWS.length ? '<div class="empty">' + (isAdmin2() ? 'The bin is empty.' : 'None of your photos is in the bin.') + '</div>' : BINROWS.map(binRowHtml).join('');
+  app.innerHTML = '<main class="wrap"><div class="top"><h1>Bin</h1></div><p class="binnote">' + (isAdmin2() ? 'Photos anyone moved to the bin' : 'Your photos in the bin') + ', for 30 days after they were binned. Restore puts a photo back with its client.</p><div id="binlist">' + body + '</div></main>' + tabbar();
+  if(BINROWS == null && !BINP && !S.lerr.bin) binLoad();
+}
+function binLoad(){
+  var since = new Date(nowMs() - 30 * 864e5).toISOString(), me = myEmail(), adm = isAdmin2();
+  var p = BINP = (async function(){
+    var r = await withTimeout(sb.from('project_photos').select(PCOLS + ',binned_at,binned_by').not('binned_at', 'is', null).gte('binned_at', since).order('binned_at', { ascending: false }).limit(300));
+    if(r.error) throw r.error;
+    var rows = (r.data || []).filter(function(x){ return x.binned_at && nowMs() - new Date(x.binned_at) <= 30 * 864e5 && (adm || String(x.created_by || '').toLowerCase() === me); });
+    return sign(rows);
+  })();
+  p.then(function(rows){ if(BINP !== p) return; BINP = null; BINROWS = rows; delete S.lerr.bin; if(S.view === 'bin') renderBin(); },
+    function(){ if(BINP !== p) return; BINP = null; S.lerr.bin = 'fail'; if(S.view === 'bin') renderBin(); });
+}
+async function binRestore(id){
+  var ph = (BINROWS || []).filter(function(x){ return String(x.id) === String(id); })[0]; if(!ph) return;
+  var b = document.querySelector('[data-restore="' + String(id).replace(/["\\]/g, '') + '"]'); if(b){ b.disabled = true; b.textContent = 'Restoring…'; }
+  var r = await binSet([ph], false), p = cliOf(ph.project_id);
+  if(r.n){
+    BINROWS = (BINROWS || []).filter(function(x){ return x !== ph; });
+    var m = S.meta[ph.project_id]; if(m){ m.n = (m.n || 0) + 1; if(ph.shot_key){ m.shots = m.shots || {}; m.shots[ph.shot_key] = (m.shots[ph.shot_key] || 0) + 1; } }
+    S.recents = null; RECP = null;
+    toast('Restored. It is back with ' + (p ? titleOf(p) : 'its client') + '.');
+  } else toast('Couldn’t restore it. Check the connection and try again.');
+  if(S.view === 'bin') renderBin();
+}
+
+/* ---- 2. fix a photo: the viewer's menu ---- */
+var VCUR = null, FIXDIRTY = false, FXSAVE = false;
+function fixOk(ph){ return realPhoto(ph) && !!S.user; }
+/* after the review: a photo's files stay in its first client's folder, and the photo store lets only Theo, Joan and
+   Curtis open any folder; so until the files move with it, only they are offered Move to another client (a rep who can
+   see the new client and not the old one could not open the photo) */
+var FULL20 = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net', 'curtis@cardinalrenovations.net'];
+function moveOk(){ return FULL20.indexOf(myEmail()) !== -1; }
+function vMoreHtml(ph){ return fixOk(ph) ? '<button class="iconbtn" id="vMore" aria-label="Fix this photo" aria-haspopup="dialog">' + ICON.dots + '</button>' : '<span style="width:44px"></span>'; }
+function fxRow(k, icon, label, small, extra){ return '<button type="button" class="opt" data-fx="' + k + '"' + (extra || '') + '>' + icon + '<span>' + esc(label) + (small ? '<small>' + esc(small) + '</small>' : '') + '</span>' + ICON.chev + '</button>'; }
+function fxHead(title, back){ return '<div class="fxhead">' + (back ? '<button type="button" class="iconbtn" data-fx="menu" aria-label="Back">' + ICON.back + '</button>' : '') + '<h3>' + esc(title) + '</h3><button type="button" class="iconbtn" data-fx="close" aria-label="Close">' + ICON.x + '</button></div>'; }
+function mvRows(q){
+  var ph = VCUR, k = String(q || '').toLowerCase().trim(), n = 0;
+  var l = S.clients.filter(function(p){ if(!ph || p.id === ph.project_id || p._q) return false; if(!k) return true; return [p.name, p.address, p.street, p.city].filter(Boolean).join(' ').toLowerCase().indexOf(k) !== -1; });
+  return l.slice(0, 60).map(function(p){ n++; return '<button type="button" class="opt" data-mv="' + esc(p.id) + '"><span>' + esc(titleOf(p)) + '<small>' + esc(place(p) || 'No address yet') + '</small></span>' + ICON.chev + '</button>'; }).join('') || '<p class="fxnote">No other client matches.</p>';
+}
+function vFixHtml(ph, mode, arg){
+  var p = cliOf(ph.project_id), pn = p ? titleOf(p) : 'this client';
+  if(mode === 'cap') return fxHead('Caption', true) + '<label class="field">Caption<input id="fxCap" type="text" maxlength="300" autocomplete="off" enterkeyhint="done" value="' + esc(ph.caption || '') + '"></label><p class="msg" id="fxErr" role="alert"></p><button type="button" class="big solid" data-fx="capgo">Save caption</button>';
+  if((mode === 'move' || mode === 'mvok') && !moveOk()) mode = 'menu';
+  if(mode === 'move') return fxHead('Move to another client', true) + '<p class="fxnote">Only the client changes. The photo and its files stay as they are, so the files stay in this client’s folder.</p><label class="search">' + ICON.search + '<input id="fxQ" type="search" placeholder="Name or address" aria-label="Find a client" autocomplete="off"></label><div id="fxList">' + mvRows('') + '</div>';
+  if(mode === 'mvok'){ var p2 = cliOf(arg); if(!p2) return vFixHtml(ph, 'move');
+    return fxHead('Move this photo?', true) + '<p class="fxnote">Move this photo from <b>' + esc(pn) + '</b> to <b>' + esc(titleOf(p2)) + '</b>?</p><p class="msg" id="fxErr" role="alert"></p><button type="button" class="big solid" data-fx="mvgo" data-to="' + esc(p2.id) + '">Move photo</button><button type="button" class="big" data-fx="move">Pick another client</button>'; }
+  if(mode === 'tag'){
+    var sh = p ? shotsFor(p) : [], cur = ph.shot_key || '', mk = ph.stage_mark || '';
+    var b = function(kind, k, label){ var on = kind === 'shot' ? cur === k : mk === k; return '<button type="button" class="opt" data-fx="' + kind + '" data-k="' + esc(k) + '" aria-pressed="' + on + '">' + (on ? ICON.tick : ICON.tag) + '<span>' + esc(label) + '</span></button>'; };
+    return fxHead('Tag this photo', true) + '<p class="fxlab">Before, Build, After</p>' + b('mark', 'before', 'Before') + b('mark', 'build', 'Build') + b('mark', 'after', 'After') + b('mark', '', 'No mark') +
+      '<p class="fxlab">Shot</p>' + (sh.length ? sh.map(function(x){ return b('shot', x.key, x.label); }).join('') + b('shot', '', 'Not a shot') : '<p class="fxnote">This job has no shot list.</p>') + '<p class="msg" id="fxErr" role="alert"></p>';
+  }
+  var tg = [ph.shot_key ? shotName(ph.shot_key) || 'A shot' : '', MARKS[ph.stage_mark] || ''].filter(Boolean).join(' · ');
+  return fxHead('Fix this photo', false) + fxRow('cap', ICON.edit, 'Edit caption', ph.caption || 'No caption yet') + (moveOk() ? fxRow('move', ICON.move, 'Move to another client', 'Now with ' + pn) : '') +
+    fxRow('tag', ICON.tag, 'Tag a shot, or Before, Build, After', tg || 'Not tagged') + (binOk(ph) ? fxRow('bin', ICON.bin, 'Move to bin', 'Restore it from Bin for 30 days') : '');
+}
+function vFix(mode, arg){
+  var v = document.getElementById('viewer'), ph = VCUR, pn = document.getElementById('vPanel');
+  if(mode === 'close'){ if(pn) pn.remove(); var d = document.getElementById('vDim'); if(d) d.remove(); var mb = document.getElementById('vMore'); if(mb) mb.focus(); return; }
+  if(!v || !ph || String(v.dataset.ph) !== String(ph.id)) return;
+  if(!pn){ var dim = document.createElement('div'); dim.className = 'vdim'; dim.id = 'vDim'; v.appendChild(dim); pn = document.createElement('section'); pn.className = 'vpanel'; pn.id = 'vPanel'; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'Fix this photo'); v.appendChild(pn); }
+  pn.setAttribute('data-mode', mode); pn.innerHTML = vFixHtml(ph, mode, arg); pn.scrollTop = 0;
+  var f = pn.querySelector('#fxCap, #fxQ') || pn.querySelector('.opt, .big') || pn.querySelector('button'); if(f) try{ f.focus({ preventScroll: true }); }catch(e){ f.focus(); }
+}
+/* one column at a time, read back (no row back means it was not saved); every copy of the photo on screen changes */
+async function photoSet(ph, col, val){
+  var patch = {}; patch[col] = val;
+  try{ var r = await withTimeout(sb.from('project_photos').update(patch).eq('id', ph.id).select('id'));
+    if(!r || r.error || !Array.isArray(r.data) || !r.data.length) return false;
+  }catch(e){ return false; }
+  photoEach(ph.id, function(x){ x[col] = val; });
+  return true;
+}
+function vRedraw(){ var v = document.getElementById('viewer'); if(!v) return; var id = v.dataset.ph; v.remove(); renderViewer(id, 'vMore'); FIXDIRTY = true; var nb = document.getElementById('vMore'); if(nb) nb.focus(); }
+function fxBusy(sel, t){ var b = document.querySelector(sel); if(b){ if(t){ b.setAttribute('data-was', b.textContent); b.textContent = t; b.disabled = true; } else { b.textContent = b.getAttribute('data-was') || b.textContent; b.disabled = false; } } }
+async function fixCaption(){
+  var ph = VCUR, inp = document.getElementById('fxCap'); if(!ph || !inp || FXSAVE) return;   /* after the review: Enter again while saving does nothing */
+  var val = inp.value.replace(/\s+/g, ' ').trim(), old = String(ph.caption || '').trim();
+  if(val === old) return vFix('close');
+  fxBusy('[data-fx="capgo"]', 'Saving…'); FXSAVE = true; var okc = false;
+  try{ okc = await photoSet(ph, 'caption', val || null); }finally{ FXSAVE = false; }
+  if(!okc){ fxBusy('[data-fx="capgo"]'); var er = document.getElementById('fxErr'); if(er) er.textContent = 'Couldn’t save the caption, so it is still the old one. Check the connection and try again.'; return; }
+  vRedraw(); toast('Caption saved.');
+}
+async function fixTag(col, val){
+  var ph = VCUR; if(!ph) return; val = val || null; var old = ph[col] || null; if(old === val) return vFix('close');
+  [].forEach.call(document.querySelectorAll('#vPanel [data-k]'), function(b){ b.disabled = true; });
+  if(!(await photoSet(ph, col, val))){ vFix('tag'); var er = document.getElementById('fxErr'); if(er) er.textContent = 'Couldn’t save the tag, so it is as it was. Check the connection and try again.'; return; }
+  var m = S.meta[ph.project_id];
+  if(col === 'shot_key'){
+    if(m){ m.shots = m.shots || {}; if(old && m.shots[old]){ m.shots[old]--; if(m.shots[old] <= 0) delete m.shots[old]; } if(val) m.shots[val] = (m.shots[val] || 0) + 1; }
+    if(ph.project_id === S.pid){ S.shotRows = S.shotRows.filter(function(x){ return String(x.id) !== String(ph.id); }); if(val) S.shotRows.unshift(ph); }
+  } else if(ph.project_id === S.pid){ if(old && S.fc[old] != null) S.fc[old] = Math.max(0, S.fc[old] - 1); if(val && S.fc[val] != null) S.fc[val]++; if(val === 'after' && m) m.after = true; }
+  vRedraw(); toast(col === 'shot_key' ? (val ? 'Tagged ' + (shotName(val) || 'as a shot') + '.' : 'Shot tag taken off.') : (val ? 'Marked ' + MARKS[val] + '.' : 'Mark taken off.'));
+}
+async function fixMove(to){
+  var ph = VCUR, from = ph && ph.project_id, p1 = cliOf(from), p2 = cliOf(to); if(!ph || !p2 || !moveOk() || FXSAVE) return;
+  fxBusy('[data-fx="mvgo"]', 'Moving…'); FXSAVE = true; var okm = false;
+  try{ okm = await photoSet(ph, 'project_id', to); }finally{ FXSAVE = false; }
+  if(!okm){ fxBusy('[data-fx="mvgo"]'); var er = document.getElementById('fxErr'); if(er) er.textContent = 'Couldn’t move the photo, so it is still with ' + (p1 ? titleOf(p1) : 'its client') + '. Check the connection and try again.'; return; }
+  var s = String(ph.id), drop = function(l){ return (l || []).filter(function(x){ return String(x.id) !== s; }); };
+  if(S.pid === from){ var a = S.photos.length; S.photos = drop(S.photos); if(S.photos.length < a) S.total = Math.max(0, S.total - 1);
+    if(S.fp){ var b = S.fp.length; S.fp = drop(S.fp); if(S.fp.length < b) S.ftotal = Math.max(0, S.ftotal - 1); }
+    S.shotRows = drop(S.shotRows); if(ph.stage_mark && S.fc[ph.stage_mark] != null) S.fc[ph.stage_mark] = Math.max(0, S.fc[ph.stage_mark] - 1); }
+  var m0 = S.meta[from], m1 = S.meta[to] || (S.meta[to] = { n: 0, today: 0, shots: {} });
+  if(m0){ m0.n = Math.max(0, (m0.n || 1) - 1); if(ph.shot_key && m0.shots && m0.shots[ph.shot_key]){ m0.shots[ph.shot_key]--; if(m0.shots[ph.shot_key] <= 0) delete m0.shots[ph.shot_key]; } if(m0.cover && m0.cover === ph.storage_path) m0.cover = null; }
+  m1.n = (m1.n || 0) + 1; if(ph.shot_key){ m1.shots = m1.shots || {}; m1.shots[ph.shot_key] = (m1.shots[ph.shot_key] || 0) + 1; }
+  if(S.recents) S.recents = recGroups(recFlat());
+  FIXDIRTY = true; closeViewer(); toast('Moved to ' + titleOf(p2) + '.');
+}
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('#vMore,#vDim,[data-fx],[data-mv]') : null; if(!t || !document.getElementById('viewer')) return;
+  if(t.id === 'vMore') return vFix('menu');
+  if(t.id === 'vDim') return vFix('close');
+  if(t.hasAttribute('data-mv')) return vFix('mvok', t.getAttribute('data-mv'));
+  var k = t.getAttribute('data-fx');
+  if(k === 'close' || k === 'menu' || k === 'cap' || k === 'move' || k === 'tag') return vFix(k);
+  if(k === 'capgo') return fixCaption();
+  if(k === 'mvgo') return fixMove(t.getAttribute('data-to'));
+  if(k === 'shot') return fixTag('shot_key', t.getAttribute('data-k'));
+  if(k === 'mark') return fixTag('stage_mark', t.getAttribute('data-k'));
+  if(k === 'bin') return binMove([VCUR]).then(function(r){ if(r && r.n) closeViewer(); });
+});
+document.addEventListener('input', function(e){ if(e.target && e.target.id === 'fxQ'){ var l = document.getElementById('fxList'); if(l) l.innerHTML = mvRows(e.target.value); } });
+
+/* ---- 3. a shot that can't be taken ---- */
+var CANTWHY = ['Rain or roof too slick', 'Not reachable safely', 'Not part of this job'];
+function cantTick(){ return '<span class="tick ex" role="img" aria-label="Can’t be taken">' + ICON.dash + '</span>'; }
+function cantBtn(x){ return '<button type="button" class="cant" data-cant="' + esc(x.key) + '" aria-haspopup="dialog" aria-label="' + esc('Missing. Can’t take ' + x.label + '?') + '"><span class="miss">Missing</span>' + ICON.down + '<span class="cantt">Can’t take it?</span></button>'; }
+/* the notes, read once with the clients (a failed read leaves the shots as they were); the open chat counts too.
+   After the review: the newest 2000 (not the oldest), with their ids, so a note removed from the chat stops counting */
+function cantSoon(){
+  try{ withTimeout(Promise.resolve(sb.from('job_messages').select('id,project_id,body,created_at').eq('deleted', false).like('body', "Can't take %").order('created_at', { ascending: false }).limit(2000)), Math.min(loadMs(), 6000))
+    .then(function(r){ if(r && !r.error && Array.isArray(r.data)){ S.cantRaw = r.data.concat((S.cantRaw || []).filter(function(m){ return m._mine; })); if(S.view === 'profile' || S.view === 'gallery') profilePaint(); } }, function(){}); }catch(e){}
+}
+function cantOf(p){
+  var out = {}; if(!p) return out; var need = shotsFor(p); if(!need.length) return out;
+  var notes = (S.cantRaw || []).filter(function(m){ return m.project_id === p.id; });
+  if(S.pid === p.id) (S.chat || []).forEach(function(m){ if(!m.deleted && m.body) notes.push(m); });
+  notes.sort(function(a, b){ return String(a.created_at || '') < String(b.created_at || '') ? -1 : 1; });
+  notes.forEach(function(m){ var bd = String(m.body || ''); need.forEach(function(x){ ["Can't take ", 'Can’t take '].forEach(function(h0){ var hd = h0 + x.label + ': '; if(bd.indexOf(hd) === 0) out[x.key] = bd.slice(hd.length).trim(); }); }); });
+  return out;
+}
+function cantOpen(key){
+  var p = cliOf(S.pid), x = p ? shotsFor(p).filter(function(s){ return s.key === key; })[0] : null; if(!x) return;
+  closeOver(); scrim();
+  var el = document.createElement('section'); el.className = 'pick'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Can’t take this shot');
+  el.innerHTML = '<h3>Can’t take “' + esc(x.label) + '”?</h3><p>Pick why. It goes into the team chat, and the shot stops counting as missing. A photo taken later still counts.</p>' +
+    CANTWHY.map(function(w, i){ return '<button type="button" class="opt" data-why="' + i + '">' + esc(w) + '</button>'; }).join('') + '<button type="button" class="opt" data-why="other">Other…</button>' +
+    '<div id="cantOther" hidden><label class="field">Why<input id="cantTxt" type="text" maxlength="200" autocomplete="off" enterkeyhint="send"></label><button type="button" class="big solid" id="cantSend">Post to the chat</button></div>' +
+    '<p class="msg" id="cantErr" role="alert" style="color:var(--red-ink)"></p><button type="button" class="big" id="cantX">Cancel</button>';
+  document.body.appendChild(el);
+  var send = async function(why){
+    why = String(why || '').replace(/\s+/g, ' ').trim(); var er = document.getElementById('cantErr');
+    if(!why){ if(er) er.textContent = 'Type why, or pick a reason.'; var ti = document.getElementById('cantTxt'); if(ti) ti.focus(); return; }
+    [].forEach.call(el.querySelectorAll('button'), function(b){ b.disabled = true; }); if(er) er.textContent = '';
+    var body = "Can't take " + x.label + ': ' + why, row = { id: qId(), project_id: p.id, body: body }, r = null;
+    try{ r = await withTimeout(sb.from('job_messages').insert(row), 20000); }catch(e2){ r = { error: e2 }; }
+    if(r && r.error){ [].forEach.call(el.querySelectorAll('button'), function(b){ b.disabled = false; }); if(er) er.textContent = 'Couldn’t post it to the chat. Check the connection and try again.';
+      if(!el.isConnected && !scOpen()) toast('Couldn’t post the note for “' + x.label + '”. Check the connection and try again.'); return; }
+    (S.cantRaw = S.cantRaw || []).push({ id: row.id, project_id: p.id, body: body, created_at: new Date().toISOString(), _mine: true });
+    /* after the review: only this sheet closes, and only if it is still open; Show a customer opened meanwhile stays, with
+       no staff words over it */
+    if(el.isConnected) closeOver();
+    if(!scOpen()) toast('Posted to the team chat. The shot no longer counts as missing.');
+    if(S.view === 'profile' || S.view === 'gallery') profilePaint();
+  };
+  el.addEventListener('click', function(e){ var t = e.target.closest('[data-why],#cantSend,#cantX'); if(!t) return;
+    if(t.id === 'cantX') return closeOver();
+    if(t.id === 'cantSend') return send((document.getElementById('cantTxt') || {}).value);
+    var w = t.getAttribute('data-why'); if(w === 'other'){ var o = document.getElementById('cantOther'); o.hidden = false; var ti = document.getElementById('cantTxt'); if(ti) ti.focus(); return; }
+    send(CANTWHY[+w]); });
+  el.addEventListener('keydown', function(e){ if(e.key === 'Enter' && e.target && e.target.id === 'cantTxt'){ e.preventDefault(); send(e.target.value); } });
+  var f = el.querySelector('.opt'); if(f) f.focus();
+}
+
+/* ---- 4. CompanyCam history, read-only, on a tap. The source is one function: Perch's own route first (Cardinal's own copies,
+   ten-minute links), the old route only for photos with no copy and only before 5 Jan 2027 ---- */
+var CC_END = Date.parse('2027-01-05T00:00:00-05:00'), CC = { pid: '', st: '', rows: [], seq: 0, several: 0 };
+function ccReset(){ CC.pid = ''; CC.st = ''; CC.rows = []; CC.several = 0; CC.seq++; }
+function ccLinked(p){ return !!p && /^[A-Za-z0-9_-]{1,40}$/.test(String(ck(p).cc_project_id || '').trim()); }
+/* after the review: few clients are linked to their CompanyCam job, so a client with a house number is offered it too;
+   the route then looks for the one CompanyCam job at the same street and town (never more than one, never elsewhere) */
+function ccOk(p){ return !!p && (ccLinked(p) || /^\s*\d+\s+\S/.test(String(p.address || p.street || ''))); }
+function ccRow(x){ return { id: 'cc:' + x.id, cc: true, _src: x.full || x.thumb || '', _thumb: x.thumb || x.full || '', at: x.at || '', caption: x.caption || '', by: x.by || '' }; }
+async function ccPost(url, body, tok){ return withTimeout(fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) }), 20000); }
+async function ccSource(pid){
+  var s = null; try{ s = await withTimeout(sb.auth.getSession(), 4000); }catch(e){}
+  var tok = s && s.data && s.data.session && s.data.session.access_token; if(!tok) throw new Error('no session');
+  var r = await ccPost('/api/perch-cc', { project_id: pid }, tok);
+  if(r.status === 403 || r.status === 404) return null;   /* not this person's to see: nothing shows */
+  if(!r.ok) throw new Error('cc ' + r.status);   /* after the review: a sign-in not accepted (401) is a failure, with Retry */
+  var j = await r.json(); if(!j || !j.ok) throw new Error('cc');
+  if(j.linked === false) return { linked: false, several: +j.several || 0, rows: [] };
+  var rows = (j.photos || []).filter(function(x){ return x && (x.full || x.thumb); }).map(ccRow), miss = Array.isArray(j.missing) ? j.missing : [];
+  if(miss.length && nowMs() < CC_END){
+    try{ var f = await ccPost('/api/companycam-job', { action: 'photos', client_id: pid }, tok);
+      if(f.ok){ var fj = await f.json(), by = {}; ((fj && fj.photos) || []).forEach(function(x){ if(x && x.id != null) by[String(x.id)] = x; });
+        miss.forEach(function(m){ var x = by[String(m.id)]; if(x && (x.full || x.thumb)) rows.push(ccRow({ id: m.id, thumb: x.thumb, full: x.full || x.thumb, at: m.at || x.at, caption: m.caption || x.caption, by: m.by || x.by })); }); } }catch(e){}
+    rows.sort(function(a, b){ return String(a.at) < String(b.at) ? 1 : -1; });
+  }
+  return { linked: true, rows: rows };
+}
+function ccSecHtml(p){
+  if(!ccOk(p)) return '';
+  var st = CC.pid === p.id ? CC.st : '';
+  if(st === 'none') return '';
+  if(!st) return '<div id="ccsec"><button type="button" class="dbtn ccshow" id="ccShow">' + ICON.img + 'Show CompanyCam photos</button></div>';
+  var head = '<div class="ghead"><h2>From CompanyCam' + (st === 'ok' ? ' <span>' + CC.rows.length + '</span>' : '') + '</h2></div>';
+  if(st === 'busy') return '<div id="ccsec">' + head + '<div class="empty">Loading the CompanyCam photos…</div></div>';
+  if(st === 'fail') return '<div id="ccsec">' + failHtml('cc', 'CompanyCam photos could not load.') + '</div>';
+  if(st === 'nojob') return '<div id="ccsec">' + head + '<div class="empty">' + (CC.several ? 'More than one CompanyCam job is at this address. The office can link the right one.' : 'No CompanyCam job found for this address.') + '</div></div>';
+  if(!CC.rows.length) return '<div id="ccsec">' + head + '<div class="empty">No CompanyCam photos for this job.</div></div>';
+  return '<div id="ccsec">' + head + '<p class="ccnote">Read-only history from CompanyCam: no location and no proof stamp.</p><div class="grid">' + CC.rows.map(function(x){ return '<button type="button" class="ph" data-ccph="' + esc(x.id) + '" aria-label="' + esc('CompanyCam photo' + (x.at ? ', ' + fmtTime(x.at) : '')) + '"><img src="' + esc(x._thumb) + '" data-full="' + esc(x._src) + '" onerror="' + IMGERR + '" alt="" loading="lazy"><em>CompanyCam</em></button>'; }).join('') + '</div></div>';
+}
+function ccPaint(){ var el = document.getElementById('ccsec'), p = cliOf(S.pid); if(el && p) el.outerHTML = ccSecHtml(p); }
+async function ccLoad(pid){
+  if(!pid) return; var seq = ++CC.seq; CC.pid = pid; CC.st = 'busy'; CC.rows = []; CC.several = 0; ccPaint();
+  var a = null, st = 'ok';
+  try{ a = await withTimeout(ccSource(pid), 30000); if(a === null) st = 'none'; else if(!a.linked) st = 'nojob'; }catch(e){ st = 'fail'; }
+  if(seq !== CC.seq || CC.pid !== pid) return;
+  CC.st = st; CC.rows = (a && a.rows) || []; CC.several = (a && a.several) || 0; ccPaint();
+}
+function vOpenCC(t){ VSET = { kind: 'cc', rows: CC.rows.slice(), label: 'CompanyCam', from: t }; renderViewer(t.getAttribute('data-ccph')); }
+function vCC(id, focusId){
+  var l = VSET.rows, ph = l.filter(function(x){ return String(x.id) === String(id); })[0]; if(!ph) return;
+  var i = l.indexOf(ph), desk = isDesk(), p = cliOf(S.pid);
+  var el = document.createElement('section'); el.className = 'sheet ' + (desk ? 'dview' : 'vpast'); el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'CompanyCam photo'); el.dataset.ph = ph.id;
+  var head = '<span class="vcount" id="vCount"><b>' + (i + 1) + ' of ' + l.length + '</b><span class="vword"> · CompanyCam</span></span>';
+  var img = '<img src="' + esc(ph._src) + '"' + (ph._thumb && ph._thumb !== ph._src ? ' data-full="' + esc(ph._thumb) + '" onerror="' + IMGERR + '"' : '') + ' alt="CompanyCam photo">';
+  if(desk) el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button>' + head + '<span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span></div>' +
+      '<div class="pic">' + img + '<button class="vnav prev" id="vPrev" aria-label="Previous photo"' + (i > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>' +
+      '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i < l.length - 1 ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
+    '<aside class="vside" aria-label="Photo details"><h2>' + esc(ph.caption || 'CompanyCam photo') + '</h2><p class="vsub">' + esc(p ? titleOf(p) : '') + '</p><p class="vproof old">' + ICON.info + 'From CompanyCam: no location, no proof stamp</p>' +
+      '<dl>' + (ph.at ? '<dt>Date</dt><dd>' + esc(fmtTime(ph.at)) + '</dd>' : '') + (ph.by ? '<dt>By</dt><dd>' + esc(ph.by) + '</dd>' : '') + '</dl></aside>';
+  else el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + head + '<span style="width:44px"></span></div>' +
+    '<div class="pic">' + img + '</div><div class="vfoot"><div class="cap">' + esc(['CompanyCam', ph.at ? fmtTime(ph.at) : '', ph.by, ph.caption].filter(Boolean).join(' · ')) + '</div></div>';
+  document.body.appendChild(el);
+  document.getElementById('vClose').onclick = closeViewer;
+  if(desk){ document.getElementById('vPrev').onclick = function(){ viewerMove(-1); }; document.getElementById('vNext').onclick = function(){ viewerMove(1); }; }
+  var f = focusId && document.getElementById(focusId); (f && !f.disabled ? f : document.getElementById('vClose')).focus();
+  vDone(el);
+}
+
+/* after the review: Google's points kept on this device go when nobody is signed in on it any more (Sign out, or a
+   session ended elsewhere), and any older than 30 days go when Perch starts */
+function pgeoSweep(all){ try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('pgeo:') !== 0) return; var x = null; if(!all){ try{ x = JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ x = null; } } if(all || !x || !(+x.at > 0) || nowMs() - +x.at > PGEO_MS) localStorage.removeItem(k); }); }catch(e){} }
+pgeoSweep(false);
+
+/* ---- 5. the New job address: Google's suggestions as one types (addresses only, near the phone or around Dayton; one
+   session per form, ended by a pick, a close or Back); the person checks the address. No signal, no key or a refusal:
+   plain typing. No name, phone or email goes to Google ---- */
+var AC = { seq: 0, t: null, list: [], idx: -1, types: true }, ACTYPES = ['street_address', 'premise', 'subpremise', 'route'];
+function njParts(cs){
+  var o = { street: '', city: '', state: '', zip: '' }, num = '', route = '';
+  (cs || []).forEach(function(c){ var t = c.types || [], lg = c.long_name != null ? c.long_name : c.longText, sh = c.short_name != null ? c.short_name : c.shortText;
+    if(t.indexOf('street_number') !== -1) num = lg || ''; else if(t.indexOf('route') !== -1) route = lg || '';
+    else if(t.indexOf('locality') !== -1) o.city = lg || ''; else if(!o.city && t.indexOf('sublocality') !== -1) o.city = lg || ''; else if(!o.city && t.indexOf('postal_town') !== -1) o.city = lg || '';
+    else if(t.indexOf('administrative_area_level_1') !== -1) o.state = sh || ''; else if(t.indexOf('postal_code') !== -1) o.zip = lg || ''; });
+  o.street = [num, route].filter(Boolean).join(' ');
+  return o;
+}
+function acOk(){ var g = window.google; return !!(g && g.maps && g.maps.places && g.maps.places.AutocompleteSuggestion && g.maps.places.AutocompleteSessionToken); }
+function acHide(){ if(typeof AC !== 'object' || !AC) return; clearTimeout(AC.t); AC.seq++; AC.list = []; AC.idx = -1; var b = document.getElementById('njAc'); if(b) b.remove(); var a = document.getElementById('njAddr'); if(a){ a.setAttribute('aria-expanded', 'false'); a.removeAttribute('aria-activedescendant'); } }
+function acInput(a){
+  clearTimeout(AC.t); var q = String(a.value || '').trim(), nj = NJ;
+  if(!nj || q.length < 3 || njIsFill(a.value) || !acOk()){ acHide(); return; }
+  AC.t = setTimeout(function(){ if(NJ === nj) acFetch(q, nj); }, 220);
+}
+async function acFetch(q, nj){
+  var P = window.google.maps.places, seq = ++AC.seq;
+  if(!nj.tok) nj.tok = new P.AutocompleteSessionToken();
+  var fx = nj.fix, req = { input: q, includedRegionCodes: ['us'], sessionToken: nj.tok, locationBias: fx ? { center: { lat: fx.lat, lng: fx.lon }, radius: 10000 } : { center: { lat: 39.7589, lng: -84.1916 }, radius: 50000 } };
+  if(AC.types) req.includedPrimaryTypes = ACTYPES;
+  var r = null;
+  try{ r = await withTimeout(P.AutocompleteSuggestion.fetchAutocompleteSuggestions(req), 8000); }
+  catch(e){ if(AC.types && !/timeout/.test(String(e && e.message))){ AC.types = false; if(seq === AC.seq && NJ === nj) return acFetch(q, nj); } if(seq === AC.seq) acHide(); return; }
+  if(seq !== AC.seq || NJ !== nj) return;
+  var a = document.getElementById('njAddr'); if(!a || String(a.value || '').trim() !== q) return;
+  AC.list = ((r && r.suggestions) || []).map(function(x){ return x && x.placePrediction; }).filter(function(p){ return !!p && (AC.types || !p.types || p.types.some(function(t){ return ACTYPES.indexOf(t) !== -1; })); }).slice(0, 5);
+  AC.idx = -1; acPaint();
+}
+function acPaint(){
+  var a = document.getElementById('njAddr'); if(!a || !AC.list.length){ acHide(); return; }
+  var b = document.getElementById('njAc');
+  if(!b){ b = document.createElement('div'); b.id = 'njAc'; b.setAttribute('role', 'listbox'); b.setAttribute('aria-label', 'Addresses'); document.body.appendChild(b);
+    b.addEventListener('pointerdown', function(e){ e.preventDefault(); });   /* the field keeps the focus, the keyboard stays up */
+    b.addEventListener('click', function(e){ var t = e.target.closest('[data-aci]'); if(t) acPick(+t.getAttribute('data-aci')); }); }
+  b.innerHTML = AC.list.map(function(p, i){ var m = (p.mainText && p.mainText.text) || (p.text && p.text.text) || '', s = (p.secondaryText && p.secondaryText.text) || '';
+    return '<button type="button" class="acrow" role="option" id="njAc' + i + '" data-aci="' + i + '" aria-selected="' + (i === AC.idx) + '">' + esc(m) + (s ? '<small>' + esc(s) + '</small>' : '') + '</button>'; }).join('') + '<div class="acby">Google Maps</div>';
+  a.setAttribute('aria-expanded', 'true'); acPlace();
+}
+/* under the field, or above it when the keyboard leaves no room: measured on the visible part of the screen */
+function acPlace(){
+  var b = document.getElementById('njAc'), a = document.getElementById('njAddr'); if(!b || !a) return;
+  var r = a.getBoundingClientRect(), vv = window.visualViewport, top = vv ? vv.offsetTop : 0, hh = vv ? vv.height : window.innerHeight;
+  var below = top + hh - r.bottom - 8, above = r.top - top - 8, up = below < 150 && above > below, room = Math.max(96, Math.min(300, up ? above : below));
+  b.style.left = Math.round(r.left) + 'px'; b.style.width = Math.round(r.width) + 'px'; b.style.maxHeight = Math.round(room) + 'px';
+  if(up){ b.style.top = ''; b.style.bottom = Math.round(window.innerHeight - r.top + 4) + 'px'; } else { b.style.bottom = ''; b.style.top = Math.round(r.bottom + 4) + 'px'; }
+}
+if(window.visualViewport){ try{ window.visualViewport.addEventListener('resize', acPlace); window.visualViewport.addEventListener('scroll', acPlace); }catch(_v){} }
+document.addEventListener('scroll', function(){ if(document.getElementById('njAc')) acPlace(); }, true);
+document.addEventListener('focusout', function(e){ if(e.target && e.target.id === 'njAddr') setTimeout(function(){ var a = document.getElementById('njAddr'); if(!a || document.activeElement !== a) acHide(); }, 150); });
+async function acPick(i){
+  var p = AC.list[i], nj = NJ, a = document.getElementById('njAddr'); if(!p || !nj || !a) return; acHide();
+  try{
+    var place = p.toPlace(); await withTimeout(place.fetchFields({ fields: ['formattedAddress', 'addressComponents', 'location'] }), 8000);
+    if(NJ !== nj) return;
+    nj.tok = null;   /* the session ends with the pick */
+    var line = njNorm(place.formattedAddress || (p.text && p.text.text) || a.value), loc = place.location;
+    var lat = loc ? (typeof loc.lat === 'function' ? loc.lat() : loc.lat) : null, lng = loc ? (typeof loc.lng === 'function' ? loc.lng() : loc.lng) : null;
+    a.value = line; nj.fill = line; nj.parts = njParts(place.addressComponents);
+    if(geoOk(lat, lng)) pgeoSet(line, lat, lng, place.id);   /* on this device only */
+    /* the pin is the phone's own fix, and only when the phone is at this address; Google's point is never saved with the job */
+    nj.at = nj.fix && geoOk(lat, lng) && distMi(nj.fix, { lat: +lat, lon: +lng }) <= 0.1 ? nj.fix : null;
+    njPicksPaint(nj.picks); njSay('Check the address, then start the job.'); njDupPaint();
+  }catch(e){ if(NJ === nj){ nj.tok = null; njSay('Couldn’t get that address. Check it, or type it.'); } }
+}
+document.addEventListener('keydown', function(e){
+  var pn = document.getElementById('vPanel');
+  if(pn && (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')){ if(e.key === 'Escape'){ e.preventDefault(); vFix('close'); } e.stopImmediatePropagation(); return; }
+  if(pn && e.key === 'Enter' && e.target && e.target.id === 'fxCap'){ e.preventDefault(); var cg = document.querySelector('[data-fx="capgo"]'); if(!FXSAVE && !(cg && cg.disabled)) fixCaption(); return; }
+  if(e.target && e.target.id === 'njAddr' && document.getElementById('njAc')){
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); AC.idx = (AC.idx + (e.key === 'ArrowDown' ? 1 : -1) + AC.list.length + 1) % (AC.list.length + 1); if(AC.idx === AC.list.length) AC.idx = -1;
+      [].forEach.call(document.querySelectorAll('#njAc [data-aci]'), function(b, k){ b.setAttribute('aria-selected', String(k === AC.idx)); }); if(AC.idx >= 0) e.target.setAttribute('aria-activedescendant', 'njAc' + AC.idx); else e.target.removeAttribute('aria-activedescendant'); return; }
+    if(e.key === 'Enter' && AC.idx >= 0){ e.preventDefault(); acPick(AC.idx); return; }
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); acHide(); return; }
+  }
+  if(e.key === 'Escape' && SEL.on && !topLayer()){ e.preventDefault(); selEnd(); }
+}, true);
+/* "New job here": the nearest addresses to pick from; a pick fills the field, and the phone's fix stays the pin */
+function njPicksPaint(l){
+  var box = document.getElementById('njPicks'); if(!NJ) return; NJ.picks = l || [];
+  if(!box) return;
+  if(!NJ.picks.length){ box.innerHTML = ''; return; }
+  var a = document.getElementById('njAddr'), cur = a ? njNorm(a.value) : '';
+  box.innerHTML = '<div class="njpicks" role="group" aria-label="Addresses near you"><b>Addresses near you</b>' + NJ.picks.map(function(x, i){ return '<button type="button" class="opt" data-njpick="' + i + '" aria-pressed="' + (cur === x.line && NJ.fill === x.line) + '">' + ICON.pin + esc(x.line) + '</button>'; }).join('') + '</div>';
+}
+function njPick(i){
+  var x = NJ && NJ.picks[i], a = document.getElementById('njAddr'); if(!x || !a) return;
+  var ae = document.activeElement, had = !!(ae && ae.closest && ae.closest('#njPicks'));
+  acHide(); NJ.tok = null; a.value = x.line; NJ.fill = x.line; NJ.parts = x.parts; NJ.at = NJ.fix;
+  njErr(''); njSay('Address from where you are.'); njPicksPaint(NJ.picks); njDupPaint();
+  if(had){ var nb = document.querySelector('#njPicks [data-njpick="' + i + '"]'); if(nb) nb.focus(); }   /* the redrawn button keeps the focus */
+}
+
+/* the bar's buttons, Can't take it, Restore, Show CompanyCam photos, Map | Satellite */
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('#selBtn,#selX,#selShare,#selStamp,#selOrig,#selBin,[data-cant],[data-restore],#ccShow,[data-mtype]') : null; if(!t || !S.user) return;
+  if(t.id === 'selBtn') return SEL.on ? selEnd() : selStart(null);
+  if(t.id === 'selX') return selEnd();
+  if(t.id === 'selShare' || t.id === 'selStamp'){ var rows = selRows(); if(!rows.length) return toast('Tap photos to pick them first.'); return shareMany(rows, t.id === 'selStamp' ? 'stamp' : 'clean', noCam()); }
+  if(t.id === 'selOrig') return saveOriginals(selRows());
+  if(t.id === 'selBin') return binMove(selRows()).then(function(r){ if(r && r.n){ selEnd(); FIXDIRTY = false; fixRepaint(); } });
+  if(t.hasAttribute('data-cant')) return cantOpen(t.getAttribute('data-cant'));
+  if(t.hasAttribute('data-restore')) return binRestore(t.getAttribute('data-restore'));
+  if(t.id === 'ccShow') return ccLoad(S.pid);
+  if(t.hasAttribute('data-mtype')){ S.mapType = t.getAttribute('data-mtype') === 'sat' ? 'sat' : 'map'; try{ localStorage.setItem('perch.maptype', S.mapType); }catch(_l){}
+    [].forEach.call(document.querySelectorAll('[data-mtype]'), function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-mtype') === S.mapType)); });
+    if(PMAP) try{ PMAP.setMapTypeId(S.mapType === 'sat' ? 'hybrid' : 'roadmap'); }catch(_t){} }
+});
 async function boot(){
   if(sb.off && navigator.onLine !== false) sbLoad();   /* perch 15: the database library did not load at start */
   /* perch 13g: the page was reloaded while Show a customer was open (pull-to-refresh, or the phone reloading the tab):
