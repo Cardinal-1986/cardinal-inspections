@@ -794,7 +794,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 25 · pictures come back · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 26 · Ask on an ultrawide · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -5568,7 +5568,7 @@ const LAY21 = (pg) => EV15(pg, () => { const m = document.querySelector('#app ma
   const ns = document.querySelector('.nstrip > *'), jp = document.querySelector('.jump > *');
   return { vw: innerWidth, askL: ar ? Math.round(ar.left) : null, askW: ar ? Math.round(ar.width) : null, mainR: Math.round(r.right), gapL: Math.round(L - 340), gapR: ar ? Math.round(ar.left - Rr) : Math.round(innerWidth - Rr), contentW: Math.round(Rr - L),
     nstrip: ns ? Math.round(ns.getBoundingClientRect().width) : null, jump: jp ? Math.round(jp.getBoundingClientRect().width) : null, over: document.documentElement.scrollWidth > innerWidth }; });
-for (const [nm, vp, want] of [['1720', DESK, 380], ['3440', WIDE, 440]]) {
+for (const [nm, vp, want] of [['2200', { width: 2200, height: 1200 }, 440], ['3440', WIDE, 440]]) {   /* perch 26: the column from 2200px */
   await RUN21('the column, ' + nm, F21, [ASKF21], async (pg, o) => {
     await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('ask'), null, 3000);
     o.home = await LAY21(pg); o.homeAsk = await EV15(pg, ASKST21);
@@ -5610,14 +5610,15 @@ await RUN21('the drawer, 1440', F21, [ASKF21], async (pg, o) => {
   await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.d = await EV15(pg, () => (document.getElementById('ask') || {}).className || '');
   await BACK17(pg, 700); o.dback = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), pid: window.Perch.state.pid, view: window.Perch.state.view }));
   await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.d2 = await EV15(pg, () => (document.getElementById('ask') || {}).className || '');
-  await pg.setViewportSize({ width: 1720, height: 900 }); await pg.waitForTimeout(400);
+  await pg.setViewportSize({ width: 2560, height: 900 }); await pg.waitForTimeout(400);
   await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(400);
   o.narrow = await EV15(pg, () => (document.getElementById('ask') || {}).className || 'none');
   ok(o.d === 'adrawer' && o.dback.ask === false && o.dback.pid === 'a1' && o.dback.view === 'profile' && o.d2 === 'adrawer' && o.narrow === 'none',
-    'perch 21 (2, review): at 1440 Back with the Ask drawer open closes the drawer only (the client stays open); widening past 1600px and back does not reopen the drawer', { d: o.d, dback: o.dback, d2: o.d2, narrow: o.narrow });
+    'perch 21 (2, review): at 1440 Back with the Ask drawer open closes the drawer only (the client stays open); widening past 2200px (perch 26) and back does not reopen the drawer', { d: o.d, dback: o.dback, d2: o.d2, narrow: o.narrow });
 }, { vp: { width: 1440, height: 900 } });
-await RUN21('the Team chat side, 3440', F21, [ASKF21], async (pg, o) => {
-  /* the default: the Team chat holds the shared column; the middle still fills to it and the photos add columns */
+const CHAT26 = () => { try { if (!sessionStorage.getItem('p26chat')) { localStorage.setItem('perch-ask-side', 'chat'); sessionStorage.setItem('p26chat', '1'); } } catch (e) {} };   /* perch 26: the Team chat picked before */
+await RUN21('the Team chat side, 3440', F21, [ASKF21, CHAT26], async (pg, o) => {
+  /* the Team chat picked (Ask is the default from perch 26): it holds the shared column; the middle still fills to it and the photos add columns */
   await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(500);
   const GEO = () => { const m = document.querySelector('#app main'), ch = document.getElementById('chat'); if (!m || !ch) return null;
     const kids = [...m.children].filter(e => e.getBoundingClientRect().width > 0), L = Math.min(...kids.map(e => e.getBoundingClientRect().left)), R = Math.max(...kids.map(e => e.getBoundingClientRect().right));
@@ -5630,9 +5631,9 @@ await RUN21('the Team chat side, 3440', F21, [ASKF21], async (pg, o) => {
   o.small = await EV15(pg, () => { const p = [...document.querySelectorAll('#gal .ph')].find(e => e.getBoundingClientRect().width > 0); return p ? Math.round(p.getBoundingClientRect().width) : null; });
   const G = (g) => !!g && g.sw && !g.ask && g.gapL < 120 && g.gapR < 120 && g.ph >= 200 && g.ph <= 300 && g.cols > 4 && !g.over;
   ok(G(o.w) && G(o.m) && !!o.small && o.w.ph >= o.small - 2,
-    'perch 21 (11, review): at 3440 and 2560 with the Team chat in the shared column (the default), the middle fills between the menu and the chat (gutters under 120px) and the photos add columns, never smaller than at 1440', o);
+    'perch 21 (11, review): at 3440 and 2560 with the Team chat in the shared column (picked), the middle fills between the menu and the chat (gutters under 120px) and the photos add columns, never smaller than at 1440', o);
 }, { vp: WIDE });
-await RUN21('the small fixes, 1720', F21, [ASKF21], async (pg, o, c) => {
+await RUN21('the small fixes, 3440', F21, [ASKF21], async (pg, o, c) => {
   await OPEN19(pg, 'a1', 'wide'); await CLK15(pg, '#chat [data-askside="ask"]'); o.on = await WAITF(pg, () => !!document.getElementById('askq'), null, 4000);
   /* the selection bar stops at Ask: the box and Send can still be reached */
   await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph]'); await WAITF(pg, () => !!document.getElementById('selbar'), null, 3000);
@@ -5654,8 +5655,8 @@ await RUN21('the small fixes, 1720', F21, [ASKF21], async (pg, o, c) => {
   o.nul = await EV15(pg, () => ({ ans: document.querySelectorAll('#ask .aans').length, tiles: document.querySelectorAll('#ask .atile').length, stop: !!document.getElementById('askStop'), send: document.getElementById('askSend').disabled }));
   await EV15(pg, () => { window.__askMode = 'ok'; }); await pg.reload(); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 4000);
   await ASKSEND21(pg, 'Sample question after a reload'); o.after = await WAITF(pg, () => document.querySelectorAll('#ask .aans').length === 2, null, 4000);
-  /* the Clients table never runs under Ask at 1600 */
-  await pg.setViewportSize({ width: 1600, height: 900 }); await NAV19(pg, 'list'); await pg.waitForTimeout(400);
+  /* the Clients table never runs under Ask at 2200 (perch 26) */
+  await pg.setViewportSize({ width: 2200, height: 900 }); await NAV19(pg, 'list'); await pg.waitForTimeout(400);
   o.list = await EV15(pg, () => { const a = document.getElementById('ask'), rw = document.getElementById('rows'), t = document.querySelector('.ctable'); if (!a || !rw || !t) return null;
     const vis = [...t.querySelectorAll('th')].pop().getBoundingClientRect(), e = document.elementFromPoint(Math.min(vis.left + 4, a.getBoundingClientRect().left - 2), vis.top + vis.height / 2);
     return { rowsR: Math.round(rw.getBoundingClientRect().right), askL: Math.round(a.getBoundingClientRect().left), ox: getComputedStyle(rw).overflowX, under: !!e && !!e.closest('#ask') }; });
@@ -5665,9 +5666,9 @@ await RUN21('the small fixes, 1720', F21, [ASKF21], async (pg, o, c) => {
     'perch 21 (5, review): a question dropped by New chat while the sign-in is still read never clears the next question\'s wait (Looking... and Stop stay, Send stays off, nothing goes twice) and is never sent', o.race);
   ok(o.nul.ans === 1 && o.nul.tiles === 1 && o.nul.stop === false && o.nul.send === false && o.after === true,
     'perch 21 (5, review): an answer whose photo list holds a null or a bad entry draws the good photos and leaves the panel ready; after a reload a new question still answers', { nul: o.nul, after: o.after });
-  ok(!!o.list && o.list.rowsR <= o.list.askL + 1 && o.list.ox === 'auto' && o.list.under === false, 'perch 21 (2, review): at 1600 the Clients table scrolls inside the middle and never runs under Ask', o.list);
-}, { vp: DESK });
-await RUN21('one right column, 1720', F21, [ASKF21], async (pg, o) => {
+  ok(!!o.list && o.list.rowsR <= o.list.askL + 1 && o.list.ox === 'auto' && o.list.under === false, 'perch 21 (2, review): at 2200 the Clients table scrolls inside the middle and never runs under Ask', o.list);
+}, { vp: WIDE });
+await RUN21('one right column, 3440', F21, [ASKF21, CHAT26], async (pg, o) => {
   await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(400);
   o.a = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch') }));
   await CLK15(pg, '#chat [data-askside="ask"]'); await pg.waitForTimeout(300);
@@ -5678,7 +5679,7 @@ await RUN21('one right column, 1720', F21, [ASKF21], async (pg, o) => {
   o.sent = await WAITF(pg, () => window.__calls.inserts.some(x => x.table === 'job_messages' && /Sample note from the gate/.test(JSON.stringify(x.row))), null, 4000);
   ok(o.a.chat && !o.a.ask && o.a.sw && !o.b.chat && o.b.ask && o.b.ai && o.b.info && o.b.side === 'ask' && o.c.chat && !o.c.ask && !o.c.info && o.c.side === 'chat' && o.sent,
     'perch 21 (2): on a client page one right-hand column: the Ask | Team chat switch moves it both ways (kept on the device), and the chat still sends', o);
-}, { vp: DESK });
+}, { vp: WIDE });
 for (const [nm, o0] of [['375', { vp: { width: 375, height: 812 }, touch: true }], ['390', PHONE19], ['430', { vp: { width: 430, height: 932 }, touch: true }], ['iPad', IPAD17]]) {
   await RUN21('phone and iPad, ' + nm, F21, [ASKF21], async (pg, o) => {
     await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
@@ -5742,7 +5743,7 @@ await RUN21('the answer', F21, [ASKF21], async (pg, o) => {
     'perch 21 (4): Show more asks for the next page with no new question and adds it to the same answer; Copy puts the dated list on the clipboard', { more: o.more, clip: o.clip });
   ok(o.sizes && o.sizes.n <= 6 && o.sizes.min >= 11 && o.radius === true && !BAD21.test(o.text + o.empty) && /Ask about the photos and jobs you can see\./.test(o.empty) && /Who took photos this week\?/.test(o.empty),
     'perch 21 (4): the panel uses at most 6 text sizes, none under 11px, 8px corners, the empty state\'s words and starters, and never either of the two words', { sizes: o.sizes, radius: o.radius });
-}, { vp: DESK });
+}, { vp: WIDE });
 for (const [mode, want, retry, flags] of [['401', 'Please sign in again.', false, {}], ['403', 'Ask isn’t turned on for your login.', false, {}], ['502', 'Ask couldn’t answer just now.', true, {}], ['hang', 'That took too long. Ask about one job or a shorter date range.', false, { PERCH_ASK_MS: 1200 }], ['stop', 'Stopped.', false, {}], ['offline', 'No signal. Ask needs a connection.', false, {}]]) {
   await RUN21('error ' + mode, Object.assign({}, F21, flags, { __askMode: mode === 'stop' ? 'hang' : mode === 'offline' ? 'ok' : mode }), [ASKF21], async (pg, o, c) => {
     await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
@@ -5754,7 +5755,7 @@ for (const [mode, want, retry, flags] of [['401', 'Please sign in again.', false
     if (mode === '502') { await EV15(pg, () => { window.__askMode = 'ok'; }); await CLK15(pg, '#ask [data-askretry]'); o.again = await ANS21(pg); }
     ok(!!o.st.err && o.st.err.indexOf(want) === 0 && o.st.retry === retry && o.st.q === 'Photos taken before 2025-01-01' && (mode !== 'offline' || o.st.asked === 0) && (mode !== '502' || o.again === true) && !BAD21.test(o.st.text),
       'perch 21 (5): ' + mode + ' says "' + want + '"' + (retry ? ' with Try again (which asks again)' : '') + ', and the question typed is kept in the box', o);
-  }, { vp: DESK });
+  }, { vp: WIDE });
 }
 await RUN21('who sees it', F21, [ASKF21], async (pg, o, c) => {
   await pg.goto(P21 + '?prod'); await READY19(pg); await pg.waitForTimeout(300);
@@ -5770,7 +5771,7 @@ await RUN21('who sees it', F21, [ASKF21], async (pg, o, c) => {
   o.after = await EV15(pg, ASKST21);
   ok(!o.curtis.ask && !o.curtis.tab && !o.curtis.ai && !o.nick.ask && !o.nick.tab && !o.nick.ai && o.before.shown && o.during.shown === false && o.after.shown,
     'perch 21 (3): Ask is not there for people it is not on for; Show a customer hides it and closing it brings it back', o);
-}, { vp: DESK });
+}, { vp: WIDE });
 await RUN21('kept for the tab', F21, [ASKF21], async (pg, o) => {
   await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
   await EV15(pg, () => { const t = []; for (let i = 0; i < 15; i++) t.push({ q: 'Sample question ' + i, a: { reply: 'Sample answer ' + i, photos: [], more: null } }); sessionStorage.setItem('perch-ask', JSON.stringify({ who: 'theo@cardinalrenovations.net', turns: t })); });
@@ -5781,7 +5782,7 @@ await RUN21('kept for the tab', F21, [ASKF21], async (pg, o) => {
   await CLK15(pg, '#askNew'); o.cleared = await EV15(pg, () => ({ aq: document.querySelectorAll('#ask .aq').length, ss: sessionStorage.getItem('perch-ask') }));
   ok(o.kept === 15 && o.hist.n === 20 && o.hist.last && o.hist.last.text === 'Sample answer 14' && o.cleared.aq === 0 && o.cleared.ss === null,
     'perch 21 (5): the conversation is kept for the tab across a reload, at most 20 turns go with a question, and New chat clears it', o);
-}, { vp: DESK });
+}, { vp: WIDE });
 
 
 /* ==== perch 22 (6 Dec 2026): the panel's fixes, on the page ==== */
@@ -5958,6 +5959,45 @@ await RUN25('CompanyCam viewer fresh rows', { __cc20: true }, [CCF22], async (pg
 }, PHONE19);
 { const o = LD['CompanyCam viewer fresh rows'] || {}, r = o.r || {};
   ok(o.open && o.t && o.v && o.ok && r.n === 2 && r.viewer && r.kind === 'cc' && (r.rows || []).length === 2 && r.rows.every(Boolean), 'perch 25 (2): with the CompanyCam viewer open, a picture whose link ended reads the section again once and the open viewer takes the fresh rows (the same photo shows its new link; the arrows move through new links)', { open: o.open, t: o.t, v: o.v, ok: o.ok, r }); }
+
+/* ==== perch 26 (6 Dec 2026): Ask open on an ultrawide, a button on a normal computer ==== */
+const SHOT26 = async (pg, nm) => { if (process.env.PERCH_SHOTS) await pg.screenshot({ path: path.join(process.env.PERCH_SHOTS, nm) }).catch(() => {}); };
+await RUN21('perch 26 ultrawide 3440', F21, [ASKF21], async (pg, o) => {
+  await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('ask'), null, 3000);
+  o.home = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', top: !!document.getElementById('askTop'), side: localStorage.getItem('perch-ask-side') }));
+  await OPEN19(pg, 'a1', 'wide'); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000); await pg.waitForTimeout(400);
+  o.cli = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', chat: !!document.getElementById('chat'), sw: !!document.querySelector('#ask .aswitch'), ai: document.body.classList.contains('has-ai') }));
+  await SHOT26(pg, 'p26-3440-client.png');
+  await CLK15(pg, '#ask [data-askside="chat"]'); await pg.waitForTimeout(300);
+  o.chat = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch') }));
+  await pg.reload(); await READY19(pg); await WAITF(pg, () => !!document.getElementById('chat'), null, 3000); await pg.waitForTimeout(300);
+  o.kept = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask') }));
+  await CLK15(pg, '#chat [data-askside="ask"]'); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
+  o.back = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', chat: !!document.getElementById('chat') }));
+}, { vp: WIDE });
+{ const o = LD['perch 26 ultrawide 3440'] || {}, hm = o.home || {}, cl = o.cli || {}, ch = o.chat || {}, kp = o.kept || {}, bk = o.back || {};
+  ok(hm.cls === 'acol' && !hm.top && hm.side === null && cl.cls === 'acol' && !cl.chat && cl.sw && cl.ai,
+    'perch 26: at 3440x1440 with a mouse Ask is open as the right-hand column by default, on Home and on a client page (Ask is the default side there, the Ask | Team chat switch on it; no Ask button)', { home: hm, cli: cl });
+  ok(cl.cls === 'acol' && ch.chat && !ch.ask && ch.sw && kp.chat && !kp.ask && bk.cls === 'acol' && !bk.chat,
+    'perch 26: at 3440 on a client page the switch still moves the column from Ask to the Team chat (kept after a reload) and back to Ask', { cli: cl.cls, chat: ch, kept: kp, back: bk }); }
+await RUN21('perch 26 normal computer 1920', F21, [ASKF21], async (pg, o) => {
+  await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(400);
+  o.home = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), top: !!document.getElementById('askTop'), tab: !!document.getElementById('askTab'), ai: document.body.classList.contains('has-ai') }));
+  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.open = await EV15(pg, () => (document.getElementById('ask') || {}).className || '');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+  await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(400);
+  o.cli = await EV15(pg, () => { const t = document.getElementById('askTop'), c = document.getElementById('chat'), r = t ? t.getBoundingClientRect() : null;
+    return { ask: !!document.getElementById('ask'), chat: !!c, sw: !!document.querySelector('.aswitch'), top: r ? Math.round(r.right) : null, chatL: c ? Math.round(c.getBoundingClientRect().left) : null }; });
+  await SHOT26(pg, 'p26-1920-client.png');
+  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250);
+  o.copen = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', text: (document.getElementById('askChip') || {}).innerText || '' }));
+  await SHOT26(pg, 'p26-1920-client-ask-open.png');
+}, { vp: { width: 1920, height: 1080 } });
+{ const o = LD['perch 26 normal computer 1920'] || {}, hm = o.home || {}, cl = o.cli || {}, cp = o.copen || {};
+  ok(!hm.ask && hm.top && !hm.tab && !hm.ai && o.open === 'adrawer',
+    'perch 26: at 1920x1080 with a mouse there is no Ask column; the Ask button at the top opens Ask as the drawer', { home: hm, open: o.open });
+  ok(!cl.ask && cl.chat && !cl.sw && cl.top !== null && cl.chatL !== null && cl.top <= cl.chatL && cp.cls === 'adrawer' && /Looking at: Test Alder/.test(cp.text),
+    'perch 26: at 1920 on a client page the Team chat still docks on the right (no Ask | Team chat switch), the Ask button sits clear of it and opens Ask about that client', { cli: cl, copen: cp }); }
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();

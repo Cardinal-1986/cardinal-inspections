@@ -278,6 +278,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
   #chat{position:fixed;top:0;right:0;bottom:0;width:400px;background:var(--page);border-left:1px solid var(--line);z-index:5}
   #chat .chatlist{flex:1;overflow-y:auto;overscroll-behavior:contain}
   #chat .chatfoot{position:static;margin:0}
+  body.has-chat .asktop{right:420px}   /* perch 26: the Ask button never over the docked Team chat */
 }
 .field{display:block;margin:0 0 12px;font-weight:600;font-size:14px}
 .field input{display:block;width:100%;min-height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
@@ -764,7 +765,7 @@ h1,h2,h3,.client b,.pcard .pcap b,.rec .l1 b,.trow b,.prow b,.scmid b,.okrow b,.
 .drawer .psearch input{min-height:44px;color:var(--ink)}
 #sideRows{flex:1 0 auto;display:flex;flex-direction:column}
 .mrow .ndot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:#0CE8D6}
-/* perch 21: Ask, the AI box on the right. At 1600px+ with a mouse it is a column (380px, 440px from 2200px) and the
+/* perch 21: Ask, the AI box on the right. At 2200px+ with a mouse (perch 26; 1600px before) it is a 440px column and the
    middle gives up the width: it fills the space between the menu and Ask, left-aligned, its cards and strips adding
    columns instead of stretching. With Ask hidden the page is perch 18's (the middle centred, at most 1400px) */
 :root{--askw:380px}
@@ -1055,7 +1056,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 25 · pictures come back · 2026-12-06';
+var PERCH_BUILD = 'perch 26 · Ask on an ultrawide · 2026-12-06';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1657,6 +1658,9 @@ function noCam(){ return !!(NOCAM_MQ && NOCAM_MQ.matches); }
    narrower computer it is its own page, as on a phone */
 var CHAT_MQ = window.matchMedia ? window.matchMedia('(min-width:1600px) and (hover:hover) and (pointer:fine)') : null;
 function chatDock(){ return !!(CHAT_MQ && CHAT_MQ.matches); }
+/* perch 26: Ask is a column only on an ultrawide (2200px+ with a mouse); a normal computer has the Ask button */
+var ASK_MQ = window.matchMedia ? window.matchMedia('(min-width:2200px) and (hover:hover) and (pointer:fine)') : null;
+function askDock(){ return !!(ASK_MQ && ASK_MQ.matches); }
 /* perch 18: the side panel is built once (the search box keeps its focus and caret while the page changes); the name
    and the rows are drawn again only when they change */
 function paintSide(){
@@ -5210,6 +5214,7 @@ function mqRerender(){
 }
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', mqRerender); }catch(_c){ try{ DESK_MQ.addListener(mqRerender); }catch(_c2){} } }
 if(CHAT_MQ){ try{ CHAT_MQ.addEventListener('change', mqRerender); }catch(_c3){ try{ CHAT_MQ.addListener(mqRerender); }catch(_c4){} } }   /* perch 18 */
+if(ASK_MQ){ try{ ASK_MQ.addEventListener('change', mqRerender); }catch(_c5){ try{ ASK_MQ.addListener(mqRerender); }catch(_c6){} } }   /* perch 26 */
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', paintSide); }catch(_l){ try{ DESK_MQ.addListener(paintSide); }catch(_l2){} } }
 /* ---- perch 20 (6 Dec 2026): handling photos ------------------------------------------------------------------------
    1 select several (a client's photos, Recents): Select, a long press on a touch screen, a shift / ctrl / cmd click at a
@@ -5971,10 +5976,11 @@ function bootFail(){
 }
 /* ---- perch 21 (6 Dec 2026): Ask, the AI box down the right-hand side (Theo's ask; the layout idea only, Perch's own
    name and colours). Read-only. Only the four people the Cardinal app's assistant is on for (the same list as there),
-   never in Show a customer. A computer 1600px+ with a mouse: a column on every staff page (380px, 440px from 2200px),
-   the middle giving up the width; Hide folds it to a slim Ask tab; on a client page the one right-hand column switches
-   between Ask and the Team chat (the last choice kept on this device). A narrower computer: the Ask button at the top
-   opens it as a drawer over the page (Esc or the close button shut it). A phone or an iPad: Ask in the menu, after
+   never in Show a customer. An ultrawide, 2200px+ with a mouse (perch 26): a 440px column on every staff page, open
+   unless hidden, the middle giving up the width; Hide folds it to a slim Ask tab; on a client page the one right-hand
+   column switches between Ask (the default) and the Team chat (the last choice kept on this device). A normal
+   computer (below 2200px): the Ask button at the top opens it as a drawer over the page (Esc or the close button shut
+   it); the Team chat still docks from 1600px. A phone or an iPad: Ask in the menu, after
    Messages, and on a client page's top bar, full screen. Questions go to the Cardinal app's assistant route in its
    Perch mode, with this sign-in; answers name photos, which are drawn here: thumbnails, then the photos by day with
    their stored text, word for word. The words the assistant writes come only through aiFmt's three marks. ---- */
@@ -5985,13 +5991,13 @@ var ASK_ERR = { 401: 'Please sign in again.', 403: 'Ask isn’t turned on for yo
 function askOk(){ return !!S.user && !!AI_PEOPLE[myEmail()] && !document.querySelector('#app .signin'); }
 function askOpenPref(){ try{ return localStorage.getItem('perch-ask-open') !== '0'; }catch(e){ return true; } }
 function askOpenSet(on){ try{ localStorage.setItem('perch-ask-open', on ? '1' : '0'); }catch(e){} }
-function askSideGet(){ try{ return localStorage.getItem('perch-ask-side') === 'ask' ? 'ask' : 'chat'; }catch(e){ return 'chat'; } }
+function askSideGet(){ try{ return localStorage.getItem('perch-ask-side') === 'chat' ? 'chat' : 'ask'; }catch(e){ return 'ask'; } }
 function askSideSet(s){ try{ localStorage.setItem('perch-ask-side', s === 'ask' ? 'ask' : 'chat'); }catch(e){} }
 /* where the Team chat docks (perch 18): a client's page at 1600px+ with a mouse */
 function chatSpot(){ return chatDock() && !!S.user && !!S.pid && (S.view === 'profile' || S.view === 'gallery'); }
 /* Ask has the right-hand column */
-function askTakes(){ return askOk() && chatDock() && askOpenPref() && (!chatSpot() || askSideGet() === 'ask'); }
-function askMode(){ if(!askOk()) return ''; if(chatDock()) return askTakes() ? 'col' : ''; return ASK.shown ? (isDesk() ? 'drawer' : 'sheet') : ''; }
+function askTakes(){ return askOk() && askDock() && askOpenPref() && (!chatSpot() || askSideGet() === 'ask'); }
+function askMode(){ if(!askOk()) return ''; if(askDock()) return askTakes() ? 'col' : ''; return ASK.shown ? (isDesk() ? 'drawer' : 'sheet') : ''; }
 /* the client the questions are about: the one open, unless its chip was closed */
 function askPid(){ var on = !!S.pid && (S.view === 'profile' || S.view === 'gallery' || S.view === 'chat') && !!cliOf(S.pid); return on && ASK.noCtx !== S.pid ? S.pid : null; }
 function askLoad(){
@@ -6005,17 +6011,17 @@ function askPhotos(l){ return (Array.isArray(l) ? l : []).filter(function(p){ re
 function askSave(){ try{ sessionStorage.setItem('perch-ask', JSON.stringify({ who: ASK.who, turns: (ASK.turns || []).filter(function(t){ return t.a || t.err; }) })); }catch(e){} }
 function askForget(){ if(ASK.busy){ ASK.busy.why = 'stop'; try{ ASK.busy.abort(); }catch(e){} } ASK.busy = null; ASK.turns = null; ASK.urls = {}; ASK.shown = false; ASK.noCtx = null; try{ sessionStorage.removeItem('perch-ask'); }catch(e){} }
 function askPaint(){
-  if(chatDock()) ASK.shown = false;   /* the drawer and the sheet are below 1600px only: crossing back does not reopen one */
+  if(askDock()) ASK.shown = false;   /* the drawer and the sheet are below 2200px only (perch 26): crossing back does not reopen one */
   var ok = askOk(), mode = askMode(), b = document.body;
   b.classList.toggle('has-ai', mode === 'col');
   b.classList.toggle('has-askdrawer', mode === 'drawer');   /* perch 22 */
   b.classList.toggle('has-askcol', ok && chatSpot() && !askTakes());   /* the Team chat holds the shared column */
-  var wantTab = ok && chatDock() && !askOpenPref() && !chatSpot(), tab = document.getElementById('askTab');
+  var wantTab = ok && askDock() && !askOpenPref() && !chatSpot(), tab = document.getElementById('askTab');
   b.classList.toggle('has-askfold', wantTab);
   if(wantTab && !tab){ tab = document.createElement('button'); tab.type = 'button'; tab.id = 'askTab'; tab.className = 'asktab'; tab.setAttribute('aria-label', 'Show Ask'); tab.innerHTML = ICON.ask + '<span>Ask</span>';
     tab.onclick = function(){ askOpenSet(true); askRelayout(); var q = document.getElementById('askq'); if(q) q.focus(); }; b.appendChild(tab); }
   if(!wantTab && tab) tab.remove();
-  var wantTop = ok && isDesk() && !chatDock(), top = document.getElementById('askTop');
+  var wantTop = ok && isDesk() && !askDock(), top = document.getElementById('askTop');
   b.classList.toggle('has-asktop', wantTop);
   if(wantTop && !top){ top = document.createElement('button'); top.type = 'button'; top.id = 'askTop'; top.className = 'asktop'; top.innerHTML = ICON.ask + 'Ask'; top.setAttribute('aria-controls', 'ask');
     top.onclick = function(){ if(ASK.shown) askClose(); else askShow(top); }; b.appendChild(top); }
@@ -6229,7 +6235,7 @@ function askWire(el){
     if(t.hasAttribute('data-askcopy')) return askCopy(+t.getAttribute('data-askcopy'));
     if(t.hasAttribute('data-askscroll')){ var st = t.parentNode.querySelector('.astrip'); if(st) st.scrollBy({ left: (+t.getAttribute('data-askscroll')) * Math.max(160, st.clientWidth - 60), behavior: 'smooth' }); return; }
     if(t.hasAttribute('data-askph')) return askView(t);
-    if(t.hasAttribute('data-askjob')){ var id = t.getAttribute('data-askjob'); if(!cliOf(id)) return toast('That client isn’t in your list.'); if(!chatDock()) askClose(); S.from = S.view === 'home' ? 'home' : 'list'; return openClient(id); }
+    if(t.hasAttribute('data-askjob')){ var id = t.getAttribute('data-askjob'); if(!cliOf(id)) return toast('That client isn’t in your list.'); if(!askDock()) askClose(); S.from = S.view === 'home' ? 'home' : 'list'; return openClient(id); }
   });
 }
 /* Ask in the menu (a phone, an iPad), on a client's top bar, and the Ask | Team chat switch */
@@ -6240,7 +6246,7 @@ document.addEventListener('click', function(e){
   var t = e.target.closest('[data-askopen]'); if(!t || t.closest('#drawer')) return;
   askShow(t);
 });
-function askChatSwitch(d){ var h = askOk() ? askSwitchHtml('chat') : '', s = d.querySelector(':scope > .aswrap');
+function askChatSwitch(d){ var h = askOk() && askDock() ? askSwitchHtml('chat') : '', s = d.querySelector(':scope > .aswrap');
   if(!h){ if(s) s.remove(); return; }
   if(!s){ s = document.createElement('div'); s.className = 'aswrap'; d.insertBefore(s, d.firstChild); }
   if(s.dataset.h !== h){ s.dataset.h = h; s.innerHTML = h; } }
