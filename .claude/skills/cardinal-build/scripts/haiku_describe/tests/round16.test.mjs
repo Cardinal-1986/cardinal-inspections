@@ -19,7 +19,8 @@ async function age(w, secs) {
   const p = [Number(secs)];
   const i = 'make_interval(secs => $1)';
   await w.sql(`update public.photo_ai_state set updated_at = updated_at - ${i}, post_hold_until = post_hold_until - ${i},
-                 tick_until = tick_until - ${i}, counts_at = counts_at - ${i} where id = 1`, p);
+                 tick_until = tick_until - ${i}, counts_at = counts_at - ${i},
+                 dl_run_at = array(select x - $1::bigint from unnest(dl_run_at) with ordinality as u(x, o) order by o) where id = 1`, p);
   await w.sql(`update public.photo_ai_batches set created_at = created_at - ${i}, submitted_at = submitted_at - ${i},
                  lease_until = lease_until - ${i}, collected_at = collected_at - ${i}, deleted_at = deleted_at - ${i},
                  abandoned_at = abandoned_at - ${i}`, p);

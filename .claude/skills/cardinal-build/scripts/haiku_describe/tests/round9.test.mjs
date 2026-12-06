@@ -224,8 +224,8 @@ test('U1b. RUNBOOK 16-18: pause, wait, undo_descriptions leaves it paused (resum
 
 // ------------------------------------------------------------------------------------------------ D1 downloads
 
-test('D1. every results download fails (500): at most 3 batches, then a pause; once downloads work, all is collected once', async () => {
-  const w = await world({ seed: { cc: 40, pp: 0, gemini: 0 } });
+test('D1. every results download fails (500): at most 3 batches, then a pause (round 17: 3 passes over 30 minutes); once downloads work, all is collected once', async () => {
+  const w = await world({ seed: { cc: 40, pp: 0, gemini: 0 }, passMinutes: 15 });
   await startIn(w, 'run', { batch_n: 5, probe_ok: true });
   let broken = true;
   const f = async (url, init) => {
@@ -244,7 +244,7 @@ test('D1. every results download fails (500): at most 3 batches, then a pause; o
   say('batches at Anthropic', w.anthropic.batches.size, '|', S.mode, '|', S.reason);
   assert.ok(w.anthropic.batches.size <= 3, w.anthropic.batches.size + ' batches');
   assert.equal(S.mode, 'paused');
-  assert.match(S.reason, /^results: 3 result downloads in a row failed \(last: HTTP 500\)/);
+  assert.match(S.reason, /^results: result downloads failed on \d+ passes over (3\d|4\d) minutes \(\d+ failures from \d+ batches\), with none working in between \(last: HTTP 500\)/);
   broken = false;
   await run(w, 'photo_describe_resume.sql');
   const end = await w.runUntilQuiet(40);

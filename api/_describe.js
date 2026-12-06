@@ -136,8 +136,10 @@ export const CFG = {
   pilotMinFloor: 10,         // ... and never fewer than this: a pilot of a handful of answers proves nothing
   qualityRunBatches: 2,      // the run: this many run batches in a row (each with at least qualityMinN stored answers)
   qualityMinN: 5,            // each over unsureMax of stored answers with view AND subject 'other' -> the job pauses
-  dlFailStop: 3,             // results that could not be downloaded this many times in a row (one batch, or any batches
-                             // one after another) -> the job pauses: nothing new is sent while answers cannot be read
+  dlFailStop: 3,             // results of one batch that could not be downloaded this many times -> it is set aside; and
+                             // (round 17) failed downloads on this many passes, from two batches or more, spanning ...
+  dlFailMinutes: 30,         // ... at least this long with none working in between -> the job pauses: nothing new is
+                             // sent while answers cannot be read (downloadsFailing; a 429 never counts toward it)
   probeMinMs: 8000,          // the one-off test call is made only with at least this much of the pass left (after the
                              // time kept for the POST); its timeout is what is left, at most 30 s
   dryRunFetchMin: 0.80,      // dry run gate: share of reached photos whose image could be read
@@ -1423,15 +1425,20 @@ export function refusalWave(outcomes, n, items) {
 //     read that may still settle (the same short file again, readCheck) gets up to CFG.shortReadSettle more reads first,
 //     and (round 14) is not counted in the job's run at all while it may settle (photo_ai_batch_dl_failed settle_reads):
 //     only a batch that went past its settle window without settling - set aside then - counts toward a pause;
-//   - the job pauses only on a run across DIFFERENT batches: CFG.dlFailStop failures in a row from at least two batches,
-//     or a second batch set aside with no download that worked in between. Then nothing new is sent while answers cannot
-//     be read; every pass, paused or not, tries them again. A resume starts both counts again.
+//   - round 17: the job pauses on ONE rule, an outage spread over time: result downloads failed on at least
+//     CFG.dlFailStop different passes spanning at least CFG.dlFailMinutes, from at least two batches, with no download
+//     that worked in between (photo_ai_batch_dl_failed keeps the run's passes, dl_run_at). A brief burst - one pass
+//     with several ended batches each failing once, or a few passes in a row - never pauses; a 429 never counts toward
+//     it at all (collectAll: it waits, as a retrieve 429 does). A batch set aside stays in the run (its failures are the
+//     outage's evidence), but one batch alone never pauses. (Before, any 3 failures in a row from two batches - even in
+//     one pass - or a second batch set aside paused the job until a person resumed it: two rules, now one.) Then
+//     nothing new is sent while answers cannot be read; every pass, paused or not, tries them again. A resume starts
+//     the run again.
 async function downloadsFailing(ctx, state, row, f, why, flags, done) {
   if (!f || !f.ok) return;
   const mine = Number(f.batch_fails || 0);
   const settling = Number(f.same || 0) >= 1 && mine < CFG.dlFailStop + CFG.shortReadSettle;
   const last = /^[0-9]{3}$/.test(String(why)) ? 'HTTP ' + why : String(why);
-  let inRow = Number(f.job_in_row || 0), batches = Number(f.job_batches || 0), abandoned = Number(f.abandoned_in_row || 0);
   if (mine >= CFG.dlFailStop && !settling) {
     const working = ['dry_run', 'pilot', 'run'].includes(state.mode) && !flags.paused;
     const a = await rpc(ctx, 'photo_ai_batch_abandon', { ledger_id: row.ledger_id, lease_minutes: CFG.abandonLeaseMinutes,
@@ -1439,20 +1446,16 @@ async function downloadsFailing(ctx, state, row, f, why, flags, done) {
       reason: working ? 'results: the results of one batch (ledger ' + row.ledger_id + ') failed to download ' + mine +
         ' times (last: ' + last + '). It is set aside: its reserved amount is booked, its photos wait with it for ' +
         CFG.watchHours + ' hours (it is read again hourly meanwhile), then go back with no try used. The job carries on' : undefined });
-    if (a && a.ok) {
-      inRow = Number(a.job_in_row || 0); batches = Number(a.job_batches || 0); abandoned = Number(a.abandoned_in_row || 0);
-      if (done) done.push({ ledger_id: row.ledger_id, set_aside: true });
-    }
+    if (a && a.ok && done) done.push({ ledger_id: row.ledger_id, set_aside: true });
   }
   if (flags.paused || !['dry_run', 'pilot', 'run'].includes(state.mode)) return;
-  const acrossRun = inRow >= CFG.dlFailStop && batches >= 2;
-  if (!acrossRun && abandoned < 2) return;
+  const passes = Number(f.job_passes || 0), minutes = Math.floor(Number(f.job_span_s || 0) / 60);
+  const batches = Number(f.job_batches || 0), inRow = Number(f.job_in_row || 0);
+  if (!(f.counted !== false && passes >= CFG.dlFailStop && minutes >= CFG.dlFailMinutes && batches >= 2)) return;
   flags.paused = true;
-  const what = acrossRun
-    ? inRow + ' result downloads in a row failed'
-    : 'the results of ' + abandoned + ' batches in a row failed to download ' + CFG.dlFailStop + ' times each';
   await setState(ctx, { expect_mode: state.mode, mode: 'paused', resume_mode: state.mode,
-    reason: 'results: ' + what + ' (last: ' + last + '). ' +
+    reason: 'results: result downloads failed on ' + passes + ' passes over ' + minutes + ' minutes (' + inRow +
+            ' failures from ' + batches + ' batches), with none working in between (last: ' + last + '). ' +
             'Nothing new is sent while answers cannot be read; the batches stay at Anthropic with their photos (no try ' +
             'used) and every pass tries them again. Check Anthropic\'s status, then resume' });
 }
@@ -1572,7 +1575,13 @@ export async function collectAll(ctx, state, deadline) {
       else {
         const why = rr.status || rr.errType || 'error';
         done.push({ ledger_id: row.ledger_id, download_failed: why });
-        await downloadsFailing(ctx, state, row, await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id }), why, flags, done);
+        // round 17: a 429 ("too many requests") waits, as a retrieve 429 does: never counted toward the job's pause,
+        // and until the batch is CFG.watchHours old not counted at all (its lease runs out and a later pass reads it
+        // again). Past then it counts on the batch alone (job false), so one that never comes down is still set aside.
+        const r429 = rr.status === 429;
+        if (r429 && Number(row.age_s || 0) <= CFG.watchHours * 3600) continue;
+        await downloadsFailing(ctx, state, row, await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id, job: !r429 }),
+                               why, flags, done);
       }
       continue;
     }
@@ -2391,6 +2400,7 @@ export function summarize(S) {
     // round 13: described and gave_up are counted at most hourly by the passes (the admin status asks for them fresh)
     counted_at: S.counted_at || null,
     downloads_failing: { in_row: Number(S.dl_fails_in_row || 0), batches: Number(S.dl_run_batches || 0),
+                         passes: Number(S.dl_run_passes || 0), minutes: Number(S.dl_run_minutes || 0),
                          set_aside_in_row: Number(S.dl_abandoned_in_row || 0) },
     watching: S.watching, to_delete: S.to_delete,
     pilot: S.pilot || null, pilot_report: S.pilot_report || null, dry_run_report: S.dry_run_report || null,

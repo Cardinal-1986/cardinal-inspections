@@ -58,7 +58,7 @@ begin
   end if;
   update public.photo_ai_state
      set mode = 'paused', resume_mode = 'dry_run', probe_ok = false, pilot_report = null, dry_run_report = null,
-         dl_fails_in_row = 0, dl_run = '{}', dl_abandoned_in_row = 0,
+         dl_fails_in_row = 0, dl_run = '{}', dl_run_at = '{}', dl_abandoned_in_row = 0,
          counts_at = null,          -- round 13: the shown counts are counted again at the next look
          -- read under the state row's lock: no batch can be opened meanwhile (photo_ai_batch_open locks it first)
          pilot_after_id = (select coalesce(max(id), 0) from public.photo_ai_batches),

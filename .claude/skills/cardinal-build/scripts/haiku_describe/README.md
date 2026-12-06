@@ -73,9 +73,11 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   warm, with both tables read in full before the lock and every lock taken at once with NOWAIT, tried for at most
   3 s, or 10 s while an app write waits on a row the run rebuilt, and never queued), and put the figures in the RUNBOOK (step 5), the setup's header and the repo header in
   `sql/gen.mjs` (`tests/drift.test.mjs` checks them). `tests/round12.test.mjs` K1 fails if a statement after section 0
-  asks for a lock section 0 did not take. Round 14: PGlite keeps every table in memory, so it hid that on live
-  `companycam_photos` is larger than a quarter of shared_buffers and each full read of it under the lock came from
-  outside shared buffers (round 12's 1.6 s was about 3 s on live). Measure on a real PostgreSQL 17 with
+  asks for a lock section 0 did not take. Round 14: PGlite keeps every table in memory, so it hid what happens when
+  `companycam_photos` is larger than a quarter of shared_buffers: each full read of it under the lock comes from
+  outside shared buffers (round 12's 1.6 s would be about 3 s on live then). Round 17: on live today it is under a
+  quarter of the 280 MB shared_buffers (about 66 MB), so the 64MB figures are an upper bound; it passes the quarter
+  once descriptions bloat it (about 15k pages after the full run). Measure on a real PostgreSQL 17 with
   `shared_buffers = 64MB` as well (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's private copy; round 14: held 0.10 s
   on a first apply and 0.09 s on an unchanged re-run there, about 0.8 and 0.7 s on live, one read of each photo table
   left under the lock). `tests/round14.test.mjs` K1 fails if a CompanyCam row is read under the lock before section 10.
@@ -98,10 +100,16 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   `service_role`** through the dry run, the pilot, five run passes and the time after the backlog, each in its own
   transaction as `service_role` with `statement_timeout = 8s`. It fails if any call errors, takes over **2 s** there,
   or would take over 8 s on live (scaled by the whole-table hash timed on live, at least x3.8), if a run claim reads
-  more than 1,000 CompanyCam rows in full scans, or if a granted RPC is never called (`tests/round15.test.mjs` G1).
+  more than 1,000 CompanyCam rows in full scans, if a collect reads `project_photos` in full (round 17), or if a
+  granted RPC is never called (`tests/round15.test.mjs` G1).
   It deletes its folder and stops its server at the end. Round 15's run: 89 calls, the slowest 0.63 s there (a pilot
   collect of 198, about 2.4 s on live); claims 0.13-0.14 s (pilot, about 0.5 s on live); a run claim after the
-  backlog reads no CompanyCam row in a full scan. Run it after any change to `sql/src/`; it takes about 3 minutes.
+  backlog reads no CompanyCam row in a full scan. Round 17's run: 89 calls, the slowest 0.64 s (the same collect);
+  every collect reads 0 Perch rows in full scans (`collect_pp_seq`; a 150-photo collect read 73,050 before). Run it
+  after any change to `sql/src/`; it takes about 3 minutes.
+- Round 17: the job's run of failed results downloads keeps its passes (`photo_ai_state.dl_run_at`, epoch seconds of
+  the database clock). A test that runs passes back to back must move them back as its clock runs on: the harness's
+  `world({ passMinutes })` does it before each pass, and the round 14-16 clock helpers do it with the rest.
 
 ## The local dry run
 

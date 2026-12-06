@@ -193,11 +193,15 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         since (2b-catch-up), until fewer than 20 are left. Plain reads and row writes: the app, Perch, the mirror and
         the copy job go on. A rebuilt row stays locked for writes until COMMIT.
         **Round 14 correction:** round 12 said 2b-pre's read "brings both tables into memory, so no read under the
-        lock is a cold one". On live it does not: `companycam_photos` (8,415 pages) is larger than a quarter of live's
-        shared_buffers (7,168 pages), so a full read of it goes through a small ring of recycled buffers and leaves
-        nothing in shared buffers; each later full read comes from the operating system's cache at best, from disk at
-        worst (on live a full read took about 0.5 s warm, about 4 s cold). So round 14 takes the reads out from under
-        the lock instead (part 2).
+        lock is a cold one". Round 14 measured the case where it does not: a table larger than a quarter of
+        shared_buffers is read through a small ring of recycled buffers and left out of them, so each later full read
+        comes from the operating system's cache at best, from disk at worst (on live a full read took about 0.5 s
+        warm, about 4 s cold). So round 14 takes the reads out from under the lock instead (part 2).
+        **Round 17 correction:** on live today `companycam_photos` (8,412 pages, about 66 MB) is **under** a quarter
+        of live's 280 MB shared_buffers (8,960 pages), so its full reads can stay in shared buffers there and the
+        holds below are an **upper bound**, not the live case (a stand-in with 280 MB held the lock 98-122 ms on a
+        first apply). The table passes the quarter only once descriptions bloat it (about 15k pages after the full
+        run), which is what matters for a re-run after a list change.
      2. *The exclusive lock* on `project_photos`, `companycam_photos` and the job's own tables, from section 0 to the
         first COMMIT: every read and write of a photo, and every pass of the job, waits meanwhile. Section 0 asks for
         **every** lock the rest of the file needs in one statement (also a plain read lock on `studio_photos` and
@@ -219,7 +223,8 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         re-makes a CHECK reads each once more in 2b (the late rows). The self-test claims Perch photos and asks for no
         image sources, so it reads no CompanyCam row. **Held**, measured on a real PostgreSQL 17 stand-in the size of
         live (66,576 CompanyCam rows in 3,790 pages, 487 Perch rows) with **shared_buffers = 64MB**, so that
-        `companycam_photos` is larger than a quarter of it as on live (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's
+        `companycam_photos` is larger than a quarter of it (on live it is not, today: the round 17 correction above;
+        these holds are an upper bound) (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's
         private copy; three runs each for the first apply and an unchanged re-run, one each for the list-change
         re-runs). On live: each full read of `companycam_photos` left under the lock at the 0.5 s it took there, the
         rest scaled by the whole-table hash timed on live (x3.8):
@@ -469,18 +474,26 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       more than 35% of the stored answers could not tell what the photo is ...`. The answers are stored; nothing is
       lost.
     - **Results that cannot be downloaded.** Every failed results download is counted, for its batch and for the job
-      in a row (a download that works resets the job's count), with the batches the run is made of.
+      in a row (a download that works resets the job's count), with the batches and the passes the run is made of.
+      Round 17: a **429** ("too many requests") on a results download is never counted toward the job's pause: it
+      waits, as a 429 to the status check does (the batch is read again after its 10-minute lease; only once the
+      batch is 26 hours old does a 429 count, on that batch alone, so one that never comes down is still set aside).
       - **One batch that never comes down** (round 13): at that batch's third failed download it is **set aside**,
         and the job carries on with new photos (no pause). Its reserved amount stays booked; its photos wait with it
         (no try used) for 26 hours, while the job reads it again about once an hour; if it comes down, its answers
         are stored and booked for what was billed. After 26 hours it is deleted at Anthropic and its photos go back
         with no try used. The reason says so once: `results: the results of one batch (ledger N) failed to download 3
-        times (last: ...). It is set aside: ... The job carries on`, and it no longer counts toward the job's run.
-      - **Failures across different batches** still pause: 3 in a row over 2 or more batches (`results: 3 result
-        downloads in a row failed (last: HTTP 500) ...`), or 2 batches set aside in a row (`results: the results of 2
-        batches in a row failed to download 3 times each ...`). No new batch is opened, and paid for, while answers
-        cannot be read. The batches stay at Anthropic with their photos (no try used); a paused job keeps trying to
-        read them, and a resume reads the set-aside ones at once.
+        times (last: ...). It is set aside: ... The job carries on`. One batch alone never pauses the job.
+      - **An outage spread over time pauses (round 17: one rule).** The job pauses only when results downloads
+        (5xx, dropped connections, empty or cut-off files) have failed on **at least 3 different passes spanning at
+        least 30 minutes, from 2 or more batches, with no download working in between**:
+        `results: result downloads failed on N passes over M minutes (F failures from B batches), with none working
+        in between (last: HTTP 500). Nothing new is sent ...`. A brief burst never pauses: one pass in which several
+        ended batches each fail once, or a few minutes of 5xx. (Before round 17, 3 failures in a row over 2 batches -
+        even within one pass - or 2 batches set aside in a row paused the job until a person resumed it.) A batch set
+        aside stays in the run, as part of the evidence. No new batch is opened, and paid for, once it pauses. The
+        batches stay at Anthropic with their photos (no try used); a paused job keeps trying to read them, and a
+        resume reads the set-aside ones at once and starts the run again.
     - **A results file that is empty or short is a failed download too** (round 12). An ended batch's file must hold
       one line for each of its requests. An empty file, one that answers none of them, or one with fewer lines than
       requests (a cut-off read) is counted as above (`last: an empty results file` / `a short results file (X of Y
@@ -501,8 +514,10 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
     - "gave up" stays small, under 1-2% (`no source` and `image unreadable` are counted apart);
     - "backing off" (photos waiting out a soft failure) stays small; the soft-failure table says why;
     - no batch is stuck in `pending` or `collecting` for more than an hour;
-    - `downloads_failing` (round 13): `in_row` failed results downloads in a row, over `batches` batches, and
-      `set_aside_in_row` batches set aside in a row; `watching` counts set-aside batches too.
+    - `downloads_failing` (round 13): `in_row` failed results downloads in a row, over `batches` batches and
+      (round 17) `passes` passes spanning `minutes` minutes (the pause needs 3 passes, 30 minutes and 2 batches), and
+      `set_aside_in_row` batches set aside in a row (shown only); `watching` counts set-aside batches too. The status
+      file shows the same as `dl_fails_in_row`, `dl_run_batches`, `dl_run_passes` and `dl_run_minutes`.
 
     "Described" and "gave up" are counted at most once an hour (round 13: they read every described row, so a pass no
     longer counts them; `counted_at` says when). `photo_describe_status.sql` and the admin page's status count them
@@ -635,7 +650,9 @@ step 17 is done.
       edit of a described photo waits, and fails if the app's own limit comes first (3 s signed out, 8 s signed in).
       Round 15 writes the Perch rows **last**, right before its checks: on the PostgreSQL 17 stand-in with every
       photo described a Perch edit waited at most about 30 ms (1.9 s before), **about 0.1 s on live**, so Perch can
-      be used as usual. A CompanyCam row (only the mirror and the **CompanyCam copy job** write those) waits about
+      be used as usual. **But it may need a second run (round 17):** if someone edits a described Perch photo while
+      it runs, its last check finds that row changed and the whole undo is rolled back with nothing changed (the
+      `project_photos rows changed outside the description columns` message below): just run it again. A CompanyCam row (only the mirror and the **CompanyCam copy job** write those) waits about
       1.7 s there, **about 6-7 s on live**. So **first**: pause the job (step 16), **switch the CompanyCam mirror off
       for the night** (or run well away from its 03:00 UTC cron) and make sure the CompanyCam copy job is finished or
       stopped; run both the dry run and the real file in the night window (06:00-09:00 UTC). Each row it writes is
@@ -668,7 +685,11 @@ step 17 is done.
       a call booked at or below `pilot_after_id` never proves the request), so the build the job resumes with proves
       its request again.
 18. **[Theo] (only to remove it completely)** Say yes.
-    **[PC]** runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
+    **[PC]** first waits for any autovacuum (round 17): step 17 rewrites every described row, so an autovacuum of
+    `companycam_photos` usually starts right after it and runs for minutes, and `undo_remove` never cancels one (its
+    NOWAIT lock gives up after 3 s with `busy for 3 s`). Run the read-only query in G ("busy for 3 s") until it returns
+    no row for `companycam_photos` or `project_photos`; never cancel the vacuum.
+    **[PC]** then runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
     columns, tables, functions, trigger, CHECKs and the choice lists (`photo_ai_vocab`). `photo_ai_gemini_backup` is
     kept until someone drops it by hand.
     - It refuses unless the job is paused or off (`the job is in run: ...`: a job resumed after step 17 may be
@@ -839,6 +860,13 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
   - `tests/round16.test.mjs`: after a refusal wave, the marked photos the model refuses again come back one per batch
     once nothing fresh is waiting and are given up with no new pause (only the wave pauses, at 40 and 60 photos): a
     marked photo is never a first answer for the run's check (before, every ten of them paused the run again).
+  - `tests/round17.test.mjs`: one pass with three ended batches whose downloads each fail once (500, a dropped
+    connection, 500) does not pause, a pass of 429s counts nothing, and the next pass downloads all three; a real
+    outage over 40 minutes (passes 10 minutes apart) pauses exactly once, at 4 passes over 30 minutes, with the
+    honest reason, and a resume then collects everything with nothing sent twice; an hour of 429s never pauses and
+    counts nothing; `photo_ai_batch_collect` writes a Perch row by its primary key (uuid to uuid; an id that is not a
+    plain uuid matches nothing and never fails the cast). The harness's `passMinutes` (and the tests' clock helpers)
+    move the run's pass times (`dl_run_at`) back as the clock runs on.
 - Round 15: **`npm run gate:pg17`** (`tests/pg17_gate.mjs`, permanent) starts a real PostgreSQL 17 (the
   `embedded-postgres` dev dependency, a temporary folder, port 54391 or `PG17_PORT`, `shared_buffers` 224MB), seeds a
   live-sized fake database (66,576 CompanyCam rows at live row widths, 473 Perch rows in storage, 12 old Perch rows
@@ -846,10 +874,14 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
   `service_role`** through the dry run, the pilot, five run passes and the time after the backlog, each in its own
   transaction as `service_role` with `statement_timeout = 8s`. It fails if any call errors, takes over **2 s** there,
   or would take over 8 s on live (scaled by the whole-table hash timed on live, at least x3.8), if a run claim reads
-  more than 1,000 CompanyCam rows in full scans, or if a granted RPC is never called (`tests/round15.test.mjs` G1).
+  more than 1,000 CompanyCam rows in full scans, if a collect reads `project_photos` in full (round 17: it reads
+  each Perch row by its primary key; `collect_pp_seq` in its output, 0 for each collect), or if a granted RPC is
+  never called (`tests/round15.test.mjs` G1).
   It deletes its folder and stops its server at the end. Round 15's run: 89 calls, the slowest 0.63 s there (a pilot
   collect of 198, about 2.4 s on live); claims 0.13-0.14 s (pilot, about 0.5 s on live); a run claim after the
-  backlog reads no CompanyCam row in a full scan. Run it after any change to `sql/src/`; it takes about 3 minutes.
+  backlog reads no CompanyCam row in a full scan. Round 17's run: 89 calls, the slowest 0.64 s there (the same pilot
+  collect, about 2.4 s on live), every collect 0 Perch rows read in full scans (a 150-photo run collect read 73,050
+  before: 150 x 487). Run it after any change to `sql/src/`; it takes about 3 minutes.
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.

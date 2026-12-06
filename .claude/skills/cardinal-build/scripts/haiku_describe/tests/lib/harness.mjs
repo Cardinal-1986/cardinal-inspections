@@ -36,6 +36,12 @@ export async function world(opts = {}) {
     async state() { return rpcAs(db, 'service_role', 'photo_ai_state', { fresh: true }); },
     async set(patch) { return rpcAs(db, 'service_role', 'photo_ai_state_set', patch); },
     async tick(extra) {
+      // passMinutes (round 17): the passes this many minutes apart, for the job's run of failed downloads (dl_run_at,
+      // epoch seconds of the database clock): its entries move back by that much before each pass
+      if (opts.passMinutes) {
+        await db.query(`update public.photo_ai_state set dl_run_at = array(select x - $1::bigint from unnest(dl_run_at) with ordinality as u(x, o) order by o)
+                         where id = 1 and cardinality(dl_run_at) > 0`, [Math.round(opts.passMinutes * 60)]);
+      }
       const ctx = { fetch, env: Object.assign({}, ENV, opts.env || {}) };
       if (opts.budgetMs) ctx.budgetMs = opts.budgetMs;
       const out = await E.tick(Object.assign(ctx, extra || {}));

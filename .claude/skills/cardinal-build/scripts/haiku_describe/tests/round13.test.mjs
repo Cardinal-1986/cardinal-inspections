@@ -179,7 +179,10 @@ test('A1. one batch whose results never come down, after the backlog drained: no
   assert.match(row.note, /^abandoned: its results failed to download 3 times \(last: HTTP 500\); its photos wait with it for 26 hours/);
   assert.match(S.reason, new RegExp('^results: the results of one batch \\(ledger ' + B1 + '\\) failed to download 3 times \\(last: HTTP 500\\)\\. It is set aside: .*The job carries on$'));
   assert.equal(reasons.size, 1, 'the reason is said once');
-  assert.deepEqual([Number(S.dl_fails_in_row), Number(S.dl_abandoned_in_row)], [0, 1]);
+  // round 17: a batch set aside stays in the job's run (its failures since the last download that worked); one batch
+  // alone never pauses
+  assert.deepEqual([Number(S.dl_run_batches), Number(S.dl_abandoned_in_row)], [1, 1]);
+  assert.ok(Number(S.dl_fails_in_row) >= 1);
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where ledger_id = $1`, [B1]), 10, 'its photos wait with it');
   assert.equal(await triesUsed(w), 0);
   assert.equal(Number(S.watching), 1);
@@ -217,7 +220,7 @@ test('A1. one batch whose results never come down, after the backlog drained: no
 });
 
 test('A2. failures across two batches pause once; after the resume those two (set aside) never pause the job again however often they fail; when they come down they are collected for what was billed', async () => {
-  const w = await world({ seed: { cc: 30, pp: 0, gemini: 0 } });
+  const w = await world({ seed: { cc: 30, pp: 0, gemini: 0 }, passMinutes: 15 });
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
   const bill = billing(w);
   const bad = new Set(), all = { on: true };
@@ -227,7 +230,7 @@ test('A2. failures across two batches pause once; after the resume those two (se
   let S = await w.state();
   say('paused:', S.mode, '|', S.reason);
   assert.equal(S.mode, 'paused');
-  assert.match(S.reason, /^results: 3 result downloads in a row failed \(last: HTTP 500\)/);
+  assert.match(S.reason, /^results: result downloads failed on \d+ passes over (3\d|4\d) minutes \(\d+ failures from \d+ batches\), with none working in between \(last: HTTP 500\)/);
   const setAside = await w.sql(`select id, batch_id from public.photo_ai_batches where abandoned_at is not null order by id`);
   assert.equal(setAside.length, 2, 'each set aside at its third failure, while paused');
   for (const r of setAside) bad.add(r.batch_id);

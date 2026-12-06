@@ -186,7 +186,7 @@ release savepoint late_batch;
 // ------------------------------------------------------------------------------------------------ A empty / short reads
 
 test('A1. an empty results download for an ended batch is a failed download: nothing booked, no try used, the batch kept at Anthropic and its reservation held; three in a row pause; all collected once downloads work', async () => {
-  const w = await world({ seed: { cc: 40, pp: 0, gemini: 0 } });
+  const w = await world({ seed: { cc: 40, pp: 0, gemini: 0 }, passMinutes: 15 });
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
   const bill = billing(w);
   await w.tick();                                   // batch 1 sent
@@ -203,7 +203,7 @@ test('A1. an empty results download for an ended batch is a failed download: not
   say('download failures', JSON.stringify(fails), '| booked $' + m.spent.toFixed(6), '+ reserved $' + m.reserved.toFixed(6),
       '| billed $' + bill.usd.toFixed(6), '| at Anthropic', w.anthropic.batches.size);
   assert.deepEqual([S.mode, S.resume_mode], ['paused', 'run']);
-  assert.match(S.reason, /^results: 3 result downloads in a row failed \(last: an empty results file\)/);
+  assert.match(S.reason, /^results: result downloads failed on \d+ passes over (3\d|4\d) minutes \(\d+ failures from \d+ batches\), with none working in between \(last: an empty results file\)/);
   assert.equal(await described(w), 10);
   assert.equal(await triesUsed(w), 0, 'no try used for a download that came back empty');
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where last_rule = 'no result'`), 0);

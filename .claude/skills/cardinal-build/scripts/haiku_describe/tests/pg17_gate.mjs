@@ -382,7 +382,11 @@ async function main() {
     // a run claim, and a state look between the hourly counts, never read companycam_photos in full
     for (const c of out.calls) {
       if (/claim.*batch_n/.test(c.label) && c.cc_seq > FULL_READ) out.fails.push(c.label + ': read ' + c.cc_seq + ' CompanyCam rows in full scans');
+      // round 17: a collect finds each Perch row by its primary key (uuid to uuid): it never reads project_photos in
+      // full (before, id::text = o.id read the whole table once per Perch photo: 150 x 487 rows for one run batch)
+      if (c.fn === 'photo_ai_batch_collect' && c.pp_seq >= out.sizes.pp) out.fails.push(c.label + ': read ' + c.pp_seq + ' Perch rows in full scans');
     }
+    out.collect_pp_seq = out.calls.filter(c => c.fn === 'photo_ai_batch_collect').map(c => c.label + ': ' + c.pp_seq);
     for (const c of out.calls) {
       // (not the admin page's fresh count: it reads every described row by design, as the hourly count does)
       if (/^after the backlog/.test(c.label) && !/fresh/.test(c.label) && c.cc_seq > FULL_READ) {
@@ -400,8 +404,8 @@ async function main() {
 const out = await main();
 const slow = [...out.calls].sort((a, b) => b.ms - a.ms).slice(0, 12);
 console.log(JSON.stringify({ server: out.server, sizes: out.sizes, live_factor: out.live_factor, setup_ms: out.setup_ms, ppcc: out.ppcc,
-  peek: out.peek, pilot: out.pilot, run1: out.run1, after_backlog: out.after, described_ms: out.described_ms, rpcs_granted: out.granted, calls: out.calls.length, slowest: slow }, null, 1));
-for (const c of out.calls) console.log([String(c.ms).padStart(5), String(c.live_est_ms).padStart(6), String(c.cc_seq).padStart(6), String(c.cc_idx).padStart(6), c.label].join(' '));
+  peek: out.peek, pilot: out.pilot, run1: out.run1, after_backlog: out.after, collect_pp_seq: out.collect_pp_seq, described_ms: out.described_ms, rpcs_granted: out.granted, calls: out.calls.length, slowest: slow }, null, 1));
+for (const c of out.calls) console.log([String(c.ms).padStart(5), String(c.live_est_ms).padStart(6), String(c.cc_seq).padStart(6), String(c.cc_idx).padStart(6), String(c.pp_seq).padStart(6), c.label].join(' '));
 if (out.fails.length) {
   console.log('GATE FAILED:\n  ' + out.fails.join('\n  '));
   process.exit(1);

@@ -59,7 +59,8 @@ async function advance(w, mins) {
     lease_until = lease_until - ${iv}, collected_at = collected_at - ${iv}, abandoned_at = abandoned_at - ${iv}`);
   await w.sql(`update public.photo_ai_queue set lease_until = lease_until - ${iv}, not_before = not_before - ${iv}`);
   await w.sql(`update public.photo_ai_state set updated_at = updated_at - ${iv}, post_hold_until = post_hold_until - ${iv},
-    tick_until = tick_until - ${iv}, counts_at = counts_at - ${iv} where id = 1`);
+    tick_until = tick_until - ${iv}, counts_at = counts_at - ${iv},
+    dl_run_at = array(select x - ${mins * 60} from unnest(dl_run_at) with ordinality as u(x, o) order by o) where id = 1`);
   for (const b of w.anthropic.batches.values()) b.created_at = new Date(Date.parse(b.created_at) - mins * 60000).toISOString();
 }
 // the rows of a table this transaction has read so far (full scans, index fetches)

@@ -239,8 +239,9 @@ const repoHeadFor = (from, realN, dryN) =>
   '-- with shared_buffers 64MB and scaled to live: about 0.8 s on the first apply,\n' +
   '-- 0.7 s on a re-run with the lists unchanged (one read of each photo table under it), 1.2-1.5 s on a re-run\n' +
   '-- after a list change (the full reads, the Gemini copy and the reading and rebuilding of stored sentences run before\n' +
-  '-- the lock, the _ai_todo indexes and VALIDATE after it). Round 13 said 1.6 s; it was about 3 s on live. Details under\n' +
-  '-- Locks below.\n';
+  '-- the lock, the _ai_todo indexes and VALIDATE after it). Round 13 said 1.6 s; it was about 3 s on live. Round 17:\n' +
+  '-- these are an upper bound - on live companycam_photos (about 66 MB) is under a quarter of its 280 MB shared_buffers\n' +
+  '-- today. Details under Locks below.\n';
 const sharedLines = nLines(repoHeadFor(0, 0, 0) + GEN + '\nbegin;\n' + setup.trim() + '\n');
 const repoHead = repoHeadFor(sharedLines + 1, nLines(REAL_END), nLines(DRY_END));
 if (nLines(repoHead) !== nLines(repoHeadFor(0, 0, 0))) throw new Error('gen: the repo header changed its line count');
@@ -248,7 +249,10 @@ const repoBody = (end) => repoHead + GEN + '\nbegin;\n' + setup.trim() + '\n' + 
   '-- ======================================================================================================\n' +
   '-- UNDO - NOT PART OF THIS FILE. Each block below is its own transaction, run by hand on Theo\'s word,\n' +
   '-- dry run (ROLLBACK) first. Level 1 takes the descriptions back and restores the July Gemini captions;\n' +
-  '-- level 2 then removes everything this file added.\n' +
+  '-- level 2 then removes everything this file added. Level 1 may need a second run if a Perch photo is edited while\n' +
+  '-- it runs (it rolls back with nothing changed and says so). Before level 2, wait until no autovacuum of\n' +
+  '-- companycam_photos runs (RUNBOOK G, a read-only query): level 1 rewrites every described row, one usually starts\n' +
+  '-- right after it, and level 2 never cancels it (it gives up after 3 s, "busy for 3 s").\n' +
   '-- ------------------------------------------------------------------------------------------ level 1\n' +
   asComment('begin;\n' + read('undo_descriptions').trim() + '\ncommit;') + '\n' +
   '-- ------------------------------------------------------------------------------------------ level 2\n' +
