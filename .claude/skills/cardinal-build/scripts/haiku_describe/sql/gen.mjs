@@ -184,8 +184,11 @@ function wrap(body, name, kind, tail) {
   const end = kind === 'commit' ? '\ncommit;\n' + (tail || '') : '\nrollback;\n';
   return head + GEN + '\n' + begin + body.trim() + '\n' + end;
 }
-// section 11: after the setup's COMMIT, its own short transaction validates both CHECKs (SHARE UPDATE EXCLUSIVE only)
-const VALIDATE_TAIL = '\nbegin;\n' + read('validate').trim() + '\ncommit;\n';
+// sections 11a and 11, after the setup's COMMIT, each its own short transaction (round 14: 11a builds the two _ai_todo
+// indexes, under a SHARE lock taken with NOWAIT; 11 validates both CHECKs, SHARE UPDATE EXCLUSIVE only). The same two
+// transactions are photo_describe_validate.sql
+const VALIDATE_BODY = read('todo_index').trim() + '\ncommit;\n\nbegin;\n' + read('validate').trim();
+const VALIDATE_TAIL = '\nbegin;\n' + VALIDATE_BODY + '\ncommit;\n';
 
 const OUT = HERE;
 const written = [];
@@ -199,9 +202,11 @@ const OPS = ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'abandon_
 put(path.join(OUT, 'photo_describe_setup.sql'), wrap(setup, 'photo_describe_setup', 'commit', VALIDATE_TAIL));
 put(path.join(OUT, 'photo_describe_setup.dryrun.sql'), wrap(setup, 'photo_describe_setup', 'dry', VALIDATE_TAIL));
 for (const op of OPS) {
-  const b = read(op);
+  // validate: both after-COMMIT transactions (its dry run: both, in one transaction that ends ROLLBACK)
+  const b = op === 'validate' ? VALIDATE_BODY : read(op);
+  const bDry = op === 'validate' ? read('todo_index').trim() + '\n' + read('validate').trim() : b;
   put(path.join(OUT, 'photo_describe_' + op + '.sql'), wrap(b, 'photo_describe_' + op, 'commit'));
-  put(path.join(OUT, 'photo_describe_' + op + '.dryrun.sql'), wrap(b, 'photo_describe_' + op, 'dry'));
+  put(path.join(OUT, 'photo_describe_' + op + '.dryrun.sql'), wrap(bDry, 'photo_describe_' + op, 'dry'));
 }
 put(path.join(OUT, 'photo_describe_status.sql'), wrap(read('status'), 'photo_describe_status', 'ro'));
 
@@ -224,14 +229,18 @@ const repoHeadFor = (from, realN, dryN) =>
   '--   photo_describe.dryrun.sql  - lines ' + from + '-' + (from + dryN - 1) + ', ' + dryN + ' lines: an error that says DRY RUN, then ROLLBACK:\n' +
   '--                                nothing it did can be kept. Run it FIRST: every check must print "passed" and\n' +
   '--                                the only ERROR must be that DRY RUN one. It never runs section 11.\n' +
-  '--   photo_describe.sql         - lines ' + from + '-' + (from + realN - 1) + ', ' + realN + ' lines: COMMIT, then section 11 as its own\n' +
-  '--                                transaction (BEGIN; VALIDATE of both CHECKs over every row, under a SHARE UPDATE\n' +
+  '--   photo_describe.sql         - lines ' + from + '-' + (from + realN - 1) + ', ' + realN + ' lines: COMMIT, then sections 11a and 11,\n' +
+  '--                                each its own transaction (11a: the two _ai_todo indexes, under a SHARE lock taken\n' +
+  '--                                with NOWAIT; 11: VALIDATE of both CHECKs over every row, under a SHARE UPDATE\n' +
   '--                                EXCLUSIVE lock only; a check; COMMIT). Only after the dry run came back clean and\n' +
   '--                                Theo said yes in chat.\n' +
   '-- The exclusive lock: every lock at once with NOWAIT, never in the queue, tried for at most 3 s (then the file fails\n' +
-  '-- and nothing changes), then held to the first COMMIT, measured on a live-sized stand-in: about 1.6 s on the first apply,\n' +
-  '-- 0.8 s on a re-run with the lists unchanged, 1.1-2.5 s on a re-run after a list change (the full reads, and the\n' +
-  '-- reading and rebuilding of stored sentences, run before the lock, VALIDATE after it). Details under Locks below.\n';
+  '-- and nothing changes), then held to the first COMMIT. Round 14, measured on a PostgreSQL 17 stand-in the size of live\n' +
+  '-- with shared_buffers 64MB and scaled to live: about 0.8 s on the first apply,\n' +
+  '-- 0.7 s on a re-run with the lists unchanged (one read of each photo table under it), 1.2-1.5 s on a re-run\n' +
+  '-- after a list change (the full reads, the Gemini copy and the reading and rebuilding of stored sentences run before\n' +
+  '-- the lock, the _ai_todo indexes and VALIDATE after it). Round 13 said 1.6 s; it was about 3 s on live. Details under\n' +
+  '-- Locks below.\n';
 const sharedLines = nLines(repoHeadFor(0, 0, 0) + GEN + '\nbegin;\n' + setup.trim() + '\n');
 const repoHead = repoHeadFor(sharedLines + 1, nLines(REAL_END), nLines(DRY_END));
 if (nLines(repoHead) !== nLines(repoHeadFor(0, 0, 0))) throw new Error('gen: the repo header changed its line count');

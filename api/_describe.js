@@ -1141,10 +1141,22 @@ export function parseResults(input, items, model, samplesWanted) {
   return { outcomes, usage, counts, cost, samples };
 }
 
-// After its answers are stored. A 404 here means it is already gone (deleted, or past Anthropic's 29 days).
-async function deleteAtAnthropic(ctx, row) {
+// After its answers are stored. A 404 here means it is already gone (deleted, or past Anthropic's 29 days) - but only
+// to the key that sent it (row.key_tag), or when this key has just read the batch (opt.seen: finishCollect), or past
+// the 29 days, or for a row from before key_tag. Round 14: a 404 to ANOTHER key (the key in Vercel was changed to one of
+// another workspace) is no proof: the batch, with its request images, may still be at Anthropic. Then the row stays
+// on the to-delete list, is marked (photo_ai_batch_gone 'delete_unseen', for photo_describe_abandon_unseen.sql) and
+// the job pauses as notVisible does (keyCannotSee). opt: {state, flags, done, seen}.
+async function deleteAtAnthropic(ctx, row, opt = {}) {
   const d = await api(ctx, c => c.messages.batches.delete(row.batch_id, { timeout: 15000 }));
-  if (d.ok || d.status === 404) { await rpc(ctx, 'photo_ai_batch_deleted', { ledger_id: row.ledger_id }); return true; }
+  if (d.ok) { await rpc(ctx, 'photo_ai_batch_deleted', { ledger_id: row.ledger_id }); return true; }
+  if (d.status !== 404) return false;
+  const old = Number(row.age_s || 0) > CFG.batchKeepDays * 86400;
+  const sameKey = !row.key_tag || row.key_tag === keyTag(ctx.anthropicKey);
+  if (opt.seen || old || sameKey) { await rpc(ctx, 'photo_ai_batch_deleted', { ledger_id: row.ledger_id }); return true; }
+  await rpc(ctx, 'photo_ai_batch_gone', { ledger_id: row.ledger_id, mark: 'delete_unseen', why: 'HTTP 404 to another key at its delete' });
+  if (opt.state && opt.flags) await keyCannotSee(ctx, opt.state, 404, opt.flags);
+  if (opt.done) opt.done.push({ ledger_id: row.ledger_id, not_visible: 404, at: 'delete' });
   return false;
 }
 
@@ -1211,6 +1223,9 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
   }
   const wanted = new Set(lookFor.map(r => String(r.ledger_id)));
   const adopted = new Set(), unexplained = [];
+  // round 14: of the unexplained, the ENDED ones whose marker read failed or came down empty this pass (not the ones
+  // still running, or left unread for lack of time or reads)
+  const unreadable = new Set();
   let reads = 0;
   for (const b of seen) {
     if (!b || !b.id || known.has(b.id)) continue;
@@ -1222,7 +1237,7 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
     const m = await batchMarker(ctx, b.id, deadline);
     // could not read, or (round 11) an ended batch whose results came down EMPTY: it might still be one of the
     // pending rows, so it keeps them waiting (and keeps a watched row watched) - never "not this job's"
-    if (!m.ok) { unexplained.push(b); continue; }
+    if (!m.ok) { unexplained.push(b); unreadable.add(b); continue; }
     if (m.ledger == null || !wanted.has(m.ledger)) continue;   // not one this job is looking for
     const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: Number(m.ledger), batch_id: b.id, adopt: true });
     if (s.ok) {
@@ -1241,13 +1256,41 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
     }
     if (Number(r.age_s) <= CFG.giveUpPendingAfterS) continue;
     const t = created(r);
-    const maybe = unexplained.some(b => batchTotal(b) === Number(r.n) &&
+    const maybe = unexplained.filter(b => !known.has(b.id) && batchTotal(b) === Number(r.n) &&
       Date.parse(b.created_at) >= t - 120000 && Date.parse(b.created_at) <= t + 600000);
-    if (maybe) { done.push({ ledger_id: r.ledger_id, lookup: 'a batch of the same size has not ended yet, or its results could not be read; still waiting' }); continue; }
-    // 'lost:' marks the row for photo_ai_batch_list's watch list: its batch is still looked for for 26 hours
+    const ended = maybe.filter(b => unreadable.has(b));
+    // round 14: a row kept waiting only by ENDED batches whose results cannot be read (or come down empty) waits at most
+    // CFG.watchHours from its own start - by then any batch of its own has ended (Anthropic ends a batch within 24
+    // hours), so waiting longer cannot tell more. Then exactly one such batch (the same size, made within the same
+    // minutes, in the job's own "Photo describe" workspace, RUNBOOK step 4) is adopted by size and time: it becomes the
+    // row's batch and goes the way of any batch whose results do not come down (read again, set aside, deleted at
+    // Anthropic after 26 hours, its photos back with no try used, its reserved amount booked) - never orphaned at
+    // Anthropic. Two or more: none can be told from the others, so the row is given up as lost with its reserved amount
+    // booked (one of them may be its batch, billed).
+    if (ended.length && ended.length === maybe.length && Number(r.age_s) > CFG.watchHours * 3600) {
+      if (ended.length === 1) {
+        const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: r.ledger_id, batch_id: ended[0].id, adopt: true, guess: true });
+        if (s.ok) { known.add(ended[0].id); done.push({ ledger_id: r.ledger_id, adopted: ended[0].id, guessed: true }); continue; }
+      }
+      const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id, book: true,
+        note: 'lost: ' + ended.length + ' ended batch(es) of the same size made then (' + ended.map(b => b.id).join(', ').slice(0, 120) +
+              ') could not be read for ' + CFG.watchHours + ' hours; its reserved amount is booked; its photos wait with it while it is watched, no try used' });
+      if (a.ok) done.push({ ledger_id: r.ledger_id, lost: true, booked: true });
+      continue;
+    }
+    if (maybe.length) {
+      // round 14: remember that it waited on an ended batch, so a later give-up books its reserved amount
+      if (ended.length) await rpc(ctx, 'photo_ai_batch_waiting', { ledger_id: r.ledger_id, batch_ids: ended.map(b => b.id).slice(0, 5) });
+      done.push({ ledger_id: r.ledger_id, lookup: ended.length
+        ? 'a batch of the same size has ended but its results could not be read; still waiting (at most ' + CFG.watchHours + ' hours)'
+        : 'a batch of the same size has not ended yet, or its results could not be read; still waiting' });
+      continue;
+    }
+    // 'lost:' marks the row for photo_ai_batch_list's watch list: its batch is still looked for for 26 hours. A row that
+    // waited on an ended batch before (photo_ai_batch_waiting) is booked at its reserved amount (photo_ai_batch_abort)
     const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id,
       note: 'lost: no batch at Anthropic carries this ledger id (list read); its photos wait with it while it is watched, no try used' });
-    if (a.ok) done.push({ ledger_id: r.ledger_id, lost: true });
+    if (a.ok) done.push(Object.assign({ ledger_id: r.ledger_id, lost: true }, a.booked ? { booked: true } : {}));
   }
 }
 
@@ -1342,7 +1385,9 @@ export function refusalWave(outcomes, n, items) {
 //     at most every CFG.abandonLeaseMinutes meanwhile and collected if it comes down, and its failures leave the job's
 //     run - so one batch whose file never comes down can neither hold the job nor pause it again after each resume. The
 //     first time, the state reason says so once (only while the job works; a paused job keeps its own reason). A short
-//     read that may still settle (the same short file again, readCheck) gets up to CFG.shortReadSettle more reads first;
+//     read that may still settle (the same short file again, readCheck) gets up to CFG.shortReadSettle more reads first,
+//     and (round 14) is not counted in the job's run at all while it may settle (photo_ai_batch_dl_failed settle_reads):
+//     only a batch that went past its settle window without settling - set aside then - counts toward a pause;
 //   - the job pauses only on a run across DIFFERENT batches: CFG.dlFailStop failures in a row from at least two batches,
 //     or a second batch set aside with no download that worked in between. Then nothing new is sent while answers cannot
 //     be read; every pass, paused or not, tries them again. A resume starts both counts again.
@@ -1381,18 +1426,30 @@ async function downloadsFailing(ctx, state, row, f, why, flags, done) {
 // is taken again (photo_ai_batch_take abandoned) and read: whole, it is collected like any other batch (for its measured
 // cost); not, it is set aside again (booked, a new lease) and counts toward nothing. Returns the take, with the lines,
 // or null when it was not read this pass.
+// Round 14: the same settle rule as the main path. Each read that is not whole is counted on the batch alone
+// (photo_ai_batch_dl_failed aside: true - never in the job's counts), with the short file's fingerprint; once the very
+// same short file has come down CFG.shortReadSettle times in a row, Anthropic's own file lacks those lines: the batch is
+// collected (finishCollect) with missing_settled set, so the answers that came down are stored and only the missing
+// requests use a try and are booked at their reserved worst case - never deleted unread and paid for twice.
 async function readSetAside(ctx, state, row, deadline, done) {
   if (row.lease_until && Date.parse(row.lease_until) > ctx.now()) return null;
   const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, abandoned: true, lease_minutes: CFG.takeLeaseMinutes });
   if (!take.ok) return null;
   const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
   const rr = await readResults(ctx, row.batch_id, deadline);
-  let parsed = null, chk = { complete: false, why: String(rr.status || rr.errType || 'error') };
+  let parsed = null, chk = { complete: false, why: String(rr.status || rr.errType || 'error'), sig: null };
   if (rr.ok) {
     parsed = parseResults(rr.lines, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
     chk = readCheck(rr.lines, parsed, take.items, null);
   }
   if (!chk.complete) {
+    const f = await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id, sig: chk.sig || null, aside: true });
+    if (chk.sig && f && f.ok && Number(f.same || 0) >= CFG.shortReadSettle) {
+      // the very same short file, CFG.shortReadSettle times in a row: settled as on the main path
+      parsed.counts.missing_settled = chk.missing;
+      done.push({ ledger_id: row.ledger_id, set_aside_settled: chk.missing });
+      return { take, parsed, model };
+    }
     // not whole again: set aside again (booked, a new lease); no count of the job changes
     await rpc(ctx, 'photo_ai_batch_abandon', { ledger_id: row.ledger_id, lease_minutes: CFG.abandonLeaseMinutes });
     done.push({ ledger_id: row.ledger_id, set_aside_read_failed: chk.why });
@@ -1448,7 +1505,7 @@ export async function collectAll(ctx, state, deadline) {
     // if that 404 was a passing fault, the batch is still deleted there; a 404 to the delete settles it as well - or
     // (round 13) a batch set aside whose 26 hours are over (its photos are back; photo_ai_batch_deleted closes it booked)
     if (row.status === 'collected' || row.status === 'failed' || row.abandoned_at) {
-      if (await deleteAtAnthropic(ctx, row)) done.push({ ledger_id: row.ledger_id, deleted: true });
+      if (await deleteAtAnthropic(ctx, row, { state, flags, done })) done.push({ ledger_id: row.ledger_id, deleted: true });
       continue;
     }
     if (row.status === 'collecting' && row.lease_until && Date.parse(row.lease_until) > ctx.now()) continue;
@@ -1484,7 +1541,11 @@ export async function collectAll(ctx, state, deadline) {
     // round 12: an empty or short file is a download that failed, never 'no result' for the photos (see readCheck)
     const chk = readCheck(rr.lines, parsed, take.items, g.data.request_counts);
     if (!chk.complete) {
-      const f = await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id, sig: chk.sig });
+      // round 14: settle_reads - a short read that can still settle (sig set, fewer than dlFailStop + shortReadSettle
+      // failed reads of this batch) is left out of the job's run of failed downloads (dl_run): several batches each
+      // coming down short at once never pause the job before any of them could settle
+      const f = await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id, sig: chk.sig,
+                                                             settle_reads: CFG.dlFailStop + CFG.shortReadSettle });
       if (!(chk.sig && f && f.ok && Number(f.same || 0) >= CFG.shortReadSettle)) {
         done.push({ ledger_id: row.ledger_id, download_failed: chk.why });
         await downloadsFailing(ctx, state, row, f, chk.why, flags, done);
@@ -1526,7 +1587,9 @@ async function finishCollect(ctx, state, row, take, parsed, model, done) {
   if (!col.ok) return;
   const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
                   released: col.released || 0, gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
-  entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
+  // this key has just read the batch's results: a 404 to its delete now means it is gone (round 14: seen)
+  entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id, key_tag: row.key_tag,
+                                                 age_s: row.age_s }, { seen: true });
   // a run batch that went badly pauses the job (the pilot has its own gate). "Badly": many invalid requests of one
   // kind (requestErrorVerdict: they went back with no try used), or more than half of the requests not completed by
   // Anthropic (an error on its side, expired, canceled: they went back with no try used too). An invalid request

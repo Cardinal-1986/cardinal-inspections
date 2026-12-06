@@ -30,10 +30,11 @@ test('the repo copy holds the same setup as the build file; the repo dry run is 
   const dry = fs.readFileSync(path.join(SQL_DIR, 'photo_describe_setup.dryrun.sql'), 'utf8');
   assert.equal(dry.slice(dry.indexOf('\nbegin;\n'), dry.lastIndexOf('\nrollback;\n')).trim(), body(setup));
   assert.ok(dry.trimEnd().endsWith('rollback;'));
-  // the repo pair: the real file has two COMMITs (the setup, then section 11, the VALIDATE transaction), the dry run
-  // none; put the real file's final lines in place of the dry run's and it is the real file
+  // the repo pair: the real file has three COMMITs (the setup, then section 11a, the _ai_todo indexes, then section 11,
+  // the VALIDATE transaction; round 14), the dry run none; put the real file's final lines in place of the dry run's and
+  // it is the real file
   const realCommits = repo.split('\n').filter(l => l === 'commit;').length;
-  assert.equal(realCommits, 2, 'the real file has two COMMIT lines: the setup and the VALIDATE (the undo steps below are comments)');
+  assert.equal(realCommits, 3, 'the real file has three COMMIT lines: the setup, the indexes and the VALIDATE (the undo steps below are comments)');
   assert.equal(repoDry.split('\n').filter(l => l === 'commit;').length, 0, 'the dry run can never commit');
   const DRY_END = 'do $dry$ begin\n' +
     "  raise exception 'photo_describe DRY RUN: every statement above ran and every check passed; this error rolls it all back on purpose, nothing was kept';\n" +
@@ -42,7 +43,13 @@ test('the repo copy holds the same setup as the build file; the repo dry run is 
   const tail = '\nbegin;\n' + validate.slice(validate.indexOf('\nbegin;\n') + 8, validate.lastIndexOf('\ncommit;\n')).trim() + '\ncommit;\n';
   const REAL_END = 'commit;\n' + tail;
   assert.ok(tail.includes('validate constraint project_photos_ai_rules') && tail.includes('validate constraint companycam_photos_ai_rules'));
-  assert.ok(!/drop |update |insert |delete /i.test(tail.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')), 'section 11 only validates');
+  const tailCode = tail.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+  assert.ok(!/drop |update |insert |delete /i.test(tailCode), 'sections 11a and 11 only build the two indexes and validate');
+  assert.deepEqual([...tailCode.matchAll(/create index[^;]*;/g)].map(m => m[0]),
+    ['create index if not exists companycam_photos_ai_todo on public.companycam_photos (captured_at desc nulls last) where ai_model is null;',
+     'create index if not exists project_photos_ai_todo on public.project_photos (created_at desc) where ai_model is null;']);
+  assert.ok(tail.indexOf('create index') < tail.indexOf('validate constraint'), '11a (the indexes) before 11 (VALIDATE)');
+  assert.equal(tail.split('\ncommit;\n').length - 1, 2, '11a and 11 are each their own transaction');
   assert.equal(repoDry.split(DRY_END).length - 1, 1);
   assert.equal(repo.split(REAL_END).length - 1, 1);
   assert.equal(repoDry.replace(DRY_END, REAL_END), repo, 'the two files differ anywhere but their final lines');
@@ -62,7 +69,8 @@ test('the repo copy holds the same setup as the build file; the repo dry run is 
   assert.ok(repo.includes('photo_describe.dryrun.sql  - lines ' + from + '-' + (from + dryN - 1) + ', ' + dryN + ' lines: '), 'the dry run lines');
   assert.ok(repo.includes('photo_describe.sql         - lines ' + from + '-' + (from + realN - 1) + ', ' + realN + ' lines: '), 'the real lines');
   assert.match(repo.slice(0, 3000), /every lock at once with NOWAIT, never in the queue, tried for at most 3 s/);
-  assert.match(repo.slice(0, 3000), /about 1\.6 s on the first apply,\n-- 0\.8 s on a re-run with the lists unchanged/);
+  assert.match(repo.slice(0, 3000), /about 0\.8 s on the first apply,\n-- 0\.7 s on a re-run with the lists unchanged/);
+  assert.match(repo.slice(0, 3000), /COMMIT, then sections 11a and 11,/);
   for (const f of [repo, repoDry, setup, dry]) assert.ok(!f.includes('\r'), 'CRLF in a generated file');
 });
 

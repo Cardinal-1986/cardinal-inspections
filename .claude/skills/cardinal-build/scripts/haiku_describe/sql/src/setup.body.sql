@@ -36,13 +36,15 @@
 --   8. Functions photo_ai_*: the only way the job reads and writes any of this. EXECUTE for service_role
 --      only - not anon, not authenticated, not public. The list helpers and the sentence builder are pure
 --      (immutable) functions the CHECKs call.
--- Locks. Three parts, and only the middle one blocks the app:
+-- Locks. Four parts: only the second (the exclusive lock) holds the app's reads, and only the second and, briefly, the
+-- third (11a, round 14) its photo writes:
 --   before the lock: 2a (the pure list functions, which read no photo table); 2b-pre's full read of both photo tables
---     (round 12: the early check of the rows with no model, which also brings both tables into memory, so no read
---     under the lock is a cold one); and, on a run AFTER a list change, the reading and rebuilding of the sentences the
---     job stored (2b-pre), then rounds that read and rebuild the rows described or changed since (2b-catch-up, until
---     fewer than 20 are left). Plain reads and row writes: the app, Perch, the CompanyCam mirror and the copy job go
---     on as normal (a rebuilt row stays locked for writes until COMMIT).
+--     (round 12: the early check of the rows with no model; round 14: it does NOT leave companycam_photos in memory on
+--     live, see 2b-pre); 2c (round 14: the copy of the July Gemini captions, which reads all of companycam_photos); and,
+--     on a run AFTER a list change, the reading and rebuilding of the sentences the job stored (2b-pre), then rounds
+--     that read and rebuild the rows described or changed since (2b-catch-up, until fewer than 20 are left). Plain
+--     reads and row writes: the app, Perch, the CompanyCam mirror and the copy job go on as normal (a rebuilt row stays
+--     locked for writes until COMMIT).
 --   the exclusive lock (0 to 10), held to COMMIT. Section 0 takes EVERY lock the rest of the file needs on a table or
 --     view that already exists - ACCESS EXCLUSIVE on project_photos, companycam_photos and the job's own tables and
 --     views, a plain read lock on studio_photos and storage.objects - in one statement, all at once or none (round 12).
@@ -51,23 +53,43 @@
 --     while an app write waits on a row this run rebuilt, see section 0), and then the whole file fails and nothing
 --     changes. After section 0 no statement asks for a lock it does not hold.
 --     Holding it: every read and write of a photo (and every pass of the job) waits. Each statement under it may run
---     at most 30 s (statement_timeout) or the file fails and lets go. Under it now: the columns, the late rows (the few
---     written after 2b-catch-up's last round), the two CHECKs added NOT VALID (no row is read for that; NOT VALID CHECKs
---     still hold every new write), the job's tables and functions, the self-test and the checks.
---     Measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch rows; tests/lockwin.mjs, scaled by
---     a whole-table hash timed on live), the exclusive lock HELD:
---       the first apply (nothing described yet)                        about 1.6 s;
---       a re-run with every row described, lists unchanged            about 0.8 s (both CHECKs kept, no row read);
---       a re-run after a list change no stored sentence uses           about 1.1 s;
---       a re-run after a word change every stored sentence uses        about 2.5 s (67,063 rebuilt before the lock).
---     Those are warm times: the first full read of a table that is not in memory cost 4.8 s on live (0.2 s again
---     right after); since round 12 that read is in 2b-pre, before the lock, where it holds up nobody.
+--     at most 30 s (statement_timeout) or the file fails and lets go. Under it now: the columns, the two CHECKs added
+--     NOT VALID (no row is read for that; NOT VALID CHECKs still hold every new write), the job's tables and functions,
+--     the self-test and section 10's checks. Round 14: on a first apply or an unchanged re-run the only read of a photo
+--     table under it is section 10's one read of each (the Gemini copy is in 2c, before the lock; the _ai_todo indexes
+--     in 11a, after COMMIT; 2b reads no photo row; the self-test claims Perch photos and asks for no image sources).
+--     On a run that re-makes a CHECK, 2b also reads each table once for the late rows (the few written after
+--     2b-catch-up's last round).
+--     Round 14, measured on a REAL PostgreSQL 17 stand-in the size of live (66,576 CompanyCam rows in 3,790 pages, 487
+--     Perch rows) with shared_buffers = 64MB, so that companycam_photos is larger than a quarter of shared_buffers as on
+--     live and its full reads go through the small ring (r14/m14.mjs, three runs each, and r14/m14cd.mjs, one run each,
+--     in the build's private copy), the exclusive lock HELD there, and on live (each full read of companycam_photos
+--     left under it at the 0.5 s a full read took on live; the rest scaled by the whole-table hash timed on live, x3.8):
+--       the first apply (nothing described yet)                  0.10 s there, about 0.8 s on live (was 0.20 s there,
+--                                                                 about 3 s on live: companycam_photos read 5 times in
+--                                                                 full and once through an index under the lock);
+--       a re-run, lists unchanged (every row described or none)   0.09 s there, about 0.7 s on live (was 0.10-0.12 s
+--                                                                 there: up to twice in full and twice through an
+--                                                                 index);
+--       a re-run after a list change no stored sentence uses      0.10 s there, about 1.2 s on live (as before: two
+--                                                                 full reads, 2b's late rows and section 10);
+--       a re-run after a word change every stored sentence uses   0.17 s there, about 1.5 s on live (was 0.23 s there,
+--                                                                 about 1.8 s; 67,063 rebuilt before the lock).
+--     Those are warm times (the operating system still holds the table that 2b-pre read a moment before). If even
+--     that cache has lost it, a read under the lock is a cold one: about 4 s on live (a cold full read there), so
+--     about 4.5 s held on a first apply - still one read, where round 13 could pay for six.
 --     Before round 11 a re-run on a described database held it for some 6 minutes.
---     Before the lock, on a re-run after a list change: about 5.4 minutes reading every stored row (13.4 minutes
---     when every one is rebuilt; each rebuilt row stays locked for writes until COMMIT). About 1-2 s before the
---     first apply or an unchanged re-run (2a and the full read).
---   after COMMIT, section 11 (its own transaction): VALIDATE of both CHECKs over every row. It takes only a SHARE
---     UPDATE EXCLUSIVE lock: reads and writes of photos go on while it reads (about 7.4 minutes after a list change,
+--     Before the lock, on a re-run after a list change: about 7 minutes reading every stored row (about 14.5 minutes
+--     when every one is rebuilt; each rebuilt row stays locked for writes until COMMIT; round 14 on the stand-in, 113
+--     s and 228 s there, scaled x3.8; round 12 said 5.4 and 13.4 minutes from PGlite). About 1.5 s before the
+--     first apply or an unchanged re-run (2a, the full read and the Gemini copy: 0.4 s on the stand-in), up to about
+--     5 s if companycam_photos is cold; it holds up nobody.
+--   after COMMIT, section 11a (round 14, its own transaction): the two _ai_todo indexes, built only when missing,
+--     under a SHARE lock taken like section 0's (NOWAIT, all at once, at most 3 s, never queued): reads go on, photo
+--     writes wait while companycam_photos is read and sorted (17 ms on the stand-in, about 0.5 s on live, up to about
+--     4 s cold). Before round 14 they were built under the exclusive lock.
+--   then section 11 (its own transaction): VALIDATE of both CHECKs over every row. It takes only a SHARE
+--     UPDATE EXCLUSIVE lock: reads and writes of photos go on while it reads (about 7 minutes after a list change,
 --     well under a second after the first apply), and they never queue behind it while it waits. A CHECK already
 --     validated (kept) is skipped at once. Its own wait for that lock: at most 3 s per table.
 -- The dry run (photo_describe.dryrun.sql) takes the same locks for the same time: run it in the same night window.
@@ -258,10 +280,14 @@ $sent$;
 --          read and rebuilt by 2b-catch-up (or, the last few, under the lock in 2b). A rebuilt row stays locked for
 --          writes until COMMIT.
 --     Round 12: every run also reads both photo tables in full here, before the lock: the rows with no model (the July
---     captions) are held to the text rules here for a CHECK that is not kept valid (2b checks again, under the lock,
---     only the rows written since), and a table whose CHECK is kept is read all the same. That first full read is the
---     one that is slow when a table is not in memory (4.8 s on live for companycam_photos, then 0.2 s): here it holds
---     up nobody, and every read under the lock finds the tables in memory.
+--     captions) are held to the text rules here for a CHECK that is not kept valid (section 10 checks them again, under
+--     the lock, in its one read of each table), and a table whose CHECK is kept is read all the same. Round 12 counted on
+--     this read to bring the tables into memory for the reads under the lock. Round 14: on live it does not.
+--     companycam_photos (8,415 pages) is larger than a quarter of shared_buffers (7,168 pages there), so a full read
+--     goes through a small ring of recycled buffers and leaves the table out of shared buffers: each later full read
+--     comes from the operating system's cache at best, from disk at worst (a full read of it took about 0.5 s warm and
+--     about 4 s cold on live). So round 14 takes the reads out from under the lock instead: on a first apply or an
+--     unchanged re-run the only read of a photo table under it is section 10's one read of each.
 do $pre$
 declare
   v_fp text; v_n int; v_chk boolean; v_rows bigint;
@@ -285,9 +311,12 @@ begin
    group by r.def;
   update _pd_rule set fp = v_fp;
 
-  -- keep or re-make, per table
+  -- keep or re-make, per table; had_model (round 14): the table had ai_model before this run, so it may hold rows the
+  -- job described (none on a first apply: 2b then has no late row to look for)
   create temp table _pd_plan on commit drop as
-    select t.tbl, coalesce(k.keep, false) as keep, coalesce(k.valid, false) as valid
+    select t.tbl, coalesce(k.keep, false) as keep, coalesce(k.valid, false) as valid,
+           exists (select 1 from pg_attribute a where a.attrelid = ('public.' || t.tbl)::regclass and a.attname = 'ai_model'
+                      and not a.attisdropped) as had_model
       from unnest(array['project_photos', 'companycam_photos']) as t(tbl)
       left join lateral (
         select obj_description(c.oid, 'pg_constraint') is not distinct from
@@ -478,6 +507,32 @@ begin
 end
 $catch$;
 
+-- 2c. (round 14) keep the July Gemini sample captions, before the lock: section 3's copy, moved out from under it (it
+--     reads all of companycam_photos, 0.8 s on live). The 107 July rows never change, and a row copied already is
+--     skipped. On a first apply companycam_photos has no ai_model yet, so every caption there is a July one. The
+--     table is made here (seen by nobody until COMMIT); its row security and grants are set under the lock (3).
+create table if not exists public.photo_ai_gemini_backup (
+  id              text primary key,
+  ai_description  text,
+  ai_captioned_at timestamptz,
+  saved_at        timestamptz not null default now()
+);
+do $gem$
+begin
+  if exists (select 1 from pg_attribute where attrelid = 'public.companycam_photos'::regclass and attname = 'ai_model' and not attisdropped) then
+    insert into public.photo_ai_gemini_backup (id, ai_description, ai_captioned_at)
+      select c.id, c.ai_description, c.ai_captioned_at from public.companycam_photos c
+       where c.ai_description is not null and c.ai_model is null
+    on conflict (id) do nothing;
+  else
+    insert into public.photo_ai_gemini_backup (id, ai_description, ai_captioned_at)
+      select c.id, c.ai_description, c.ai_captioned_at from public.companycam_photos c
+       where c.ai_description is not null
+    on conflict (id) do nothing;
+  end if;
+end
+$gem$;
+
 -- 0. the lock: under it nobody else can write a photo row, so the checks at the end need no copy of every row.
 --    Round 12: every lock this file takes from here on, in one statement, all at once or none. Each try asks for each
 --    lock with NOWAIT, so it never waits in the queue (and nobody queues behind it): a try that finds one of them
@@ -492,6 +547,11 @@ $catch$;
 --    tries go on for up to 10 s; then the file fails, nothing changed, and says so (measured on a real PostgreSQL:
 --    a writer that touches a rebuilt row again and again keeps the lock out of reach; pause what writes photos).
 --    From here each statement may run at most 30 s; the locks are let go at COMMIT (or at the first error).
+--    Round 14: held about 0.1 s on the PostgreSQL 17 stand-in with shared_buffers 64MB, about 0.8 s on live, on a first
+--    apply or an unchanged re-run (round 13: about 3 s on live, not the 1.6 s it said: companycam_photos, larger than
+--    a quarter of live's shared_buffers, was read 5 times in full and once through an index under it, each read from
+--    outside shared buffers). Now section 10's one read of each photo table is the only read of one under it; the
+--    Gemini copy (2c) is before it, the _ai_todo indexes (11a) after COMMIT. See Locks in the header.
 set local statement_timeout = '30s';
 do $lock$
 declare
@@ -543,11 +603,27 @@ alter table public.companycam_photos
   add column if not exists ai_choices jsonb,
   add column if not exists ai_model   text;
 
--- the row counts, for the checks at the end. Every row this run writes is found again at the end by its xmin (2b-pre's
--- rebuilt rows, 2b's late rows: in both, nothing but the sentence changed); a row it does not write cannot change
--- while the lock is held.
+-- no row added or removed: every row this run writes is found again at the end by its xmin (2b-pre's rebuilt rows,
+-- 2b's late rows: in both, nothing but the sentence changed; a row it added would be found the same way); a row it
+-- does not write cannot change while the lock is held. Round 14: that no row was added or removed is read from this
+-- session's own counters of rows inserted and deleted in each photo table (pg_stat_xact_user_tables, no photo row
+-- read): taken here and again at the end, their difference is exactly what this transaction inserted and deleted in
+-- between (the counters may also hold earlier transactions of this session not yet reported, the same in both reads,
+-- and are never reported in the middle of a transaction). Only if those counters are off (track_counts, always on
+-- where autovacuum runs) are the rows counted here, a full read of each table, as before.
 create temp table _pd_counts on commit drop as
-  select (select count(*) from public.project_photos) as pp, (select count(*) from public.companycam_photos) as cc;
+  select (select coalesce(sum(s.n_tup_ins + s.n_tup_del), 0) from pg_stat_xact_user_tables s
+           where s.relid = 'public.project_photos'::regclass) as pp_x,
+         (select coalesce(sum(s.n_tup_ins + s.n_tup_del), 0) from pg_stat_xact_user_tables s
+           where s.relid = 'public.companycam_photos'::regclass) as cc_x,
+         null::bigint as pp, null::bigint as cc;
+do $cnt$
+begin
+  if not current_setting('track_counts')::boolean then
+    update _pd_counts set pp = (select count(*) from public.project_photos), cc = (select count(*) from public.companycam_photos);
+  end if;
+end
+$cnt$;
 
 comment on column public.project_photos.ai_description is
   'One sentence built by code from ai_choices (fixed words only; the model writes no text). The job writes it only through photo_ai_batch_collect(); the CHECK project_photos_ai_rules holds for any writer.';
@@ -565,55 +641,37 @@ comment on column public.companycam_photos.ai_model is
 --         fewer than 20 then, plus at most one batch's collect, up to 150, if one landed in the moment between that
 --         round and the lock; none at all when the job was paused with nothing in flight, as step 5 asks) is checked
 --         and rebuilt here the same way;
---       - rows with no model (the July captions) written after 2b-pre's full read are held to the text rules here
---         (2b-pre checked all the others), so section 11 cannot fail on them;
+--       - rows with no model (the July captions) written after 2b-pre's full read are held to the text rules (2b-pre
+--         checked all the others), so section 11 cannot fail on them: round 14, in section 10's one read of each
+--         table (it was a read here of its own);
 --       - the CHECK is dropped (only these two names, which this file makes) and added again NOT VALID from the rule
 --         text: no row is read for that, and from here on it holds every new write; then it is marked with this
 --         run's fingerprint. Section 11, after COMMIT, validates it over every row.
---     A kept CHECK is left exactly as it is. One read of each table for all of it (round 12; it was two).
+--     A kept CHECK is left exactly as it is. Round 14: a table is read here only when its CHECK is re-made and it had
+--     described rows before this run (a re-run after a list change); a first apply reads no photo row here.
 do $rules$
 declare
   v_n int; v_pp int; v_cc int;
   v_def text := (select def from _pd_rule);
   v_fp text := (select fp from _pd_rule);
 begin
-  -- every row written by a transaction at or past 2b-pre's horizon and not by this one (xmin age 0: this run's own
-  -- rebuilds): with a model, a late row unless it is exactly as last read (same xmin); with none, held to the text
-  -- rules. Found without reading the stored sentences: when nobody wrote a row meanwhile there is no candidate at all
-  create temp table _pd_recent (tbl text, id text, xm text, m text, bad boolean) on commit drop;
-  if not (select keep and valid from _pd_plan where tbl = 'project_photos') then
-    insert into _pd_recent
-      select 'project_photos', p.id::text, p.xmin::text, p.ai_model,
-             p.ai_model is null
-             and (p.ai_choices is not null
-                  or (p.ai_description is not null
-                      and not (p.ai_description !~ '[0-9]'
-                               and lower(regexp_replace(p.ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
-                               and p.ai_description ~ '^[ -~]+$' and length(p.ai_description) between 3 and 600)))
-        from public.project_photos p
-       where age(p.xmin) <> 0 and age(p.xmin) <= age((select horizon from _pd_rule));
-  end if;
-  if not (select keep and valid from _pd_plan where tbl = 'companycam_photos') then
-    insert into _pd_recent
-      select 'companycam_photos', c.id, c.xmin::text, c.ai_model,
-             c.ai_model is null
-             and (c.ai_choices is not null
-                  or (c.ai_description is not null
-                      and not (c.ai_description !~ '[0-9]'
-                               and lower(regexp_replace(c.ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
-                               and c.ai_description ~ '^[ -~]+$' and length(c.ai_description) between 3 and 600)))
-        from public.companycam_photos c
-       where age(c.xmin) <> 0 and age(c.xmin) <= age((select horizon from _pd_rule));
-  end if;
-  -- rows with no model (the July captions, any text the job did not write): the text rules, and no choices
-  select count(*) into v_n from _pd_recent where bad;
-  if v_n > 0 then
-    raise exception 'photo_describe: % photo row(s) with no model hold choices, or a description the text rules refuse; nothing was changed', v_n;
-  end if;
+  -- late rows: written by a transaction at or past 2b-pre's horizon and not by this one (xmin age 0: this run's own
+  -- rebuilds), with a model, unless exactly as last read (same xmin). Found without reading the stored sentences.
+  -- Round 14: looked for only where a CHECK is re-made AND the table had ai_model before this run - on a first apply
+  -- no row can have a model, so 2b reads no photo row at all; an unchanged re-run keeps both CHECKs and reads none
+  -- either. The rows with NO model written since 2b-pre's read are held to the text rules in section 10's one read of
+  -- each table (they are never written by this file, so checking them after the writes is the same check).
   create temp table _pd_late (tbl text, id text, xm text, m text, d text, s text, h text) on commit drop;
-  insert into _pd_late (tbl, id, xm)
-    select r.tbl, r.id, r.xm from _pd_recent r join _pd_plan k on k.tbl = r.tbl and not k.keep
-     where r.m is not null;
+  if (select not keep and had_model from _pd_plan where tbl = 'project_photos') then
+    insert into _pd_late (tbl, id, xm)
+      select 'project_photos', p.id::text, p.xmin::text from public.project_photos p
+       where p.ai_model is not null and age(p.xmin) <> 0 and age(p.xmin) <= age((select horizon from _pd_rule));
+  end if;
+  if (select not keep and had_model from _pd_plan where tbl = 'companycam_photos') then
+    insert into _pd_late (tbl, id, xm)
+      select 'companycam_photos', c.id, c.xmin::text from public.companycam_photos c
+       where c.ai_model is not null and age(c.xmin) <> 0 and age(c.xmin) <= age((select horizon from _pd_rule));
+  end if;
   if exists (select 1 from _pd_late) then
     delete from _pd_late l using _pd_seen v where v.tbl = l.tbl and v.id = l.id and v.xm = l.xm;
     update _pd_late l set m = p.ai_model, d = p.ai_description, s = public.photo_ai_sentence(p.ai_choices),
@@ -640,10 +698,15 @@ begin
   if not (select keep from _pd_plan where tbl = 'companycam_photos') then
     alter table public.companycam_photos drop constraint if exists companycam_photos_ai_rules;
   end if;
-  update public.project_photos p set ai_description = l.s
-    from _pd_late l where l.tbl = 'project_photos' and p.id::text = l.id and l.d is distinct from l.s;
-  update public.companycam_photos c set ai_description = l.s
-    from _pd_late l where l.tbl = 'companycam_photos' and c.id = l.id and l.d is distinct from l.s;
+  -- (round 14: only when there is a late row to rebuild: an empty join still touched the table)
+  if exists (select 1 from _pd_late where tbl = 'project_photos' and d is distinct from s) then
+    update public.project_photos p set ai_description = l.s
+      from _pd_late l where l.tbl = 'project_photos' and p.id::text = l.id and l.d is distinct from l.s;
+  end if;
+  if exists (select 1 from _pd_late where tbl = 'companycam_photos' and d is distinct from s) then
+    update public.companycam_photos c set ai_description = l.s
+      from _pd_late l where l.tbl = 'companycam_photos' and c.id = l.id and l.d is distinct from l.s;
+  end if;
   select count(*) filter (where x.tbl = 'project_photos'), count(*) filter (where x.tbl = 'companycam_photos') into v_pp, v_cc
     from (select tbl from _pd_fix where done union all select tbl from _pd_late where d is distinct from s) x;
   if v_pp + v_cc > 0 then
@@ -666,19 +729,10 @@ begin
 end
 $rules$;
 
--- 3. keep the July Gemini sample captions (the Haiku job replaces them; undo puts them back)
-create table if not exists public.photo_ai_gemini_backup (
-  id              text primary key,
-  ai_description  text,
-  ai_captioned_at timestamptz,
-  saved_at        timestamptz not null default now()
-);
+-- 3. keep the July Gemini sample captions (the Haiku job replaces them; undo puts them back). Round 14: the table is
+--    made and the captions copied before the lock (2c); here only its row security and grants (catalog only).
 alter table public.photo_ai_gemini_backup enable row level security;
 revoke all on public.photo_ai_gemini_backup from public, anon, authenticated;
-insert into public.photo_ai_gemini_backup (id, ai_description, ai_captioned_at)
-  select id, ai_description, ai_captioned_at from public.companycam_photos
-   where ai_description is not null and ai_model is null
-on conflict (id) do nothing;
 
 -- 4. every code, its list and its words, for search and the AI box: a view of the generated lists, so it always
 --    matches them and nothing is ever deleted or rewritten. Signed-in sessions may read it (the lists hold no job
@@ -783,7 +837,8 @@ create table if not exists public.photo_ai_batches (
   submitted_at timestamptz,
   lease_until  timestamptz,
   collected_at timestamptz,
-  deleted_at   timestamptz,                        -- when the batch was deleted at Anthropic
+  deleted_at   timestamptz,                        -- when the batch was deleted at Anthropic (or, round 14, when
+                                                   -- abandon_unseen gave its delete up: its note says NOT deleted)
   key_tag      text check (key_tag ~ '^[0-9a-f]{8}$'), -- 8 hex characters of the SHA-256 of the key that sent
                                                    -- it (never the key): a 404 to that same key means gone
   dl_fails     smallint not null default 0 check (dl_fails between 0 and 10000), -- its results failed to download
@@ -793,8 +848,11 @@ create table if not exists public.photo_ai_batches (
   abandoned_at timestamptz,                        -- round 13: set aside after its results failed to download 3 times
                                                    -- (photo_ai_batch_abandon): its reserved amount booked as spent, its
                                                    -- photos held 26 hours from then, then back with no try used
-  not_posted   boolean not null default false      -- round 13: true from photo_ai_batch_open until photo_ai_batch_posting,
+  not_posted   boolean not null default false,     -- round 13: true from photo_ai_batch_open until photo_ai_batch_posting,
                                                    -- right before the POST: a pending row still true was never sent
+  delete_unseen_at timestamptz                     -- round 14: its delete at Anthropic got a 404 from a key OTHER than the
+                                                   -- one that sent it (not proof it is gone): it stays to delete, the job
+                                                   -- pauses; photo_describe_abandon_unseen.sql gives the delete up
 );
 alter table public.photo_ai_batches add column if not exists key_tag text check (key_tag ~ '^[0-9a-f]{8}$');
 alter table public.photo_ai_batches add column if not exists dl_fails smallint not null default 0 check (dl_fails between 0 and 10000);
@@ -802,7 +860,8 @@ alter table public.photo_ai_batches
   add column if not exists dl_sig text check (dl_sig ~ '^[0-9a-f]{16}$'),
   add column if not exists dl_same smallint not null default 0 check (dl_same between 0 and 10000),
   add column if not exists abandoned_at timestamptz,
-  add column if not exists not_posted boolean not null default false;
+  add column if not exists not_posted boolean not null default false,
+  add column if not exists delete_unseen_at timestamptz;
 
 create table if not exists public.photo_ai_queue (
   source      text not null check (source in ('cc', 'pp')),
@@ -822,9 +881,16 @@ create table if not exists public.photo_ai_queue (
 create index if not exists photo_ai_queue_ledger on public.photo_ai_queue (ledger_id) where ledger_id is not null;
 -- round 13: the photos waiting out a soft failure (photo_ai_state's backing_off), without reading the done rows
 create index if not exists photo_ai_queue_waits on public.photo_ai_queue (not_before) where status in ('waiting', 'failed');
+-- round 14: the photos put back marked (photo_ai_work's marked: soft_rule 'request error', 'image unreadable' or
+-- 'refused'), so the claim finds its one marked photo from the queue, never by reading every waiting photo
+create index if not exists photo_ai_queue_marked on public.photo_ai_queue (source, photo_id)
+  where soft_rule in ('request error', 'image unreadable', 'refused');
 -- the photos still to describe, in the claim's own order: CompanyCam newest first with no date last (round 13: the
 -- index made before had the default NULLS FIRST, so the claim's ORDER BY ... DESC NULLS LAST could not walk it and
 -- sorted instead), Perch newest first (created_at is never null). photo_ai_state counts the waiting photos through them.
+-- Round 14: built AFTER the COMMIT (section 11a, its own short transaction): building companycam_photos_ai_todo reads
+-- and sorts the whole table (0.6 s on live, more when cold), which held every read of a photo while it was under this
+-- lock. Only an old index of another order is dropped here (catalog only); 11a makes it again.
 do $todo$
 begin
   if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'companycam_photos_ai_todo'
@@ -833,8 +899,6 @@ begin
   end if;
 end
 $todo$;
-create index if not exists companycam_photos_ai_todo on public.companycam_photos (captured_at desc nulls last) where ai_model is null;
-create index if not exists project_photos_ai_todo on public.project_photos (created_at desc) where ai_model is null;
 
 alter table public.photo_ai_state   enable row level security;
 alter table public.photo_ai_batches enable row level security;
@@ -1101,6 +1165,7 @@ declare
   v_got    jsonb;
   v_out    jsonb;
   v_ppcc   jsonb := '{}'::jsonb;   -- Perch row id -> the CompanyCam photo whose CDN link it holds
+  v_srcs   boolean := coalesce((p->>'srcs')::boolean, true);   -- false: the setup's self-test (round 14), see below
 begin
   if v_n = 0 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb); end if;
   if not v_pilot and v_min > 0 then
@@ -1113,10 +1178,17 @@ begin
   -- at most ONE photo per batch that was put back after a batch with many 'invalid request' results of one kind, or
   -- after a test call that refused every photo it tried for its image (marked), and it goes last (the one-off test
   -- call uses the first): a few images Anthropic cannot process never come back together, and each is given up if it
-  -- is refused again (api/_describe.js requestErrorVerdict, probeAside)
+  -- is refused again (api/_describe.js requestErrorVerdict, probeAside).
+  -- Round 14: found from the queue's marked rows (index photo_ai_queue_marked), each looked up in its own source's work
+  -- view by id: the same photos as photo_ai_work's marked ones, without reading every waiting photo (read through
+  -- photo_ai_work, every pass and the setup's self-test, under its lock, read all of companycam_photos for it)
   select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                   'last_rule', y.last_rule)), '[]'::jsonb) into v_one
-    from (select w.* from public.photo_ai_work w where w.marked
+    from (select w.* from public.photo_ai_queue m
+            cross join lateral (select w1.* from public.photo_ai_work_pp w1 where m.source = 'pp' and w1.photo_id = m.photo_id
+                                union all
+                                select w2.* from public.photo_ai_work_cc w2 where m.source = 'cc' and w2.photo_id = m.photo_id) w
+           where m.soft_rule in ('request error', 'image unreadable', 'refused') and w.marked
            order by w.attempts, w.order_at desc nulls last, w.source, w.photo_id limit 1) y;
   v_room := greatest(v_n - jsonb_array_length(v_one), 0);
   if v_pilot then
@@ -1171,6 +1243,12 @@ begin
       into v_got from up join want on want.s = up.source and want.i = up.photo_id;
   end if;
 
+  -- srcs false (only the setup's self-test, under its lock): the photos come back with no srcs. Finding a Perch row's
+  -- CompanyCam photo by its CDN link reads all of companycam_photos, and the self-test sends nothing anywhere.
+  if not v_srcs then
+    return jsonb_build_object('ok', true, 'items', v_got, 'peek', v_peek);
+  end if;
+
   -- Perch rows that hold a CompanyCam CDN link: the CompanyCam photo with that link (see above)
   if exists (select 1 from jsonb_array_elements(v_got) as g(x)
                join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
@@ -1207,11 +1285,13 @@ begin
            else '[]'::jsonb end) order by g.o), '[]'::jsonb)
     into v_out
     from jsonb_array_elements(v_got) with ordinality as g(x, o)
-    left join public.companycam_photos cc on g.x->>'source' = 'cc' and cc.id = g.x->>'id'
     left join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
+    -- round 14: each CompanyCam photo looked up by its id, only for a CompanyCam item (a join here could read the
+    -- whole table when the planner guessed many items; the setup's self-test claims Perch photos, and reads none)
     cross join lateral (
-      select case when cc.id is not null then cc.id else v_ppcc->>(pp.id::text) end as ccid,
-             case when cc.id is not null then cc.preview_url
+      select case when g.x->>'source' = 'cc' then (select c.id from public.companycam_photos c where c.id = g.x->>'id')
+                  else v_ppcc->>(pp.id::text) end as ccid,
+             case when g.x->>'source' = 'cc' then (select c.preview_url from public.companycam_photos c where c.id = g.x->>'id')
                   when pp.storage_path is null and pp.data like 'https://static.companycam.com/%' then pp.data end as cdn) k;
   return jsonb_build_object('ok', true, 'items', v_out, 'peek', v_peek);
 end
@@ -1458,6 +1538,8 @@ $fn$;
 -- id in its custom_ids. With adopt, a row that was already given up as lost ('failed', no batch id) also takes the
 -- batch, so it is collected for its cost and deleted. Its photos stay attached to it while it is watched (26 hours,
 -- photo_ai_batch_abort), so its answers are used; a photo that left it meanwhile is skipped by the collect.
+-- Round 14: guess true (with adopt, a pending row only): the batch was not found by its marker but by size and time -
+-- the only ended batch of its size made then, whose results could not be read for 26 hours; the note says so.
 create or replace function public.photo_ai_batch_sent(p jsonb)
 returns jsonb
 language plpgsql
@@ -1467,14 +1549,21 @@ as $fn$
 declare
   v_id bigint := (p->>'ledger_id')::bigint; v_bid text := p->>'batch_id';
   v_adopt boolean := coalesce((p->>'adopt')::boolean, false); v_st text;
+  v_guess boolean := coalesce((p->>'guess')::boolean, false);
 begin
   if v_bid is null or v_bid !~ '^[A-Za-z0-9_-]{6,100}$' then return jsonb_build_object('ok', false, 'error', 'bad batch id'); end if;
   if exists (select 1 from public.photo_ai_batches where batch_id = v_bid) then
     return jsonb_build_object('ok', false, 'error', 'batch already known');
   end if;
   select status into v_st from public.photo_ai_batches where id = v_id and batch_id is null for update;
+  if v_guess and not (v_adopt and v_st is not distinct from 'pending') then
+    return jsonb_build_object('ok', false, 'error', 'not pending');
+  end if;
   if v_st = 'pending' then
-    update public.photo_ai_batches set status = 'submitted', batch_id = v_bid, submitted_at = now(), not_posted = false where id = v_id;
+    update public.photo_ai_batches set status = 'submitted', batch_id = v_bid, submitted_at = now(), not_posted = false,
+           note = case when v_guess then 'adopted by size and time: its POST reply was lost, and this batch (the only one of its size made then) ended but its results could not be read for 26 hours'
+                       when note like 'waiting:%' then null else note end
+     where id = v_id;
     update public.photo_ai_queue set status = 'submitted', updated_at = now() where ledger_id = v_id and status = 'sending';
     -- a batch POST Anthropic accepted ends a run of 429s (photo_ai_too_many); updated_at is left alone
     if not v_adopt then
@@ -1498,23 +1587,49 @@ $fn$;
 -- as lost (note 'lost: ...') keeps its photos attached (ledger_id) for the 26 hours it is watched: photo_ai_work and
 -- photo_ai_claim skip them until then, so a batch that turns up late is never paid for twice, and when it does turn
 -- up its answers are used.
+-- Round 14: a row given up as lost with book true, or one that waited on an ENDED batch of its size whose results
+-- could not be read (photo_ai_batch_waiting marked it 'waiting: ...'), is booked at its reserved amount: that batch may
+-- have been its own, and billed. Otherwise a lost row is booked at nothing (no batch of it was seen at Anthropic).
 create or replace function public.photo_ai_batch_abort(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
-declare v_id bigint := (p->>'ledger_id')::bigint; v_n int;
+declare v_id bigint := (p->>'ledger_id')::bigint; v_n int; v_book boolean;
 begin
-  update public.photo_ai_batches set status = 'failed', note = left(p->>'note', 300), lease_until = null
-   where id = v_id and status = 'pending';
+  update public.photo_ai_batches
+     set status = 'failed', note = left(p->>'note', 300), lease_until = null,
+         cost_usd = case when coalesce((p->>'book')::boolean, false) or coalesce(note, '') like 'waiting:%' then reserved_usd end
+   where id = v_id and status = 'pending'
+  returning cost_usd is not null into v_book;
   if not found then return jsonb_build_object('ok', false, 'error', 'not pending'); end if;
   update public.photo_ai_queue
      set status = 'waiting', lease_until = null, updated_at = now(),
          ledger_id = case when p->>'note' like 'lost:%' then v_id end
    where ledger_id = v_id and status in ('sending', 'submitted');
   get diagnostics v_n = row_count;
-  return jsonb_build_object('ok', true, 'released', v_n);
+  return jsonb_build_object('ok', true, 'released', v_n, 'booked', v_book);
+end
+$fn$;
+
+-- batch_waiting (round 14): a pending row kept waiting by an ENDED batch of its size, made at the same time, whose
+-- results could not be read (or came down empty). Marks the row ('waiting: ...', the batch ids) so that when it is
+-- given up later its reserved amount is booked (photo_ai_batch_abort): that batch may have been its own, and billed.
+create or replace function public.photo_ai_batch_waiting(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_ids text := (select string_agg(x, ', ') from jsonb_array_elements_text(
+                          case when jsonb_typeof(p->'batch_ids') = 'array' then p->'batch_ids' else '[]'::jsonb end) as x
+                        where x ~ '^[A-Za-z0-9_-]{6,100}$');
+begin
+  update public.photo_ai_batches
+     set note = left('waiting: an ended batch of its size made then could not be read (' || coalesce(v_ids, '') || ')', 300)
+   where id = (p->>'ledger_id')::bigint and status = 'pending';
+  return jsonb_build_object('ok', found);
 end
 $fn$;
 
@@ -1523,6 +1638,9 @@ $fn$;
 -- (it may have been billed; nothing can be measured any more) and its photos go back with NO try used.
 -- mark 'unseen' (a 404 to another key): only a note, so photo_describe_abandon_unseen.sql can find the row; the
 -- photos stay with the batch and the route pauses the job.
+-- mark 'delete_unseen' (round 14): a batch left only to delete at Anthropic (collected, closed as gone, or set aside
+-- past its 26 hours) whose delete got a 404 from another key: delete_unseen_at is set (its note is left as it is) and
+-- it stays on the to-delete list; the route pauses the job. photo_describe_abandon_unseen.sql gives its delete up.
 create or replace function public.photo_ai_batch_gone(p jsonb)
 returns jsonb
 language plpgsql
@@ -1534,6 +1652,12 @@ begin
   if p->>'mark' = 'unseen' then
     update public.photo_ai_batches set note = left('unseen: ' || v_why, 300)
      where id = v_id and status in ('submitted', 'collecting');
+    return jsonb_build_object('ok', found);
+  end if;
+  if p->>'mark' = 'delete_unseen' then
+    update public.photo_ai_batches set delete_unseen_at = coalesce(delete_unseen_at, now())
+     where id = v_id and batch_id is not null and deleted_at is null
+       and (status in ('collected', 'failed') or abandoned_at is not null);
     return jsonb_build_object('ok', found);
   end if;
   if p->>'mark' is distinct from 'gone' then return jsonb_build_object('ok', false, 'error', 'bad mark'); end if;
@@ -1866,22 +1990,42 @@ $fn$;
 -- empty file, or lines missing). The same sig again counts on (dl_same); anything else starts it again (no sig: 0).
 -- The route settles such a batch only when the very same short file came down 3 times in a row (Anthropic's own file
 -- then lacks those lines), and books each missing request at its reserved worst case (photo_ai_batch_collect).
+-- Round 14:
+--   settle_reads (optional, the route's dlFailStop + shortReadSettle): a short read (sig set) of a batch with fewer
+--     failed reads than that can still settle, so it is NOT added to the job's run (dl_run): several batches coming
+--     down short at once no longer pause the job before any could settle. One that never settles is set aside at its
+--     last read (photo_ai_batch_abandon), and two set aside in a row pause.
+--   aside true: a read of a batch SET ASIDE (taken again by photo_ai_batch_take abandoned, so 'collecting') that was
+--     not whole: counted on the batch alone (dl_fails, dl_sig, dl_same), never in the job's counts - so a set-aside
+--     batch whose own file lacks lines settles the same way (the route then collects it with missing_settled).
 create or replace function public.photo_ai_batch_dl_failed(p jsonb)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
-declare v_id bigint := (p->>'ledger_id')::bigint; v_sig text := p->>'sig'; v_b int; v_s int; v_run bigint[]; v_ab int;
+declare
+  v_id bigint := (p->>'ledger_id')::bigint; v_sig text := p->>'sig'; v_b int; v_s int; v_run bigint[]; v_ab int;
+  v_aside boolean := coalesce((p->>'aside')::boolean, false);
+  v_settle int := least(greatest(coalesce((p->>'settle_reads')::int, 0), 0), 100);
 begin
   if v_sig is not null and v_sig !~ '^[0-9a-f]{16}$' then return jsonb_build_object('ok', false, 'error', 'bad sig'); end if;
   update public.photo_ai_batches
      set dl_fails = least(dl_fails + 1, 10000),
          dl_same = case when v_sig is null then 0 when dl_sig is not distinct from v_sig then least(dl_same + 1, 10000) else 1 end,
          dl_sig = v_sig
-   where id = v_id and status in ('submitted', 'collecting') and kind <> 'probe' and abandoned_at is null
+   where id = v_id and kind <> 'probe'
+     and case when v_aside then status = 'collecting' and abandoned_at is not null and deleted_at is null
+              else status in ('submitted', 'collecting') and abandoned_at is null end
   returning dl_fails, dl_same into v_b, v_s;
   if not found then return jsonb_build_object('ok', false, 'error', 'not open'); end if;
+  if v_aside or (v_sig is not null and v_b < v_settle) then
+    -- not counted in the job's run (see above)
+    select dl_run, dl_abandoned_in_row into v_run, v_ab from public.photo_ai_state where id = 1;
+    return jsonb_build_object('ok', true, 'batch_fails', v_b, 'job_in_row', cardinality(v_run),
+                              'job_batches', (select count(distinct x) from unnest(v_run) as x), 'same', v_s,
+                              'abandoned_in_row', v_ab, 'counted', false);
+  end if;
   update public.photo_ai_state
      set dl_run = (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):],
          dl_fails_in_row = least(cardinality(dl_run) + 1, 50)
@@ -2035,7 +2179,7 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
-    'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)',
+    'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)', 'photo_ai_batch_waiting(jsonb)',
     'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
@@ -2067,8 +2211,12 @@ declare
 begin
   begin
     update public.photo_ai_state set mode = 'pilot' where id = 1;   -- undone with the rest of this block
-    -- the newest two (an index read), not the pilot's spread over every waiting photo: the lock is held meanwhile
-    r := public.photo_ai_claim('{"n": 2, "pilot": false}'::jsonb);
+    -- the newest two, not the pilot's spread over every waiting photo: the lock is held meanwhile. Round 14: the claim
+    -- reads only what it takes - the marked photo from the queue, then Perch newest first (487 rows on live), and
+    -- CompanyCam only for the room left (none when two Perch photos wait, so no CompanyCam row is read; on a first
+    -- apply its _ai_todo index is built only after COMMIT, section 11a). srcs false: no lookup of where the pixels are
+    -- (for an old Perch row holding a CompanyCam CDN link that lookup reads all of companycam_photos; measured round 14)
+    r := public.photo_ai_claim('{"n": 2, "pilot": false, "srcs": false}'::jsonb);
     v_items := r->'items';
     if jsonb_array_length(v_items) = 0 then
       raise notice 'self-test: no waiting photos, skipped';
@@ -2139,7 +2287,7 @@ $selftest$;
 -- 10. checks (the dry run ends ROLLBACK after these; the real run COMMITs, then validates the CHECKs in section 11)
 do $chk$
 declare
-  v_n int; v_b int; v_w int; v_d int; f text; t text; v_c jsonb; v_x text;
+  v_n int; v_b int; v_w int; v_d int; f text; t text; v_c jsonb; v_x text; v_bad int;
 begin
   select count(*) into v_n from information_schema.columns
    where table_schema = 'public'
@@ -2156,34 +2304,71 @@ begin
   -- rows with age 0 are as many as all of them together. No row added or removed. (Before round 9 this hashed every
   -- row twice, most of the time the lock was held; round 11 counts instead of joining every rebuilt row; round 12
   -- reads each table once here, its counts taken together.)
-  select count(*), count(*) filter (where age(p.xmin) = 0), count(*) filter (where p.ai_description is not null or p.ai_model is not null)
-    into v_n, v_w, v_d from public.project_photos p;
-  if v_n <> (select pp from _pd_counts) then raise exception 'project_photos rows % -> %', (select pp from _pd_counts), v_n; end if;
+  -- Round 14: this one read of each table also holds the rows with no model (the July captions, any text the job did
+  -- not write) to the text rules, and no choices - 2b-pre checked every row before the lock; this finds one written
+  -- since, so section 11 cannot fail on it (it was a read of its own under the lock, in 2b)
+  if current_setting('track_counts')::boolean then
+    -- what this transaction inserted and deleted in each photo table since section 1 (none; the self-test's
+    -- rolled-back writes would count too)
+    select (select coalesce(sum(s.n_tup_ins + s.n_tup_del), 0) from pg_stat_xact_user_tables s
+             where s.relid = 'public.project_photos'::regclass) - k.pp_x
+         + (select coalesce(sum(s.n_tup_ins + s.n_tup_del), 0) from pg_stat_xact_user_tables s
+             where s.relid = 'public.companycam_photos'::regclass) - k.cc_x
+      into v_n from _pd_counts k;
+    if v_n is distinct from 0 then raise exception 'photo rows added or removed by this run: %', v_n; end if;
+  end if;
+  select count(*), count(*) filter (where age(p.xmin) = 0), count(*) filter (where p.ai_description is not null or p.ai_model is not null),
+         count(*) filter (where p.ai_model is null
+                            and (p.ai_choices is not null
+                                 or (p.ai_description is not null
+                                     and not (p.ai_description !~ '[0-9]'
+                                              and lower(regexp_replace(p.ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+                                              and p.ai_description ~ '^[ -~]+$' and length(p.ai_description) between 3 and 600))))
+    into v_n, v_w, v_d, v_bad from public.project_photos p;
+  if v_bad > 0 then
+    raise exception 'photo_describe: % photo row(s) with no model hold choices, or a description the text rules refuse; nothing was changed', v_bad;
+  end if;
+  if v_n <> coalesce((select pp from _pd_counts), v_n) then raise exception 'project_photos rows % -> %', (select pp from _pd_counts), v_n; end if;
   v_n := v_w;
   v_b := (select count(*) from _pd_fix where tbl = 'project_photos' and done)
        + (select count(*) from _pd_late where tbl = 'project_photos' and d is distinct from s);
   if v_n <> v_b then raise exception '% project_photos rows written by this run, % of them rebuilt sentences', v_n, v_b; end if;
-  select count(*) into v_n from _pd_late l join public.project_photos p on p.id::text = l.id
-   where l.tbl = 'project_photos' and l.d is distinct from l.s
-     and (age(p.xmin) <> 0 or l.h is distinct from md5((to_jsonb(p) - 'ai_description')::text));
-  if v_n <> 0 then raise exception '% project_photos rows changed outside a stored sentence', v_n; end if;
+  -- (round 14: only when a late row was rebuilt; the join read a row of the table even when there was none)
+  if exists (select 1 from _pd_late where tbl = 'project_photos' and d is distinct from s) then
+    select count(*) into v_n from _pd_late l join public.project_photos p on p.id::text = l.id
+     where l.tbl = 'project_photos' and l.d is distinct from l.s
+       and (age(p.xmin) <> 0 or l.h is distinct from md5((to_jsonb(p) - 'ai_description')::text));
+    if v_n <> 0 then raise exception '% project_photos rows changed outside a stored sentence', v_n; end if;
+  end if;
   if not exists (select 1 from public.photo_ai_batches where kind <> 'probe') then   -- first run only
     if v_d <> 0 then raise exception '% project_photos rows already have a description', v_d; end if;
   end if;
 
-  select count(*), count(*) filter (where age(c.xmin) = 0), count(*) filter (where c.ai_description is not null and c.ai_model is null)
-    into v_n, v_w, v_d from public.companycam_photos c;
-  if v_n <> (select cc from _pd_counts) then raise exception 'companycam_photos rows % -> %', (select cc from _pd_counts), v_n; end if;
+  select count(*), count(*) filter (where age(c.xmin) = 0), count(*) filter (where c.ai_description is not null and c.ai_model is null),
+         count(*) filter (where c.ai_model is null
+                            and (c.ai_choices is not null
+                                 or (c.ai_description is not null
+                                     and not (c.ai_description !~ '[0-9]'
+                                              and lower(regexp_replace(c.ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+                                              and c.ai_description ~ '^[ -~]+$' and length(c.ai_description) between 3 and 600))))
+    into v_n, v_w, v_d, v_bad from public.companycam_photos c;
+  if v_bad > 0 then
+    raise exception 'photo_describe: % photo row(s) with no model hold choices, or a description the text rules refuse; nothing was changed', v_bad;
+  end if;
+  if v_n <> coalesce((select cc from _pd_counts), v_n) then raise exception 'companycam_photos rows % -> %', (select cc from _pd_counts), v_n; end if;
   -- a July caption (ai_model null) is never written, so it is never in this list; no timestamp changes (ai_captioned_at
   -- is in the hash)
   v_n := v_w;
   v_b := (select count(*) from _pd_fix where tbl = 'companycam_photos' and done)
        + (select count(*) from _pd_late where tbl = 'companycam_photos' and d is distinct from s);
   if v_n <> v_b then raise exception '% companycam_photos rows written by this run, % of them rebuilt sentences', v_n, v_b; end if;
-  select count(*) into v_n from _pd_late l join public.companycam_photos c on c.id = l.id
-   where l.tbl = 'companycam_photos' and l.d is distinct from l.s
-     and (age(c.xmin) <> 0 or l.h is distinct from md5((to_jsonb(c) - 'ai_description')::text));
-  if v_n <> 0 then raise exception '% companycam_photos rows changed outside a stored sentence', v_n; end if;
+  -- (round 14: only when a late row was rebuilt; the join read a row of the table even when there was none)
+  if exists (select 1 from _pd_late where tbl = 'companycam_photos' and d is distinct from s) then
+    select count(*) into v_n from _pd_late l join public.companycam_photos c on c.id = l.id
+     where l.tbl = 'companycam_photos' and l.d is distinct from l.s
+       and (age(c.xmin) <> 0 or l.h is distinct from md5((to_jsonb(c) - 'ai_description')::text));
+    if v_n <> 0 then raise exception '% companycam_photos rows changed outside a stored sentence', v_n; end if;
+  end if;
 
   select count(*) into v_n from public.photo_ai_gemini_backup;
   if v_n < v_d then raise exception 'Gemini backup holds % rows, expected at least %', v_n, v_d; end if;
@@ -2217,7 +2402,7 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
-    'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)']
+    'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)', 'photo_ai_batch_waiting(jsonb)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;

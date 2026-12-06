@@ -19,6 +19,10 @@
 // before the lock, 2b-catch-up, every lock taken at once with NOWAIT): held A 1.6 s, B 0.8 s, C 1.1 s, D 2.5 s; before
 // the lock A 1.2 s, B 1.6 s, C 5.4 min, D 13.4 min; section 11 C and D 7.4 min. PGlite's tables are always in memory:
 // these are warm times (a cold first read cost 4.8 s on live, now before the lock).
+// Round 14: PGlite cannot show what made round 12's A about 3 s on live, not 1.6 s: companycam_photos is larger than a
+// quarter of live's shared_buffers, so each full read under the lock came from outside shared buffers. Round 14 was
+// measured on a real PostgreSQL 17 with shared_buffers = 64MB instead (r14/m14.mjs and r14/m14cd.mjs in the build's
+// private copy; RUNBOOK step 5 has the figures). This file still runs, for a rough look on PGlite.
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 

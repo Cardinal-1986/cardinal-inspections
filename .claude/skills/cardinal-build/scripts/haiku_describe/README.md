@@ -73,14 +73,23 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   warm, with both tables read in full before the lock and every lock taken at once with NOWAIT, tried for at most
   3 s, or 10 s while an app write waits on a row the run rebuilt, and never queued), and put the figures in the RUNBOOK (step 5), the setup's header and the repo header in
   `sql/gen.mjs` (`tests/drift.test.mjs` checks them). `tests/round12.test.mjs` K1 fails if a statement after section 0
-  asks for a lock section 0 did not take.
+  asks for a lock section 0 did not take. Round 14: PGlite keeps every table in memory, so it hid that on live
+  `companycam_photos` is larger than a quarter of shared_buffers and each full read of it under the lock came from
+  outside shared buffers (round 12's 1.6 s was about 3 s on live). Measure on a real PostgreSQL 17 with
+  `shared_buffers = 64MB` as well (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's private copy; round 14: held 0.10 s
+  on a first apply and 0.09 s on an unchanged re-run there, about 0.8 and 0.7 s on live, one read of each photo table
+  left under the lock). `tests/round14.test.mjs` K1 fails if a CompanyCam row is read under the lock before section 10.
 - After a change to `sql/src/undo_remove.body.sql`, measure its lock the same way: `node --import
   ./tests/lib/register.mjs tests/lockwin_undo.mjs .` (round 13: every lock at once with NOWAIT, tried for at most 3 s,
   never queued; held about 0.3-0.4 s for the dry run and the real file alike, scaled to live, and 0.07-0.1 s on a real
   PostgreSQL 17 with app sessions working meanwhile), and put the figures in its header and RUNBOOK step 18.
   `tests/round13.test.mjs` L1 fails if a statement after its lock asks for a lock it did not take.
 - The ops files (`sql/photo_describe_*.sql`, each with its `.dryrun.sql`) are listed in RUNBOOK section G; round 13
-  added `photo_describe_retry_soft_failures.sql`.
+  added `photo_describe_retry_soft_failures.sql`. Round 14: `photo_describe_validate.sql` is sections 11a (the two
+  `_ai_todo` indexes, `sql/src/todo_index.body.sql`) and 11 on their own; `photo_describe_abandon_unseen.sql` also
+  gives up by hand the deletes another key could not see. The undo files are measured with `r14/m14u.mjs` (private
+  copy): `undo_descriptions` keeps the rows it takes back locked for writes about 2.6 s on the stand-in with every
+  row described (RUNBOOK step 17).
 
 ## The local dry run
 

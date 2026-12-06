@@ -182,14 +182,20 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
      13:30 UTC on 6 Dec 2026), so the first window is the night after.
    - **The dry run takes the same locks, for the same time, as the real file** (it is the same text up to section
      10): run it in the same night window, never in the day.
-   - **The locks (round 12).** Three parts, and only the middle one blocks the app:
+   - **The locks (round 12; measured again in round 14).** Four parts: only the second holds the app's reads, and only
+     the second and, briefly, the third its photo writes:
      1. *Before the lock*: the pure list functions (2a); a full read of both photo tables (2b-pre: the early check of
-        the rows with no model; it also brings both tables into memory, so no read under the lock is a cold one - the
-        first full read of a table that is not in memory took 4.8 s on live, 0.2 s again right after); and, on a run
-        after a list change, the reading and rebuilding of every stored sentence (2b-pre), then up to 10 short rounds
-        that read and rebuild the rows the job described since (2b-catch-up), until fewer than 20 are left. Plain reads
-        and row writes: the app, Perch, the mirror and the copy job go on. A rebuilt row stays locked for writes until
-        COMMIT.
+        the rows with no model); the copy of the July Gemini captions (2c, round 14: it reads all of
+        `companycam_photos`; it was under the lock); and, on a run after a list change, the reading and rebuilding of
+        every stored sentence (2b-pre), then up to 10 short rounds that read and rebuild the rows the job described
+        since (2b-catch-up), until fewer than 20 are left. Plain reads and row writes: the app, Perch, the mirror and
+        the copy job go on. A rebuilt row stays locked for writes until COMMIT.
+        **Round 14 correction:** round 12 said 2b-pre's read "brings both tables into memory, so no read under the
+        lock is a cold one". On live it does not: `companycam_photos` (8,415 pages) is larger than a quarter of live's
+        shared_buffers (7,168 pages), so a full read of it goes through a small ring of recycled buffers and leaves
+        nothing in shared buffers; each later full read comes from the operating system's cache at best, from disk at
+        worst (on live a full read took about 0.5 s warm, about 4 s cold). So round 14 takes the reads out from under
+        the lock instead (part 2).
      2. *The exclusive lock* on `project_photos`, `companycam_photos` and the job's own tables, from section 0 to the
         first COMMIT: every read and write of a photo, and every pass of the job, waits meanwhile. Section 0 asks for
         **every** lock the rest of the file needs in one statement (also a plain read lock on `studio_photos` and
@@ -205,31 +211,43 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         file fails, nothing changed: `photo_describe: N session(s) wait for this run to end ...`. Measured on a real
         PostgreSQL 17: a writer that updates rebuilt rows again and again keeps the lock out of reach, so **before a
         re-run after a word change, pause the job and make sure nothing else updates photo rows** (not during the
-        mirror cron or the copy job). **Held**, measured on a stand-in the size of live (66,576
-        CompanyCam rows, 487 Perch rows, every row described for the re-runs; `tests/lockwin.mjs`, scaled by the
-        whole-table hash the reviewer timed on live, x14.0):
+        mirror cron or the copy job).
+        **Under the lock since round 14**: on a first apply or an unchanged re-run the only read of a photo table is
+        section 10's one read of each (the row counts, and the rows with no model held to the text rules); a run that
+        re-makes a CHECK reads each once more in 2b (the late rows). The self-test claims Perch photos and asks for no
+        image sources, so it reads no CompanyCam row. **Held**, measured on a real PostgreSQL 17 stand-in the size of
+        live (66,576 CompanyCam rows in 3,790 pages, 487 Perch rows) with **shared_buffers = 64MB**, so that
+        `companycam_photos` is larger than a quarter of it as on live (`r14/m14.mjs`, `r14/m14cd.mjs` in the build's
+        private copy; three runs each for the first apply and an unchanged re-run, one each for the list-change
+        re-runs). On live: each full read of `companycam_photos` left under the lock at the 0.5 s it took there, the
+        rest scaled by the whole-table hash timed on live (x3.8):
 
-        | run | exclusive lock held | before the lock | section 11 (VALIDATE) |
-        |---|---|---|---|
-        | first apply (nothing described) | **about 1.6 s** | about 1-2 s | under 1 s |
-        | re-run, lists unchanged | **about 0.8 s** | about 1-2 s | none (both CHECKs kept) |
-        | re-run after a list change no stored sentence uses | **about 1.1 s** | about 5.4 min | about 7.4 min |
-        | re-run after a word change every stored sentence uses (67,063 rebuilt) | **about 2.5 s** | about 13.4 min | about 7.4 min |
+        | run | held on the stand-in (round 13 there) | held on live (round 13) | before the lock | after COMMIT (11a + 11) |
+        |---|---|---|---|---|
+        | first apply (nothing described) | 0.10 s (0.20 s) | **about 0.8 s** (about 3 s) | about 1.5 s | about 0.5 s + under 1 s |
+        | re-run, lists unchanged | 0.09 s (0.10-0.12 s) | **about 0.7 s** | about 1.5 s | none (both there) |
+        | re-run after a list change no stored sentence uses | 0.10 s (0.10 s) | **about 1.2 s** (the same: two full reads, 2b's late rows and section 10) | about 7 min | about 7 min |
+        | re-run after a word change every stored sentence uses (67,063 rebuilt) | 0.17 s (0.23 s) | **about 1.5 s** (about 1.8 s) | about 14.5 min | about 7 min |
 
-        These are warm times (the stand-in's tables are always in memory). On live the cold first read now happens
-        before the lock, in 2b-pre, where it holds up nobody. A cross-check on a real PostgreSQL 17 on a PC (the same
-        fake rows, app sessions reading and writing all the while): held 0.15 s, 0.08 s, 0.17 s and 0.21 s; with
-        open reads on the photo tables the file waited up to 2.6 s for them while the app's reads never waited more
-        than 0.17 s (on round 11's code, 3 to 8 s). Before round 11 a re-run on a described database held
-        the exclusive lock for about 6 minutes; before round 12 the queue wait could run past 3 s (one lock request
-        after another, each with its own 3 s) and the first full read under the lock could be a cold one. Each
-        statement under the lock may run at most 30 s (`statement_timeout`) or the file fails and lets go.
-     3. *Section 11*, its own transaction after that COMMIT: `VALIDATE` of both CHECKs over every row. It takes only
-        a SHARE UPDATE EXCLUSIVE lock (reads and writes of photos go on, and never queue behind it; it only blocks
-        another schema change or a manual VACUUM of the two tables). Its own wait at most 3 s per table. A CHECK the
-        run kept is skipped at once. If this part fails or is stopped, the setup stays committed and a re-made CHECK
-        stays NOT VALID - still held by every new write - until `photo_describe_validate.sql` (the same section on its
-        own) is run.
+        These are warm times: the operating system still holds `companycam_photos` from 2b-pre's read a moment
+        before. If even that cache has lost it, a read under the lock is a cold one, about 4 s on live, so about
+        4.5 s held on a first apply (round 13 could pay for that six times over: five full reads and one through an index). Each
+        statement under the lock may run at most 30 s (`statement_timeout`) or the file fails and lets go. Before
+        round 11 a re-run on a described database held the exclusive lock for about 6 minutes.
+        (Round 12's cross-check on a real PostgreSQL 17 with the default shared_buffers held 0.08-0.21 s: there the
+        table fitted in shared buffers, which hid the ring.) Before the lock: the list-change times are round 14's
+        stand-in (113 s and 228 s there) scaled x3.8; round 12 said 5.4 and 13.4 minutes from PGlite.
+     3. *Section 11a* (round 14), its own transaction after that COMMIT: the two `_ai_todo` indexes, built only when
+        missing, under a SHARE lock taken like section 0's (NOWAIT, all at once, at most 3 s, never queued). Reads go
+        on; photo writes wait while `companycam_photos` is read and sorted: 17 ms on the stand-in, about 0.5 s on
+        live, up to about 4 s cold. Before round 14 they were built under the exclusive lock. Not `CREATE INDEX
+        CONCURRENTLY`: it cannot run in a query of many statements, even after a COMMIT (measured on PostgreSQL 17).
+     4. *Section 11*, its own transaction after that: `VALIDATE` of both CHECKs over every row. It takes only a SHARE
+        UPDATE EXCLUSIVE lock (reads and writes of photos go on, and never queue behind it; it only blocks another
+        schema change or a manual VACUUM of the two tables). Its own wait at most 3 s per table. A CHECK the run kept
+        is skipped at once. If 11a or 11 fails or is stopped, the setup stays committed, the job works without the
+        indexes (each claim sorts the waiting photos), and a re-made CHECK stays NOT VALID - still held by every new
+        write - until `photo_describe_validate.sql` (sections 11a and 11 on their own) is run.
      - **A re-run after a list change: pause the job first (`photo_describe_pause.sql`), then run
        `photo_describe_status.sql` until it shows `in_flight` 0** (the batches already sent are collected first;
        that can take some hours), and only then run it, in the night window. A batch collected while it runs is
@@ -240,8 +258,8 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
      - `photo_describe checks passed`
 
      Around them Postgres prints its own NOTICEs, one for each `if exists` / `if not exists` that had nothing to do.
-     They all end `, skipping` and are expected (round 13: measured on the stand-in, 20 on a first apply, 31 on a
-     re-run):
+     They all end `, skipping` and are expected (round 14: measured on the PostgreSQL 17 stand-in, 21 on a first
+     apply, 31 on a re-run; round 13: 20 and 31):
      - `constraint "project_photos_ai_rules" of relation "project_photos" does not exist, skipping` and the same for
        `companycam_photos_ai_rules` (first apply: the CHECKs are dropped before they are made);
      - `trigger "project_photos_ai_guard" for relation "public.project_photos" does not exist, skipping` (first
@@ -255,9 +273,10 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
      Any other NOTICE, or any ERROR before the DRY RUN one, is not expected: stop and look.
    - The checks compare 270 sentences built by the database with the ones the route builds; any difference stops it.
    - **The dry run differs from the real file only in its final lines**: from the line after section 10's checks,
-     the real file has `commit;` and then section 11 (`begin;`, the two `validate constraint` lines, a check,
-     `commit;`), where the dry run has the DRY RUN error and `rollback;`. Everything above is the same text, byte for
-     byte (tests/drift.test.mjs). So the dry run never runs section 11 (there is nothing committed to validate).
+     the real file has `commit;` and then two short transactions of its own - section 11a (round 14: `begin;`, the two
+     `_ai_todo` indexes, `commit;`) and section 11 (`begin;`, the two `validate constraint` lines, a check,
+     `commit;`) - where the dry run has the DRY RUN error and `rollback;`. Everything above is the same text, byte for
+     byte (tests/drift.test.mjs). So the dry run never runs sections 11a and 11 (nothing is committed for them).
    - Each run makes both CHECKs from one rule text and marks each with a fingerprint of that text and of the list
      functions it calls (`comment on constraint`). **An unchanged re-run keeps both CHECKs as they are** (same
      constraint, still validated) and reads no stored row. After a change to the lists or their words it re-makes them
@@ -277,8 +296,12 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
 
    Show Theo those two lines.
 6. **[Theo]** One word to run it, e.g. "run photo SQL".
-   **[PC]** then runs `photo_describe.sql`, the same text ending in COMMIT and section 11, in the same night window
-   (the same locks). It prints the same two lines, then `photo_describe CHECKs validated over every row`.
+   **[PC]** then runs `photo_describe.sql`, the same text ending in COMMIT and sections 11a and 11, in the same night
+   window (the same locks). It prints the same two lines, then `photo_describe _ai_todo indexes built` (on a re-run
+   `photo_describe _ai_todo indexes already there`) and `photo_describe CHECKs validated over every row`.
+   - If 11a stops with `photo_describe: the photo tables were in use for 3 s ...; the setup above IS committed, only
+     the _ai_todo indexes are not built yet`, the setup is in and the job works without them (each claim sorts the
+     waiting photos): run `photo_describe_validate.sql` (11a and 11 on their own) in a quiet minute.
    - The job is now set up but idle, in mode `dry_run`, because the route is not deployed yet.
    - The undo steps are written at its foot as comments.
 
@@ -463,6 +486,13 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       Anthropic and its reserved amount stays reserved. Only when the very same short file (the same lines answered)
       comes back 3 times in a row is Anthropic taken at its word: the missing requests are `no result` (each uses a
       try) and each is booked at its reserved worst case, never $0. An empty file never settles.
+      Round 14: a short read that may still settle (a fingerprint, and fewer than 6 failed reads of its batch) is
+      **not counted in the job's run**, so several batches coming down short at the same time no longer pause the job
+      before any of them could settle; only a batch that went past its 6 reads without settling (it is set aside then)
+      counts toward a pause. A batch already set aside settles the same way: each hourly read that comes down short is
+      counted on that batch alone, and the third identical one collects it (`set_aside_settled` in the pass's reply),
+      so its answers are stored and only the missing requests are sent again - never deleted unread after 26 hours
+      and paid for twice.
 12. **[PC]** Twice a day while it runs, run `photo_describe_status.sql`. Check:
     - spent is rising by about $0.40-0.45 an hour, and the projection stays well under $30;
     - waiting is falling;
@@ -488,6 +518,14 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       and made near the same time, is still running), the row is closed as lost. Its photos **stay with it** while
       the job keeps looking for it, 26 hours: a batch that turns up later is adopted, its answers are used and it is
       deleted. After 26 hours the photos go back with no try used.
+    - Round 14: a batch of the same size made near the same time that has **ended but whose results cannot be read**
+      (or come down empty) keeps such a row waiting, but at most 26 hours from the upload (Anthropic ends every batch
+      within 24 hours, so waiting longer tells nothing more). Then, if it is the only one, it is **adopted by size and
+      time** (note `adopted by size and time: ...`; the workspace is the job's own, step 4) and goes the way of any batch
+      whose results do not come down: read again, set aside, deleted at Anthropic after 26 more hours, its photos back
+      with no try used, its reserved amount booked. If there are two or more, none can be told apart: the row is given
+      up as lost **with its reserved amount booked**. A row that waited on such a batch and is given up later is
+      booked the same way, never at $0.
     - A collector that died lets go after 10 minutes.
     - A results download that fails right after Anthropic showed the batch as ended (a 404 or 5xx on the results
       file, a 403 from the file host, a download that breaks off) is not a gone batch: the row stays open, its
@@ -499,6 +537,11 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       been billed) and its photos go back with no try used. The job carries on. If that 404 was a passing fault and
       the batch is still there, the next pass deletes it at Anthropic (for 30 days the row stays on the list of
       batches to delete; status counts it under `to_delete`).
+    - Round 14: the same rule holds for the **delete** of a batch whose answers are stored. A 404 there is taken as
+      "already deleted" only from the key that sent it, from a key that has just read the batch, past 29 days, or for
+      a row from before `key_tag`. A 404 from another key is no proof (the batch, with its request images, may still
+      be at Anthropic): the row stays on the to-delete list (`delete_unseen_at` set) and the job pauses with
+      `Anthropic cannot see a batch this job sent (HTTP 404) ...` (see the pause table).
 13. **[PC]** When "waiting", "backing off" and "watching" all reach 0, tell Theo (a few photos backing off can take
     some hours to finish or give up; the photos of a lost batch are not counted as waiting while it is watched, up to
     26 hours):
@@ -537,7 +580,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | Go | `photo_describe_go_full.sql` | Full run now (after a pilot that waited for "go"). |
 | Stop after checks | `photo_describe_stop_after_checks.sql` | Pause after the dry run and after the pilot, for a look. |
 | Off | `photo_describe_off.sql` | Sends and collects nothing. It still deletes at Anthropic each batch whose answers are already stored (free). Batches in flight are not read: to have them collected and deleted, pause instead. Their photos stay with them, so they are never sent twice. |
-| Abandon unseen | `photo_describe_abandon_unseen.sql` | Only after `Anthropic cannot see a batch this job sent` when the key that sent it is never coming back: closes those batches as gone (reserved amount counted as spent), photos back with no try used. Then resume. |
+| Abandon unseen | `photo_describe_abandon_unseen.sql` | Only after `Anthropic cannot see a batch this job sent` when the key that sent it is never coming back: closes those batches as gone (reserved amount counted as spent), photos back with no try used. Round 14: it also gives up the delete of each batch whose delete that key could not see (`delete_unseen_at`): marked done with the note `NOT deleted at Anthropic: its delete was given up by hand ...` (Anthropic drops it 29 days after it was made; Theo can delete it sooner in the Console with the old workspace), and it leaves the to-delete list. Prints `abandon_unseen: N batch(es) closed as gone, P photo(s) back ..., D delete(s) given up`. Then resume. |
 | Retry no source | `photo_describe_retry_no_source.sql` | Queues again, with two fresh tries, the photos given up as `no source` (after `cc/` copies were made). |
 | Retry image unreadable | `photo_describe_retry_image_unreadable.sql` | Queues again, with two fresh tries, the photos given up as `image unreadable` (after a fix to the way images are sent). Nothing was billed for them. Any still refused are given up again on their own, or, many at once, go back with no try used and pause the job. |
 | Retry soft failures | `photo_describe_retry_soft_failures.sql` | Round 13. Queues again, with two fresh tries, the photos given up after a long run of soft failures, never their own fault: `image fetch error` (an image host that errored or timed out), `image host down`, or Anthropic not completing the request (`server error`, `expired`, `canceled`). A photo is given up that way only after two runs of six, about 14 hours of an outage. Nothing was billed for them. Run it once the outage is over. A photo given up for its own reason (refused, out of the lists, `image unreadable`, `no source`, too big) is not touched. Prints `retry_soft_failures: N photo(s) back in the work list`. |
@@ -561,9 +604,24 @@ step 17 is done.
     passes. `watching` counts batches given up as lost (their upload got no reply and none was found): the job keeps
     looking for each for 26 hours, so one that turns up late is still collected and deleted; wait those hours out.
     It counts batches set aside too (round 13: their results did not come down 3 times): a paused job reads each
-    again about once an hour, and after 26 hours deletes it at Anthropic. Leave the job paused.
+    again about once an hour, and after 26 hours deletes it at Anthropic. Round 14: a `pending` row whose only
+    possible batch has ended but cannot be read is adopted after 26 hours and then set aside, so it can take up to
+    about 52 hours in all. Leave the job paused. `to_delete` that stays above 0 with the job paused for `Anthropic
+    cannot see a batch` is a delete another key could not see: put back the key that sent it, or, if it is gone for
+    good, `photo_describe_abandon_unseen.sql` (G).
 17. **[PC]** Run `photo_describe_undo_descriptions.dryrun.sql` and show Theo the line
     `undo_descriptions checks passed`. **[Theo]** says yes. **[PC]** runs `photo_describe_undo_descriptions.sql`.
+    - **App writes to described photos wait while it runs (round 14).** From its first UPDATE to its COMMIT every
+      photo row it takes back is locked for writes (reads never wait; the dry run locks them the same way): an edit
+      of a described photo - a Perch photo moved or renamed, a mirror sync or a CompanyCam copy job write to a
+      described CompanyCam row - waits, and fails if the app's own limit comes first (3 s signed out, 8 s signed in).
+      Measured on the PostgreSQL 17 stand-in (r14/m14u.mjs): with every photo described the rows stay locked about
+      2.6 s, **about 9-10 s on live** (longer if the table is not in memory); after a pilot and a little more
+      (about a thousand described) about 0.13 s there, about 0.5 s on live. So **first**: pause the job (step 16),
+      **switch the CompanyCam mirror off for the night** (or run well away from its 03:00 UTC cron), make sure the
+      **CompanyCam copy job** is finished or stopped, and ask that **nobody edits photos in Perch** meanwhile; run
+      both the dry run and the real file in the night window (06:00-09:00 UTC). Each row it writes is compared as it
+      is written (round 14), so an edit of a photo it does not write no longer makes it refuse.
     - It **refuses while any batch may still be at Anthropic** - sent and not collected, collected and not deleted
       there yet, `pending` (its upload got no reply: a batch may exist with no id written down yet), or a lost one
       still watched (26 hours) - and names each one (`batches still at Anthropic, not deleted there yet:
@@ -575,7 +633,8 @@ step 17 is done.
       (`photo_ai_batches.samples`; the costs and counts stay); and changes nothing else (a check proves this).
     - A batch set aside is named `a batch set aside, its results not read yet (ledger N, set aside ... UTC, watched
       26 hours)`: wait as in step 16.
-    - If that last check finds a photo row changed in another column while the undo ran, it says `N companycam_photos
+    - If that last check finds a photo row it wrote changed in another column while the undo ran (round 14: only the
+      rows it writes are compared), it says `N companycam_photos
       rows changed outside the description columns while this ran: most likely an ordinary edit by the app or the
       CompanyCam mirror during the undo, not the undo itself. Nothing was changed (the whole undo was rolled back):
       run this file again in a quiet minute` (or `project_photos`, edited by the app). That is an edit by someone
@@ -660,7 +719,7 @@ step 17 is done.
 | `pilot: N of M requests errored, expired or were canceled (...)` | Anthropic trouble during the pilot (an image it could not process is not counted here). | [PC] resume when it is over (a new pilot). |
 | `pilot: only N answers were stored, too few to judge (at least K for a P-photo pilot)` | Too few answers to show anything: most images failed to load, or most requests came back unanswered. | [PC] status.sql and the Vercel log: which images failed, or Anthropic's status; fix or wait, resume (a new pilot). |
 | `run: in each of the last 2 batches more than 35% of the stored answers could not tell what the photo is (...)` | The model has stopped seeing the photos: dark, tiny or broken images from one source, or a broken image step. The answers are stored. | [PC] status.sql: the samples and the copy counts; tell Theo; fix (new build) if needed, resume. |
-| `results: 3 result downloads in a row failed (last: ...)` / `results: the results of N batches in a row failed to download 3 times each` | Anthropic's results files cannot be read for more than one batch (an outage, a change), or come back empty or short (`last: an empty results file` / `a short results file (X of Y answers ...)`). Nothing new was sent and nothing was booked; the batches stay at Anthropic with their photos and their reserved amount. | [PC] check the Anthropic status page and the Vercel log; resume when it is over (the batches set aside are read on the next pass). A paused job keeps trying to read them. |
+| `results: 3 result downloads in a row failed (last: ...)` / `results: the results of N batches in a row failed to download 3 times each` | Anthropic's results files cannot be read for more than one batch (an outage, a change), or come back empty or short (`last: an empty results file` / `a short results file (X of Y answers ...)`). Nothing new was sent and nothing was booked; the batches stay at Anthropic with their photos and their reserved amount. Round 14: a short file that may still settle never counts toward this; a short file counts only once its batch went 6 reads without settling. | [PC] check the Anthropic status page and the Vercel log; resume when it is over (the batches set aside are read on the next pass). A paused job keeps trying to read them. |
 | `results: the results of one batch (ledger N) failed to download 3 times ... It is set aside ... The job carries on` | **Not a pause** (round 13): the job's mode is unchanged and this reason is only a note, given once. One batch's results would not come down; it is read again hourly for 26 hours, then deleted with its photos back (no try used), its reserved amount booked. | Nothing, unless a second batch does the same (that pauses, row above). |
 | `run: only N of M first answers in the latest batches were stored (most often: <rule>)` | Mid-run, most first answers (retries are not counted) were not stored: a model change, or a bug. | [PC] status.sql: which rule and the samples; tell Theo; fix (new build) if needed, resume. The count starts afresh. |
 | `images: N of M from Cardinal photo storage answered 403` (or 404, 400, `came back as unsupported image`) | Our storage refused or changed for almost every photo of a pass, and a photo described before does not load from it either (a storage policy or firewall change). Nothing was sent; the failed photos wait 15 minutes or more with no try used. (The CompanyCam CDN never pauses the job: photos it refuses become `no source`.) | [PC] check the storage bucket; when it loads again, resume. A resume reaches other photos first. |
@@ -668,7 +727,7 @@ step 17 is done.
 | `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
 | `Anthropic refused the batch (HTTP 413 ...)` | A batch is too big (the job keeps each upload under 64 MB, so this should not happen). | [PC] `update photo_ai_state set batch_n = 75` (SQL, Theo's word), resume. |
 | `Anthropic refused the batch (HTTP 400 / 401 / 403 / 404 ...)` | Anthropic said no to the upload, so no batch was made; the photos went back unused. (A 429 is the two rows above: a hold, then a pause.) | [PC] read the Vercel log line (code and a short message only), fix, resume. |
-| `Anthropic cannot see a batch this job sent (HTTP 404 ...)` | The Anthropic key in Vercel is not the one that sent the batch (its `key_tag` differs): another workspace's key, or it was changed. Nothing was booked and no try was used; the photos stay with the batch. (A 404 to the same key, or past 29 days, never pauses: that batch is gone and is closed by itself.) | [Theo] put back the key that sent it (Vercel, Production, redeploy); then [PC] `photo_describe_resume.sql`. The batch is collected on the next pass. Only if that key is gone for good: [PC] `photo_describe_abandon_unseen.sql` (dry run first, Theo's word), then resume. |
+| `Anthropic cannot see a batch this job sent (HTTP 404 ...)` | The Anthropic key in Vercel is not the one that sent the batch (its `key_tag` differs): another workspace's key, or it was changed. Nothing was booked and no try was used; the photos stay with the batch. Round 14: also when only the **delete** of a batch whose answers are stored got that 404: the row stays on the to-delete list (`delete_unseen_at`), never recorded as deleted while it may still be at Anthropic. (A 404 to the same key, or past 29 days, never pauses: that batch is gone and is closed by itself.) | [Theo] put back the key that sent it (Vercel, Production, redeploy); then [PC] `photo_describe_resume.sql`. The batch is collected on the next pass. Only if that key is gone for good: [PC] `photo_describe_abandon_unseen.sql` (dry run first, Theo's word), then resume. |
 
 The route's reply to the cron says `not set up`: the SQL (step 6) has not run yet. It says `refused: a pass runs
 only as the deployed Vercel production cron`: see step 2.
@@ -690,7 +749,7 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     final check; the database builds the same sentence as the route for every code and thousands of random answers,
     and refuses none of them.
   - `tests/drift.test.mjs`: the generated files are current; the repo's dry run differs from `photo_describe.sql`
-    only in its final lines (COMMIT and section 11 against the DRY RUN error and ROLLBACK), and runs clean to its
+    only in its final lines (COMMIT and sections 11a and 11 against the DRY RUN error and ROLLBACK), and runs clean to its
     DRY RUN error leaving nothing behind.
   - `tests/sql.test.mjs`, `tests/engine.test.mjs`: the database part and the engine, including the image sources in
     order (S1-S3), the open-ledger hold, the test call's image rule (P), and the pilot gate.
@@ -738,6 +797,17 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     still made); the state counts (described and given up at most hourly, the claim read in the index's order); the
     setup dry run's `, skipping` NOTICEs (each kind named in step 5); and the undo_descriptions refusal after an app
     edit (it says so, keeps nothing, goes through when run again).
+  - `tests/round14.test.mjs`: the round-14 cases: under the setup's exclusive lock no row of `companycam_photos` is
+    read before section 10, which reads each table once (first apply and unchanged re-run, the newest Perch photo
+    an old row holding a CompanyCam CDN link); the Gemini copy comes before the lock and both `_ai_todo` indexes after
+    COMMIT (11a); a caption edited to break the text rules after 2b-pre's read stops the setup before its COMMIT; the
+    claim's marked photo comes from the queue; `CREATE INDEX CONCURRENTLY` cannot run in a query of many statements;
+    `undo_descriptions` compares only the rows it writes (an app edit of another row during it no longer stops it;
+    step 17 says how long app writes wait); several short results files at once never pause before any could settle;
+    a set-aside batch whose own file is short settles (its answers stored, only the missing photo sent again); a
+    `pending` row whose only candidate ended unreadable is adopted after 26 hours and later deleted, booked; a row
+    that waited on such a batch and is given up is booked; a 404 to a delete from another key keeps the row to delete
+    and pauses (the right key back deletes it; `abandon_unseen` gives it up by hand), from the same key it is gone.
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.

@@ -9,9 +9,22 @@
 -- lost), a lost one still watched (26 hours), or one set aside because its results did not come down (watched 26
 -- hours, round 13) - exactly the guard of photo_describe_undo_remove.sql. Otherwise a batch collected after the undo
 -- would write descriptions again, and its queue rows (deleted here) would be gone.
--- Its last check compares every photo row, outside the description columns, with the row as it was when this file
--- began: an ordinary edit by the app or the CompanyCam mirror during the undo makes it refuse (round 13: it says so),
--- and then nothing is kept - run it again in a quiet minute.
+-- Its last check compares every photo row it writes, outside the description columns, with the row as it was when
+-- this file began: an ordinary edit by the app or the CompanyCam mirror to such a row during the undo makes it refuse
+-- (round 13: it says so), and then nothing is kept - run it again in a quiet minute.
+-- WRITES WAIT (round 14). From its first UPDATE of a photo row to its COMMIT every row it takes back is locked for
+-- writes: an app edit of a described photo (a Perch photo moved or renamed, a mirror sync or a copy-job write to a
+-- described CompanyCam row) waits until the file ends, and fails if its own statement limit comes first (the app's
+-- sessions: 3 s signed out, 8 s signed in). Reads never wait. Measured on a live-sized PostgreSQL 17 stand-in
+-- (66,576 CompanyCam rows, 487 Perch rows, shared_buffers 64MB, r14/m14u.mjs): with every photo described the rows
+-- stay locked about 2.6 s (2.5 s before round 14), which is about 9-10 s on live (scaled by the whole-table hash timed
+-- on live, x3.8; the reviewer's own estimate 5-9 s), longer when the table is not in memory - past the app's limits;
+-- with about a thousand described (a pilot and a little more) about 0.13 s (0.6 s before round 14), about 0.5 s on
+-- live. So BEFORE it: pause the job, switch the CompanyCam mirror off for the night (or run well away from its 03:00
+-- UTC cron), make sure the CompanyCam copy job is finished or stopped, and ask that nobody edits photos in Perch
+-- meanwhile (RUNBOOK step 17). Round 14: each written row is compared as it is written (UPDATE ... RETURNING), not
+-- every row of both tables read again while the rows are locked, so an app edit of a row it does not write no longer
+-- makes it refuse.
 set local lock_timeout = '5s';
 do $pre$
 declare v_open text;
@@ -49,17 +62,36 @@ begin
    where id = 1;
 end
 $pre$;
+-- every row this file may write, as it is before any is written (no photo row is locked yet: nobody waits for this)
 create temp table _pd_u_pp on commit drop as
-  select id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h from public.project_photos p;
+  select id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h
+    from public.project_photos p where p.ai_model is not null or p.ai_description is not null;
 create temp table _pd_u_cc on commit drop as
-  select id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h from public.companycam_photos c;
-
-update public.project_photos set ai_description = null, ai_choices = null, ai_model = null, ai_described_at = null
- where ai_model is not null or ai_description is not null;
-update public.companycam_photos set ai_description = null, ai_choices = null, ai_model = null, ai_captioned_at = null
- where ai_model is not null;
-update public.companycam_photos c set ai_description = b.ai_description, ai_captioned_at = b.ai_captioned_at
-  from public.photo_ai_gemini_backup b where b.id = c.id and c.ai_model is null;
+  select id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h
+    from public.companycam_photos c
+   where c.ai_model is not null or c.ai_description is not null
+      or exists (select 1 from public.photo_ai_gemini_backup g where g.id = c.id);
+-- from here each row written stays locked for writes until COMMIT (see WRITES WAIT above). Each written row is
+-- compared as it is written (RETURNING: the row as stored, after any trigger) with the row as it was above
+create temp table _pd_u_bad (tbl text, n bigint) on commit drop;
+with u as (
+  update public.project_photos p set ai_description = null, ai_choices = null, ai_model = null, ai_described_at = null
+   where p.ai_model is not null or p.ai_description is not null
+  returning p.id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h)
+insert into _pd_u_bad
+  select 'project_photos', count(*) from u left join _pd_u_pp b on b.id = u.id where b.h is distinct from u.h;
+with u as (
+  update public.companycam_photos c set ai_description = null, ai_choices = null, ai_model = null, ai_captioned_at = null
+   where c.ai_model is not null
+  returning c.id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h)
+insert into _pd_u_bad
+  select 'companycam_photos', count(*) from u left join _pd_u_cc b on b.id = u.id where b.h is distinct from u.h;
+with u as (
+  update public.companycam_photos c set ai_description = g.ai_description, ai_captioned_at = g.ai_captioned_at
+    from public.photo_ai_gemini_backup g where g.id = c.id and c.ai_model is null
+  returning c.id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h)
+insert into _pd_u_bad
+  select 'companycam_photos', count(*) from u left join _pd_u_cc b on b.id = u.id where b.h is distinct from u.h;
 delete from public.photo_ai_queue;
 -- the ledger keeps its costs and counts, but no sentence the model wrote
 update public.photo_ai_batches set samples = null where samples is not null;
@@ -69,14 +101,13 @@ declare v_n int;
 begin
   -- round 13: this file writes only the description columns, so a row changed anywhere else was changed by someone else
   -- while it ran - most likely an ordinary edit by the app (a Perch photo moved or renamed) or the CompanyCam mirror's
-  -- sync. The undo then stops whole, so nothing of it is kept and that edit is never mixed up with it.
-  select count(*) into v_n from public.project_photos p join _pd_u_pp b on b.id = p.id
-   where b.h <> md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text);
+  -- sync. The undo then stops whole, so nothing of it is kept and that edit is never mixed up with it. Round 14: the
+  -- rows it wrote, compared as they were written (above); a row it did not write is not its concern
+  select coalesce(sum(n), 0) into v_n from _pd_u_bad where tbl = 'project_photos';
   if v_n <> 0 then
     raise exception '% project_photos rows changed outside the description columns while this ran: most likely an ordinary edit by the app during the undo, not the undo itself. Nothing was changed (the whole undo was rolled back): run this file again in a quiet minute', v_n;
   end if;
-  select count(*) into v_n from public.companycam_photos c join _pd_u_cc b on b.id = c.id
-   where b.h <> md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text);
+  select coalesce(sum(n), 0) into v_n from _pd_u_bad where tbl = 'companycam_photos';
   if v_n <> 0 then
     raise exception '% companycam_photos rows changed outside the description columns while this ran: most likely an ordinary edit by the app or the CompanyCam mirror during the undo, not the undo itself. Nothing was changed (the whole undo was rolled back): run this file again in a quiet minute (never near 03:00 UTC, the mirror cron)', v_n;
   end if;
