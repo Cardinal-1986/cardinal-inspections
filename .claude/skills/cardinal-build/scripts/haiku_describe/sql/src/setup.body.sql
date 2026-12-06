@@ -1862,7 +1862,7 @@ declare
   v_written int := 0; v_already int := 0; v_failed int := 0; v_gave_up int := 0; v_db int := 0; v_skip int := 0; v_lost int := 0;
   v_rel     int := 0;
   v_lost_usd numeric := 0;          -- the requests with no result line, booked at their reserved worst case
-  v_first   text[];                -- '<source> <id>' of each photo sent in this batch for the first time (item a = 1)
+  v_first   text[];                -- '<source> <id>' of each photo sent in this batch for the first time (item a = 1, not marked r)
   v_first_answered int := 0;        -- of those, how many were answered (passed or broke a rule; not a server error)
   v_first_stored   int := 0;        -- and how many of those answers were stored
   v_ok      text[] := '{}';         -- '<source> <id>' of each photo whose answer the database accepted
@@ -1881,8 +1881,10 @@ begin
     return jsonb_build_object('ok', false, 'error', 'bad model');
   end if;
   if v_cost is null or v_cost < 0 or v_cost > 100 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
+  -- a marked photo (r: true, put back by a refusal wave or a request error / unreadable image wave) re-sent with no try
+  -- spent is a retry, not a first answer (round 16): the run's pass check leaves it out, as the pilot's does
   v_first := array(select (x->>'s') || ' ' || (x->>'id') from jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) as x
-                    where (x->>'a') = '1');
+                    where (x->>'a') = '1' and not coalesce((x->>'r')::boolean, false));
 
   -- answered: the route's mark for an outcome from a result Anthropic completed (it passed, or broke a rule); a
   -- caller that does not mark them: only the ones that passed

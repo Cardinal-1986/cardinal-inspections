@@ -124,7 +124,9 @@ also checks the projected total, and it pauses itself if either would pass the c
   paused that way counts as judged, so the resume sends a new pilot. Since round 12 those photos are **marked**
   like the ones below: they come back later, at most one per batch; a marked photo refused again is given up (final
   for it, no new pause), and only fresh refusals (photos not marked) count toward a wave. So the same few photos can
-  pause the job at most once. In a pilot a marked photo refused again is left out of the stored-answers rate.
+  pause the job at most once. A marked photo sent again is a retry, not a first answer: in a pilot it is left out of
+  the stored-answers rate, and in a run it is left out of the run's own check (round 16; before, after a wave near
+  the end of the backlog, each ten of them refused again one per batch paused the run once more).
 - An image Anthropic cannot process ("Could not process image": `image unreadable`): final for that photo when it is
   alone. Many in one batch (3 or more, or 2 or more that are over 5% of a batch of 10 or more) may be the way the
   images are sent, not the photos: they go back with no try used and the job pauses (see E). A refusal that names a
@@ -456,7 +458,7 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       differently): `photo_describe_retry_image_unreadable.sql` (dry run first, Theo's word; see G).
     - **The run checks its own answers.** Before each batch it looks at the latest run batches since the job last
       changed mode (a resume, a pause, a switch), newest first, until they hold at least 10 FIRST answers (photos
-      sent for the first time; each batch's ledger counts hold `first_answered` and `first_stored`). If fewer than
+      sent for the first time and not marked; each batch's ledger counts hold `first_answered` and `first_stored`). If fewer than
       half of those were stored, it pauses with `run: only N of M first answers in the latest batches were stored
       (most often: <rule>)`. Retries are not counted (a batch of only retries is skipped): they have their own limit
       of two tries. A resume starts the count afresh.
@@ -737,7 +739,7 @@ step 17 is done.
 | `run: in each of the last 2 batches more than 35% of the stored answers could not tell what the photo is (...)` | The model has stopped seeing the photos: dark, tiny or broken images from one source, or a broken image step. The answers are stored. | [PC] status.sql: the samples and the copy counts; tell Theo; fix (new build) if needed, resume. |
 | `results: 3 result downloads in a row failed (last: ...)` / `results: the results of N batches in a row failed to download 3 times each` | Anthropic's results files cannot be read for more than one batch (an outage, a change), or come back empty or short (`last: an empty results file` / `a short results file (X of Y answers ...)`). Nothing new was sent and nothing was booked; the batches stay at Anthropic with their photos and their reserved amount. Round 14: a short file that may still settle never counts toward this; a short file counts only once its batch went 6 reads without settling. | [PC] check the Anthropic status page and the Vercel log; resume when it is over (the batches set aside are read on the next pass). A paused job keeps trying to read them. |
 | `results: the results of one batch (ledger N) failed to download 3 times ... It is set aside ... The job carries on` | **Not a pause** (round 13): the job's mode is unchanged and this reason is only a note, given once. One batch's results would not come down; it is read again hourly for 26 hours, then deleted with its photos back (no try used), its reserved amount booked. | Nothing, unless a second batch does the same (that pauses, row above). |
-| `run: only N of M first answers in the latest batches were stored (most often: <rule>)` | Mid-run, most first answers (retries are not counted) were not stored: a model change, or a bug. | [PC] status.sql: which rule and the samples; tell Theo; fix (new build) if needed, resume. The count starts afresh. |
+| `run: only N of M first answers in the latest batches were stored (most often: <rule>)` | Mid-run, most first answers (retries and marked photos are not counted) were not stored: a model change, or a bug. | [PC] status.sql: which rule and the samples; tell Theo; fix (new build) if needed, resume. The count starts afresh. |
 | `images: N of M from Cardinal photo storage answered 403` (or 404, 400, `came back as unsupported image`) | Our storage refused or changed for almost every photo of a pass, and a photo described before does not load from it either (a storage policy or firewall change). Nothing was sent; the failed photos wait 15 minutes or more with no try used. (The CompanyCam CDN never pauses the job: photos it refuses become `no source`.) | [PC] check the storage bucket; when it loads again, resume. A resume reaches other photos first. |
 | `pilot: projected total $X passes the $30 cap` / `projected total ...` | It would cost more than $30. | [PC] tell Theo the measured cost per photo. |
 | `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
@@ -834,6 +836,9 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     retrieve that fails for good is set aside after 26 hours like a failed download; the SDK's own retrieve inside a
     results read is cut off at the pass's budget; section 11 ANALYZEs both photo tables; the "busy for 3 s" messages
     name an autovacuum; the PostgreSQL 17 gate calls every granted RPC.
+  - `tests/round16.test.mjs`: after a refusal wave, the marked photos the model refuses again come back one per batch
+    once nothing fresh is waiting and are given up with no new pause (only the wave pauses, at 40 and 60 photos): a
+    marked photo is never a first answer for the run's check (before, every ten of them paused the run again).
 - Round 15: **`npm run gate:pg17`** (`tests/pg17_gate.mjs`, permanent) starts a real PostgreSQL 17 (the
   `embedded-postgres` dev dependency, a temporary folder, port 54391 or `PG17_PORT`, `shared_buffers` 224MB), seeds a
   live-sized fake database (66,576 CompanyCam rows at live row widths, 473 Perch rows in storage, 12 old Perch rows

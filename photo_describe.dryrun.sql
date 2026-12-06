@@ -1,11 +1,11 @@
 -- photo_describe.sql / photo_describe.dryrun.sql - Claude Haiku photo descriptions (api/photo-describe.js). See the
 -- build log entry "haiku describe (5 Dec 2026)" and its round 7.
--- These two files are the same text, byte for byte, in lines 1-3086 (to the end of the checks, section 10),
+-- These two files are the same text, byte for byte, in lines 1-3088 (to the end of the checks, section 10),
 -- and they differ only in the lines that follow, before the undo steps (the same comments in both):
---   photo_describe.dryrun.sql  - lines 3087-3090, 4 lines: an error that says DRY RUN, then ROLLBACK:
+--   photo_describe.dryrun.sql  - lines 3089-3092, 4 lines: an error that says DRY RUN, then ROLLBACK:
 --                                nothing it did can be kept. Run it FIRST: every check must print "passed" and
 --                                the only ERROR must be that DRY RUN one. It never runs section 11.
---   photo_describe.sql         - lines 3087-3174, 88 lines: COMMIT, then sections 11a and 11,
+--   photo_describe.sql         - lines 3089-3176, 88 lines: COMMIT, then sections 11a and 11,
 --                                each its own transaction (11a: the two _ai_todo indexes, under a SHARE lock taken
 --                                with NOWAIT; 11: VALIDATE of both CHECKs over every row, under a SHARE UPDATE
 --                                EXCLUSIVE lock only; a check; COMMIT). Only after the dry run came back clean and
@@ -2454,7 +2454,7 @@ declare
   v_written int := 0; v_already int := 0; v_failed int := 0; v_gave_up int := 0; v_db int := 0; v_skip int := 0; v_lost int := 0;
   v_rel     int := 0;
   v_lost_usd numeric := 0;          -- the requests with no result line, booked at their reserved worst case
-  v_first   text[];                -- '<source> <id>' of each photo sent in this batch for the first time (item a = 1)
+  v_first   text[];                -- '<source> <id>' of each photo sent in this batch for the first time (item a = 1, not marked r)
   v_first_answered int := 0;        -- of those, how many were answered (passed or broke a rule; not a server error)
   v_first_stored   int := 0;        -- and how many of those answers were stored
   v_ok      text[] := '{}';         -- '<source> <id>' of each photo whose answer the database accepted
@@ -2473,8 +2473,10 @@ begin
     return jsonb_build_object('ok', false, 'error', 'bad model');
   end if;
   if v_cost is null or v_cost < 0 or v_cost > 100 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
+  -- a marked photo (r: true, put back by a refusal wave or a request error / unreadable image wave) re-sent with no try
+  -- spent is a retry, not a first answer (round 16): the run's pass check leaves it out, as the pilot's does
   v_first := array(select (x->>'s') || ' ' || (x->>'id') from jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) as x
-                    where (x->>'a') = '1');
+                    where (x->>'a') = '1' and not coalesce((x->>'r')::boolean, false));
 
   -- answered: the route's mark for an outcome from a result Anthropic completed (it passed, or broke a rule); a
   -- caller that does not mark them: only the ones that passed

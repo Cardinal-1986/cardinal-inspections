@@ -2119,7 +2119,8 @@ export function topRule(rules) {
 // runPassMin of those stored -> {answered, stored, top}; otherwise null. A model that keeps refusing or answering
 // outside the lists (or a broken build) would otherwise spend money and give every photo up, one batch after another.
 // Retries are left out: they are the photos whose first answer was not stored, so a batch of them alone fails far
-// more often on a healthy run; they have their own limit of two tries. A batch with no first answer is skipped. (A
+// more often on a healthy run; they have their own limit of two tries. A marked photo (r: true, put back by a wave)
+// sent again is a retry too (round 16), as in pilotGate. A batch with no first answer is skipped. (A
 // batch collected before these counts existed gives first_* = all of its answers.)
 export function runPassCheck(S) {
   let answered = 0, stored = 0;
