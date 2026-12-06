@@ -265,7 +265,8 @@ const FAKE = () => {
     rpc: (fn) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.rpcs.push(fn); return Promise.resolve({ data: fn === 'is_perch_admin' ? who() === 'theo@cardinalrenovations.net' : null, error: null }); },
     storage: { from: () => ({
       createSignedUrls: (paths) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); const ps = (paths || []).filter(p => /^past-installs\//.test(p) || (window.__ask21 && (/^projects\//.test(p) || (/^cc\//.test(p) && (who() === 'theo@cardinalrenovations.net' || who() === 'joan@cardinalrenovations.net')))) || (window.__img17 && /^projects\//.test(p)) || (window.__orig20 && /\/orig\//.test(p))); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => window.__ask21 && /^(cc|projects)\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : window.__orig20 && /\/orig\//.test(p) ? { path: p, signedUrl: window.__jpg20 } : window.__img17 && /^projects\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
-      upload: (p, f) => { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); calls.uploads.push({ path: p, size: f.size, type: f.type, t: Date.now(), as: window.__auth ? who() : undefined });
+      upload: (p, f, uo) => { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); calls.uploads.push({ path: p, size: f.size, type: f.type, t: Date.now(), as: window.__auth ? who() : undefined, sig: !!(uo && uo.signal) });
+        if (window.__upHang > 0) { window.__upHang--; return new Promise((res, rej) => { const sg = uo && uo.signal; if (sg) sg.addEventListener('abort', () => { (calls.aborts = calls.aborts || []).push({ p, t: Date.now() }); rej(new DOMException('The operation was aborted.', 'AbortError')); }); }); }   /* perch 22 */
         if (window.__upFailN > 0) { window.__upFailN--; return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } }); }
         if (window.__upFail) return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } });
         const go = () => window.__srvMode ? window.__srv('upload', { path: p, size: f.size, type: f.type }) : Promise.resolve({ error: null });
@@ -792,7 +793,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 21 · ask · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 22 · panel fixes · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -944,8 +945,8 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   await pg.click('.took .prow[data-past="pi8"]'); await pg.waitForSelector('.pfact'); const o2 = await pg.evaluate(() => ({ h1: document.querySelector('.pjob h1').textContent, fact: document.querySelector('.pfact').innerText }));
   await pg.click('.pjob .top [data-go]'); await pg.waitForSelector('.took');
   ok(o1.ids === 'pi8,pi9,pi6' && o1.exp === 'true' && o2.h1 === '5 Demo Dr' && /Gutters\s+140 ft/.test(o2.fact) && /Downspouts\s+60 ft/.test(o2.fact) && await pg.evaluate(() => window.Perch.state.view) === 'took', 'opened, its rows open the past job (with the trade facts), and Back returns to To OK', { o1, o2 });
-  await pg.click('[data-ask="h8"]'); await pg.waitForFunction(() => window.__calls.inserts.some(i => i.table === 'job_messages')); await pg.waitForSelector('[data-ask="h8"][disabled]');
-  const o3 = await pg.evaluate(() => ({ ins: window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row), btn: document.querySelector('[data-ask="h8"]').textContent.trim() }));
+  await pg.click('[data-askcrew="h8"]'); await pg.waitForFunction(() => window.__calls.inserts.some(i => i.table === 'job_messages')); await pg.waitForSelector('[data-askcrew="h8"][disabled]');
+  const o3 = await pg.evaluate(() => ({ ins: window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row), btn: document.querySelector('[data-askcrew="h8"]').textContent.trim() }));
   ok(o3.ins.length === 1 && o3.ins[0].project_id === 'h8' && o3.ins[0].body === 'Needs a finished photo' && Object.keys(o3.ins[0]).length === 2 && /Asked/.test(o3.btn), 'Ask crew posts "Needs a finished photo" to that job\'s chat once (the database stamps who)', o3);
   await pg.click('[data-addlib="h8"]'); await pg.waitForSelector('.status');
   const o4 = await pg.evaluate(() => ({ clicked: window.__clicked.slice(), pid: window.Perch.state.pid, filt: window.Perch.state.filt, mark: (document.getElementById('marking') || {}).textContent || '', on: (document.querySelector('[data-filt][aria-pressed="true"]') || {}).textContent }));
@@ -1615,7 +1616,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
   ok(!!rd.after && rd.admin && rd.after.pick && rd.after.on && rd.after.app === 'hidden' && rd.after.side === 'hidden' && rd.after.chat === 'hidden' && rd.after.rows > 0 && rd.after.url === rd.u0 && rd.after.pid === 'a1' && CLEAN(rd.after) && !!rd.esc && !rd.esc.pick && rd.esc.app === 'visible' && rd.esc.side === 'visible' && rd.esc.chat === 'visible' && !/perchShow/.test(rd.esc.st),
     'perch 13g: at a computer (an admin) a reload while Show a customer is open comes back to it with the page, the side menu and the Team-only chat hidden from the first frame; Esc then closes it', rd);
   await pg.close(); } catch (e) { ok(false, 'perch 13g: the computer reload check could not run on this build: ' + String(e).slice(0, 200)); }
-/* ---- perch 14 (5 Dec 2026): CompanyCam's colours, and what was still broken. The gate's own sample clients only ---- */
+/* ---- perch 14 (5 Dec 2026): Perch's colours (Theo's pick), and what was still broken. The gate's own sample clients only ---- */
 const P14 = pathToFileURL(file).href;
 const ROUTE14 = (r) => { const u = r.request().url(); return u.startsWith('file:') || u.startsWith('data:') || u.startsWith('blob:') ? r.continue() : r.fulfill({ status: 200, contentType: u.includes('supabase-js') ? 'application/javascript' : 'text/css', body: '' }); };
 const WAITF = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 3000 }).then(() => true, () => false);
@@ -5371,6 +5372,7 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     if (q.startsWith('companycam_projects?id=eq.')) return R(200, [{ id: 'LINK1', name: 'Alder job', address: '1 Alder Way, Dayton, OH' }]);
     if (q.startsWith('companycam_projects?')) return R(200, [{ id: 'ccA', name: 'Birch one', address: '7 Sample Rd, Dayton, OH 45400' }, { id: 'ccB', name: 'Birch two', address: '7 Sample Rd, Dayton, OH 45401' }, { id: 'ccC', name: 'Other', address: '7 Other St, Dayton, OH 45400' }]);
     if (q.startsWith('companycam_photos?')) { const cnt = /\bselect=id&/.test(q) || /select=id$/.test(q.split('&')[0]); return R(200, cnt ? [] : DB.cc, cnt ? 7 : DB.cc.length + 10); }
+    if (q.startsWith('project_photos?') && DB.noBin && /binned_at/.test(q)) return R(400, { code: '42703', message: 'column project_photos.binned_at does not exist' });   /* perch 22 */
     if (q.startsWith('project_photos?')) { const cnt = /^project_photos\?select=id&/.test(q); return R(200, cnt ? [] : DB.pp, cnt ? 3 : DB.pp.length); }
     return R(404, {}); };
   const call = async (tok, body) => { let st = 0, js = null; const res = { status(c) { st = c; return this; }, json(o) { js = o; return this; } };
@@ -5423,7 +5425,7 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     reset([use('find_photos', { job_id: JOB2, source: 'companycam' }), say('Done.')]);
     await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB2 } });
     const c2 = seen.filter(s => /\/companycam_photos\?/.test(s.url)).map(s => s.url);
-    S.street = { n: c2.length, ab: c2.length > 0 && c2.every(u => u.includes('project_id=in.("ccA","ccB")')), noC: !c2.some(u => u.includes('ccC')) };
+    S.street = { n: c2.length, ab: c2.length > 0 && c2.every(u => u.includes('project_id=in.("ccA")')), noC: !c2.some(u => u.includes('ccC')) && !c2.some(u => u.includes('ccB')) };
     /* (3) every Perch-mode request with the caller's own token */
     S.bearer = { all: seen.filter(s => /\/rest\/v1\//.test(s.url)).every(s => s.auth === 'Bearer tok-theo'), noKey: !/SERVICE_ROLE/.test(SRC) };
     /* a sales rep: no CompanyCam request even when asked for it */
@@ -5449,18 +5451,60 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     reset([say('should not be called')]);
     const mo = await call('tok-theo', { question: '', history: [], context: { app: 'perch', project_id: JOB, more: { input: { job_id: JOB }, offset: 1, total: 12, cursor: { pp: 1, cc: 0 } } } });
     S.more = { st: mo.st, model: globalThis.__REQS__.length, photos: ((mo.js && mo.js.photos) || []).length, reply: mo.js && mo.js.reply };
+    /* ---- perch 22 (4): db_select's total and scrub, the bin, Show more from the photos shown ---- */
+    const toolRes = () => { const out = []; (globalThis.__REQS__ || []).forEach(rq => (rq.messages || []).forEach(m => { if (Array.isArray(m.content)) m.content.forEach(b => { if (b && b.type === 'tool_result') out.push(b); }); })); return out; };
+    const lastRes = () => { const l = toolRes(); return l[l.length - 1] || null; };
+    DB.pp = [{ id: 'aaaaaaaa-1111-4111-8111-111111111111', project_id: JOB, created_at: '2024-09-05T15:00:00Z', taken_at: '2024-09-05T15:00:00Z', caption: 'Retail sample caption', storage_path: 'projects/x/y.jpg', created_by: 'rep@cardinal.test' }];
+    reset([use('db_select', { table: 'project_photos', select: 'id,caption,lat,storage_path', limit: 5 }), say('Done.')]);
+    await call('tok-theo', { question: 'how many photos', history: [], context: { app: 'perch', project_id: null } });
+    let dj = null; const dr = lastRes(); try { dj = JSON.parse(dr && dr.content); } catch (e) { dj = null; }
+    const ds = seen.filter(s => /\/project_photos\?/.test(s.url)).map(s => s.url);
+    S.p22sel = { total: dj && dj.total, shown: dj && dj.shown, rows: dj && Array.isArray(dj.rows) ? dj.rows.length : -1, cap: dj && dj.rows && dj.rows[0] ? dj.rows[0].caption : null, sel: ds.length === 1 && ds[0].includes('select=id,caption,taken_at,created_at&'), bin: ds.length === 1 && ds[0].includes('binned_at=is.null') };
+    reset([use('db_select', { table: 'companycam_photos', select: 'id' }), say('Done.')]);
+    await call('tok-jerry', { question: 'q', history: [], context: { app: 'perch', project_id: null } });
+    const rr = lastRes(); S.p22sel.rep = { err: !!(rr && rr.is_error), text: rr ? String(rr.content).slice(0, 80) : '', cc: seen.filter(s => /companycam_/.test(s.url)).length };
+    reset([use('find_photos', { job_id: JOB }), say('Here [photo:cc:X1].')]);
+    const m1 = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    const fb = seen.filter(s => /\/project_photos\?/.test(s.url)).map(s => s.url);
+    reset([use('find_photos', { job_id: JOB }), say('Here [photo:pp:aaaaaaaa-1111-4111-8111-111111111111].')]);
+    const m2 = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    reset([use('find_photos', { job_id: JOB }), say('Nothing to show here.')]);
+    const m3 = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    S.p22more = { a: m1.js && m1.js.more, na: ((m1.js && m1.js.photos) || []).length, b: m2.js ? m2.js.more : 'x', c: m3.js ? m3.js.more : 'x' };
+    S.p22bin = { find: fb.length > 0 && fb.every(u => u.includes('binned_at=is.null')) };
+    reset([use('find_photos', { job_id: JOB, before: '2026-02-10' }), say('Done.')]);
+    await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    S.p22taken = seen.filter(s => /\/project_photos\?/.test(s.url)).some(u => u.url.includes('or(taken_at.lt."2026-02-10T05:00:00Z",and(taken_at.is.null,created_at.lt."2026-02-10T05:00:00Z"))'));
+    DB.noBin = true;
+    reset([use('find_photos', { job_id: JOB, source: 'perch' }), say('Here [photo:pp:aaaaaaaa-1111-4111-8111-111111111111].')]);
+    const nb = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    const nbU = seen.filter(s => /\/project_photos\?/.test(s.url)).map(s => s.url);
+    S.p22bin.old = { st: nb.st, photos: ((nb.js && nb.js.photos) || []).length, without: nbU.some(u => !u.includes('binned_at')) };
+    reset([use('db_select', { table: 'project_photos', select: 'id' }), say('Done.')]);
+    await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: null } });
+    const ob = lastRes(); S.p22bin.oldSel = !!ob && !ob.is_error && /"total":1/.test(String(ob.content));
+    DB.noBin = false;
   } finally { console.log = quiet; globalThis.fetch = f0; }
   ok(S.same === true && S.crm.st === 200 && S.crm.reply === 'Hello there.' && S.crm.sameReq === true, 'perch 21 (6): a request from the Cardinal app (no Perch mode) gets the same three tools, rules and schema as perch 20, and the model is sent byte-for-byte the same request', S);
   ok(S.tools.names === 'db_select,find_photos' && S.tools.bad.length === 0 && S.tools.repCC === false && S.tools.rules2 === 1, 'perch 21 (6, 7): Perch mode has exactly db_select and find_photos, no money or crew tables, the sales rep is not offered the CompanyCam table, and PERCH_RULES names the two words in one sentence only', S.tools);
   ok(S.notStaff.st === 200 && /isn.t on the team list/.test(S.notStaff.reply || '') && S.notStaff.model === 0 && S.badId.st === 400 && S.badId.err === 'Bad job id' && S.badId.model === 0, 'perch 21 (6): a login with no team row gets the fixed reply and no model call; a job id that is not a UUID is 400 Bad job id', { notStaff: S.notStaff, badId: S.badId });
   ok(S.find.feb && S.july && S.find.words && S.find.linked && S.find.undesc, 'perch 21 (7): before a February day starts at 05:00Z and a July day at 04:00Z (Eastern); the words are one or=(...) ilike group on description and ai_description; the job\'s linked CompanyCam job is used; the photos-with-no-text count ignores the words', { find: S.find, july: S.july });
-  ok(S.street.n > 0 && S.street.ab && S.street.noC, 'perch 21 (7): a job with no link uses every CompanyCam job at the same street, never one at another street', S.street);
+  ok(S.street.n > 0 && S.street.ab && S.street.noC, 'perch 21 (7), perch 22: a job with no link uses every CompanyCam job at the same street and town (zip), never one at another street or the same street in another town', S.street);
   ok(S.bearer.all && S.bearer.noKey && S.rep.cc === 0 && S.rep.pp > 0, 'perch 21 (6, 7): every Perch-mode read carries the caller\'s own token, the file never names the service key, and a sales rep\'s search never asks for CompanyCam photos', { bearer: S.bearer, rep: S.rep });
   ok(!!S.et.a && S.et.a.date === 'Sep 4, 2024' && S.et.a.time === '6:56 PM' && !!S.et.b && S.et.b.time === '12:05 PM', 'perch 21 (7): times are Eastern: 22:56Z on 4 Sep 2024 is Sep 4, 2024 6:56 PM, 17:05Z on 15 Jan 2026 is 12:05 PM', S.et);
   ok(S.answer.st === 200 && S.answer.refs.join() === 'cc:X1' && S.answer.noTok && !!S.answer.when && S.answer.when.time === '6:56 PM', 'perch 21 (8): the answer\'s photos are only refs this request read (an unread ref dropped), and no [photo:] token is left in the reply', S.answer);
   ok(S.leak.length === 0 && S.hidden.model && S.hidden.page.text === '' && S.hidden.page.kind === 'hidden', 'perch 21 (7, 8, 9): the model is never sent a storage path, a picture link, a place or photo bytes; a stored text with one of the two words reaches neither the model nor the page', { leak: S.leak, hidden: S.hidden });
   ok(S.words.r1 === 'That was roof work.' && S.words.n1 === 3 && /can.t word that answer for Perch/.test(S.words.r2 || '') && S.words.n2 === 3 && S.words.kept === 1, 'perch 21 (8): a reply with one of the two words is asked for once more; still there, the fixed sentence goes back and the photos are kept', S.words);
   ok(S.more.st === 200 && S.more.model === 0 && S.more.photos > 0 && S.more.reply === '', 'perch 21 (8): Show more runs the search once with no model call', S.more);
+  ok(!!S.p22sel && S.p22sel.total === 1 && S.p22sel.shown === 1 && S.p22sel.rows === 1 && S.p22sel.cap === '' && S.p22sel.sel === true,
+    'perch 22 (4): db_select answers the number of matching rows (total, from count=exact) with the rows shown, asks only for the allowed columns (no place, no storage path), and blanks a stored text with either of the two words', S.p22sel);
+  ok(!!S.p22sel && !!S.p22sel.rep && S.p22sel.rep.err === true && /not available in Perch/.test(S.p22sel.rep.text) && S.p22sel.rep.cc === 0,
+    'perch 22 (4): the sales rep\'s db_select of the CompanyCam table is refused before anything is read', S.p22sel && S.p22sel.rep);
+  ok(!!S.p22bin && S.p22bin.find === true && S.p22sel.bin === true && !!S.p22bin.old && S.p22bin.old.st === 200 && S.p22bin.old.photos === 1 && S.p22bin.old.without === true && S.p22bin.oldSel === true,
+    'perch 22 (4): Ask never finds a binned photo (find_photos and db_select ask for binned_at is null); before the bin\'s SQL has run (no such column) both ask again without it and still answer', { bin: S.p22bin, sel: S.p22sel && S.p22sel.bin });
+  ok(!!S.p22more && !!S.p22more.a && S.p22more.na === 1 && S.p22more.a.offset === 1 && !!S.p22more.a.cursor && S.p22more.a.cursor.pp === 0 && S.p22more.a.cursor.cc === 1 && S.p22more.a.total === 13 && S.p22more.b === null && S.p22more.c === null,
+    'perch 22 (4): Show more and its "Showing N of M" come from the photos the answer shows: one photo shown continues after that one photo (offset 1, the cursor past it alone); an answer showing a photo from the middle of the page, or none, offers no Show more', S.p22more);
+  ok(S.p22taken === true, 'perch 22 (4): a find\'s date range reads when the photo was taken (the upload time only for a photo with no taken time)', S.p22taken);
 });
 
 const P21 = pathToFileURL(file).href;
@@ -5621,7 +5665,7 @@ for (const [nm, o0] of [['375', { vp: { width: 375, height: 812 }, touch: true }
     await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
     if (!(await CLK15(pg, '#menuBtn'))) await CLK15(pg, '[data-menu]'); await WAITF(pg, () => !!document.getElementById('drawer'), null, 2500);
     o.rows = await EV15(pg, () => [...document.querySelectorAll('#drawer .mrow')].map(r => r.textContent.replace(/\d+/g, '').trim()).slice(0, 5).join('|'));
-    await CLK15(pg, '#drawer [data-ask]'); await pg.waitForTimeout(250); o.sheet = await EV15(pg, ASKST21);
+    await CLK15(pg, '#drawer [data-askopen]'); await pg.waitForTimeout(250); o.sheet = await EV15(pg, ASKST21);
     o.font = await EV15(pg, () => parseFloat(getComputedStyle(document.getElementById('askq')).fontSize));
     o.fl = await EV15(pg, FLOOR, '#ask'); o.side = await EV15(pg, () => document.documentElement.scrollWidth <= innerWidth && document.getElementById('ask').scrollWidth <= document.getElementById('ask').clientWidth);
     await CLK15(pg, '#askClose'); o.closed = await EV15(pg, () => !document.getElementById('ask'));
@@ -5719,6 +5763,105 @@ await RUN21('kept for the tab', F21, [ASKF21], async (pg, o) => {
   ok(o.kept === 15 && o.hist.n === 20 && o.hist.last && o.hist.last.text === 'Sample answer 14' && o.cleared.aq === 0 && o.cleared.ss === null,
     'perch 21 (5): the conversation is kept for the tab across a reload, at most 20 turns go with a question, and New chat clears it', o);
 }, { vp: DESK });
+
+
+/* ==== perch 22 (6 Dec 2026): the panel's fixes, on the page ==== */
+const P22 = pathToFileURL(file).href;
+const RUN22 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p22 ' + key); await T('perch 22: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 22: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
+const ASKIN22 = () => ({ ask: !!document.getElementById('ask'), ins: window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row.project_id) });
+/* 1: the Ask buttons never post to the job chat, and Ask crew never opens Ask */
+await RUN22('Ask and Ask crew', Object.assign({ __more: true }, F21), [ASKF21], async (pg, o) => {
+  await pg.goto(P22 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
+  await CLK15(pg, '#menuBtn'); await WAITF(pg, () => !!document.getElementById('drawer'), null, 2500);
+  o.menu = await CLK15(pg, '#drawer [data-askopen], #drawer [data-ask="menu"]'); await pg.waitForTimeout(500); o.m = await EV15(pg, ASKIN22);
+  await CLK15(pg, '#askClose'); await pg.waitForTimeout(200);
+  await OPEN19(pg, 'a1', 'wide'); await EV15(pg, () => window.scrollTo(0, 600)); await pg.waitForTimeout(400); o.bar = await CLK15(pg, '#askBar'); await pg.waitForTimeout(500); o.b = await EV15(pg, ASKIN22); o.b.st = await EV15(pg, ASKST21);
+  await pg.goto(P22 + '?wide'); await READY19(pg); await CLK15(pg, '.tabbar [data-go="took"]'); await WAITF(pg, () => !!document.querySelector('.okask'), null, 4000);
+  o.crew = await CLK15(pg, '.okask'); await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'job_messages'), null, 3000); await pg.waitForTimeout(500); o.c = await EV15(pg, ASKIN22);
+}, PHONE19);
+{ const o = LD['Ask and Ask crew'] || {}, m = o.m || {}, b = o.b || {}, c = o.c || {};
+  ok(o.menu && m.ask === true && (m.ins || ['x']).length === 0 && o.bar && b.ask === true && (b.ins || ['x']).length === 0 && o.crew && c.ask === false && (c.ins || []).join() === 'h8',
+    'perch 22 (1): Ask from the menu and from a client\'s top bar opens Ask and posts nothing to any job chat; Ask crew on To OK posts its one note to that job and never opens Ask (each has its own attribute)', { menu: o.menu, bar: o.bar, crew: o.crew, m, b, c }); }
+/* 5: the phone's picker takes every photo picked */
+await RUN22('phone picker, 60 photos', {}, [], async (pg, o, c) => {
+  o.open = await OPEN19(pg, 'a1'); await c.setOffline(true); await pg.waitForTimeout(200);
+  await pg.setInputFiles('#libIn', Array.from({ length: 60 }, (_, i) => JPF(i % 4, 'many' + i + '.jpg')));
+  await WAITF(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length >= 60, null, 20000);
+  o.n = await EV15(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length);
+  o.toast = await EV15(pg, () => (window.__toastLog || []).join('|') + '|' + ((document.getElementById('toast') || {}).textContent || ''));
+  await c.setOffline(false);
+}, PHONE19);
+{ const o = LD['phone picker, 60 photos'] || {};
+  ok(o.open && o.n === 60, 'perch 22 (5): 60 photos picked from the phone are all queued (none dropped after the 50th); they send one at a time', { n: o.n, toast: o.toast }); }
+/* 6: an upload that runs out of time is aborted before the next try, never overlapping it */
+await RUN22('upload cut off', { __upHang: 1, PERCH_UP_MS: 700, PERCH_Q_SCALE: 0.02 }, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1');
+  await pg.setInputFiles('#libIn', JPF(0, 'slow.jpg'));
+  o.done = await WAITF(pg, () => window.__calls.inserts.some(i => i.table === 'project_photos'), null, 15000);
+  o.u = await EV15(pg, () => ({ up: window.__calls.uploads.map(u => ({ p: u.path, t: u.t, sig: !!u.sig })), ab: (window.__calls.aborts || []).slice() }));
+});
+{ const o = LD['upload cut off'] || {}, u = o.u || {}, up = u.up || [], ab = u.ab || [];
+  ok(o.open && o.done && up.length >= 2 && up[0].sig === true && ab.length === 1 && ab[0].p === up[0].p && up[1].p === up[0].p && up[1].t >= ab[0].t,
+    'perch 22 (6): an original that does not finish in time is aborted (its request carries a signal) before the same file is sent again, so two uploads of one file never run at once; then it lands', { done: o.done, up: up.slice(0, 4), ab }); }
+/* 7: the selection bar and the docked Team chat at 1600+ */
+await RUN22('select beside the Team chat', IMG20, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(300);
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph] >> nth=0'); await pg.waitForTimeout(250);
+  o.r = await EV15(pg, () => { const s = document.getElementById('selbar'), c = document.getElementById('chat'); if (!s || !c) return { s: !!s, c: !!c }; const a = s.getBoundingClientRect(), b = c.getBoundingClientRect(); return { s: true, c: true, dock: document.body.classList.contains('has-chat'), selR: Math.round(a.right), chatL: Math.round(b.left), btns: [...s.querySelectorAll('button')].every(x => { const r = x.getBoundingClientRect(); return r.right <= b.left + 1; }) }; });
+}, { vp: DESK });
+{ const o = LD['select beside the Team chat'] || {}, r = o.r || {};
+  ok(o.open && r.s && r.c && r.dock && r.selR <= r.chatL + 1 && r.btns, 'perch 22 (7): at 1720 with the Team chat docked, the selection bar ends where the chat begins and none of its buttons is under the chat', r); }
+/* 8: the Team chat reads out a new note from someone else, never the whole thread */
+await RUN22('Team chat read out', {}, [], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await CHATOPEN19(pg); await pg.waitForTimeout(300);
+  o.a = await EV15(pg, () => { const l = document.getElementById('chatlist'), s = document.getElementById('chatsay'); return { live: l ? l.getAttribute('aria-live') : 'none', say: s ? { role: s.getAttribute('role'), t: s.textContent } : null }; });
+  await EV15(pg, () => { window.Perch.state.chat.push({ id: 'n22', project_id: 'a1', body: 'Gutter guard is on the truck', photo_id: null, created_by: 'crew@cardinal.test', created_at: new Date().toISOString(), deleted: false }); chatRepaint(); });
+  await pg.waitForTimeout(200);
+  o.b = await EV15(pg, () => ((document.getElementById('chatsay') || {}).textContent || ''));
+}, PHONE19);
+{ const o = LD['Team chat read out'] || {}, a = o.a || {};
+  ok(o.open && a.live === null && !!a.say && a.say.role === 'status' && a.say.t === '' && /^New message from .+: Gutter guard is on the truck$/.test(o.b || ''),
+    'perch 22 (8): the Team chat list is not a live region (a redraw is never read out); a quiet status line says nothing on opening and reads out only a new note from someone else', { a, b: o.b }); }
+/* 2, 3: CompanyCam links renewed on a failed picture and before they end; the fallback for every client; the count */
+const CCF22 = () => { const f0 = window.fetch; window.__ccAsk = [];
+  const J = (st, x) => Promise.resolve(new Response(JSON.stringify(x), { status: st, headers: { 'content-type': 'application/json' } }));
+  const IMG = (k, n) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#c9d3dc"/><text x="20" y="60" font-size="30" fill="#142334">Sample ' + k + ' v' + n + '</text></svg>');
+  window.fetch = function (u, o) { const s = String((u && u.url) || u);
+    if (!/\/api\/(perch-cc|companycam-job)$/.test(s)) return f0.apply(this, arguments);
+    let body = null; try { body = JSON.parse((o && o.body) || 'null'); } catch (e) {}
+    window.__ccAsk.push({ url: s.replace(/^.*\/api\//, '/api/'), body }); const n = window.__ccAsk.filter(x => x.url === '/api/perch-cc').length;
+    if (/companycam-job$/.test(s)) return J(200, { ok: true, linked: true, photos: [{ id: 'ccp3', thumb: IMG(3, n), full: IMG(3, n), at: '2025-03-02T15:00:00Z' }] });
+    const bad = window.__ccBad && n === 1, B = 'data:image/gif;base64,AAAA';
+    const ph = [{ id: 'ccp1', at: '2025-05-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: bad ? B : IMG(1, n), full: bad ? B : IMG(1, n) }, { id: 'ccp2', at: '2025-04-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: bad ? B : IMG(2, n), full: bad ? B : IMG(2, n) }];
+    return J(200, window.__ccMiss ? { ok: true, linked: true, expires_in: 600, total: 3, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, expires_in: 600, total: 2, photos: ph, missing: [] }); }; };
+const CCN22 = () => window.__ccAsk.filter(x => x.url === '/api/perch-cc').length;
+const CCOPEN22 = async (pg) => { await CLK15(pg, '#ccShow'); await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length > 0 || /no Cardinal copy/.test(((document.getElementById('ccsec') || {}).innerText || '')), null, 5000); await EV15(pg, () => { const s = document.getElementById('ccsec'); if (s) s.scrollIntoView(); }); };
+await RUN22('CompanyCam link renewed when a picture fails', { __cc20: true, __ccBad: true }, [CCF22], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg);
+  o.ok = await WAITF(pg, () => { const im = [...document.querySelectorAll('#ccsec [data-ccph] img')]; return im.length === 2 && im.every(i => i.complete && i.naturalWidth > 0); }, null, 8000);
+  o.n = await EV15(pg, CCN22);
+}, PHONE19);
+await RUN22('CompanyCam link renewed before it ends', { __cc20: true, PERCH_CC_RENEW_MS: 1500, PERCH_SWEEP_MS: 400 }, [CCF22], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg);
+  await CLK15(pg, '#ccsec [data-ccph] >> nth=0'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
+  o.ok = await WAITF(pg, () => { const v = document.querySelector('#viewer .pic img'), t = document.querySelector('#ccsec [data-ccph] img'); return !!v && !!t && /%20v[2-9]/.test(v.getAttribute('src') || '') && /%20v[2-9]/.test(t.getAttribute('src') || ''); }, null, 9000);
+  o.n = await EV15(pg, CCN22);
+}, PHONE19);
+await RUN22('CompanyCam fallback, client not linked', { __ccTok: true, __ccMiss: true, PERCH_NOW: Date.parse('2026-12-20T12:00:00-05:00') }, [CCF22], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg); await pg.waitForTimeout(400);
+  o.s = await EV15(pg, () => ({ asks: window.__ccAsk.map(a => a.url + ' ' + JSON.stringify(a.body)), tiles: document.querySelectorAll('#ccsec [data-ccph]').length, text: ((document.getElementById('ccsec') || {}).innerText || '').replace(/\s+/g, ' ') }));
+}, PHONE19);
+await RUN22('CompanyCam after 5 Jan, counted', { __cc20: true, __ccMiss: true, PERCH_NOW: Date.parse('2027-01-06T12:00:00-05:00') }, [CCF22], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg); await pg.waitForTimeout(400);
+  o.s = await EV15(pg, () => ({ asks: window.__ccAsk.length, tiles: document.querySelectorAll('#ccsec [data-ccph]').length, text: ((document.getElementById('ccsec') || {}).innerText || '').replace(/\s+/g, ' ') }));
+}, PHONE19);
+{ const L = k => LD[k] || {}, e = L('CompanyCam link renewed when a picture fails'), t = L('CompanyCam link renewed before it ends'), f = L('CompanyCam fallback, client not linked'), af = L('CompanyCam after 5 Jan, counted'), fs = f.s || {}, as = af.s || {};
+  ok(e.open && e.ok && e.n === 2, 'perch 22 (2): a CompanyCam tile whose link no longer loads asks Perch\'s route again (once) and takes the new links in place', { ok: e.ok, n: e.n });
+  ok(t.open && t.ok && t.n >= 2, 'perch 22 (2): the CompanyCam links are renewed before they end, by the same mechanism, in the tiles and in the open viewer (no redraw)', { ok: t.ok, n: t.n });
+  ok(f.open && (fs.asks || []).length === 2 && /^\/api\/companycam-job /.test(fs.asks[1]) && /"street_match":true/.test(fs.asks[1]) && /"client_id":"a1"/.test(fs.asks[1]) && fs.tiles === 2 && !/no Cardinal copy/.test(fs.text || ''),
+    'perch 22 (3): before 5 Jan 2027 a photo with no Cardinal copy falls back to the companycam-job route for a client with no link too (the one job at its street and town), and shows', fs);
+  ok(af.open && as.asks === 1 && as.tiles === 1 && /1 CompanyCam photo has no Cardinal copy, so it is not shown\./.test(as.text || '') && /Only the newest 2 of 3 CompanyCam photos are read here\./.test(as.text || ''),
+    'perch 22 (3): from 5 Jan 2027 a photo with no Cardinal copy is counted on screen instead of dropped silently, and a job with more photos than were read says so', as); }
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();

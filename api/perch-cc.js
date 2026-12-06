@@ -17,17 +17,8 @@
 //
 // NEVER. No key, token or service URL is printed, logged or returned; the links end in ten minutes; no location.
 import { isStaff } from './_staff.js';
-import { sameStreet } from './companycam-job.js';
-
-// the town part of an address: its 5-digit zip when it has one, else the town name (the part after the first comma)
-function zipOf(a) { const s = String(a == null ? '' : a), i = s.indexOf(','); if (i === -1) return ''; const all = s.slice(i + 1).match(/\b\d{5}(?:-\d{4})?\b/g); return all ? all[all.length - 1].slice(0, 5) : ''; }
-function townOf(a) { return String(a == null ? '' : a).split(',').slice(1, 2).join('').toLowerCase().replace(/[^a-z]/g, ''); }
-function sameTown(a, b) {
-  const za = zipOf(a), zb = zipOf(b);
-  if (za && zb) return za === zb;
-  const ta = townOf(a), tb = townOf(b);
-  return ta.length > 2 && ta === tb;
-}
+// perch 22: the street and town rules live in companycam-job.js, so this route, that one and Ask use the same two
+import { sameStreet, sameTown } from './companycam-job.js';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://yipslubcptjoarblzbpl.supabase.co').trim();
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ').trim();
@@ -36,8 +27,8 @@ const TTL = 600;
 const MAX_PHOTOS = 300;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 
-function rest(path, key, bearer) {
-  return fetch(SUPABASE_URL + '/rest/v1/' + path, { headers: { apikey: key, Authorization: 'Bearer ' + bearer } });
+function rest(path, key, bearer, extra) {
+  return fetch(SUPABASE_URL + '/rest/v1/' + path, { headers: Object.assign({ apikey: key, Authorization: 'Bearer ' + bearer }, extra || {}) });
 }
 
 function parseCk(raw) {
@@ -121,8 +112,10 @@ export default async function handler(req, res) {
     if (!isAdmin && !sameStreet(job.address, client.address)) { res.status(403).json({ error: 'That CompanyCam job is at a different address than this client' }); return; }
 
     // ---- 5) its photos, and ten-minute links to Cardinal's own copies ----
-    const ph = await rest('companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service);
+    // perch 22: with how many the job has, so Perch can say when only the newest MAX_PHOTOS were read
+    const ph = await rest('companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service, { Prefer: 'count=exact' });
     if (!ph.ok) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
+    const cr = (ph.headers && typeof ph.headers.get === 'function' ? ph.headers.get('content-range') : '') || '';
     const rows = (await ph.json()).filter(p => p && ID.test(String(p.id)));
     const paths = [];
     rows.forEach(p => { paths.push('cc/' + p.id + '-t.jpg', 'cc/' + p.id + '.jpg'); });
@@ -130,11 +123,12 @@ export default async function handler(req, res) {
     const photos = [], missing = [];
     rows.forEach(p => {
       const full = signed['cc/' + p.id + '.jpg'], thumb = signed['cc/' + p.id + '-t.jpg'];
-      const base = { id: String(p.id), at: p.captured_at || null, caption: p.description || '', by: p.creator_name || '' };
+      const cap = String(p.description || ''), base = { id: String(p.id), at: p.captured_at || null, caption: /insurance|retail/i.test(cap) ? '' : cap, by: p.creator_name || '' };   // perch 22: never the two words
       if (full) photos.push(Object.assign(base, { thumb: thumb || full, full }));
       else missing.push(base);
     });
-    res.status(200).json({ ok: true, linked: true, match, expires_in: TTL, photos, missing });
+    const total = Number(cr.split('/')[1]) || rows.length;
+    res.status(200).json({ ok: true, linked: true, match, expires_in: TTL, total, photos, missing });
   } catch (e) {
     res.status(500).json({ error: 'Could not load the CompanyCam photos' });
   }

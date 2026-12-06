@@ -41,6 +41,16 @@ export function sameStreet(a, b) {
   const x = streetKey(a), y = streetKey(b);
   return x.length > 5 && x === y;
 }
+/* Perch 22: the town part of an address, its 5-digit zip when it has one, else the town name (the part after the first
+   comma). Two addresses are in the same town when both zips match, or with no zip on one side, the town names do. */
+function zipOf(a) { const s = String(a == null ? '' : a), i = s.indexOf(','); if (i === -1) return ''; const all = s.slice(i + 1).match(/\b\d{5}(?:-\d{4})?\b/g); return all ? all[all.length - 1].slice(0, 5) : ''; }
+function townOf(a) { return String(a == null ? '' : a).split(',').slice(1, 2).join('').toLowerCase().replace(/[^a-z]/g, ''); }
+export function sameTown(a, b) {
+  const za = zipOf(a), zb = zipOf(b);
+  if (za && zb) return za === zb;
+  const ta = townOf(a), tb = townOf(b);
+  return ta.length > 2 && ta === tb;
+}
 
 function rest(path, key, bearer, extra) {
   return fetch(SUPABASE_URL + '/rest/v1/' + path, {
@@ -130,7 +140,20 @@ export default async function handler(req, res) {
 
     // ---- 5) photos: the linked job's photographs ----
     if (action === 'photos') {
-      const ccId = String(parseCk(client.checklist).cc_project_id || '').trim();
+      let ccId = String(parseCk(client.checklist).cc_project_id || '').trim();
+      // Perch 22: Perch (only it sends street_match) asks for a client with no link: the ONE job at the client's own
+      // street and town, as /api/perch-cc finds it. None, or more than one, is the same answer as no link. The CRM
+      // never sends it, so its answers are unchanged.
+      if (!ccId && body.street_match === true) {
+        const num = (clientAddr.match(/^\s*(\d+)/) || [])[1];
+        if (num) {
+          const r = await rest('companycam_projects?address=ilike.' + encodeURIComponent(num + ' *') + '&select=id,address&limit=200', service, service);
+          if (r.ok) {
+            const found = (await r.json()).filter(p => p && /^[A-Za-z0-9_-]{1,40}$/.test(String(p.id)) && sameStreet(p.address, clientAddr) && sameTown(p.address, clientAddr));
+            if (found.length === 1) ccId = String(found[0].id);
+          }
+        }
+      }
       if (!ccId) { res.status(200).json({ ok: true, linked: false, photos: [] }); return; }
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(ccId)) { res.status(400).json({ error: 'Bad CompanyCam job id on this client' }); return; }
       const jr = await rest('companycam_projects?id=eq.' + encodeURIComponent(ccId) + '&select=id,name,address', service, service);

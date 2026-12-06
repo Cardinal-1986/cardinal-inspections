@@ -4,9 +4,9 @@
    Nothing from the database, sign-in, photo storage, live updates, the map tiles, the address lookup or /api is ever
    kept: those requests are not touched at all. */
 'use strict';
-var CACHE = 'perch-shell-v1';
+var CACHE = 'perch-shell-v2';   /* perch 22: Leaflet is no longer kept */
 var SHELL = ['/perch/', '/perch/manifest.json', '/perch/icon-192.png', '/perch/icon-512.png', '/perch/apple-touch-icon.png'];
-var LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
+var LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
 var FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 var WAIT = 3500;
 var OFFLINE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perch</title>' +
@@ -25,6 +25,13 @@ self.addEventListener('activate', function(e){
     return Promise.all(keys.filter(function(k){ return /^perch-/.test(k) && k !== CACHE; }).map(function(k){ return caches.delete(k); }));
   }).then(function(){ return self.clients.claim(); }));
 });
+/* perch 22: the kept copy was shown because the network was slow; when the copy that then came is a different one,
+   the open Perch is told, and offers it */
+function newer(old, fresh){
+  return Promise.all([old.text(), fresh.text()]).then(function(t){ if(t[0] === t[1]) return;
+    return self.clients.matchAll({ type: 'window' }).then(function(cs){ cs.forEach(function(c){ try{ if(new URL(c.url).pathname.indexOf('/perch/') === 0) c.postMessage({ perch: 'newer' }); }catch(x){} }); });
+  }).catch(function(){});
+}
 /* never kept, never answered from here: the database, sign-in, storage and live updates (supabase), the map tiles, the
    address lookup and Cardinal's /api */
 function never(u){
@@ -48,10 +55,10 @@ self.addEventListener('fetch', function(e){
     var offline = function(){ return new Response(OFFLINE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }); };
     e.respondWith(new Promise(function(res){
       var sent = false, give = function(r){ if(!sent && r){ sent = true; res(r); } };
-      var t = setTimeout(function(){ caches.match('/perch/').then(give, function(){}); }, WAIT);
+      var old = null, t = setTimeout(function(){ caches.match('/perch/').then(function(hit){ if(hit && !sent) old = hit.clone(); give(hit); }, function(){}); }, WAIT);
       net.then(function(r){
         if(r && r.status >= 500) return caches.match('/perch/').then(function(hit){ clearTimeout(t); give(hit || r); }, function(){ give(r); });
-        clearTimeout(t); give(r);
+        clearTimeout(t); if(sent && old && r && r.ok) newer(old, r.clone()); give(r);
       }, function(){
         clearTimeout(t); caches.match('/perch/').then(function(hit){ give(hit || offline()); }, function(){ give(offline()); });
       });

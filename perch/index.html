@@ -37,7 +37,7 @@
 :root{
   --slate:#192D43; --bg:#EBEFF5; --page:#F5F7FA; --card:#ffffff; --line:#DCE1E7; --ink:#142334; --muted:#4D5A68;
   --done:#1F6B3A; --now:#FFD000; --wait:#C3C8CC; --blue:#0967D2; --teal:#1E8A8A; --amber-bg:#FFF0B8; --amber-ink:#5C4700;
-  /* perch 14: CompanyCam's palette: navy chrome, blue main buttons and links, red counts, the brand yellow */
+  /* perch 14: Perch's palette (Theo's pick, 5 Dec): navy chrome, blue main buttons and links, red counts, a yellow */
   --navy:#192D43; --primary:#0967D2; --primary-dk:#0552B5; --muted2:#8191A2; --red:#EF4E4E; --red-ink:#CF1124; --yellow:#FFD000; --tealtint:rgba(12,232,214,.16); --r:8px;
   --head:"Archivo","Segoe UI",system-ui,sans-serif; --body:"Figtree","Segoe UI",system-ui,sans-serif;
 }
@@ -140,7 +140,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .status .row b{font:700 16px var(--body)}
 .status .row span{color:var(--muted);font-size:13px}
 /* perch 14: six equal columns. Each dot sits above the line: a tick in a step done, a dark ring round the step now
-   (the brand yellow), grey still to come. A label wraps inside its own column, so it never meets the next one */
+   (Perch's yellow), grey still to come. A label wraps inside its own column, so it never meets the next one */
 .bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:12px -8px 2px}
 .step{min-width:0;text-align:center;position:relative;font-size:12px;line-height:1.2;color:var(--muted);padding:24px 1px 0}
 .step:before{content:"";position:absolute;top:7px;left:-50%;right:50%;height:2px;background:var(--wait)}
@@ -595,8 +595,8 @@ body.scs-on .scrim{background:var(--page)}
 .pick{overscroll-behavior:contain}
 body.scs-on{overscroll-behavior-y:none}
 html:has(body.scs-on){overscroll-behavior-y:none}
-/* ---- perch 14 (5 Dec 2026): CompanyCam's colours. Navy chrome (the computer's side panel, the phone's menu), a light
-   page, white cards, blue main buttons and links, a teal tint on the row picked, red count badges, the brand yellow for
+/* ---- perch 14 (5 Dec 2026): Perch's colours, Theo's pick. Navy chrome (the computer's side panel, the phone's menu), a
+   light page, white cards, blue main buttons and links, a teal tint on the row picked, red count badges, a yellow for
    Soon and the step now. Every text on its background is 4.5:1 or more ---- */
 .primary,.chatsend button,.pick .big.solid,.showc,.okbtns .okask,.shoot,.cardcam,.mapcard button.go,.scdir,.dbtn.solid,.dtabs #upBtn{background:var(--primary);border-color:var(--primary);color:#fff}
 #call.dbtn.solid,.act4.solid span.o{background:var(--navy);border-color:var(--navy);color:#fff}
@@ -665,8 +665,8 @@ body.has-q .marking{bottom:calc(96px + var(--qh) + env(safe-area-inset-bottom,0p
 body.has-q .toast{bottom:calc(104px + var(--qh) + env(safe-area-inset-bottom,0px))}
 body.has-q .chatfoot{bottom:calc(74px + var(--qh) + env(safe-area-inset-bottom,0px))}
 body.scs-on #qstrip{display:none}
-/* after the review: on a phone the strip is one row with no signal (the waiting row says "No signal ·" itself in the
-   brand yellow) and the no-signal line alone is short */
+/* after the review: on a phone the strip is one row with no signal (the waiting row says "No signal ·" itself in
+   Perch's yellow) and the no-signal line alone is short */
 .qn-short,.qoff{display:none}
 .qoff{color:var(--yellow)}
 @media (max-width:599px){ .qn-long,.qnet.qn-row{display:none} .qn-short,.qoff{display:inline} }
@@ -775,6 +775,7 @@ h1,h2,h3,.client b,.pcard .pcap b,.rec .l1 b,.trow b,.prow b,.scmid b,.okrow b,.
   body.has-side.has-ai .jump{grid-auto-columns:clamp(260px,calc((100% - 96px) / 7),360px)}
   body.has-side.has-ai .nstrip{grid-auto-columns:160px}
   body.has-ai #qstrip{right:var(--askw)}
+  body.has-chat #selbar{right:400px}   /* perch 22: never over the docked Team chat */
   body.has-ai #selbar{right:var(--askw)}
   body.has-side.has-askfold{padding-right:56px}
   /* the same fill when the Team chat holds the shared right-hand column (the Ask | Team chat switch is there): the middle
@@ -786,6 +787,9 @@ h1,h2,h3,.client b,.pcard .pcap b,.rec .l1 b,.trow b,.prow b,.scmid b,.okrow b,.
 }
 #ask{position:fixed;top:0;right:0;bottom:0;width:var(--askw);max-width:100vw;background:var(--card);color:var(--ink);border-left:1px solid var(--line);z-index:6;display:flex;flex-direction:column;font-size:15px;line-height:1.4}
 #ask.adrawer{z-index:18;box-shadow:-12px 0 32px rgba(20,35,52,.22)}
+@media (min-width:1100px){ body.has-askdrawer #selbar{right:var(--askw)} }   /* perch 22: the drawer leaves the bar's buttons in view */
+/* perch 22: read out by a screen reader, never seen */
+.vh{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #ask.asheet{left:0;width:auto;border-left:0;z-index:19;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 body.scs-on #ask,body.scs-on #askTab,body.scs-on #askTop{display:none!important}
 #ask .ahead{flex:none;padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
@@ -981,12 +985,14 @@ body.sel-on .ph{user-select:none;-webkit-user-select:none}
 #selbar .selacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px}
 body.sel-on .tabbar{display:none}
 body.sel-on main.wrap{padding-bottom:190px}
+body.sel-on .toast{bottom:calc(176px + env(safe-area-inset-bottom,0px))}   /* perch 22: never over the bar's buttons */
 @media (min-width:1100px) and (hover:hover) and (pointer:fine){
   #selbar{display:flex;align-items:center;gap:14px;padding:10px 32px}
   body.has-side #selbar{left:340px}
   #selbar .selrow{margin:0}
   #selbar .selacts{display:flex;flex:1;justify-content:flex-end;flex-wrap:wrap}
   body.sel-on main.wrap{padding-bottom:96px}
+  body.sel-on .toast{bottom:96px}   /* perch 22 */
 }
 .top #selBtn{margin-left:auto;align-self:center;min-height:44px;min-width:44px;padding:0 2px 0 12px;border:0;background:transparent;color:var(--primary);font:600 14px var(--body)}
 .gbar .gright{display:flex;align-items:center;gap:4px}
@@ -1049,13 +1055,19 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 21 · ask · 2026-12-06';
+var PERCH_BUILD = 'perch 22 · panel fixes · 2026-12-06';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
 /* perch 15: when the database library could not load (no signal and not kept yet) a stand-in answers "no signal" to
    every read until it loads (sbLoad), so Perch still opens on the list kept from last time */
-var sb = window.PERCH_TEST_CLIENT || (window.supabase && window.supabase.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } }) : sbOff());
+/* perch 22: the photo being sent can be cut off. The upload in progress carries QUPCTL's signal, so when Perch stops
+   waiting for it the request itself ends before the next try starts: two uploads of one file never run at once */
+var QUPCTL = null;
+function perchFetch(u, o){ var c = QUPCTL, s = String((u && u.url) || u || '');
+  if(c && /\/storage\/v1\/object\/photos\//.test(s) && !(o && o.signal)) o = Object.assign({}, o || {}, { signal: c.signal });
+  return fetch(u, o); }
+var sb = window.PERCH_TEST_CLIENT || (window.supabase && window.supabase.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' }, global: { fetch: perchFetch } }) : sbOff());
 
 var PAGE = 50;                       /* photos per load, the same as the Cardinal album (build 1509) */
 var DISP = { max: 1600, q: 0.82 };   /* the display copy, the Cardinal app's own numbers */
@@ -1387,7 +1399,7 @@ async function loadRecents(){
   var r = await binF(sb.from('project_photos').select(PCOLS)).order('created_at', { ascending: false }).limit(160);
   if(r.error) throw r.error;
   var rows = await sign((r.data || []).filter(function(x){ return S.evidence[x.project_id]; }));
-  S.recents = recGroups(rows); S.rgen = g0;   /* perch 18: grouped in one place, so new names can regroup them */
+  S.recents = recGroups(rows); S.rgen = g0; S.rat = Date.now();   /* perch 18: grouped in one place, so new names can regroup them */
 }
 function recentsPaint(){ homePhotosPaint(); if(S.view === 'recents') renderRecents(); }
 /* perch 14: Home and Recents ask for the newest photos when they have none; after a failure only Retry (or opening
@@ -1418,12 +1430,15 @@ var SCX = { scx: 1 };   /* perch 20: only Show a customer's own X and Esc pass t
 function closeOver(keepShot){ acHide(); var sc = !!document.querySelector('#pick.scs'); if(sc && keepShot !== SCX) return false;   /* perch 20: nothing else closes Show a customer */
   if(!keepShot || keepShot === SCX) S.shot = null; ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on');
   if(sc){ scUnguard(); if(SHHOLD) setTimeout(shareHeld, 0); }   /* perch 20: photos got ready while it was open are offered now */
+  var fr = SHEETFROM; SHEETFROM = null;
+  if(fr) setTimeout(function(){ var a = document.activeElement; if((!a || a === document.body) && document.body.contains(fr)) try{ fr.focus({ preventScroll: true }); }catch(e){} }, 0);   /* perch 22 */
   return true; }
 /* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
    The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
    (at a computer the Team-only chat). Only the sheet's X and Esc close it. Every other sheet still closes on a tap
    outside, as before. body.scs-on also covers the page while a reload brings the sheet back (boot) */
-function scrim(){ var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim'; s.onclick = function(e){ if(document.body.classList.contains('scs-on') || document.querySelector('#pick.scs')) return; closeOver(e); }; document.body.appendChild(s); }
+var SHEETFROM = null;   /* perch 22: what opened the sheet, for the focus when it closes */
+function scrim(){ var a = document.activeElement; if(a && a !== document.body && !(a.closest && a.closest('#pick,#drawer'))) SHEETFROM = a; var s = document.createElement('div'); s.className = 'scrim'; s.id = 'scrim'; s.onclick = function(e){ if(document.body.classList.contains('scs-on') || document.querySelector('#pick.scs')) return; closeOver(e); }; document.body.appendChild(s); }
 /* perch 13g: and the browser's Back (the Android back gesture, a swipe back) stays on Show a customer instead of
    leaving Perch for the page before it: one history entry is added when the sheet opens, Back while it is open (or
    while a reload is bringing it back) adds it again, and the X or Esc takes it off. Both that entry and the one under
@@ -1615,7 +1630,7 @@ function menuRowsHtml(){
     row(ICON.home, 'Home', 'data-go="home"', null, v === 'home') +
     row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, v === 'list' || v === 'profile' || v === 'gallery' || v === 'chat') +
     row(ICON.chat, 'Messages', 'data-go="messages"', unreadTotalText() || null, v === 'messages') +   /* perch 19 (4) */
-    (askOk() && !isDesk() ? row(ICON.ask, 'Ask', 'data-ask="menu"') : '') +   /* perch 21: a phone or an iPad (a computer has the column or the top bar's Ask) */
+    (askOk() && !isDesk() ? row(ICON.ask, 'Ask', 'data-askopen="menu"') : '') +   /* perch 21: a phone or an iPad (a computer has the column or the top bar's Ask) */
     row(ICON.img, 'Recents', 'data-go="recents"', null, v === 'recents', photosNew() ? '<span class="ndot" role="img" aria-label="New photos"></span>' : '') +
     row(ICON.map, 'Map', 'data-go="map"', null, v === 'map') +
     (pv() ? row(ICON.list, 'Checklists', 'data-soon="Checklists" aria-disabled="true"') : '') +   /* perch 19 (6) */
@@ -1636,7 +1651,7 @@ function markSeen(){ var t = newestAt(); if(t) try{ localStorage.setItem(seenKey
 function wireMenu(d){
   d.addEventListener('click', function(e){
     var sn = e.target.closest('[data-soon]'); if(sn) return toast(soonSay(sn.dataset.soon));
-    if(e.target.closest('[data-ask]')){ closeOver(); return askShow(document.getElementById('menuBtn')); }   /* perch 21 */
+    if(e.target.closest('[data-askopen]')){ closeOver(); return askShow(document.getElementById('menuBtn')); }   /* perch 21 */
     var t = e.target.closest('[data-go]'); if(!t) return; closeOver(); go(t.dataset.go, t.dataset.what); });
 }
 var DESK_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px) and (hover:hover) and (pointer:fine)') : null;   /* perch 12: a computer; an iPad keeps the phone layout */
@@ -1961,13 +1976,13 @@ function updatesHtml(n, td){
     return '<section class="card rec"><button type="button" class="l1" data-pid="' + esc(g.pid) + '"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><span class="l1t"><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, agoShort(g.at)].filter(Boolean).join(' \u00b7 ')) + '</small></span>' + ICON.chev + '</button>' +
       '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
 }
-async function ensureCovers(){
-  var need = []; coverClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
+async function ensureCovers(fresh){
+  var need = []; coverClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && (fresh || !(c in S.covers))){ if(!(c in S.covers)) S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
   if(!need.length) return;
   try{
     var res = await sb.storage.from('photos').createSignedUrls(need, 3600), by = {};
     if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, i){ if(d && d.signedUrl && !d.error) by[d.path || need[i]] = d.signedUrl; });
-    Object.keys(S.covers).forEach(function(c){ if(!S.covers[c]) S.covers[c] = by[thumbOf(c)] || by[c] || ''; });
+    Object.keys(S.covers).forEach(function(c){ var u = by[thumbOf(c)] || by[c]; if(u) S.covers[c] = u; }); S.covAt = Date.now();   /* perch 22: a renewed link replaces the old one */
     var box = document.getElementById('reelbox'); if(box && S.view === 'home') box.innerHTML = reelHtml();
     var jb = document.getElementById('jumpbox'); if(jb && S.view === 'home'){ var jo = jb.querySelector('.jump'), sl = jo ? jo.scrollLeft : 0; jb.innerHTML = jumpHtml(); jo = jb.querySelector('.jump'); if(jo) jo.scrollLeft = sl; jumpArrows(); }
     var hc = document.getElementById('hclients'); if(hc && S.view === 'home') hc.innerHTML = hClientsHtml();
@@ -1975,7 +1990,7 @@ async function ensureCovers(){
 }
 function renderHome(){
   S.view = 'home'; S.filt = 'all'; S.pid = null;
-  var name = (S.user && S.user.email ? S.user.email.split('@')[0] : ''); name = name.charAt(0).toUpperCase() + name.slice(1);
+  var name = firstName();   /* perch 22: the team name, as the menu shows it */
   var chip = function(k, label){ return '<button class="chip" data-hsort="' + k + '" aria-pressed="' + (S.hsort === k) + '">' + label + '</button>'; };
   if(isDesk()) return renderHomeDesk(name, chip);
   /* perch 19 (7): a phone opens on Today (the appointments, the crew on site, today's photos); Nearby is the Home it had
@@ -2270,7 +2285,7 @@ function renderProfile(){
   /* perch 18 (audit 3.5): a slim bar that stays at the top: Back, the name, Call, Team chat */
   app.innerHTML = '<main class="wrap"><div class="top back cbar" id="cbar"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button><h1>' + esc(titleOf(p)) + '</h1>' +
     '<span class="cbtns">' + (p.phone ? '<button class="cbtn" id="callBar" aria-label="Call ' + esc(titleOf(p)) + '">' + ICON.phone + '</button>' : '') +
-    (askOk() ? '<button class="cbtn" id="askBar" data-ask="bar" aria-label="Ask">' + ICON.ask + '</button>' : '') +   /* perch 21 */
+    (askOk() ? '<button class="cbtn" id="askBar" data-askopen="bar" aria-label="Ask">' + ICON.ask + '</button>' : '') +   /* perch 21 */
     '<button class="cbtn" data-go="chat" aria-label="Team chat">' + ICON.chat + '<span class="chatn ' + chatCls() + '">' + chatNum(true) + '</span></button></span></div>' + pmetaHtml(p) +
     (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(later ? cityLine(p) : (street(p) || place(p))) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') +
     '<div class="acts">' +
@@ -3035,8 +3050,12 @@ async function qHas(pid, col, val){
   return !!(r && r.count);
 }
 async function qUp(path, blob, type, size){
-  var r;
-  try{ r = await withTimeout(sb.storage.from('photos').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false }), 180000); }catch(e){ r = { error: e }; }
+  /* perch 22: the time allowed grows with the file (20 KB a second, three minutes at least); when it runs out the upload
+     is aborted before anything is tried again */
+  var r, ctl = typeof AbortController === 'function' ? new AbortController() : null, ms = +window.PERCH_UP_MS || Math.max(180000, Math.round((blob && blob.size || 0) / 20));
+  QUPCTL = ctl;
+  try{ r = await withTimeout(sb.storage.from('photos').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false, signal: ctl ? ctl.signal : undefined }), ms); }catch(e){ r = { error: e }; }
+  finally{ if(QUPCTL === ctl) QUPCTL = null; if(ctl) try{ ctl.abort(); }catch(e0){} }
   if(!r || !r.error) return;
   var e = r.error, txt = qErrText(e) + ' ' + String(e.statusCode || e.status || '');
   if(/409|already exists|duplicate/i.test(txt) && await qListed(path, size)) return;   /* sent before, its answer lost */
@@ -3343,7 +3362,7 @@ function sbLoad(){
   var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
   /* after the review: when it comes, the page stays where it is (a client page, a camera that is open) and the data
      comes back the way it does when the signal returns; only a sign-in page or a list that never loaded starts over */
-  s.onload = function(){ SBLOADING = false; if(window.supabase && window.supabase.createClient && sb.off){ sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } });
+  s.onload = function(){ SBLOADING = false; if(window.supabase && window.supabase.createClient && sb.off){ sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' }, global: { fetch: perchFetch } }); sbWatch();
     if(S.user && S.offline && !S.lerr.clients) qOnline(); else boot(); } };
   s.onerror = function(){ SBLOADING = false; s.remove(); };
   document.head.appendChild(s);
@@ -3787,7 +3806,7 @@ function openPick(){
 /* the client noted at the press counts only when the page has moved off it meanwhile (otherwise the page is the same) */
 function qPicked(){ var pk = QPICK; QPICK = null; return pk && pk.pid && (pk.pid !== S.pid || pk.chat) ? pk : null; }
 document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; addPhotos(f, 'camera', pk); });
-document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []).slice(0, PAGE), pk = qPicked(); e.target.value = ''; addPhotos(f, 'library', pk); });
+document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; if(f.length > PAGE) toast('Adding all ' + f.length + ' photos. They send one at a time.'); addPhotos(f, 'library', pk);   /* perch 22: none left out */ });
 ['camIn', 'libIn'].forEach(function(k){ document.getElementById(k).addEventListener('cancel', function(){ QPICK = null; }); });
 
 /* ---- wiring -------------------------------------------------------------------------------- */
@@ -3937,12 +3956,14 @@ async function mapKey(fresh){
 /* Google's point for an address: a few a second at most, kept on this device (above) */
 async function geoLook(a){
   a = njNorm(a); if(!a) return null;
+  try{ var mz = JSON.parse(localStorage.getItem('pgeo:miss:' + a) || 'null'); if(mz && nowMs() - +mz.at < 864e5) return null; }catch(e0){}   /* perch 22 */
   var key = await mapKey(); if(!key) return null;
   var t0 = Date.now(), at = Math.max(t0, GGAP); GGAP = at + 350; if(at > t0) await sleep(at - t0);
   try{
     var r = await fetch('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(a) + '&components=country:US&key=' + encodeURIComponent(key));
     if(!r.ok) return null;
     var j = await r.json(), x = j && j.status === 'OK' && j.results && j.results[0], loc = x && x.geometry && x.geometry.location;
+    if(j && j.status === 'ZERO_RESULTS') try{ localStorage.setItem('pgeo:miss:' + a, JSON.stringify({ at: nowMs() })); }catch(e1){}
     if(!loc || !geoOk(loc.lat, loc.lng)) return null;
     pgeoSet(a, loc.lat, loc.lng, x.place_id);
     return { lat: +loc.lat, lon: +loc.lng };
@@ -4620,7 +4641,7 @@ function okRowHtml(p){
   var asked = !!S.asked[p.id], d = doneIso(p), w = d ? fmtDay(d) : '';
   if(w === 'Today' || w === 'Yesterday') w = w.toLowerCase();
   return '<div class="card okrow"><b>' + esc(p.name || 'No name') + '</b><small>' + esc([place(p) || 'No address yet', w ? 'Done ' + w : ''].filter(Boolean).join(' · ')) + '</small>' +
-    '<div class="okbtns"><button class="okask" data-ask="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Asked' : 'Ask crew') + '</button>' +
+    '<div class="okbtns"><button class="okask" data-askcrew="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Asked' : 'Ask crew') + '</button>' +
     '<button class="okadd" data-addlib="' + esc(p.id) + '">' + ICON.img + 'Add from library</button></div></div>';
 }
 function okPastRows(){ return (S.past || []).filter(function(r){ return !pastAfter(r); }); }
@@ -4648,13 +4669,13 @@ async function askCrew(pid, btn){
   if(S.asked[pid]) return;
   if(btn) btn.disabled = true;
   var r; try{ r = await sb.from('job_messages').insert({ project_id: pid, body: 'Needs a finished photo' }); }catch(e){ r = { error: e }; }
-  if(r && r.error){ if(btn) btn.disabled = false; toast('Could not post to the job chat. Try again.'); return; }
-  S.asked[pid] = 1; toast('Asked in the job chat: Needs a finished photo.');
+  if(r && r.error){ if(btn) btn.disabled = false; toast('Could not post to the Team chat. Try again.'); return; }
+  S.asked[pid] = 1; toast('Asked in the Team chat: Needs a finished photo.');
   if(S.view === 'took'){ var y = window.scrollY; renderToOk(); window.scrollTo(0, y); }
 }
 /* perch 13's taps, wherever they are: the page, a sheet, or the computer's right-hand panel */
 document.addEventListener('click', function(e){
-  var t = e.target && e.target.closest ? e.target.closest('[data-past],[data-pclient],[data-cmp],[data-ask],[data-addlib],[data-ptrade],#pcolChip,#mapColChip,#showBtn,#padBtn,#okPast') : null;
+  var t = e.target && e.target.closest ? e.target.closest('[data-past],[data-pclient],[data-cmp],[data-askcrew],[data-addlib],[data-ptrade],#pcolChip,#mapColChip,#showBtn,#padBtn,#okPast') : null;
   if(!t || !S.user) return;
   if(t.dataset.past){
     /* back to the job this client was opened from: that job keeps its own Back, so the two never loop */
@@ -4677,7 +4698,7 @@ document.addEventListener('click', function(e){
       if(!pastSrc(pr.b.path) || !pastSrc(pr.a.path)) return toast('Could not load these photos. Check the connection and try again.');
       openCompare(pr.b, pr.a, t, r, t.dataset.cust === '1'); });
     return; }
-  if(t.dataset.ask) return askCrew(t.dataset.ask, t);
+  if(t.dataset.askcrew) return askCrew(t.dataset.askcrew, t);
   /* the file picker opens inside the tap (a phone refuses it later); the client opens beneath it with After on */
   if(t.dataset.addlib){ S.from = 'took'; openClient(t.dataset.addlib, false, 'after'); libOpen(); return; }
   if(t.dataset.ptrade){ S.ptrade = t.dataset.ptrade; return renderPast(); }
@@ -4774,7 +4795,7 @@ function csend(){ return lsObj(csendKey()); }
 function csendSet(pid, r){ var o = csend(); if(r) o[pid] = r; else delete o[pid]; try{ localStorage.setItem(csendKey(), JSON.stringify(o)); }catch(e){} }
 function chatBodyOf(v){ return String(v || '').trim().slice(0, 4000); }
 function chatBoxHtml(){
-  return '<div class="chathead"><b>' + ICON.chat + 'Team chat</b><small class="staffonly">Staff only</small></div><div class="chatlist" id="chatlist" aria-live="polite"></div>' +
+  return '<div class="chathead"><b>' + ICON.chat + 'Team chat</b><small class="staffonly">Staff only</small></div><div class="chatlist" id="chatlist"></div><p class="vh" id="chatsay" role="status"></p>' +
     '<div class="chatfoot" id="chatfoot"><div class="chatphoto" id="chatphoto" hidden></div><p class="cnot" id="chatnot" role="status" hidden>Not sent. Check the signal, then tap Retry.</p>' +
     '<form class="chatsend" id="chatsend"><textarea id="chatmsg" rows="1" maxlength="4000" placeholder="Message the team" aria-label="Message the team">' + esc(chatDraftOf()) + '</textarea><button type="submit" id="chatgo">Send</button></form></div>';
 }
@@ -4799,11 +4820,23 @@ function chatRepaint(){
   var sig = String(S.pid) + '|' + S.chatErr + '|' + ids + '|' + S.photos.length + '|' + (S.lerr.chat || '') + (S.chatBusy ? 'b' : '') + '|' + CHATOPEN + '|' + Object.keys(CGONE).join(',') + '|' +
     pend.map(function(q){ return qState(q) + (q.lg ? 'L' : '') + (QURL[qSpath(q)] ? 'u' : ''); }).join(',') + '|' + new Date().toDateString();
   if(sig !== S.chatSig || !l.firstChild){ var grew = S.chatIds !== ids; S.chatSig = sig; S.chatIds = ids; l.innerHTML = chatListHtml();
-    if(grew){ if(l.closest('#chat')) l.scrollTop = l.scrollHeight; else if(S.view === 'chat') window.scrollTo(0, document.documentElement.scrollHeight); } }
+    if(grew){ if(l.closest('#chat')) l.scrollTop = l.scrollHeight; else if(S.view === 'chat') window.scrollTo(0, document.documentElement.scrollHeight); chatAnnounce(); } }
   var f = document.getElementById('chatfoot'); if(f) f.hidden = !!S.chatErr;
   var c = document.getElementById('chatphoto'); if(c){ var hh = chatPhotoHtml(); if(c.innerHTML !== hh && (hh || c.firstChild)) c.innerHTML = hh; c.hidden = !hh; }
   chatGoSync(); chatFootSync();
   if(chatKnown() && chatShown()) chatSeen(S.pid);
+}
+/* perch 22: the list is not read out on every redraw; only a note from someone else that was not there before is
+   ("New message from ..."), never the thread again and never one's own */
+var CHATSAID = { pid: '', ids: null };
+function chatAnnounce(){
+  var el = document.getElementById('chatsay'), pid = S.pid, me = myEmail(); if(!el || !chatKnown()) return;
+  var ids = {}; S.chat.forEach(function(m){ ids[String(m.id)] = 1; });
+  if(CHATSAID.pid !== pid || !CHATSAID.ids){ CHATSAID = { pid: pid, ids: ids }; return; }
+  var nw = S.chat.filter(function(m){ return !CHATSAID.ids[String(m.id)] && String(m.created_by || '').toLowerCase() !== me && !CGONE[m.id]; });
+  CHATSAID.ids = ids; if(!nw.length) return;
+  var m = nw[nw.length - 1];
+  el.textContent = nw.length === 1 ? 'New message from ' + whoOf(m) + ': ' + String(m.body || '').slice(0, 160) : nw.length + ' new messages. The last from ' + whoOf(m) + '.';
 }
 /* Send says Retry while the words in the box are the ones that did not go */
 function chatGoSync(){ var b = document.getElementById('chatgo'), ta = document.getElementById('chatmsg'), nt = document.getElementById('chatnot'); if(!b || !ta) return;
@@ -5664,12 +5697,12 @@ function cantOpen(key){
 /* ---- 4. CompanyCam history, read-only, on a tap. The source is one function: Perch's own route first (Cardinal's own copies,
    ten-minute links), the old route only for photos with no copy and only before 5 Jan 2027 ---- */
 var CC_END = Date.parse('2027-01-05T00:00:00-05:00'), CC = { pid: '', st: '', rows: [], seq: 0, several: 0 };
-function ccReset(){ CC.pid = ''; CC.st = ''; CC.rows = []; CC.several = 0; CC.seq++; }
+function ccReset(){ CC.pid = ''; CC.st = ''; CC.rows = []; CC.several = 0; CC.total = 0; CC.nocopy = 0; CC.at = 0; CC.seq++; }
 function ccLinked(p){ return !!p && /^[A-Za-z0-9_-]{1,40}$/.test(String(ck(p).cc_project_id || '').trim()); }
 /* after the review: few clients are linked to their CompanyCam job, so a client with a house number is offered it too;
    the route then looks for the one CompanyCam job at the same street and town (never more than one, never elsewhere) */
 function ccOk(p){ return !!p && (ccLinked(p) || /^\s*\d+\s+\S/.test(String(p.address || p.street || ''))); }
-function ccRow(x){ return { id: 'cc:' + x.id, cc: true, _src: x.full || x.thumb || '', _thumb: x.thumb || x.full || '', at: x.at || '', caption: x.caption || '', by: x.by || '' }; }
+function ccRow(x){ var cap = String(x.caption || ''); return { id: 'cc:' + x.id, cc: true, _src: x.full || x.thumb || '', _thumb: x.thumb || x.full || '', at: x.at || '', caption: /in[s]urance|ret[a]il/i.test(cap) ? '' : cap, by: x.by || '' }; }
 async function ccPost(url, body, tok){ return withTimeout(fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) }), 20000); }
 async function ccSource(pid){
   var s = null; try{ s = await withTimeout(sb.auth.getSession(), 4000); }catch(e){}
@@ -5680,14 +5713,18 @@ async function ccSource(pid){
   var j = await r.json(); if(!j || !j.ok) throw new Error('cc');
   if(j.linked === false) return { linked: false, several: +j.several || 0, rows: [] };
   var rows = (j.photos || []).filter(function(x){ return x && (x.full || x.thumb); }).map(ccRow), miss = Array.isArray(j.missing) ? j.missing : [];
+  /* perch 22: until 5 Jan 2027 a photo with no Cardinal copy is asked of the old route, for every client: a client with
+     no link asks for the one job at its own street and town (street_match); what is still missing is counted */
   if(miss.length && nowMs() < CC_END){
-    try{ var f = await ccPost('/api/companycam-job', { action: 'photos', client_id: pid }, tok);
+    try{ var f = await ccPost('/api/companycam-job', ccLinked(cliOf(pid)) ? { action: 'photos', client_id: pid } : { action: 'photos', client_id: pid, street_match: true }, tok);
       if(f.ok){ var fj = await f.json(), by = {}; ((fj && fj.photos) || []).forEach(function(x){ if(x && x.id != null) by[String(x.id)] = x; });
         miss.forEach(function(m){ var x = by[String(m.id)]; if(x && (x.full || x.thumb)) rows.push(ccRow({ id: m.id, thumb: x.thumb, full: x.full || x.thumb, at: m.at || x.at, caption: m.caption || x.caption, by: m.by || x.by })); }); } }catch(e){}
     rows.sort(function(a, b){ return String(a.at) < String(b.at) ? 1 : -1; });
   }
-  return { linked: true, rows: rows };
+  var have = {}; rows.forEach(function(x){ have[x.id] = 1; });
+  return { linked: true, rows: rows, total: +j.total || 0, nocopy: miss.filter(function(m){ return !have['cc:' + m.id]; }).length, ttl: +j.expires_in || 600, at: Date.now() };
 }
+function ccNoCopy(){ var n = CC.nocopy || 0; return n ? '<p class="ccnote">' + n + (n === 1 ? ' CompanyCam photo has no Cardinal copy, so it is not shown.' : ' CompanyCam photos have no Cardinal copy, so they are not shown.') + '</p>' : ''; }
 function ccSecHtml(p){
   if(!ccOk(p)) return '';
   var st = CC.pid === p.id ? CC.st : '';
@@ -5697,17 +5734,48 @@ function ccSecHtml(p){
   if(st === 'busy') return '<div id="ccsec">' + head + '<div class="empty">Loading the CompanyCam photos…</div></div>';
   if(st === 'fail') return '<div id="ccsec">' + failHtml('cc', 'CompanyCam photos could not load.') + '</div>';
   if(st === 'nojob') return '<div id="ccsec">' + head + '<div class="empty">' + (CC.several ? 'More than one CompanyCam job is at this address. The office can link the right one.' : 'No CompanyCam job found for this address.') + '</div></div>';
-  if(!CC.rows.length) return '<div id="ccsec">' + head + '<div class="empty">No CompanyCam photos for this job.</div></div>';
-  return '<div id="ccsec">' + head + '<p class="ccnote">Read-only history from CompanyCam: no location and no proof stamp.</p><div class="grid">' + CC.rows.map(function(x){ return '<button type="button" class="ph" data-ccph="' + esc(x.id) + '" aria-label="' + esc('CompanyCam photo' + (x.at ? ', ' + fmtTime(x.at) : '')) + '"><img src="' + esc(x._thumb) + '" data-full="' + esc(x._src) + '" onerror="' + IMGERR + '" alt="" loading="lazy"><em>CompanyCam</em></button>'; }).join('') + '</div></div>';
+  if(!CC.rows.length) return '<div id="ccsec">' + head + (CC.nocopy ? ccNoCopy() : '<div class="empty">No CompanyCam photos for this job.</div>') + '</div>';
+  var read = CC.rows.length + (CC.nocopy || 0), more = CC.total > read ? '<p class="ccnote">Only the newest ' + read + ' of ' + CC.total + ' CompanyCam photos are read here.</p>' : '';
+  return '<div id="ccsec">' + head + '<p class="ccnote">Read-only history from CompanyCam: no location and no proof stamp.</p>' + ccNoCopy() + more + '<div class="grid">' + CC.rows.map(function(x){ return '<button type="button" class="ph" data-ccph="' + esc(x.id) + '" aria-label="' + esc('CompanyCam photo' + (x.at ? ', ' + fmtTime(x.at) : '')) + '"><img src="' + esc(x._thumb) + '" data-full="' + esc(x._src) + '" onerror="ccImgErr(this)" alt="" loading="lazy"><em>CompanyCam</em></button>'; }).join('') + '</div></div>';
 }
 function ccPaint(){ var el = document.getElementById('ccsec'), p = cliOf(S.pid); if(el && p) el.outerHTML = ccSecHtml(p); }
 async function ccLoad(pid){
-  if(!pid) return; var seq = ++CC.seq; CC.pid = pid; CC.st = 'busy'; CC.rows = []; CC.several = 0; ccPaint();
+  if(!pid) return; var seq = ++CC.seq; CC.pid = pid; CC.st = 'busy'; CC.rows = []; CC.several = 0; CC.total = 0; CC.nocopy = 0; CC.at = 0; ccPaint();
   var a = null, st = 'ok';
   try{ a = await withTimeout(ccSource(pid), 30000); if(a === null) st = 'none'; else if(!a.linked) st = 'nojob'; }catch(e){ st = 'fail'; }
   if(seq !== CC.seq || CC.pid !== pid) return;
-  CC.st = st; CC.rows = (a && a.rows) || []; CC.several = (a && a.several) || 0; ccPaint();
+  CC.st = st; CC.rows = (a && a.rows) || []; CC.several = (a && a.several) || 0; CC.total = (a && a.total) || 0; CC.nocopy = (a && a.nocopy) || 0; CC.at = (a && a.at) || 0; CC.ttl = (a && a.ttl) || 600; ccPaint();
 }
+/* perch 22: the CompanyCam links last ten minutes. One mechanism renews them: shortly before they end (linkSweep), or
+   when a picture fails to load (at most every 20 s; after that the tile falls back to its other copy). The tiles and
+   the open viewer take the new links in place, nothing is redrawn */
+function ccImgErr(im){ if(Date.now() - (CC.rn || 0) > 20000 && CC.st === 'ok'){ ccRenew(); return; } if(im.dataset.full && im.src !== im.dataset.full) im.src = im.dataset.full; }
+function ccDue(){ return CC.st === 'ok' && CC.at > 0 && Date.now() - CC.at > (+window.PERCH_CC_RENEW_MS || Math.max(60, (CC.ttl || 600) - 90) * 1000); }
+function ccRenew(){
+  if(CC.rp || CC.st !== 'ok' || !CC.pid) return CC.rp; var pid = CC.pid, seq = CC.seq; CC.rn = Date.now();
+  var p = CC.rp = withTimeout(ccSource(pid), 30000).then(function(a){
+    if(seq !== CC.seq || CC.pid !== pid || !a || !a.linked) return;
+    var by = {}; a.rows.forEach(function(x){ by[x.id] = x; });
+    CC.rows.forEach(function(x){ var n = by[x.id]; if(n){ x._src = n._src; x._thumb = n._thumb; } }); CC.at = a.at; CC.ttl = a.ttl;
+    [].forEach.call(document.querySelectorAll('#ccsec [data-ccph]'), function(b){ var n = by[b.getAttribute('data-ccph')], im = b.querySelector('img'); if(n && im){ im.setAttribute('data-full', n._src); if(im.getAttribute('src') !== n._thumb) im.src = n._thumb; } });
+    if(VSET && VSET.kind === 'cc' && VSET.rows.length && !VSET.rows[0]._lab){
+      VSET.rows.forEach(function(x){ var n = by[x.id]; if(n){ x._src = n._src; x._thumb = n._thumb; } });
+      var v = document.getElementById('viewer'), n2 = v && by[v.dataset.ph], vi = v && v.querySelector('.pic img');
+      if(n2 && vi){ vi.setAttribute('data-full', n2._thumb); if(vi.getAttribute('src') !== n2._src) vi.src = n2._src; } }
+  }, function(){}).then(function(){ if(CC.rp === p) CC.rp = null; });
+  return p;
+}
+/* perch 22: Recents, Today and the cover photos are signed for an hour: they are signed again after 50 minutes (the old
+   pictures stay until the new links are there). One sweep every 30 s, and when the page comes back into view */
+function linkMs(){ return +window.PERCH_LINK_MS || 50 * 60000; }
+function linkSweep(){
+  if(!S.user) return; var now = Date.now();
+  if(ccDue()) ccRenew();
+  if(S.rat && now - S.rat > linkMs() && S.recents != null && !RECP){ S.rat = now; var rp = RECP = track('recents', loadRecents(), recentsPaint).then(function(){ if(RECP === rp) RECP = null; }); }
+  if(S.covAt && now - S.covAt > linkMs()){ S.covAt = now; ensureCovers(true); }
+}
+setInterval(linkSweep, +window.PERCH_SWEEP_MS || 30000);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) linkSweep(); });
 function vOpenCC(t){ VSET = { kind: 'cc', rows: CC.rows.slice(), label: 'CompanyCam', from: t }; renderViewer(t.getAttribute('data-ccph')); }
 function vCC(id, focusId){
   var l = VSET.rows, ph = l.filter(function(x){ return String(x.id) === String(id); })[0]; if(!ph) return;
@@ -5715,7 +5783,7 @@ function vCC(id, focusId){
   var lab = ph._lab || 'CompanyCam', at = ph._when || (ph.at ? fmtTime(ph.at) : '');   /* perch 21: also a photo from an Ask answer */
   var el = document.createElement('section'); el.className = 'sheet ' + (desk ? 'dview' : 'vpast'); el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', lab + ' photo'); el.dataset.ph = ph.id;
   var head = '<span class="vcount" id="vCount"><b>' + (i + 1) + ' of ' + l.length + '</b><span class="vword"> · ' + esc(lab) + '</span></span>';
-  var img = '<img src="' + esc(ph._src) + '"' + (ph._thumb && ph._thumb !== ph._src ? ' data-full="' + esc(ph._thumb) + '" onerror="' + IMGERR + '"' : '') + ' alt="' + esc(lab) + ' photo">';
+  var img = '<img src="' + esc(ph._src) + '"' + (ph._lab ? (ph._thumb && ph._thumb !== ph._src ? ' data-full="' + esc(ph._thumb) + '" onerror="' + IMGERR + '"' : '') : ' data-full="' + esc(ph._thumb || ph._src) + '" onerror="ccImgErr(this)"') + ' alt="' + esc(lab) + ' photo">';   /* perch 22: a CompanyCam link that ended is renewed */
   if(desk) el.innerHTML = '<div class="vmain"><div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.x + '</button>' + head + '<span class="vkeys">Arrow keys move · Click to zoom · Esc closes</span></div>' +
       '<div class="pic">' + img + '<button class="vnav prev" id="vPrev" aria-label="Previous photo"' + (i > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>' +
       '<button class="vnav next" id="vNext" aria-label="Next photo"' + (i < l.length - 1 ? '' : ' disabled') + '>' + ICON.chev + '</button></div></div>' +
@@ -5814,7 +5882,7 @@ document.addEventListener('keydown', function(e){
     if(e.key === 'Enter' && AC.idx >= 0){ e.preventDefault(); acPick(AC.idx); return; }
     if(e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); acHide(); return; }
   }
-  if(e.key === 'Escape' && SEL.on && !topLayer()){ e.preventDefault(); selEnd(); }
+  if(e.key === 'Escape' && SEL.on && !topLayer() && !(ASK.shown && /^(drawer|sheet)$/.test(askMode() || ''))){ e.preventDefault(); e.stopImmediatePropagation(); selEnd(); }   /* perch 22: one layer per Esc */
 }, true);
 /* "New job here": the nearest addresses to pick from; a pick fills the field, and the phone's fix stays the pin */
 function njPicksPaint(l){
@@ -5847,7 +5915,15 @@ document.addEventListener('click', function(e){
     [].forEach.call(document.querySelectorAll('[data-mtype]'), function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-mtype') === S.mapType)); });
     if(PMAP) try{ PMAP.setMapTypeId(S.mapType === 'sat' ? 'hybrid' : 'roadmap'); }catch(_t){} }
 });
+/* perch 22: the sign-in ended while Perch was open (signed out on another device, or it could not be renewed): the
+   sign-in screen says so, instead of empty lists and photos that "Tell the office". Perch's own Sign out is not this */
+function sbWatch(){
+  try{ if(!sb || sb.__watch || !sb.auth || typeof sb.auth.onAuthStateChange !== 'function') return; sb.__watch = 1;
+    sb.auth.onAuthStateChange(function(ev){ if(ev !== 'SIGNED_OUT') return; setTimeout(function(){ if(QOUT || !S.user) return;
+      S.user = null; QEPOCH++; askForget(); forgetLast(); renderSignIn('Your sign-in ended. Please sign in again.'); qPaint(); }, 0); }); }catch(e){}
+}
 async function boot(){
+  sbWatch();
   if(sb.off && navigator.onLine !== false) sbLoad();   /* perch 15: the database library did not load at start */
   /* perch 13g: the page was reloaded while Show a customer was open (pull-to-refresh, or the phone reloading the tab):
      the page is covered before anything renders (a tap on the cover does nothing, Back stays), then the sheet opens
@@ -5945,6 +6021,7 @@ function askPaint(){
   if(chatDock()) ASK.shown = false;   /* the drawer and the sheet are below 1600px only: crossing back does not reopen one */
   var ok = askOk(), mode = askMode(), b = document.body;
   b.classList.toggle('has-ai', mode === 'col');
+  b.classList.toggle('has-askdrawer', mode === 'drawer');   /* perch 22 */
   b.classList.toggle('has-askcol', ok && chatSpot() && !askTakes());   /* the Team chat holds the shared column */
   var wantTab = ok && chatDock() && !askOpenPref() && !chatSpot(), tab = document.getElementById('askTab');
   b.classList.toggle('has-askfold', wantTab);
@@ -5975,7 +6052,7 @@ function askShow(from){ ASK.shown = true; ASK.from = from || null; askPaint(); v
 function askClose(){ if(!ASK.shown) return false; ASK.shown = false; askPaint(); var f = ASK.from && document.body.contains(ASK.from) ? ASK.from : document.getElementById('askTop') || document.getElementById('menuBtn'); if(f) try{ f.focus(); }catch(e){} return true; }
 function askSwitchHtml(cur){ return '<div class="aswitch" role="group" aria-label="Right-hand column"><button type="button" data-askside="ask" aria-pressed="' + (cur === 'ask') + '">' + ICON.ask + 'Ask</button><button type="button" data-askside="chat" aria-pressed="' + (cur === 'chat') + '">' + ICON.chat + 'Team chat</button></div>'; }
 function askShell(){
-  return '<div class="ahead" id="askHead"></div><div class="achipw" id="askChip" hidden></div><div class="aconv" id="askConv"></div>' +
+  return '<p class="vh" id="askSay" role="status"></p><div class="ahead" id="askHead"></div><div class="achipw" id="askChip" hidden></div><div class="aconv" id="askConv"></div>' +
     '<button type="button" class="ajump" id="askJump" hidden aria-label="Jump to the newest answer">' + ICON.down + '</button>' +
     '<form class="aform" id="askForm"><textarea id="askq" rows="1" placeholder="Ask about photos or this job" aria-label="Ask about photos or this job" maxlength="2000"></textarea><button type="submit" class="asend" id="askSend">Send</button></form>';
 }
@@ -6050,8 +6127,9 @@ function askFail(t, msg, retry, ctl){
   if(!ASK.turns || ASK.turns.indexOf(t) < 0) return;   /* New chat or Sign out dropped this question: nothing comes back */
   t.err = msg; t.retry = !!retry;
   var box = document.getElementById('askq'); if(box && !box.value.trim()){ box.value = t.q; askGrow(box); }   /* the question typed is kept */
-  askSave(); askDraw(true);
+  askSave(); askDraw(true); askSayIt(msg);
 }
+function askSayIt(t){ var s = document.getElementById('askSay'); if(!s) return; s.textContent = ''; setTimeout(function(){ s.textContent = t; }, 60); }   /* perch 22 */
 async function askSend(q, again){
   q = String(q == null ? '' : q).trim(); if(!q || ASK.busy) return;
   askLoad();
@@ -6073,7 +6151,7 @@ async function askSend(q, again){
     if(ASK.busy === ctl) ASK.busy = null;
     if(!ASK.turns || ASK.turns.indexOf(t) < 0) return;   /* dropped by New chat or Sign out */
     t.a = { reply: String((j && j.reply) || ''), photos: askPhotos(j && j.photos).slice(0, 600), more: (j && j.more) || null, order: j && j.order === 'newest' ? 'newest' : 'oldest' };
-    askSave(); askDraw(true);
+    askSave(); askDraw(true); askSayIt('Answer ready.');
   }catch(e){
     if(ASK.busy !== ctl && !ctl.why) return;
     var why = ctl.why || (navigator.onLine === false ? 'off' : 'fail');
@@ -6129,7 +6207,7 @@ async function askSignAll(){
         ((j && j.photos) || []).forEach(function(x){ if(x && x.id != null) m[String(x.id)] = x; });
         jobs[jid].forEach(function(p){ var x = m[String(p.id)]; if(x && (x.thumb || x.full)) put(p, x.thumb, x.full); }); }catch(e){} }
   }
-  need.forEach(function(p){ var u = ASK.urls[askRef(p)]; if(u) delete u.busy; });
+  need.forEach(function(p){ var r = askRef(p), u = ASK.urls[r]; if(u){ delete u.busy; if(!u.t && !u.f) delete ASK.urls[r]; } });   /* perch 22: one that failed is asked for again */
   [].forEach.call(document.querySelectorAll('#ask img[data-askimg]'), function(im){ var u = ASK.urls[im.getAttribute('data-askimg')]; if(u && u.t && im.getAttribute('src') !== u.t) im.src = u.t; });
 }
 /* a tile or a line: the photo in Perch's viewer, read-only, with the others of that answer */
@@ -6168,7 +6246,7 @@ document.addEventListener('click', function(e){
   var s = e.target.closest('[data-askside]');
   if(s){ var w = s.getAttribute('data-askside'); askSideSet(w); if(w === 'ask') askOpenSet(true); askRelayout();
     var f = document.getElementById(w === 'ask' ? 'askq' : 'chatmsg'); if(f) f.focus(); return; }
-  var t = e.target.closest('[data-ask]'); if(!t || t.closest('#drawer')) return;
+  var t = e.target.closest('[data-askopen]'); if(!t || t.closest('#drawer')) return;
   askShow(t);
 });
 function askChatSwitch(d){ var h = askOk() ? askSwitchHtml('chat') : '', s = d.querySelector(':scope > .aswrap');
@@ -6177,7 +6255,9 @@ function askChatSwitch(d){ var h = askOk() ? askSwitchHtml('chat') : '', s = d.q
   if(s.dataset.h !== h){ s.dataset.h = h; s.innerHTML = h; } }
 window.Perch = { boot: boot, state: S, stepOf: stepOf, build: PERCH_BUILD, queue: { db: QDB, items: function(){ return Object.keys(QM).map(function(k){ return Object.assign({}, QM[k]); }); } } };
 /* perch 15: Perch's own service worker (scope /perch/ only), so it opens with no signal */
-if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.pathname.indexOf('/perch/') === 0){ try{ navigator.serviceWorker.register('/perch/sw.js', { scope: '/perch/' }).catch(function(){}); }catch(e){} }
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.pathname.indexOf('/perch/') === 0){ try{ navigator.serviceWorker.register('/perch/sw.js', { scope: '/perch/' }).catch(function(){});
+  /* perch 22: the network was slow, the kept copy opened, and a different one has come since */
+  navigator.serviceWorker.addEventListener('message', function(e){ if(e.data && e.data.perch === 'newer') toast('A newer Perch is ready. Close Perch and open it again to use it.'); }); }catch(e){} }
 boot();
 </script>
 </body>
