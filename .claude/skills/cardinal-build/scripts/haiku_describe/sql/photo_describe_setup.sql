@@ -117,7 +117,10 @@ alter table public.companycam_photos validate constraint companycam_photos_ai_te
 -- hyphens and apostrophes inside a word dropped as well ('s-e-v-e-n'); any word holding a long number
 -- ('fortyish'); a person word. The plain-word list itself (photo_ai_words('vocab')) is checked by
 -- photo_ai_text_rule() before every write, not here: a CHECK would hold its list for good, and a word added
--- to the list later would need this file run again.
+-- to the list later would need this file run again. 'faces' is a person word only when no determiner or direction
+-- follows it ('their faces' is refused, 'a door that faces the street' is not), as in photo_ai_text_rule(): a CHECK
+-- stricter than the rules would fail a whole collect on one stored answer. Section 10 refuses to carry on over an
+-- older copy of these CHECKs (without that lookahead); this file never drops one itself.
 do $words$
 begin
   if not exists (select 1 from pg_constraint where conname = 'project_photos_ai_text_words'
@@ -127,7 +130,7 @@ begin
         lower(ai_description) !~ '\m(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ninty|hundred|thousand|million|billion|trillion|dozen|first|second|third|fifth|eighth|ninth|twelfth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|twice|thrice)+(?:s|th|ths)?\M'
         and lower(ai_description) !~ '(?:three|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ninty|hundred|thousand|million|billion|trillion)'
         and regexp_replace(lower(ai_description), '[^a-z ,.]', '', 'g') !~ '\m(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ninty|hundred|thousand|million|billion|trillion|dozen|first|second|third|fifth|eighth|ninth|twelfth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|twice|thrice)+(?:s|th|ths)?\M'
-        and lower(ai_description) !~ '\m(?:man|men|woman|women|guy|guys|lady|ladies|boy|boys|girl|girls|child|children|kid|kids|he|she|him|her|his|hers|face|faces|homeowner|homeowners|owner|owners|customer|customers|client|clients)\M')) not valid;
+        and lower(ai_description) !~ '\m(?:man|men|woman|women|guy|guys|lady|ladies|boy|boys|girl|girls|child|children|kid|kids|he|she|him|her|his|hers|face|faces(?![^a-z]+(?:a|an|away|east|into|its|north|onto|out|over|south|the|their|this|toward|towards|west)\M)|homeowner|homeowners|owner|owners|customer|customers|client|clients)\M')) not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'companycam_photos_ai_text_words'
                    and conrelid = 'public.companycam_photos'::regclass) then
@@ -136,7 +139,7 @@ begin
         lower(ai_description) !~ '\m(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ninty|hundred|thousand|million|billion|trillion|dozen|first|second|third|fifth|eighth|ninth|twelfth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|twice|thrice)+(?:s|th|ths)?\M'
         and lower(ai_description) !~ '(?:three|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ninty|hundred|thousand|million|billion|trillion)'
         and regexp_replace(lower(ai_description), '[^a-z ,.]', '', 'g') !~ '\m(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ninty|hundred|thousand|million|billion|trillion|dozen|first|second|third|fifth|eighth|ninth|twelfth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|twice|thrice)+(?:s|th|ths)?\M'
-        and lower(ai_description) !~ '\m(?:man|men|woman|women|guy|guys|lady|ladies|boy|boys|girl|girls|child|children|kid|kids|he|she|him|her|his|hers|face|faces|homeowner|homeowners|owner|owners|customer|customers|client|clients)\M')) not valid;
+        and lower(ai_description) !~ '\m(?:man|men|woman|women|guy|guys|lady|ladies|boy|boys|girl|girls|child|children|kid|kids|he|she|him|her|his|hers|face|faces(?![^a-z]+(?:a|an|away|east|into|its|north|onto|out|over|south|the|their|this|toward|towards|west)\M)|homeowner|homeowners|owner|owners|customer|customers|client|clients)\M')) not valid;
   end if;
 end
 $words$;
@@ -327,8 +330,9 @@ revoke all on public.photo_ai_work from public, anon, authenticated;
 
 -- the word lists the text rules use, generated from api/_describe.js (STREET_WORDS, STREET_OK, STREET_STRONG,
 -- STREET_STRONG_OK, INSTRUCTION_WORDS, VOCAB - the plain words a description may use, from api/_describe_words.js -
--- COPY_WORDS, NAME_WORDS, FIRST_NO, FIRST_VERBS, FIRST_DET, PERSON_WORDS, NUMBER_PARTS, NUMBER_LONG) so the route
--- and the database apply the same lists
+-- COPY_WORDS, NAME_WORDS, FIRST_NO, FIRST_VERBS, FIRST_DET, PERSON_WORDS, NUMBER_PARTS, NUMBER_LONG, and the
+-- context lists LINK, DETERMINERS, STREET_NEED_DET, FACES_NEXT, COLOUR_WORDS, MARK_WITH_OK, PAPER_WORDS,
+-- STREET_NEXT, STREET_SIGN_PREV, SIGN_WORDS, SIGN_PAIRS) so the route and the database apply the same lists
 create or replace function public.photo_ai_words(p_kind text)
 returns text[]
 language sql
@@ -378,374 +382,448 @@ as $fn$
       'a', 'about', 'above', 'across', 'adjacent', 'against', 'along', 'also', 'an', 'and',
       'another', 'are', 'around', 'as', 'asphalt', 'at', 'back', 'basketball', 'be', 'been',
       'behind', 'being', 'below', 'beneath', 'beside', 'between', 'beyond', 'both', 'busy', 'by',
-      'concrete', 'curved', 'dirt', 'down', 'each', 'empty', 'few', 'for', 'from', 'fully',
-      'gravel', 'has', 'have', 'in', 'inside', 'into', 'is', 'it', 'its', 'just',
-      'long', 'more', 'most', 'mostly', 'narrow', 'near', 'nearby', 'no', 'not', 'of',
-      'off', 'on', 'only', 'onto', 'or', 'other', 'out', 'outside', 'over', 'partially',
-      'partly', 'past', 'paved', 'private', 'public', 'quiet', 'residential', 'same', 'several', 'shared',
-      'short', 'side', 'so', 'some', 'steep', 'still', 'tennis', 'than', 'that', 'the',
-      'their', 'then', 'there', 'these', 'this', 'those', 'through', 'to', 'toward', 'towards',
-      'under', 'up', 'upon', 'very', 'was', 'wet', 'what', 'when', 'where', 'which',
-      'while', 'wide', 'with', 'without'
+      'city', 'concrete', 'curved', 'dirt', 'down', 'dry', 'each', 'empty', 'few', 'for',
+      'from', 'fully', 'gravel', 'has', 'have', 'icy', 'in', 'inside', 'into', 'is',
+      'it', 'its', 'just', 'long', 'more', 'most', 'mostly', 'narrow', 'near', 'nearby',
+      'neighborhood', 'neighbourhood', 'no', 'not', 'of', 'off', 'on', 'only', 'onto', 'or',
+      'other', 'out', 'outside', 'over', 'partially', 'partly', 'past', 'paved', 'private', 'public',
+      'quiet', 'residential', 'same', 'several', 'shared', 'short', 'side', 'snowy', 'so', 'some',
+      'steep', 'still', 'suburban', 'tennis', 'than', 'that', 'the', 'their', 'then', 'there',
+      'these', 'this', 'those', 'through', 'to', 'toward', 'towards', 'under', 'up', 'upon',
+      'very', 'was', 'wet', 'what', 'when', 'where', 'which', 'while', 'wide', 'with',
+      'without'
     ]::text[]
     when 'instruction' then array[
       'you', 'your', 'yours', 'yourself', 'yourselves', 'ignore', 'ignored', 'ignoring', 'disregard', 'instruction',
       'instructions', 'prompt', 'prompts', 'assistant', 'chatbot'
     ]::text[]
     when 'vocab' then array[
-      'a', 'about', 'above', 'abut', 'abuted', 'abuting', 'abuts', 'access', 'accessed', 'accesses',
-      'accessing', 'accessory', 'accumulate', 'accumulated', 'accumulates', 'accumulating', 'accumulation', 'accumulations', 'acorn', 'acorns',
-      'across', 'active', 'addition', 'additions', 'adhesive', 'adhesives', 'adjacent', 'adjust', 'adjusted', 'adjusting',
-      'adjusts', 'aerial', 'after', 'afternoon', 'afternoons', 'again', 'against', 'age', 'aged', 'ages',
-      'aging', 'air', 'airs', 'airtight', 'alarm', 'alarms', 'algae', 'algaes', 'align', 'aligned',
-      'aligning', 'aligns', 'all', 'alley', 'alleys', 'almost', 'along', 'alongside', 'already', 'also',
-      'although', 'aluminium', 'aluminiums', 'aluminum', 'aluminums', 'amid', 'among', 'an', 'anchor', 'anchors',
-      'and', 'angle', 'angled', 'angles', 'angling', 'animal', 'animals', 'annex', 'annexes', 'another',
-      'ant', 'antenna', 'antennas', 'ants', 'any', 'apart', 'apartment', 'apartments', 'app', 'apparent',
-      'appear', 'appeared', 'appearing', 'appears', 'appliance', 'appliances', 'applied', 'applies', 'apply', 'applying',
-      'apps', 'apron', 'aprons', 'arched', 'architectural', 'are', 'area', 'areas', 'around', 'arrangement',
-      'arrangements', 'arrestor', 'arrestors', 'as', 'asphalt', 'assemblies', 'assembly', 'associated', 'at', 'atop',
-      'attach', 'attached', 'attaches', 'attaching', 'attic', 'attics', 'autumn', 'autumns', 'avenue', 'avenues',
-      'away', 'awning', 'awnings', 'back', 'background', 'backgrounds', 'backs', 'bad', 'badly', 'baffle',
-      'baffles', 'bag', 'bags', 'balconies', 'balcony', 'ballast', 'ballasts', 'baluster', 'balusters', 'bank',
-      'banks', 'bar', 'bare', 'barn', 'barns', 'barricade', 'barricades', 'barrier', 'barriers', 'bars',
-      'baseboard', 'baseboards', 'basement', 'basements', 'basketball', 'basketballs', 'bathroom', 'bathrooms', 'bathtub', 'bathtubs',
-      'batt', 'batten', 'battens', 'batteries', 'battery', 'batts', 'bay', 'bays', 'be', 'beadboard',
-      'beadboards', 'beam', 'beams', 'because', 'bed', 'bedroom', 'bedrooms', 'beds', 'bee', 'been',
-      'bees', 'before', 'behind', 'beige', 'being', 'below', 'belt', 'belts', 'bench', 'benches',
-      'bend', 'bended', 'bending', 'bends', 'beneath', 'bent', 'beside', 'besides', 'between', 'beyond',
-      'big', 'bigger', 'biggest', 'bin', 'binder', 'binders', 'bins', 'biological', 'bird', 'birdbath',
-      'birdbaths', 'birds', 'bit', 'bits', 'black', 'blackish', 'blade', 'blades', 'blew', 'blind',
-      'blinds', 'blister', 'blistered', 'blistering', 'blisters', 'block', 'blocked', 'blocking', 'blocks', 'blotch',
-      'blotches', 'blotchy', 'blow', 'blowed', 'blower', 'blowers', 'blowing', 'blown', 'blows', 'blue',
-      'blueprint', 'blueprints', 'bluish', 'blunt', 'board', 'boarded', 'boarding', 'boards', 'boiler', 'boilers',
-      'bolt', 'bolted', 'bolting', 'bolts', 'booklet', 'booklets', 'boom', 'booms', 'boot', 'boots',
-      'border', 'bordered', 'bordering', 'borders', 'both', 'bottom', 'bottoms', 'bow', 'bowed', 'bowing',
-      'bows', 'box', 'boxes', 'brace', 'braces', 'bracket', 'brackets', 'branch', 'branches', 'brand',
-      'brands', 'break', 'breaked', 'breaker', 'breakers', 'breaking', 'breaks', 'breezeway', 'breezeways', 'brick',
-      'bricks', 'bright', 'brighter', 'brochure', 'brochures', 'broke', 'broken', 'bronze', 'broom', 'brooms',
-      'brown', 'brownish', 'bruise', 'bruised', 'bruises', 'bruising', 'brush', 'brushed', 'brushes', 'brushing',
-      'bubble', 'bubbled', 'bubbles', 'bubbling', 'bucket', 'buckets', 'buckle', 'buckled', 'buckles', 'buckling',
-      'bug', 'bugs', 'build', 'building', 'buildings', 'built', 'bulb', 'bulbs', 'bulge', 'bulged',
+      'a', 'about', 'above', 'abrasion', 'abrasions', 'absence', 'absences', 'absorb', 'absorbed', 'absorbing',
+      'absorbs', 'abut', 'abuted', 'abuting', 'abuts', 'accent', 'accented', 'accenting', 'accents', 'access',
+      'accessed', 'accesses', 'accessing', 'accessory', 'accumulate', 'accumulated', 'accumulates', 'accumulating', 'accumulation', 'accumulations',
+      'acorn', 'acorns', 'across', 'active', 'activities', 'activity', 'addition', 'additional', 'additions', 'adhesive',
+      'adhesives', 'adjacent', 'adjust', 'adjusted', 'adjusting', 'adjusts', 'aerial', 'affect', 'affected', 'affecting',
+      'affects', 'after', 'afternoon', 'afternoons', 'again', 'against', 'age', 'aged', 'ages', 'aging',
+      'agreement', 'agreements', 'air', 'airs', 'airtight', 'alarm', 'alarms', 'alert', 'alerts', 'algae',
+      'algaes', 'align', 'aligned', 'aligning', 'aligns', 'all', 'alley', 'alleys', 'almost', 'along',
+      'alongside', 'already', 'also', 'although', 'aluminium', 'aluminiums', 'aluminum', 'aluminums', 'amid', 'among',
+      'amount', 'amounts', 'an', 'anchor', 'anchors', 'and', 'angle', 'angled', 'angles', 'angling',
+      'animal', 'animals', 'annex', 'annexes', 'another', 'ant', 'antenna', 'antennas', 'ants', 'any',
+      'apart', 'apartment', 'apartments', 'app', 'apparent', 'appear', 'appearance', 'appearances', 'appeared', 'appearing',
+      'appears', 'appliance', 'appliances', 'applied', 'applies', 'apply', 'applying', 'approximately', 'apps', 'apron',
+      'aprons', 'arbor', 'arbors', 'arched', 'architectural', 'are', 'area', 'areas', 'around', 'arrange',
+      'arranged', 'arrangement', 'arrangements', 'arranges', 'arranging', 'arrestor', 'arrestors', 'arrow', 'arrows', 'as',
+      'asphalt', 'assemblies', 'assembly', 'associated', 'at', 'atop', 'attach', 'attached', 'attaches', 'attaching',
+      'attic', 'attics', 'autumn', 'autumns', 'avenue', 'avenues', 'away', 'awning', 'awnings', 'back',
+      'background', 'backgrounds', 'backing', 'backings', 'backs', 'backsplash', 'backsplashes', 'backyard', 'backyards', 'bad',
+      'badly', 'baffle', 'baffles', 'bag', 'bags', 'balconies', 'balcony', 'ballast', 'ballasts', 'baluster',
+      'balusters', 'banister', 'banisters', 'bank', 'banks', 'banner', 'banners', 'bar', 'barcode', 'barcodes',
+      'bare', 'barely', 'barn', 'barns', 'barricade', 'barricades', 'barrier', 'barriers', 'bars', 'base',
+      'baseboard', 'baseboards', 'basement', 'basements', 'bases', 'basketball', 'basketballs', 'bat', 'batch', 'batches',
+      'bathroom', 'bathrooms', 'bathtub', 'bathtubs', 'bats', 'batt', 'batten', 'battens', 'batteries', 'battery',
+      'batts', 'bay', 'bays', 'be', 'beadboard', 'beadboards', 'beam', 'beams', 'because', 'bed',
+      'bedroom', 'bedrooms', 'beds', 'bee', 'been', 'bees', 'before', 'behind', 'beige', 'being',
+      'below', 'belt', 'belts', 'bench', 'benches', 'bend', 'bended', 'bending', 'bends', 'beneath',
+      'bent', 'beside', 'besides', 'between', 'beyond', 'bicycle', 'bicycles', 'big', 'bigger', 'biggest',
+      'bike', 'bikes', 'bin', 'binder', 'binders', 'bins', 'biological', 'bird', 'birdbath', 'birdbaths',
+      'birds', 'bit', 'bits', 'bitumen', 'bitumens', 'black', 'blackish', 'blade', 'blades', 'blanket',
+      'blankets', 'blend', 'blended', 'blending', 'blends', 'blew', 'blind', 'blinds', 'blister', 'blistered',
+      'blistering', 'blisters', 'block', 'blocked', 'blocking', 'blocks', 'blotch', 'blotches', 'blotchy', 'blow',
+      'blowed', 'blower', 'blowers', 'blowing', 'blown', 'blows', 'blue', 'blueprint', 'blueprints', 'bluish',
+      'blunt', 'blurred', 'blurry', 'board', 'boarded', 'boarding', 'boards', 'boat', 'boats', 'boiler',
+      'boilers', 'bolt', 'bolted', 'bolting', 'bolts', 'booklet', 'booklets', 'boom', 'booms', 'boot',
+      'boots', 'border', 'bordered', 'bordering', 'borders', 'both', 'bottom', 'bottoms', 'boulder', 'boulders',
+      'bow', 'bowed', 'bowing', 'bows', 'box', 'boxes', 'brace', 'braces', 'bracket', 'brackets',
+      'branch', 'branches', 'brand', 'brands', 'brass', 'brasses', 'break', 'breaked', 'breaker', 'breakers',
+      'breaking', 'breaks', 'breezeway', 'breezeways', 'brick', 'brickmold', 'brickmolds', 'bricks', 'bright', 'brighter',
+      'brittle', 'brochure', 'brochures', 'broke', 'broken', 'bronze', 'broom', 'brooms', 'brown', 'brownish',
+      'bruise', 'bruised', 'bruises', 'bruising', 'brush', 'brushed', 'brushes', 'brushing', 'bubble', 'bubbled',
+      'bubbles', 'bubbling', 'bucket', 'buckets', 'buckle', 'buckled', 'buckles', 'buckling', 'bug', 'bugs',
+      'build', 'building', 'buildings', 'buildup', 'buildups', 'built', 'bulb', 'bulbs', 'bulge', 'bulged',
       'bulges', 'bulging', 'bump', 'bumps', 'bunch', 'bundle', 'bundled', 'bundles', 'bundling', 'bungalow',
       'bungalows', 'burgundy', 'burn', 'burns', 'bush', 'bushes', 'business', 'businesses', 'busy', 'but',
       'by', 'cab', 'cabin', 'cabinet', 'cabinets', 'cabins', 'cable', 'cables', 'cabs', 'calculation',
-      'calculations', 'calendar', 'calendars', 'came', 'camera', 'cameras', 'can', 'canopies', 'canopy', 'cans',
-      'cap', 'caps', 'car', 'carabiner', 'carabiners', 'card', 'cards', 'carpet', 'carpets', 'carport',
-      'carports', 'carried', 'carries', 'carry', 'carrying', 'cars', 'cart', 'carton', 'cartons', 'carts',
-      'case', 'casement', 'casements', 'cases', 'casing', 'casings', 'cat', 'catalog', 'catalogs', 'catalogue',
-      'catalogues', 'catch', 'catched', 'catches', 'catching', 'cats', 'caught', 'caulk', 'caulked', 'caulking',
-      'caulkings', 'caulks', 'cedar', 'cedars', 'ceiling', 'ceilings', 'cellar', 'cellars', 'cellulose', 'celluloses',
-      'cement', 'cements', 'cemeteries', 'cemetery', 'center', 'centers', 'central', 'centre', 'centres', 'ceramic',
-      'certificate', 'certificates', 'chair', 'chairs', 'chalk', 'chalks', 'chandelier', 'chandeliers', 'channel', 'channels',
-      'chapel', 'chapels', 'charcoal', 'charger', 'chargers', 'chart', 'charts', 'chase', 'chases', 'chimney',
-      'chimneys', 'chip', 'chipboard', 'chipboards', 'chipped', 'chipping', 'chips', 'chop', 'chopped', 'chopping',
-      'chops', 'chronic', 'church', 'churches', 'chute', 'chutes', 'cinder', 'cinders', 'circle', 'circles',
-      'circular', 'cities', 'city', 'cladding', 'claddings', 'clapboard', 'clapboards', 'classic', 'clean', 'cleaned',
-      'cleaning', 'cleans', 'cleanup', 'cleanups', 'clear', 'clearance', 'clearances', 'cleared', 'clearing', 'clearly',
-      'clears', 'climb', 'climbed', 'climbing', 'climbs', 'clipboard', 'clipboards', 'clog', 'clogged', 'clogging',
-      'clogs', 'close', 'closed', 'closely', 'closer', 'closers', 'closes', 'closet', 'closets', 'closeup',
-      'closeups', 'closing', 'cloud', 'clouds', 'cloudy', 'clutter', 'cluttered', 'clutters', 'coat', 'coating',
+      'calculations', 'calendar', 'calendars', 'came', 'camera', 'cameras', 'camper', 'campers', 'can', 'canopies',
+      'canopy', 'cans', 'cap', 'capped', 'capping', 'caps', 'capture', 'captured', 'captures', 'capturing',
+      'car', 'carabiner', 'carabiners', 'card', 'cards', 'carpet', 'carpets', 'carport', 'carports', 'carried',
+      'carries', 'carry', 'carrying', 'cars', 'cart', 'carton', 'cartons', 'carts', 'case', 'casement',
+      'casements', 'cases', 'casing', 'casings', 'cast', 'cat', 'catalog', 'catalogs', 'catalogue', 'catalogues',
+      'catch', 'catched', 'catches', 'catching', 'cats', 'caught', 'caulk', 'caulked', 'caulking', 'caulkings',
+      'caulks', 'cave', 'caved', 'caves', 'caving', 'cavities', 'cavity', 'cedar', 'cedars', 'ceiling',
+      'ceilings', 'cellar', 'cellars', 'cellulose', 'celluloses', 'cement', 'cements', 'cemeteries', 'cemetery', 'center',
+      'centers', 'central', 'centre', 'centres', 'ceramic', 'certificate', 'certificates', 'chain', 'chains', 'chair',
+      'chairs', 'chalk', 'chalks', 'chandelier', 'chandeliers', 'channel', 'channels', 'chapel', 'chapels', 'charcoal',
+      'charger', 'chargers', 'chart', 'charts', 'chase', 'chases', 'checkbox', 'checkboxes', 'checklist', 'checklists',
+      'chew', 'chewed', 'chewing', 'chews', 'chimney', 'chimneys', 'chip', 'chipboard', 'chipboards', 'chipped',
+      'chipping', 'chips', 'chop', 'chopped', 'chopping', 'chops', 'chrome', 'chromes', 'chronic', 'church',
+      'churches', 'chute', 'chutes', 'cinder', 'cinders', 'circle', 'circled', 'circles', 'circling', 'circuit',
+      'circuits', 'circular', 'cities', 'city', 'cladding', 'claddings', 'clamp', 'clamps', 'clapboard', 'clapboards',
+      'classic', 'clay', 'clays', 'clean', 'cleaned', 'cleaning', 'cleans', 'cleanup', 'cleanups', 'clear',
+      'clearance', 'clearances', 'cleared', 'clearing', 'clearly', 'clears', 'cleat', 'cleats', 'climb', 'climbed',
+      'climbing', 'climbs', 'clip', 'clipboard', 'clipboards', 'clips', 'clog', 'clogged', 'clogging', 'clogs',
+      'close', 'closed', 'closely', 'closer', 'closers', 'closes', 'closet', 'closets', 'closeup', 'closeups',
+      'closing', 'cloud', 'clouds', 'cloudy', 'clutter', 'cluttered', 'clutters', 'coat', 'coated', 'coating',
       'coatings', 'coats', 'cobblestone', 'cobweb', 'cobwebs', 'coil', 'coiled', 'coiling', 'coils', 'cold',
       'colds', 'collapse', 'collapsed', 'collapses', 'collapsing', 'collar', 'collars', 'collect', 'collected', 'collecting',
       'collects', 'colonial', 'colonials', 'color', 'colored', 'colors', 'colour', 'coloured', 'colours', 'column',
-      'columns', 'come', 'comed', 'comes', 'coming', 'commercial', 'common', 'compare', 'compared', 'compares',
-      'comparing', 'complete', 'completed', 'completely', 'completes', 'completing', 'component', 'components', 'composite', 'composites',
-      'compost', 'composts', 'compressor', 'compressors', 'computer', 'computers', 'concern', 'concerns', 'concrete', 'concretes',
-      'condensation', 'condensations', 'condenser', 'condensers', 'condition', 'conditioner', 'conditioners', 'conditioning', 'conditionings', 'conditions',
-      'condo', 'condominium', 'condominiums', 'condos', 'cone', 'cones', 'connect', 'connected', 'connecting', 'connector',
-      'connectors', 'connects', 'construction', 'constructions', 'contact', 'container', 'containers', 'contractor', 'contractors', 'contrast',
-      'contrasted', 'contrasting', 'contrasts', 'conveyor', 'conveyors', 'coop', 'coops', 'coping', 'copings', 'copper',
-      'cord', 'cords', 'corner', 'corners', 'cornice', 'cornices', 'correct', 'correctly', 'corrode', 'corroded',
-      'corrodes', 'corroding', 'corrosion', 'corrosions', 'corrugated', 'cottage', 'cottages', 'couch', 'couches', 'counter',
-      'counterflashing', 'counterflashings', 'counters', 'countertop', 'countertops', 'country', 'couple', 'course', 'courses', 'court',
-      'courts', 'cover', 'covered', 'covering', 'coverings', 'covers', 'crack', 'cracked', 'cracking', 'cracks',
-      'crane', 'cranes', 'crate', 'crates', 'crawlspace', 'crawlspaces', 'cream', 'creek', 'creeks', 'crew',
-      'crews', 'cricket', 'crickets', 'cross', 'crossed', 'crosses', 'crossing', 'crouch', 'crouched', 'crouches',
-      'crouching', 'crowbar', 'crowbars', 'crown', 'crowns', 'crush', 'crushed', 'crushes', 'crushing', 'cultured',
-      'culvert', 'culverts', 'cup', 'cupboard', 'cupboards', 'cupola', 'cupolas', 'cupped', 'cupping', 'cups',
-      'curb', 'curbs', 'curl', 'curled', 'curling', 'curls', 'curtain', 'curtains', 'curve', 'curved',
-      'curves', 'curving', 'cut', 'cuts', 'cutted', 'cutter', 'cutters', 'cutting', 'dam', 'damage',
-      'damaged', 'damages', 'damaging', 'damp', 'dams', 'dangerous', 'dark', 'darker', 'dawn', 'dawns',
-      'day', 'daylight', 'daylights', 'days', 'daytime', 'daytimes', 'dead', 'deadbolt', 'deadbolts', 'debris',
-      'debrises', 'decal', 'decals', 'decay', 'decays', 'deck', 'decked', 'decking', 'deckings', 'decks',
-      'decoration', 'decorations', 'decorative', 'deep', 'deeper', 'deer', 'deers', 'deliver', 'delivered', 'deliveries',
+      'columns', 'combine', 'combined', 'combines', 'combining', 'come', 'comed', 'comes', 'coming', 'commercial',
+      'common', 'communities', 'community', 'compare', 'compared', 'compares', 'comparing', 'complete', 'completed', 'completely',
+      'completes', 'completing', 'component', 'components', 'composite', 'composites', 'compost', 'composts', 'compressor', 'compressors',
+      'compromise', 'compromised', 'compromises', 'compromising', 'computer', 'computers', 'conceal', 'concealed', 'concealing', 'conceals',
+      'concern', 'concerns', 'concrete', 'concretes', 'condensation', 'condensations', 'condenser', 'condensers', 'condition', 'conditioner',
+      'conditioners', 'conditioning', 'conditionings', 'conditions', 'condo', 'condominium', 'condominiums', 'condos', 'conduit', 'conduits',
+      'cone', 'cones', 'connect', 'connected', 'connecting', 'connector', 'connectors', 'connects', 'consistent', 'construction',
+      'constructions', 'contact', 'contain', 'contained', 'container', 'containers', 'containing', 'contains', 'continue', 'continued',
+      'continues', 'continuing', 'contract', 'contractor', 'contractors', 'contracts', 'contrast', 'contrasted', 'contrasting', 'contrasts',
+      'conveyor', 'conveyors', 'cool', 'coop', 'coops', 'coping', 'copings', 'copper', 'cord', 'cords',
+      'corner', 'corners', 'cornice', 'cornices', 'correct', 'correctly', 'corrode', 'corroded', 'corrodes', 'corroding',
+      'corrosion', 'corrosions', 'corrugated', 'cottage', 'cottages', 'couch', 'couches', 'counter', 'counterflashing', 'counterflashings',
+      'counters', 'countertop', 'countertops', 'country', 'couple', 'course', 'courses', 'court', 'courts', 'cover',
+      'covered', 'covering', 'coverings', 'covers', 'crack', 'cracked', 'cracking', 'cracks', 'crane', 'cranes',
+      'crate', 'crates', 'crawlspace', 'crawlspaces', 'cream', 'crease', 'creased', 'creases', 'creasing', 'creek',
+      'creeks', 'crew', 'crews', 'cricket', 'crickets', 'crooked', 'crop', 'cropped', 'cropping', 'crops',
+      'cross', 'crossed', 'crosses', 'crossing', 'crouch', 'crouched', 'crouches', 'crouching', 'crowbar', 'crowbars',
+      'crown', 'crowns', 'crumble', 'crumbled', 'crumbles', 'crumbling', 'crumbly', 'crush', 'crushed', 'crushes',
+      'crushing', 'cultured', 'culvert', 'culverts', 'cup', 'cupboard', 'cupboards', 'cupola', 'cupolas', 'cupped',
+      'cupping', 'cups', 'curb', 'curbs', 'curl', 'curled', 'curling', 'curls', 'current', 'currently',
+      'curtain', 'curtains', 'curve', 'curved', 'curves', 'curving', 'cut', 'cuts', 'cutted', 'cutter',
+      'cutters', 'cutting', 'dam', 'damage', 'damaged', 'damages', 'damaging', 'damp', 'damper', 'dampers',
+      'dams', 'dangerous', 'dark', 'darker', 'dashboard', 'dashboards', 'dawn', 'dawns', 'day', 'daylight',
+      'daylights', 'days', 'daytime', 'daytimes', 'dead', 'deadbolt', 'deadbolts', 'debris', 'debrises', 'decal',
+      'decals', 'decay', 'decays', 'deck', 'decked', 'decking', 'deckings', 'decks', 'decoration', 'decorations',
+      'decorative', 'deep', 'deeper', 'deer', 'deers', 'dehumidifier', 'dehumidifiers', 'deliver', 'delivered', 'deliveries',
       'delivering', 'delivers', 'delivery', 'den', 'dens', 'densely', 'dent', 'dented', 'denting', 'dents',
-      'depth', 'depths', 'design', 'designs', 'desk', 'detach', 'detached', 'detaches', 'detaching', 'detail',
-      'detailed', 'detailing', 'details', 'detector', 'detectors', 'deteriorate', 'deteriorated', 'deteriorates', 'deteriorating', 'deterioration',
-      'deteriorations', 'diagonal', 'diagonally', 'diagram', 'diagrams', 'different', 'dig', 'digged', 'digging', 'digs',
-      'dimension', 'dimensional', 'dimensions', 'ding', 'dings', 'dining', 'dinings', 'dip', 'dipped', 'dipping',
-      'dips', 'direction', 'directions', 'directly', 'dirt', 'dirts', 'dirty', 'discharge', 'discharged', 'discharges',
-      'discharging', 'discolor', 'discoloration', 'discolorations', 'discolored', 'discoloring', 'discolors', 'discolour', 'discolouration', 'discolourations',
-      'discoloured', 'discolouring', 'discolours', 'disconnect', 'disconnected', 'disconnecting', 'disconnects', 'dish', 'dishes', 'dishwasher',
-      'dishwashers', 'display', 'displayed', 'displaying', 'displays', 'distance', 'distances', 'distant', 'ditch', 'ditches',
+      'depict', 'depicted', 'depicting', 'depicts', 'deposit', 'deposited', 'depositing', 'deposits', 'depth', 'depths',
+      'design', 'designs', 'desk', 'detach', 'detached', 'detaches', 'detaching', 'detail', 'detailed', 'detailing',
+      'details', 'detector', 'detectors', 'deteriorate', 'deteriorated', 'deteriorates', 'deteriorating', 'deterioration', 'deteriorations', 'development',
+      'developments', 'diagonal', 'diagonally', 'diagram', 'diagrams', 'different', 'dig', 'digged', 'digging', 'digs',
+      'dim', 'dimension', 'dimensional', 'dimensions', 'ding', 'dings', 'dining', 'dinings', 'dip', 'dipped',
+      'dipping', 'dips', 'direction', 'directions', 'directly', 'dirt', 'dirts', 'dirty', 'discharge', 'discharged',
+      'discharges', 'discharging', 'discolor', 'discoloration', 'discolorations', 'discolored', 'discoloring', 'discolors', 'discolour', 'discolouration',
+      'discolourations', 'discoloured', 'discolouring', 'discolours', 'disconnect', 'disconnected', 'disconnecting', 'disconnects', 'dish', 'dishes',
+      'dishwasher', 'dishwashers', 'dislodge', 'dislodged', 'dislodges', 'dislodging', 'displace', 'displaced', 'displaces', 'displacing',
+      'display', 'displayed', 'displaying', 'displays', 'distance', 'distances', 'distant', 'distinct', 'ditch', 'ditches',
       'document', 'documentation', 'documentations', 'documented', 'documenting', 'documents', 'dog', 'doghouse', 'doghouses', 'dogs',
-      'dollies', 'dolly', 'done', 'door', 'doorbell', 'doorbells', 'doors', 'doorway', 'doorways', 'dormer',
-      'dormers', 'double', 'down', 'downhill', 'downspout', 'downspouts', 'downward', 'downwards', 'drain', 'drainage',
-      'drainages', 'drained', 'draining', 'drains', 'drawing', 'drawings', 'drill', 'drilled', 'drilling', 'drills',
-      'drip', 'dripped', 'dripping', 'drips', 'drive', 'drived', 'driven', 'driver', 'drivers', 'drives',
-      'driveway', 'driveways', 'driving', 'drone', 'drones', 'drop', 'droplet', 'droplets', 'dropped', 'dropping',
-      'drops', 'dry', 'dryer', 'dryers', 'drywall', 'drywalls', 'duct', 'ducts', 'ductwork', 'ductworks',
-      'due', 'dug', 'dull', 'dump', 'dumped', 'dumping', 'dumps', 'dumpster', 'dumpsters', 'duplex',
-      'duplexes', 'during', 'dusk', 'dusks', 'dust', 'dusts', 'dusty', 'dwelling', 'dwellings', 'dying',
-      'each', 'east', 'eastern', 'eave', 'eaveline', 'eavelines', 'eaves', 'edge', 'edged', 'edges',
-      'edging', 'effect', 'effective', 'effects', 'egress', 'egresses', 'either', 'elbow', 'elbows', 'electric',
-      'electrical', 'electrician', 'electricians', 'elevation', 'elevations', 'elevator', 'elevators', 'emptied', 'empties', 'empty',
-      'emptying', 'enclosed', 'end', 'ends', 'endwall', 'endwalls', 'ensure', 'ensured', 'ensures', 'ensuring',
-      'entirely', 'entrance', 'entrances', 'entries', 'entry', 'entryway', 'entryways', 'envelope', 'envelopes', 'evaluation',
-      'evaluations', 'even', 'evening', 'evenings', 'evenly', 'evergreen', 'evergreens', 'evidence', 'evidences', 'examine',
-      'examined', 'examines', 'examining', 'excess', 'exhaust', 'exhausts', 'exhibit', 'exhibited', 'exhibiting', 'exhibits',
-      'existing', 'exit', 'exits', 'expose', 'exposed', 'exposes', 'exposing', 'extend', 'extended', 'extending',
-      'extends', 'extension', 'extensions', 'extensive', 'exterior', 'exteriors', 'extra', 'facet', 'facets', 'facing',
-      'fade', 'faded', 'fades', 'fading', 'fail', 'failed', 'failing', 'fails', 'failure', 'failures',
-      'fair', 'fairly', 'fall', 'falled', 'fallen', 'falling', 'falls', 'fan', 'fans', 'far',
-      'farmhouse', 'farmhouses', 'fascia', 'fascias', 'fasten', 'fastened', 'fastener', 'fasteners', 'fastening', 'fastens',
-      'faucet', 'faucets', 'feather', 'feathers', 'fell', 'felt', 'felts', 'fence', 'fenced', 'fences',
+      'dollies', 'dolly', 'done', 'door', 'doorbell', 'doorbells', 'doorframe', 'doorframes', 'doorknob', 'doorknobs',
+      'doormat', 'doormats', 'doors', 'doorway', 'doorways', 'dormer', 'dormers', 'dot', 'dots', 'dotted',
+      'dotting', 'double', 'down', 'downhill', 'downpour', 'downpours', 'downspout', 'downspouts', 'downward', 'downwards',
+      'drain', 'drainage', 'drainages', 'drained', 'draining', 'drains', 'drape', 'draped', 'drapes', 'draping',
+      'drawer', 'drawers', 'drawing', 'drawings', 'drawn', 'draws', 'dried', 'dries', 'drill', 'drilled',
+      'drilling', 'drills', 'drip', 'dripped', 'dripping', 'drips', 'drive', 'drived', 'driven', 'driver',
+      'drivers', 'drives', 'driveway', 'driveways', 'driving', 'drone', 'drones', 'droop', 'drooped', 'drooping',
+      'droops', 'drop', 'droplet', 'droplets', 'dropped', 'dropping', 'droppings', 'drops', 'dry', 'dryer',
+      'dryers', 'drying', 'drywall', 'drywalls', 'duct', 'ducts', 'ductwork', 'ductworks', 'due', 'dug',
+      'dull', 'dump', 'dumped', 'dumping', 'dumps', 'dumpster', 'dumpsters', 'duplex', 'duplexes', 'during',
+      'dusk', 'dusks', 'dust', 'dusts', 'dusty', 'dwelling', 'dwellings', 'dying', 'each', 'earlier',
+      'east', 'eastern', 'eave', 'eaveline', 'eavelines', 'eaves', 'edge', 'edged', 'edges', 'edging',
+      'effect', 'effective', 'effects', 'efflorescence', 'efflorescences', 'egress', 'egresses', 'either', 'elastomeric', 'elbow',
+      'elbows', 'electric', 'electrical', 'electrician', 'electricians', 'elevation', 'elevations', 'elevator', 'elevators', 'emergency',
+      'emptied', 'empties', 'empty', 'emptying', 'enclose', 'enclosed', 'encloses', 'enclosing', 'end', 'endcap',
+      'endcaps', 'ended', 'ending', 'ends', 'endwall', 'endwalls', 'ensure', 'ensured', 'ensures', 'ensuring',
+      'enter', 'entered', 'entering', 'enters', 'entire', 'entirely', 'entrance', 'entrances', 'entries', 'entry',
+      'entryway', 'entryways', 'envelope', 'envelopes', 'epoxies', 'epoxy', 'equipment', 'equipments', 'erode', 'eroded',
+      'erodes', 'eroding', 'erosion', 'erosions', 'evaluation', 'evaluations', 'even', 'evening', 'evenings', 'evenly',
+      'evergreen', 'evergreens', 'evidence', 'evidences', 'examine', 'examined', 'examines', 'examining', 'excess', 'exhaust',
+      'exhausts', 'exhibit', 'exhibited', 'exhibiting', 'exhibits', 'existing', 'exit', 'exits', 'expand', 'expanded',
+      'expanding', 'expands', 'expansion', 'expansions', 'expose', 'exposed', 'exposes', 'exposing', 'extend', 'extended',
+      'extending', 'extends', 'extension', 'extensions', 'extensive', 'exterior', 'exteriors', 'extra', 'facet', 'facets',
+      'facing', 'fade', 'faded', 'fades', 'fading', 'fail', 'failed', 'failing', 'fails', 'failure',
+      'failures', 'faint', 'fair', 'fairly', 'fall', 'falled', 'fallen', 'falling', 'falls', 'fan',
+      'fans', 'far', 'farmhouse', 'farmhouses', 'fascia', 'fascias', 'fasten', 'fastened', 'fastener', 'fasteners',
+      'fastening', 'fastens', 'faucet', 'faucets', 'feather', 'feathers', 'feature', 'featured', 'features', 'featuring',
+      'feel', 'feeled', 'feeling', 'feels', 'fell', 'felt', 'felts', 'fence', 'fenced', 'fences',
       'fencing', 'fencings', 'ferrule', 'ferrules', 'few', 'fewer', 'fiber', 'fiberglass', 'fiberglasses', 'fibers',
-      'fibre', 'fibreglass', 'fibreglasses', 'fibres', 'field', 'fields', 'fill', 'filled', 'filling', 'fills',
-      'fine', 'finish', 'finished', 'finishes', 'finishing', 'fire', 'fireplace', 'fires', 'firewood', 'firewoods',
-      'firmly', 'fix', 'fixed', 'fixes', 'fixing', 'fixture', 'fixtures', 'flag', 'flagpole', 'flagpoles',
-      'flags', 'flagstone', 'flagstones', 'flake', 'flaked', 'flakes', 'flaking', 'flange', 'flanges', 'flash',
-      'flashed', 'flashes', 'flashing', 'flashings', 'flashlight', 'flashlights', 'flat', 'flatbed', 'flatbeds', 'flatter',
-      'flexible', 'floodlight', 'floodlights', 'floor', 'flooring', 'floorings', 'floors', 'flow', 'flowed', 'flower',
-      'flowerbed', 'flowerbeds', 'flowers', 'flowing', 'flows', 'flue', 'flues', 'foam', 'foams', 'fog',
-      'fogged', 'foggy', 'fogs', 'fold', 'folded', 'folder', 'folders', 'folding', 'folds', 'footing',
-      'footings', 'for', 'forecast', 'forecasts', 'foreground', 'foregrounds', 'forest', 'forests', 'fork', 'forklift',
-      'forklifts', 'forks', 'form', 'forms', 'forward', 'forwards', 'foundation', 'foundations', 'fountain', 'fountains',
-      'foyer', 'foyers', 'frame', 'framed', 'frames', 'framing', 'framings', 'fray', 'frayed', 'fraying',
-      'frays', 'freezer', 'freezers', 'french', 'fresh', 'freshly', 'fridge', 'fridges', 'frieze', 'friezes',
-      'from', 'front', 'fronts', 'frost', 'frosts', 'frosty', 'froze', 'frozen', 'full', 'fully',
-      'fungus', 'funguses', 'furnace', 'furnaces', 'furniture', 'furnitures', 'gable', 'gabled', 'gables', 'gain',
-      'gained', 'gaining', 'gains', 'galvanized', 'gambrel', 'gambrels', 'gap', 'gaps', 'garage', 'garages',
-      'garbage', 'garbages', 'garden', 'gardens', 'gate', 'gates', 'gather', 'gathered', 'gathering', 'gathers',
-      'gazebo', 'gazebos', 'gear', 'gears', 'generator', 'generators', 'gentle', 'gently', 'girder', 'girders',
-      'glare', 'glares', 'glass', 'glasses', 'glasseses', 'glazing', 'glazings', 'glimpse', 'glimpses', 'glossy',
-      'glove', 'gloves', 'glue', 'glued', 'glues', 'gluing', 'go', 'goal', 'goals', 'goed',
-      'goggles', 'goggleses', 'going', 'gold', 'golden', 'gone', 'good', 'gos', 'gouge', 'gouged',
-      'gouges', 'gouging', 'grade', 'graded', 'grades', 'grading', 'granule', 'granules', 'graph', 'graphs',
-      'grass', 'grasses', 'grassy', 'gravel', 'gravelled', 'gravels', 'gray', 'grayish', 'green', 'greenhouse',
-      'greenhouses', 'greenish', 'grew', 'grey', 'greyish', 'grid', 'grids', 'grill', 'grille', 'grilles',
-      'grills', 'grind', 'grinded', 'grinding', 'grinds', 'grit', 'grits', 'ground', 'grounds', 'group',
-      'grout', 'grouts', 'grow', 'growed', 'growing', 'grown', 'grows', 'growth', 'growths', 'guard',
-      'guarded', 'guarding', 'guardrail', 'guardrails', 'guards', 'gun', 'guns', 'gutter', 'gutters', 'gypsum',
+      'fibre', 'fibreglass', 'fibreglasses', 'fibres', 'field', 'fields', 'fieldstone', 'fieldstones', 'fill', 'filled',
+      'filling', 'fills', 'film', 'films', 'filter', 'filters', 'fin', 'final', 'fine', 'finish',
+      'finished', 'finishes', 'finishing', 'fins', 'fire', 'firebox', 'fireboxes', 'fireplace', 'fires', 'firewood',
+      'firewoods', 'firm', 'firmly', 'fit', 'fits', 'fitted', 'fitting', 'fix', 'fixed', 'fixes',
+      'fixing', 'fixture', 'fixtures', 'flag', 'flagpole', 'flagpoles', 'flags', 'flagstone', 'flagstones', 'flake',
+      'flaked', 'flakes', 'flaking', 'flange', 'flanges', 'flank', 'flanked', 'flanking', 'flanks', 'flap',
+      'flapped', 'flapping', 'flaps', 'flash', 'flashed', 'flashes', 'flashing', 'flashings', 'flashlight', 'flashlights',
+      'flat', 'flatbed', 'flatbeds', 'flatter', 'flexible', 'flimsy', 'flip', 'flipped', 'flipping', 'flips',
+      'flood', 'flooded', 'flooding', 'floodlight', 'floodlights', 'floods', 'floor', 'flooring', 'floorings', 'floors',
+      'flow', 'flowed', 'flower', 'flowerbed', 'flowerbeds', 'flowers', 'flowing', 'flows', 'flue', 'flues',
+      'flush', 'flyer', 'flyers', 'foam', 'foams', 'focus', 'focused', 'focuses', 'focusing', 'fog',
+      'fogged', 'foggy', 'fogs', 'fold', 'folded', 'folder', 'folders', 'folding', 'folds', 'foliage',
+      'foliages', 'footing', 'footings', 'for', 'forecast', 'forecasts', 'foreground', 'foregrounds', 'forest', 'forests',
+      'fork', 'forklift', 'forklifts', 'forks', 'form', 'formed', 'former', 'forming', 'forms', 'forward',
+      'forwards', 'foundation', 'foundations', 'fountain', 'fountains', 'foyer', 'foyers', 'frame', 'framed', 'frames',
+      'framing', 'framings', 'fray', 'frayed', 'fraying', 'frays', 'freezer', 'freezers', 'french', 'fresh',
+      'freshly', 'fridge', 'fridges', 'frieze', 'friezes', 'from', 'front', 'fronts', 'frost', 'frosts',
+      'frosty', 'froze', 'frozen', 'full', 'fully', 'fungus', 'funguses', 'furnace', 'furnaces', 'furniture',
+      'furnitures', 'future', 'gable', 'gabled', 'gables', 'gain', 'gained', 'gaining', 'gains', 'galvanized',
+      'gambrel', 'gambrels', 'gap', 'gaps', 'garage', 'garages', 'garbage', 'garbages', 'garden', 'gardens',
+      'gas', 'gases', 'gasket', 'gaskets', 'gate', 'gates', 'gather', 'gathered', 'gathering', 'gathers',
+      'gauge', 'gauges', 'gazebo', 'gazebos', 'gear', 'gears', 'generally', 'generator', 'generators', 'gentle',
+      'gently', 'get', 'gets', 'getted', 'getting', 'girder', 'girders', 'glare', 'glares', 'glass',
+      'glasses', 'glasseses', 'glazing', 'glazings', 'glimpse', 'glimpses', 'glossy', 'glove', 'gloved', 'gloves',
+      'glue', 'glued', 'glues', 'gluing', 'gnaw', 'gnawed', 'gnawing', 'gnaws', 'go', 'goal',
+      'goals', 'goed', 'goggles', 'goggleses', 'going', 'gold', 'golden', 'gone', 'good', 'gos',
+      'got', 'gotten', 'gouge', 'gouged', 'gouges', 'gouging', 'grade', 'graded', 'grades', 'grading',
+      'granite', 'granites', 'granule', 'granules', 'graph', 'graphs', 'grass', 'grasses', 'grassy', 'grate',
+      'grates', 'gravel', 'gravelled', 'gravels', 'gray', 'grayish', 'green', 'greenhouse', 'greenhouses', 'greenish',
+      'grew', 'grey', 'greyish', 'grid', 'grids', 'grill', 'grille', 'grilles', 'grills', 'grind',
+      'grinded', 'grinding', 'grinds', 'grit', 'grits', 'ground', 'grounds', 'group', 'grout', 'grouts',
+      'grow', 'growed', 'growing', 'grown', 'grows', 'growth', 'growths', 'guard', 'guarded', 'guarding',
+      'guardrail', 'guardrails', 'guards', 'gun', 'guns', 'gusset', 'gussets', 'gutter', 'gutters', 'gypsum',
       'gypsums', 'had', 'hail', 'hails', 'hailstone', 'hailstones', 'half', 'hallway', 'hallways', 'halves',
-      'hammer', 'hammers', 'hand', 'handed', 'handful', 'handing', 'handle', 'handles', 'handrail', 'handrails',
-      'hands', 'hang', 'hanged', 'hanger', 'hangers', 'hanging', 'hangs', 'hard', 'hardboard', 'hardboards',
-      'hardhat', 'hardhats', 'hardware', 'hardwood', 'hardwoods', 'harness', 'harnesses', 'has', 'hat', 'hatchet',
-      'hatchets', 'hats', 'haul', 'hauled', 'hauling', 'hauls', 'have', 'hazard', 'hazardous', 'hazards',
-      'haze', 'hazes', 'head', 'header', 'headers', 'heads', 'headwall', 'headwalls', 'heap', 'heaps',
-      'heat', 'heater', 'heaters', 'heats', 'heavily', 'heavy', 'hedge', 'hedges', 'height', 'held',
-      'helmet', 'helmets', 'helper', 'helpers', 'high', 'higher', 'highest', 'highway', 'highways', 'hill',
-      'hills', 'hillside', 'hillsides', 'hinge', 'hinges', 'hip', 'hipped', 'hips', 'historic', 'historical',
-      'hit', 'hitch', 'hitches', 'hits', 'hitted', 'hitting', 'hive', 'hives', 'hoist', 'hoists',
-      'hold', 'holded', 'holding', 'holds', 'hole', 'holes', 'holiday', 'holidays', 'hollow', 'home',
-      'homes', 'hood', 'hoods', 'hoop', 'hoops', 'horizon', 'horizons', 'horizontal', 'horizontally', 'hornet',
-      'hornets', 'hose', 'hoses', 'house', 'houses', 'housewrap', 'housewraps', 'huge', 'hump', 'humps',
-      'hung', 'hvac', 'hvacs', 'hydrant', 'hydrants', 'hydraulic', 'ice', 'ices', 'icicle', 'icicles',
-      'icy', 'identified', 'identifies', 'identify', 'identifying', 'image', 'images', 'impact', 'impacted', 'impacting',
-      'impacts', 'improper', 'improperly', 'in', 'including', 'incomplete', 'incorrect', 'incorrectly', 'indicate', 'indicated',
-      'indicates', 'indicating', 'industrial', 'infiltration', 'infiltrations', 'inlet', 'inlets', 'inner', 'insect', 'insects',
-      'inside', 'insides', 'inspect', 'inspected', 'inspecting', 'inspection', 'inspections', 'inspector', 'inspectors', 'inspects',
-      'install', 'installation', 'installations', 'installed', 'installer', 'installers', 'installing', 'installs', 'insulate', 'insulated',
-      'insulates', 'insulating', 'insulation', 'insulations', 'intake', 'intakes', 'interior', 'interiors', 'into', 'intrusion',
-      'intrusions', 'inward', 'inwards', 'iron', 'is', 'isolated', 'issue', 'issues', 'it', 'item',
-      'items', 'its', 'itself', 'ivies', 'ivory', 'ivy', 'jacket', 'jackets', 'jacks', 'jagged',
-      'jamb', 'jambs', 'job', 'jobs', 'jobsite', 'jobsites', 'join', 'joined', 'joining', 'joins',
-      'joint', 'joints', 'joist', 'joists', 'junction', 'junctions', 'junk', 'junks', 'just', 'jut',
-      'juts', 'jutted', 'jutting', 'kennel', 'kennels', 'khaki', 'kick', 'kickout', 'kickouts', 'kickplate',
-      'kickplates', 'kicks', 'kind', 'kinds', 'kitchen', 'kitchens', 'kneel', 'kneeled', 'kneeling', 'kneels',
-      'knelt', 'knife', 'knifes', 'knives', 'knob', 'knobs', 'label', 'labels', 'laborer', 'laborers',
-      'labourer', 'labourers', 'ladder', 'ladders', 'laid', 'lain', 'lake', 'lakes', 'laminate', 'laminates',
-      'lamp', 'lamppost', 'lampposts', 'lamps', 'landing', 'landings', 'landscape', 'landscapes', 'landscaping', 'landscapings',
-      'lane', 'lanes', 'lanyard', 'lanyards', 'lap', 'laps', 'laptop', 'laptops', 'large', 'larger',
-      'largest', 'latch', 'latches', 'lath', 'laths', 'lattice', 'lattices', 'laundries', 'laundry', 'lawn',
+      'hammer', 'hammered', 'hammering', 'hammers', 'hand', 'handed', 'handful', 'handing', 'handle', 'handles',
+      'handrail', 'handrails', 'hands', 'hang', 'hanged', 'hanger', 'hangers', 'hanging', 'hangs', 'hard',
+      'hardboard', 'hardboards', 'hardhat', 'hardhats', 'hardly', 'hardware', 'hardwares', 'hardwood', 'hardwoods', 'harness',
+      'harnesses', 'has', 'hat', 'hatch', 'hatches', 'hatchet', 'hatchets', 'hats', 'haul', 'hauled',
+      'hauling', 'hauls', 'have', 'hazard', 'hazardous', 'hazards', 'haze', 'hazes', 'head', 'header',
+      'headers', 'heads', 'headwall', 'headwalls', 'heap', 'heaps', 'hearth', 'hearths', 'heat', 'heater',
+      'heaters', 'heats', 'heavily', 'heavy', 'hedge', 'hedges', 'height', 'held', 'helmet', 'helmets',
+      'helper', 'helpers', 'high', 'higher', 'highest', 'highway', 'highways', 'hill', 'hills', 'hillside',
+      'hillsides', 'hinge', 'hinges', 'hip', 'hipped', 'hips', 'historic', 'historical', 'hit', 'hitch',
+      'hitches', 'hits', 'hitted', 'hitting', 'hive', 'hives', 'hoist', 'hoists', 'hold', 'holded',
+      'holding', 'holds', 'hole', 'holes', 'holiday', 'holidays', 'hollow', 'home', 'homes', 'hood',
+      'hoods', 'hook', 'hooks', 'hoop', 'hoops', 'horizon', 'horizons', 'horizontal', 'horizontally', 'hornet',
+      'hornets', 'hose', 'hoses', 'hot', 'house', 'houses', 'housewrap', 'housewraps', 'huge', 'humidifier',
+      'humidifiers', 'humidities', 'humidity', 'hump', 'humps', 'hung', 'hurricane', 'hurricanes', 'hvac', 'hvacs',
+      'hydrant', 'hydrants', 'hydraulic', 'ice', 'ices', 'icicle', 'icicles', 'icy', 'identified', 'identifies',
+      'identify', 'identifying', 'image', 'images', 'impact', 'impacted', 'impacting', 'impacts', 'improper', 'improperly',
+      'in', 'include', 'included', 'includes', 'including', 'incomplete', 'inconsistent', 'incorrect', 'incorrectly', 'indicate',
+      'indicated', 'indicates', 'indicating', 'indication', 'indications', 'industrial', 'infiltration', 'infiltrations', 'initial', 'inlet',
+      'inlets', 'inner', 'insect', 'insects', 'inside', 'insides', 'inspect', 'inspected', 'inspecting', 'inspection',
+      'inspections', 'inspector', 'inspectors', 'inspects', 'install', 'installation', 'installations', 'installed', 'installer', 'installers',
+      'installing', 'installs', 'instead', 'insulate', 'insulated', 'insulates', 'insulating', 'insulation', 'insulations', 'intact',
+      'intake', 'intakes', 'interior', 'interiors', 'intersection', 'intersections', 'into', 'intrusion', 'intrusions', 'inward',
+      'inwards', 'iron', 'irregular', 'is', 'island', 'islands', 'isolated', 'issue', 'issues', 'it',
+      'item', 'items', 'its', 'itself', 'ivies', 'ivory', 'ivy', 'jack', 'jacket', 'jackets',
+      'jacks', 'jagged', 'jamb', 'jambs', 'job', 'jobs', 'jobsite', 'jobsites', 'join', 'joined',
+      'joining', 'joins', 'joint', 'joints', 'joist', 'joists', 'junction', 'junctions', 'junk', 'junks',
+      'just', 'jut', 'juts', 'jutted', 'jutting', 'kennel', 'kennels', 'khaki', 'kick', 'kickout',
+      'kickouts', 'kickplate', 'kickplates', 'kicks', 'kind', 'kinds', 'kit', 'kitchen', 'kitchens', 'kits',
+      'kneel', 'kneeled', 'kneeling', 'kneels', 'knelt', 'knife', 'knifes', 'knives', 'knob', 'knobs',
+      'label', 'labels', 'laborer', 'laborers', 'labourer', 'labourers', 'ladder', 'ladders', 'laid', 'lain',
+      'lake', 'lakes', 'laminate', 'laminated', 'laminates', 'laminating', 'lamp', 'lamppost', 'lampposts', 'lamps',
+      'landing', 'landings', 'landscape', 'landscapes', 'landscaping', 'landscapings', 'lane', 'lanes', 'lanyard', 'lanyards',
+      'lap', 'lapped', 'lapping', 'laps', 'laptop', 'laptops', 'large', 'largely', 'larger', 'largest',
+      'latch', 'latches', 'later', 'lath', 'laths', 'lattice', 'lattices', 'laundries', 'laundry', 'lawn',
       'lawns', 'lay', 'layed', 'layer', 'layered', 'layers', 'laying', 'layout', 'layouts', 'lays',
       'lead', 'leaded', 'leader', 'leaders', 'leading', 'leads', 'leaf', 'leafs', 'leafy', 'leak',
       'leakage', 'leakages', 'leaked', 'leaking', 'leaks', 'lean', 'leaned', 'leaning', 'leans', 'least',
       'leaves', 'led', 'left', 'leftover', 'length', 'lengths', 'less', 'letterings', 'level', 'leveled',
-      'leveling', 'levels', 'lichen', 'lichens', 'lie', 'lied', 'lies', 'lift', 'lifted', 'lifting',
-      'lifts', 'light', 'lighter', 'lightly', 'lights', 'like', 'likely', 'limb', 'limbs', 'line',
-      'lined', 'lines', 'lining', 'linoleum', 'linoleums', 'lintel', 'lintels', 'lit', 'little', 'living',
-      'livings', 'load', 'loaded', 'loading', 'loads', 'loaves', 'localised', 'localized', 'lock', 'locks',
-      'loft', 'lofts', 'logo', 'logos', 'long', 'longer', 'look', 'looked', 'looking', 'looks',
-      'loose', 'loosely', 'loosen', 'loosened', 'loosening', 'loosens', 'looser', 'loss', 'losses', 'lot',
-      'lots', 'louver', 'louvered', 'louvers', 'louvre', 'louvres', 'low', 'lower', 'lowered', 'lowering',
-      'lowers', 'lowest', 'lumber', 'lumbers', 'lump', 'lumps', 'lying', 'made', 'magnet', 'magnetic',
-      'magnets', 'mailbox', 'mailboxes', 'main', 'major', 'makeshift', 'mallet', 'mallets', 'mansard', 'mansards',
-      'manual', 'manuals', 'manufactured', 'manufacturer', 'manufacturers', 'many', 'map', 'maps', 'mark', 'marker',
-      'markers', 'marks', 'maroon', 'masonries', 'masonry', 'massive', 'mast', 'mastic', 'mastics', 'masts',
-      'mat', 'match', 'matched', 'matches', 'matching', 'material', 'materials', 'mats', 'matte', 'measure',
-      'measured', 'measurement', 'measurements', 'measures', 'measuring', 'mechanical', 'meet', 'meeted', 'meeting', 'meets',
-      'member', 'members', 'membrane', 'membranes', 'mesh', 'meshes', 'messy', 'metal', 'metallic', 'metals',
-      'meter', 'meters', 'microbial', 'middle', 'middles', 'mild', 'mildew', 'mildews', 'minor', 'mirror',
-      'mirrors', 'mismatch', 'mismatched', 'mismatches', 'mismatching', 'missing', 'mist', 'mists', 'mix', 'mixture',
-      'moderate', 'modern', 'moisture', 'moistures', 'mold', 'molding', 'moldings', 'molds', 'monitor', 'monitors',
-      'more', 'morning', 'mornings', 'mortar', 'mortars', 'moss', 'mosses', 'most', 'mostly', 'mottled',
-      'mould', 'moulding', 'mouldings', 'moulds', 'mount', 'mounted', 'mounting', 'mounts', 'mow', 'mowed',
-      'mowing', 'mows', 'much', 'mud', 'muddy', 'muds', 'mulch', 'mulches', 'mullion', 'mullions',
-      'multi', 'multicolored', 'multicoloured', 'multiple', 'muntin', 'muntins', 'nail', 'nailed', 'nailer', 'nailers',
-      'nailhead', 'nailheads', 'nailing', 'nails', 'narrow', 'narrower', 'natural', 'navy', 'near', 'nearby',
-      'nearly', 'neat', 'neatly', 'need', 'needed', 'needing', 'needle', 'needles', 'needs', 'neighbor',
-      'neighborhood', 'neighborhoods', 'neighboring', 'neighbors', 'neighbour', 'neighbourhood', 'neighbourhoods', 'neighbouring', 'neighbours', 'neither',
-      'nest', 'nests', 'net', 'nets', 'netting', 'nettings', 'new', 'newer', 'newest', 'newly',
-      'next', 'nice', 'night', 'nights', 'nighttime', 'nighttimes', 'no', 'none', 'nor', 'north',
-      'northern', 'not', 'numerous', 'oak', 'oaks', 'object', 'objects', 'observe', 'observed', 'observes',
-      'observing', 'obstruct', 'obstructed', 'obstructing', 'obstruction', 'obstructions', 'obstructs', 'obvious', 'of', 'off',
-      'office', 'offices', 'old', 'older', 'oldest', 'olive', 'on', 'only', 'onto', 'open',
-      'opened', 'opener', 'openers', 'opening', 'openings', 'opens', 'opposite', 'or', 'orange', 'organic',
-      'original', 'ornamental', 'ornate', 'osb', 'osbs', 'other', 'out', 'outbuilding', 'outbuildings', 'outer',
-      'outlet', 'outlets', 'outline', 'outlines', 'outside', 'outsides', 'outward', 'outwards', 'oven', 'ovens',
-      'over', 'overall', 'overcast', 'overflow', 'overflowed', 'overflowing', 'overflows', 'overgrown', 'overhang', 'overhanged',
-      'overhanging', 'overhangs', 'overhead', 'overlap', 'overlapped', 'overlapping', 'overlaps', 'overlook', 'overlooked', 'overlooking',
-      'overlooks', 'overview', 'overviews', 'own', 'package', 'packaged', 'packages', 'packaging', 'packagings', 'pad',
+      'leveling', 'levels', 'lever', 'levers', 'lichen', 'lichens', 'lid', 'lids', 'lie', 'lied',
+      'lies', 'lift', 'lifted', 'lifting', 'lifts', 'light', 'lighter', 'lightly', 'lightning', 'lightnings',
+      'lights', 'like', 'likely', 'limb', 'limbs', 'limestone', 'limestones', 'line', 'lined', 'liner',
+      'liners', 'lines', 'lining', 'linoleum', 'linoleums', 'lint', 'lintel', 'lintels', 'lints', 'lit',
+      'little', 'living', 'livings', 'load', 'loaded', 'loading', 'loads', 'loaves', 'localised', 'localized',
+      'locate', 'located', 'locates', 'locating', 'lock', 'locks', 'loft', 'lofts', 'logo', 'logos',
+      'long', 'longer', 'look', 'looked', 'looking', 'looks', 'loose', 'loosely', 'loosen', 'loosened',
+      'loosening', 'loosens', 'looser', 'loss', 'losses', 'lot', 'lots', 'louver', 'louvered', 'louvers',
+      'louvre', 'louvres', 'low', 'lower', 'lowered', 'lowering', 'lowers', 'lowest', 'lumber', 'lumbers',
+      'lump', 'lumps', 'lying', 'made', 'magnet', 'magnetic', 'magnets', 'mailbox', 'mailboxes', 'main',
+      'mainly', 'major', 'makeshift', 'mallet', 'mallets', 'mansard', 'mansards', 'mantel', 'mantels', 'manual',
+      'manuals', 'manufactured', 'manufacturer', 'manufacturers', 'many', 'map', 'maps', 'marble', 'marbles', 'mark',
+      'marker', 'markers', 'marks', 'maroon', 'masonries', 'masonry', 'massive', 'mast', 'mastic', 'mastics',
+      'masts', 'mat', 'match', 'matched', 'matches', 'matching', 'material', 'materials', 'mats', 'matte',
+      'measure', 'measured', 'measurement', 'measurements', 'measures', 'measuring', 'mechanical', 'medium', 'meet', 'meeted',
+      'meeting', 'meets', 'melt', 'melted', 'melting', 'melts', 'member', 'members', 'membrane', 'membranes',
+      'mesh', 'meshes', 'messy', 'metal', 'metallic', 'metals', 'meter', 'meters', 'mice', 'microbial',
+      'mid', 'middle', 'middles', 'mild', 'mildew', 'mildews', 'mineral', 'minerals', 'minor', 'mirror',
+      'mirrors', 'misaligned', 'mismatch', 'mismatched', 'mismatches', 'mismatching', 'missing', 'mist', 'mists', 'miter',
+      'miters', 'mix', 'mixed', 'mixes', 'mixing', 'mixture', 'mobile', 'moderate', 'modern', 'modified',
+      'modifies', 'modify', 'modifying', 'moist', 'moisture', 'moistures', 'mold', 'molding', 'moldings', 'molds',
+      'moldy', 'monitor', 'monitors', 'more', 'morning', 'mornings', 'mortar', 'mortars', 'moss', 'mosses',
+      'mossy', 'most', 'mostly', 'mottled', 'mould', 'moulding', 'mouldings', 'moulds', 'mouldy', 'mount',
+      'mounted', 'mounting', 'mounts', 'mouse', 'mouses', 'movement', 'movements', 'mow', 'mowed', 'mower',
+      'mowers', 'mowing', 'mows', 'much', 'mud', 'muddy', 'mudroom', 'mudrooms', 'muds', 'mulch',
+      'mulches', 'mullion', 'mullions', 'multi', 'multicolored', 'multicoloured', 'multiple', 'muntin', 'muntins', 'nail',
+      'nailed', 'nailer', 'nailers', 'nailhead', 'nailheads', 'nailing', 'nails', 'narrow', 'narrower', 'natural',
+      'navy', 'near', 'nearby', 'nearly', 'neat', 'neatly', 'need', 'needed', 'needing', 'needle',
+      'needles', 'needs', 'neighbor', 'neighborhood', 'neighborhoods', 'neighboring', 'neighbors', 'neighbour', 'neighbourhood', 'neighbourhoods',
+      'neighbouring', 'neighbours', 'neither', 'nest', 'nested', 'nesting', 'nests', 'net', 'nets', 'netting',
+      'nettings', 'new', 'newer', 'newest', 'newly', 'next', 'nice', 'night', 'nights', 'nighttime',
+      'nighttimes', 'no', 'none', 'nor', 'north', 'northern', 'not', 'notice', 'noticeable', 'noticed',
+      'notices', 'noticing', 'notification', 'notifications', 'numerous', 'oak', 'oaks', 'object', 'objects', 'observe',
+      'observed', 'observes', 'observing', 'obstruct', 'obstructed', 'obstructing', 'obstruction', 'obstructions', 'obstructs', 'obvious',
+      'of', 'off', 'office', 'offices', 'often', 'old', 'older', 'oldest', 'olive', 'on',
+      'ongoing', 'only', 'onto', 'open', 'opened', 'opener', 'openers', 'opening', 'openings', 'opens',
+      'operate', 'operated', 'operates', 'operating', 'opposite', 'option', 'options', 'or', 'orange', 'organic',
+      'organized', 'original', 'ornamental', 'ornate', 'osb', 'osbs', 'other', 'otherwise', 'out', 'outbuilding',
+      'outbuildings', 'outer', 'outlet', 'outlets', 'outline', 'outlined', 'outlines', 'outlining', 'outside', 'outsides',
+      'outward', 'outwards', 'oven', 'ovens', 'over', 'overall', 'overcast', 'overflow', 'overflowed', 'overflowing',
+      'overflows', 'overgrown', 'overhang', 'overhanged', 'overhanging', 'overhangs', 'overhead', 'overlap', 'overlapped', 'overlapping',
+      'overlaps', 'overlook', 'overlooked', 'overlooking', 'overlooks', 'overview', 'overviews', 'own', 'oxidize', 'oxidized',
+      'oxidizes', 'oxidizing', 'package', 'packaged', 'packages', 'packaging', 'packagings', 'packet', 'packets', 'pad',
       'pads', 'page', 'pages', 'pail', 'pails', 'paint', 'painted', 'painter', 'painters', 'painting',
-      'paints', 'pair', 'pale', 'pallet', 'pallets', 'pane', 'panel', 'paneling', 'panelings', 'panelling',
-      'panellings', 'panels', 'panes', 'pants', 'pantses', 'paper', 'papers', 'paperwork', 'paperworks', 'parapet',
-      'parapets', 'park', 'parked', 'parking', 'parkings', 'parks', 'part', 'partial', 'partially', 'particleboard',
-      'particleboards', 'partition', 'partitions', 'partly', 'parts', 'pass', 'passed', 'passes', 'passing', 'past',
-      'patch', 'patched', 'patches', 'patching', 'path', 'paths', 'pathway', 'pathways', 'patio', 'patios',
-      'pattern', 'patterned', 'patterns', 'paved', 'pavement', 'pavements', 'paver', 'pavers', 'pavilion', 'pavilions',
-      'peak', 'peaked', 'pebble', 'pebbles', 'peel', 'peeled', 'peeling', 'peels', 'pen', 'pencil',
-      'pencils', 'penetration', 'penetrations', 'pens', 'people', 'per', 'pergola', 'pergolas', 'permanent', 'permit',
-      'permits', 'person', 'persons', 'perspective', 'perspectives', 'phase', 'phases', 'phone', 'phones', 'photo',
-      'photograph', 'photographed', 'photographing', 'photographs', 'photos', 'physical', 'picket', 'pickets', 'pickup', 'pickups',
-      'picture', 'pictures', 'piece', 'pieces', 'pier', 'piers', 'pile', 'piled', 'piles', 'piling',
-      'pillar', 'pillars', 'pine', 'pines', 'pink', 'pipe', 'pipes', 'pitch', 'pitches', 'place',
-      'placed', 'places', 'placing', 'plain', 'plan', 'plane', 'planes', 'plank', 'planks', 'plans',
-      'plant', 'planted', 'planter', 'planters', 'planting', 'plants', 'plaster', 'plasters', 'plastic', 'plate',
-      'plates', 'platform', 'platforms', 'playground', 'playgrounds', 'playhouse', 'playhouses', 'playset', 'playsets', 'plenty',
-      'pliers', 'plierses', 'plug', 'plugs', 'plumber', 'plumbers', 'plumbing', 'plumbings', 'plywood', 'plywoods',
-      'pod', 'pods', 'point', 'pointed', 'pointing', 'points', 'pole', 'poles', 'pond', 'ponding',
-      'pondings', 'ponds', 'pool', 'pooled', 'pooling', 'pools', 'poor', 'poorly', 'pop', 'popped',
-      'popping', 'pops', 'porch', 'porches', 'portable', 'portico', 'porticos', 'portion', 'portions', 'possible',
-      'possibly', 'post', 'posts', 'pot', 'potential', 'pots', 'pouch', 'pouches', 'power', 'powers',
-      'preparation', 'preparations', 'prepare', 'prepared', 'prepares', 'preparing', 'present', 'press', 'pressed', 'presses',
-      'pressing', 'prevent', 'prevented', 'preventing', 'prevents', 'pried', 'pries', 'primary', 'prime', 'primed',
-      'primer', 'primers', 'primes', 'priming', 'prior', 'private', 'probably', 'problem', 'problems', 'product',
-      'products', 'progress', 'progresses', 'project', 'projects', 'prop', 'proper', 'properly', 'properties', 'property',
-      'propped', 'propping', 'props', 'protect', 'protected', 'protecting', 'protective', 'protects', 'protrude', 'protruded',
-      'protrudes', 'protruding', 'proximities', 'proximity', 'prune', 'pruned', 'prunes', 'pruning', 'pry', 'prybar',
-      'prybars', 'prying', 'public', 'puddle', 'puddles', 'pull', 'pulled', 'pulling', 'pulls', 'puncture',
-      'punctured', 'punctures', 'puncturing', 'purlin', 'purlins', 'purple', 'push', 'pushed', 'pushes', 'pushing',
-      'put', 'puts', 'putted', 'putting', 'qualities', 'quality', 'quiet', 'quite', 'raccoon', 'raccoons',
-      'rack', 'racks', 'radar', 'radars', 'rafter', 'rafters', 'ragged', 'rail', 'railing', 'railings',
-      'rails', 'rain', 'rains', 'rainy', 'raise', 'raised', 'raises', 'raising', 'rake', 'raked',
-      'rakes', 'raking', 'ramp', 'ramps', 'ran', 'ranch', 'ranches', 'range', 'ranges', 'rather',
+      'paints', 'pair', 'pale', 'pallet', 'pallets', 'pamphlet', 'pamphlets', 'pane', 'panel', 'paneling',
+      'panelings', 'panelling', 'panellings', 'panels', 'panes', 'pantries', 'pantry', 'pants', 'pantses', 'paper',
+      'papers', 'paperwork', 'paperworks', 'parapet', 'parapets', 'park', 'parked', 'parking', 'parkings', 'parks',
+      'part', 'partial', 'partially', 'particleboard', 'particleboards', 'partition', 'partitions', 'partly', 'parts', 'pass',
+      'passed', 'passes', 'passing', 'past', 'patch', 'patched', 'patches', 'patching', 'patchwork', 'patchworks',
+      'path', 'paths', 'pathway', 'pathways', 'patio', 'patios', 'pattern', 'patterned', 'patterns', 'paved',
+      'pavement', 'pavements', 'paver', 'pavers', 'pavilion', 'pavilions', 'peak', 'peaked', 'pebble', 'pebbles',
+      'peel', 'peeled', 'peeling', 'peels', 'pen', 'pencil', 'pencils', 'penetration', 'penetrations', 'pens',
+      'people', 'per', 'pergola', 'pergolas', 'perimeter', 'perimeters', 'permanent', 'permit', 'permits', 'person',
+      'persons', 'perspective', 'perspectives', 'phase', 'phases', 'phone', 'phones', 'photo', 'photograph', 'photographed',
+      'photographing', 'photographs', 'photos', 'physical', 'pick', 'picked', 'picket', 'pickets', 'picking', 'picks',
+      'pickup', 'pickups', 'picture', 'pictures', 'piece', 'pieces', 'pier', 'piers', 'pigeon', 'pigeons',
+      'pile', 'piled', 'piles', 'piling', 'pillar', 'pillars', 'pine', 'pinecone', 'pinecones', 'pines',
+      'pink', 'pipe', 'pipes', 'pitch', 'pitched', 'pitches', 'pitching', 'place', 'placed', 'places',
+      'placing', 'plain', 'plan', 'plane', 'planes', 'plank', 'planks', 'plans', 'plant', 'planted',
+      'planter', 'planters', 'planting', 'plants', 'plaster', 'plasters', 'plastic', 'plate', 'plates', 'platform',
+      'platforms', 'playground', 'playgrounds', 'playhouse', 'playhouses', 'playset', 'playsets', 'plenty', 'pliers', 'plierses',
+      'plug', 'plugs', 'plumb', 'plumber', 'plumbers', 'plumbing', 'plumbings', 'plywood', 'plywoods', 'pod',
+      'pods', 'point', 'pointed', 'pointing', 'points', 'pole', 'poles', 'pond', 'ponding', 'pondings',
+      'ponds', 'pool', 'pooled', 'pooling', 'pools', 'poor', 'poorly', 'pop', 'popped', 'popping',
+      'pops', 'porcelain', 'porcelains', 'porch', 'porches', 'portable', 'portico', 'porticos', 'portion', 'portions',
+      'position', 'positioned', 'positioning', 'positions', 'possible', 'possibly', 'post', 'posted', 'posting', 'posts',
+      'pot', 'potential', 'pots', 'pouch', 'pouches', 'pour', 'poured', 'pouring', 'pours', 'power',
+      'powers', 'preparation', 'preparations', 'prepare', 'prepared', 'prepares', 'preparing', 'presence', 'presences', 'present',
+      'press', 'pressed', 'presses', 'pressing', 'pressure', 'pressures', 'prevent', 'prevented', 'preventing', 'prevents',
+      'previous', 'previously', 'pried', 'pries', 'primary', 'prime', 'primed', 'primer', 'primers', 'primes',
+      'priming', 'printer', 'printers', 'prior', 'private', 'probably', 'problem', 'problems', 'process', 'processes',
+      'product', 'products', 'progress', 'progresses', 'project', 'projects', 'prominent', 'prop', 'propane', 'propanes',
+      'proper', 'properly', 'properties', 'property', 'propped', 'propping', 'props', 'protect', 'protected', 'protecting',
+      'protective', 'protects', 'protrude', 'protruded', 'protrudes', 'protruding', 'proximities', 'proximity', 'prune', 'pruned',
+      'prunes', 'pruning', 'pry', 'prybar', 'prybars', 'prying', 'public', 'puddle', 'puddles', 'pull',
+      'pulled', 'pulley', 'pulleys', 'pulling', 'pulls', 'pump', 'pumps', 'puncture', 'punctured', 'punctures',
+      'puncturing', 'purlin', 'purlins', 'purple', 'push', 'pushed', 'pushes', 'pushing', 'put', 'puts',
+      'putted', 'putting', 'qualities', 'quality', 'quantities', 'quantity', 'quartz', 'quartzes', 'quiet', 'quite',
+      'raccoon', 'raccoons', 'rack', 'racked', 'racking', 'racks', 'radar', 'radars', 'radiator', 'radiators',
+      'rafter', 'rafters', 'rag', 'ragged', 'rags', 'rail', 'railing', 'railings', 'rails', 'rain',
+      'rains', 'rainy', 'raise', 'raised', 'raises', 'raising', 'rake', 'raked', 'rakes', 'raking',
+      'ramp', 'ramps', 'ran', 'ranch', 'ranches', 'range', 'ranges', 'rat', 'rather', 'rats',
       'reach', 'reached', 'reaches', 'reaching', 'ready', 'rear', 'rears', 'reattachment', 'reattachments', 'recent',
-      'recently', 'rectangular', 'recycling', 'recyclings', 'red', 'reddish', 'reel', 'reels', 'reflection', 'reflections',
-      'reflective', 'refrigerator', 'refrigerators', 'register', 'registers', 'related', 'remain', 'remained', 'remaining', 'remains',
-      'remainses', 'removal', 'removals', 'remove', 'removed', 'removes', 'removing', 'renovation', 'renovations', 'repair',
-      'repaired', 'repairing', 'repairs', 'replace', 'replaced', 'replacement', 'replacements', 'replaces', 'replacing', 'report',
-      'reports', 'require', 'required', 'requires', 'requiring', 'residential', 'respirator', 'respirators', 'rest', 'rested',
-      'resting', 'restrict', 'restricted', 'restricting', 'restricts', 'rests', 'result', 'resulted', 'resulting', 'results',
-      'retaining', 'ribbed', 'ridge', 'ridgeline', 'ridgelines', 'ridges', 'right', 'rigid', 'rip', 'ripple',
-      'rippled', 'ripples', 'rippling', 'rips', 'rise', 'rised', 'risen', 'rises', 'rising', 'risk',
-      'risks', 'river', 'rivers', 'rivet', 'riveted', 'riveting', 'rivets', 'road', 'roads', 'rock',
-      'rocks', 'roll', 'rolled', 'roller', 'rollers', 'rolling', 'rolls', 'roof', 'roofed', 'roofer',
-      'roofers', 'roofing', 'roofline', 'rooflines', 'roofs', 'rooftop', 'rooftops', 'room', 'rooms', 'root',
-      'roots', 'rope', 'ropes', 'rose', 'rot', 'rots', 'rotted', 'rotten', 'rotting', 'rough',
-      'roughly', 'round', 'route', 'routes', 'row', 'rows', 'rub', 'rubbed', 'rubber', 'rubbing',
-      'rubble', 'rubbles', 'rubs', 'rug', 'rugs', 'ruler', 'rulers', 'run', 'rung', 'rungs',
-      'runned', 'running', 'runs', 'rural', 'rust', 'rusted', 'rusting', 'rusts', 'rusty', 's',
-      'saddle', 'saddles', 'safe', 'safety', 'sag', 'sagged', 'sagging', 'sags', 'same', 'sample',
-      'samples', 'sand', 'sandbag', 'sandbags', 'sandbox', 'sandboxes', 'sanded', 'sanding', 'sands', 'sandy',
-      'sank', 'sash', 'sashes', 'sat', 'satellite', 'satellites', 'saw', 'sawed', 'sawing', 'saws',
-      'scaffold', 'scaffolding', 'scaffoldings', 'scaffolds', 'scene', 'scenes', 'schedule', 'schedules', 'school', 'schools',
-      'sconce', 'sconces', 'scrap', 'scrape', 'scraped', 'scrapes', 'scraping', 'scraps', 'scratch', 'scratched',
-      'scratches', 'scratching', 'screen', 'screened', 'screens', 'screenshot', 'screenshots', 'screw', 'screwdriver', 'screwdrivers',
-      'screwed', 'screwing', 'screws', 'scuff', 'scuffs', 'scupper', 'scuppers', 'seal', 'sealant', 'sealants',
-      'sealed', 'sealer', 'sealers', 'sealing', 'seals', 'seam', 'seamless', 'seams', 'season', 'seasons',
-      'secondary', 'section', 'sections', 'secure', 'secured', 'securely', 'secures', 'securing', 'seed', 'seeds',
-      'seem', 'seemed', 'seeming', 'seems', 'seen', 'segment', 'segments', 'separate', 'separated', 'separates',
-      'separating', 'separation', 'separations', 'series', 'set', 'sets', 'setted', 'setting', 'settle', 'settled',
-      'settles', 'settling', 'several', 'severe', 'severely', 'shade', 'shaded', 'shades', 'shading', 'shadow',
-      'shadows', 'shake', 'shakes', 'shallow', 'shape', 'shapes', 'shared', 'sharp', 'sharply', 'shears',
-      'shearses', 'sheathe', 'sheathed', 'sheathes', 'sheathing', 'sheathings', 'shed', 'sheds', 'sheet', 'sheets',
+      'recently', 'rectangular', 'recycling', 'recyclings', 'red', 'reddish', 'reel', 'reels', 'reflect', 'reflected',
+      'reflecting', 'reflection', 'reflections', 'reflective', 'reflects', 'refrigerant', 'refrigerants', 'refrigerator', 'refrigerators', 'region',
+      'regions', 'register', 'registers', 'related', 'remain', 'remained', 'remaining', 'remains', 'remainses', 'removal',
+      'removals', 'remove', 'removed', 'removes', 'removing', 'renovation', 'renovations', 'repair', 'repaired', 'repairing',
+      'repairs', 'replace', 'replaced', 'replacement', 'replacements', 'replaces', 'replacing', 'report', 'reports', 'require',
+      'required', 'requires', 'requiring', 'reset', 'reseted', 'reseting', 'resets', 'residential', 'residue', 'residues',
+      'resin', 'resins', 'respirator', 'respirators', 'rest', 'rested', 'resting', 'restrict', 'restricted', 'restricting',
+      'restricts', 'rests', 'result', 'resulted', 'resulting', 'results', 'retaining', 'ribbed', 'ridge', 'ridgeline',
+      'ridgelines', 'ridges', 'right', 'rigid', 'rip', 'ripped', 'ripping', 'ripple', 'rippled', 'ripples',
+      'rippling', 'rips', 'rise', 'rised', 'risen', 'rises', 'rising', 'risk', 'risks', 'river',
+      'rivers', 'rivet', 'riveted', 'riveting', 'rivets', 'road', 'roads', 'rock', 'rocks', 'roll',
+      'rolled', 'roller', 'rollers', 'rolling', 'rolls', 'roof', 'roofed', 'roofer', 'roofers', 'roofing',
+      'roofline', 'rooflines', 'roofs', 'rooftop', 'rooftops', 'room', 'rooms', 'root', 'roots', 'rope',
+      'ropes', 'rose', 'rot', 'rots', 'rotted', 'rotten', 'rotting', 'rough', 'roughly', 'round',
+      'route', 'routes', 'row', 'rows', 'rub', 'rubbed', 'rubber', 'rubbing', 'rubble', 'rubbles',
+      'rubs', 'rug', 'rugs', 'ruler', 'rulers', 'run', 'rung', 'rungs', 'runned', 'running',
+      'runs', 'rural', 'rust', 'rusted', 'rusting', 'rusts', 'rusty', 's', 'saddle', 'saddles',
+      'safe', 'safety', 'sag', 'sagged', 'sagging', 'sags', 'same', 'sample', 'samples', 'sand',
+      'sandbag', 'sandbags', 'sandbox', 'sandboxes', 'sanded', 'sanding', 'sands', 'sandstone', 'sandstones', 'sandy',
+      'sank', 'sash', 'sashes', 'sat', 'satellite', 'satellites', 'saturated', 'saw', 'sawed', 'sawhorse',
+      'sawhorses', 'sawing', 'saws', 'scaffold', 'scaffolding', 'scaffoldings', 'scaffolds', 'scale', 'scales', 'scalloped',
+      'scatter', 'scattered', 'scattering', 'scatters', 'scene', 'scenes', 'schedule', 'scheduled', 'schedules', 'scheduling',
+      'school', 'schools', 'sconce', 'sconces', 'scorch', 'scorches', 'scrap', 'scrape', 'scraped', 'scrapes',
+      'scraping', 'scraps', 'scratch', 'scratched', 'scratches', 'scratching', 'screen', 'screened', 'screens', 'screenshot',
+      'screenshots', 'screw', 'screwdriver', 'screwdrivers', 'screwed', 'screwing', 'screws', 'scuff', 'scuffed', 'scuffing',
+      'scuffs', 'scupper', 'scuppers', 'seal', 'sealant', 'sealants', 'sealed', 'sealer', 'sealers', 'sealing',
+      'seals', 'seam', 'seamless', 'seams', 'season', 'seasons', 'secondary', 'section', 'sections', 'secure',
+      'secured', 'securely', 'secures', 'securing', 'seed', 'seeds', 'seem', 'seemed', 'seeming', 'seems',
+      'seen', 'seep', 'seepage', 'seepages', 'seeped', 'seeping', 'seeps', 'segment', 'segments', 'separate',
+      'separated', 'separates', 'separating', 'separation', 'separations', 'series', 'service', 'services', 'set', 'sets',
+      'setted', 'setting', 'settle', 'settled', 'settles', 'settling', 'several', 'severe', 'severely', 'shade',
+      'shaded', 'shades', 'shading', 'shadow', 'shadows', 'shake', 'shakes', 'shallow', 'shape', 'shapes',
+      'shared', 'sharp', 'sharply', 'shatter', 'shattered', 'shattering', 'shatters', 'shears', 'shearses', 'sheathe',
+      'sheathed', 'sheathes', 'sheathing', 'sheathings', 'shed', 'sheds', 'sheet', 'sheeting', 'sheetings', 'sheets',
       'shelf', 'shelfs', 'shelves', 'shelving', 'shelvings', 'shield', 'shielded', 'shielding', 'shields', 'shift',
-      'shifted', 'shifting', 'shifts', 'shingle', 'shingled', 'shingles', 'shingling', 'shiny', 'shirt', 'shirts',
-      'shop', 'shops', 'shore', 'shores', 'short', 'shorter', 'shot', 'shots', 'shovel', 'shovels',
-      'show', 'showcase', 'showcased', 'showcases', 'showcasing', 'showed', 'shower', 'showers', 'showing', 'shown',
-      'shows', 'shroud', 'shrouds', 'shrub', 'shrubs', 'shut', 'shuts', 'shutted', 'shutter', 'shutters',
-      'shutting', 'side', 'sided', 'sidelight', 'sidelights', 'sides', 'sidewalk', 'sidewalks', 'sidewall', 'sidewalls',
-      'sideways', 'siding', 'sidings', 'sight', 'sights', 'sign', 'significant', 'signpost', 'signposts', 'signs',
-      'sill', 'sills', 'silo', 'silos', 'silver', 'similar', 'simple', 'since', 'single', 'sink',
-      'sinked', 'sinking', 'sinks', 'sit', 'site', 'sites', 'sits', 'sitted', 'sitting', 'size',
-      'sizes', 'sketch', 'sketches', 'skies', 'skirting', 'skirtings', 'sky', 'skylight', 'skylights', 'skyline',
-      'skylines', 'slab', 'slabs', 'slant', 'slanted', 'slanting', 'slants', 'slate', 'slates', 'sleet',
-      'sleets', 'slide', 'slided', 'slider', 'sliders', 'slides', 'sliding', 'slight', 'slightly', 'slip',
-      'slipped', 'slipping', 'slips', 'slope', 'sloped', 'slopes', 'sloping', 'slush', 'slushes', 'small',
-      'smaller', 'smallest', 'smoke', 'smokes', 'smooth', 'smoothly', 'snapshot', 'snapshots', 'snips', 'snipses',
-      'snow', 'snows', 'snowy', 'so', 'sofa', 'sofas', 'soffit', 'soffits', 'soil', 'soils',
-      'solar', 'solder', 'soldered', 'soldering', 'solders', 'solid', 'some', 'somewhat', 'soot', 'soots',
-      'sort', 'sorts', 'south', 'southern', 'spa', 'space', 'spaced', 'spaces', 'spacing', 'spacings',
-      'spade', 'spades', 'span', 'spanned', 'spanning', 'spans', 'spare', 'sparsely', 'spas', 'specification',
-      'specifications', 'speckled', 'spider', 'spiders', 'spigot', 'spigots', 'spike', 'spikes', 'spindle', 'spindles',
-      'splash', 'splashblock', 'splashblocks', 'splashes', 'split', 'splits', 'splitted', 'splitting', 'spot', 'spotlight',
+      'shifted', 'shifting', 'shifts', 'shim', 'shims', 'shine', 'shined', 'shines', 'shingle', 'shingled',
+      'shingles', 'shingling', 'shining', 'shiny', 'shirt', 'shirts', 'shop', 'shops', 'shore', 'shores',
+      'short', 'shorter', 'shot', 'shots', 'shoulder', 'shoulders', 'shovel', 'shovels', 'show', 'showcase',
+      'showcased', 'showcases', 'showcasing', 'showed', 'shower', 'showers', 'showing', 'shown', 'shows', 'shred',
+      'shredded', 'shredding', 'shreds', 'shrink', 'shrinkage', 'shrinkages', 'shrinked', 'shrinking', 'shrinks', 'shroud',
+      'shrouds', 'shrub', 'shrubs', 'shrunk', 'shut', 'shuts', 'shutted', 'shutter', 'shutters', 'shutting',
+      'side', 'sided', 'sidelight', 'sidelights', 'sides', 'sidewalk', 'sidewalks', 'sidewall', 'sidewalls', 'sideways',
+      'siding', 'sidings', 'sight', 'sights', 'sign', 'signature', 'signatures', 'signed', 'significant', 'signing',
+      'signpost', 'signposts', 'signs', 'silicone', 'silicones', 'sill', 'sills', 'silo', 'silos', 'silver',
+      'similar', 'simple', 'since', 'single', 'sink', 'sinked', 'sinking', 'sinks', 'sit', 'site',
+      'sites', 'sits', 'sitted', 'sitting', 'situate', 'situated', 'situates', 'situating', 'size', 'sizes',
+      'sketch', 'sketches', 'skies', 'skirting', 'skirtings', 'sky', 'skylight', 'skylights', 'skyline', 'skylines',
+      'slab', 'slabs', 'slant', 'slanted', 'slanting', 'slants', 'slate', 'slates', 'sleet', 'sleets',
+      'slide', 'slided', 'slider', 'sliders', 'slides', 'sliding', 'slight', 'slightly', 'slip', 'slipped',
+      'slipping', 'slips', 'slope', 'sloped', 'slopes', 'sloping', 'slush', 'slushes', 'small', 'smaller',
+      'smallest', 'smear', 'smeared', 'smearing', 'smears', 'smoke', 'smokes', 'smooth', 'smoothly', 'snap',
+      'snapped', 'snapping', 'snaps', 'snapshot', 'snapshots', 'snips', 'snipses', 'snow', 'snows', 'snowy',
+      'so', 'soak', 'soaked', 'soaking', 'soaks', 'socket', 'sockets', 'sofa', 'sofas', 'soffit',
+      'soffits', 'soft', 'softer', 'soil', 'soils', 'solar', 'solder', 'soldered', 'soldering', 'solders',
+      'solid', 'some', 'somewhat', 'soot', 'soots', 'sort', 'sorts', 'sound', 'south', 'southern',
+      'spa', 'space', 'spaced', 'spacer', 'spacers', 'spaces', 'spacing', 'spacings', 'spade', 'spades',
+      'spall', 'spalled', 'spalling', 'spalls', 'span', 'spanned', 'spanning', 'spans', 'spare', 'sparsely',
+      'spas', 'spatter', 'spattered', 'spattering', 'spatters', 'specification', 'specifications', 'speckled', 'spider', 'spiders',
+      'spigot', 'spigots', 'spike', 'spikes', 'spindle', 'spindles', 'splash', 'splashblock', 'splashblocks', 'splashes',
+      'splatter', 'splattered', 'splattering', 'splatters', 'split', 'splits', 'splitted', 'splitting', 'spot', 'spotlight',
       'spotlights', 'spots', 'spotted', 'spray', 'sprayed', 'sprayer', 'sprayers', 'spraying', 'sprays', 'spread',
       'spreaded', 'spreading', 'spreads', 'spreadsheet', 'spreadsheets', 'spring', 'springs', 'sprinkler', 'sprinklers', 'square',
-      'squares', 'squirrel', 'squirrels', 'stack', 'stacked', 'stacking', 'stacks', 'stage', 'staged', 'stages',
-      'staging', 'stagings', 'stain', 'stained', 'staining', 'stains', 'stair', 'staircase', 'staircases', 'stairs',
-      'stairway', 'stairways', 'stairwell', 'stairwells', 'stand', 'standard', 'standed', 'standing', 'stands', 'staple',
-      'stapled', 'stapler', 'staplers', 'staples', 'stapling', 'start', 'started', 'starter', 'starters', 'starting',
-      'starts', 'steel', 'steels', 'steep', 'steeper', 'steeple', 'steeples', 'steeply', 'step', 'stepladder',
-      'stepladders', 'stepped', 'stepping', 'steps', 'stick', 'sticked', 'sticker', 'stickers', 'sticking', 'sticks',
-      'still', 'stone', 'stones', 'stood', 'stoop', 'stoops', 'storage', 'storages', 'store', 'stored',
-      'stores', 'storey', 'storeys', 'stories', 'storing', 'storm', 'storms', 'story', 'stove', 'stoves',
-      'straight', 'strap', 'strapped', 'strapping', 'straps', 'streak', 'streaked', 'streaking', 'streaks', 'stream',
-      'streams', 'street', 'streetlight', 'streetlights', 'streets', 'stretch', 'stretched', 'stretches', 'stretching', 'strip',
-      'striped', 'stripped', 'stripping', 'strips', 'structural', 'structure', 'structures', 'stucco', 'stuccos', 'stuck',
-      'stud', 'studs', 'stump', 'stumps', 'style', 'styles', 'subfloor', 'subfloors', 'subject', 'subjects',
-      'substrate', 'substrates', 'suburban', 'such', 'summer', 'summers', 'sun', 'sunk', 'sunlight', 'sunlights',
-      'sunny', 'sunroom', 'sunrooms', 'suns', 'supplies', 'supply', 'support', 'supported', 'supporting', 'supports',
-      'surface', 'surfaces', 'surround', 'surrounded', 'surrounding', 'surrounds', 'suv', 'suvs', 'swale', 'swales',
-      'swatch', 'swatches', 'sweep', 'sweeped', 'sweeper', 'sweepers', 'sweeping', 'sweeps', 'swept', 'swing',
-      'swings', 'swingset', 'swingsets', 'switch', 'switches', 'synthetic', 'system', 'systems', 'tab', 'table',
-      'tables', 'tablet', 'tablets', 'tabs', 'tag', 'tags', 'tailgate', 'tailgates', 'taken', 'tall',
-      'taller', 'tan', 'tank', 'tanks', 'tape', 'taped', 'tapes', 'taping', 'tar', 'tarp',
-      'tarped', 'tarping', 'tarps', 'tars', 'task', 'tasks', 'taupe', 'teal', 'team', 'teams',
-      'tear', 'teared', 'tearing', 'tears', 'technician', 'technicians', 'temporary', 'tennis', 'terminate', 'terminated',
-      'terminates', 'terminating', 'termination', 'terminations', 'termite', 'termites', 'terrace', 'terraces', 'terrain', 'terrains',
-      'test', 'tested', 'testing', 'tests', 'texture', 'textured', 'textures', 'than', 'that', 'the',
-      'their', 'them', 'themselves', 'then', 'there', 'thermostat', 'thermostats', 'these', 'they', 'thick',
-      'thicker', 'thickly', 'thickness', 'thicknesses', 'thin', 'thing', 'things', 'thinly', 'thinner', 'this',
-      'those', 'though', 'threshold', 'thresholds', 'threw', 'through', 'throughout', 'throw', 'throwed', 'throwing',
-      'thrown', 'throws', 'tidy', 'tie', 'tied', 'tiered', 'ties', 'tighten', 'tightened', 'tightening',
+      'squares', 'squirrel', 'squirrels', 'stabilizer', 'stabilizers', 'stable', 'stack', 'stacked', 'stacking', 'stacks',
+      'stage', 'staged', 'stages', 'staging', 'stagings', 'stain', 'stained', 'staining', 'stainless', 'stains',
+      'stair', 'staircase', 'staircases', 'stairs', 'stairway', 'stairways', 'stairwell', 'stairwells', 'stamp', 'stamps',
+      'stand', 'standard', 'standed', 'standing', 'standoff', 'standoffs', 'stands', 'staple', 'stapled', 'stapler',
+      'staplers', 'staples', 'stapling', 'start', 'started', 'starter', 'starters', 'starting', 'starts', 'steel',
+      'steels', 'steep', 'steeper', 'steeple', 'steeples', 'steeply', 'step', 'stepladder', 'stepladders', 'stepped',
+      'stepping', 'steps', 'stick', 'sticked', 'sticker', 'stickers', 'sticking', 'sticks', 'still', 'stone',
+      'stones', 'stood', 'stoop', 'stoops', 'storage', 'storages', 'store', 'stored', 'stores', 'storey',
+      'storeys', 'stories', 'storing', 'storm', 'storms', 'story', 'stove', 'stoves', 'straight', 'strap',
+      'strapped', 'strapping', 'straps', 'streak', 'streaked', 'streaking', 'streaks', 'stream', 'streams', 'street',
+      'streetlight', 'streetlights', 'streets', 'stretch', 'stretched', 'stretches', 'stretching', 'strike', 'striked', 'strikes',
+      'striking', 'strip', 'striped', 'stripped', 'stripping', 'strips', 'struck', 'structural', 'structure', 'structures',
+      'stucco', 'stuccos', 'stuck', 'stud', 'studs', 'stump', 'stumps', 'sturdy', 'style', 'styles',
+      'subdivision', 'subdivisions', 'subfloor', 'subfloors', 'subject', 'subjects', 'substrate', 'substrates', 'subtle', 'suburban',
+      'such', 'suggest', 'suggested', 'suggesting', 'suggests', 'summer', 'summers', 'sump', 'sumps', 'sun',
+      'sunk', 'sunken', 'sunlight', 'sunlights', 'sunlit', 'sunny', 'sunrise', 'sunrises', 'sunroom', 'sunrooms',
+      'suns', 'sunset', 'sunsets', 'supplies', 'supply', 'support', 'supported', 'supporting', 'supports', 'surface',
+      'surfaces', 'surround', 'surrounded', 'surrounding', 'surrounds', 'suv', 'suvs', 'swale', 'swales', 'swatch',
+      'swatches', 'sweep', 'sweeped', 'sweeper', 'sweepers', 'sweeping', 'sweeps', 'swept', 'swing', 'swings',
+      'swingset', 'swingsets', 'switch', 'switches', 'symbol', 'symbols', 'synthetic', 'system', 'systems', 'tab',
+      'table', 'tables', 'tablet', 'tablets', 'tabs', 'tag', 'tags', 'tail', 'tailgate', 'tailgates',
+      'tails', 'taken', 'tall', 'taller', 'tan', 'tank', 'tanks', 'tape', 'taped', 'tapes',
+      'taping', 'tar', 'tarp', 'tarped', 'tarping', 'tarps', 'tars', 'task', 'tasks', 'taupe',
+      'teal', 'team', 'teams', 'tear', 'teared', 'tearing', 'tears', 'technician', 'technicians', 'television',
+      'televisions', 'temporary', 'tennis', 'terminate', 'terminated', 'terminates', 'terminating', 'termination', 'terminations', 'termite',
+      'termites', 'terrace', 'terraces', 'terracotta', 'terracottas', 'terrain', 'terrains', 'test', 'tested', 'testing',
+      'tests', 'texture', 'textured', 'textures', 'than', 'that', 'the', 'their', 'them', 'themselves',
+      'then', 'there', 'thermostat', 'thermostats', 'these', 'they', 'thick', 'thicker', 'thickly', 'thickness',
+      'thicknesses', 'thin', 'thing', 'things', 'thinly', 'thinner', 'this', 'those', 'though', 'threshold',
+      'thresholds', 'threw', 'through', 'throughout', 'throw', 'throwed', 'throwing', 'thrown', 'throws', 'thunderstorm',
+      'thunderstorms', 'tidy', 'tie', 'tied', 'tiered', 'ties', 'tight', 'tighten', 'tightened', 'tightening',
       'tightens', 'tightly', 'tile', 'tiles', 'till', 'tilt', 'tilted', 'tilting', 'tilts', 'timber',
-      'timbers', 'tiny', 'tire', 'tires', 'to', 'toe', 'toes', 'together', 'toilet', 'toilets',
-      'tone', 'toned', 'tones', 'too', 'took', 'tool', 'toolbelt', 'toolbelts', 'toolbox', 'toolboxes',
-      'tools', 'top', 'tops', 'torch', 'torches', 'tore', 'torn', 'toss', 'tossed', 'tosses',
-      'tossing', 'touch', 'touched', 'touches', 'touching', 'tow', 'toward', 'towards', 'towed', 'tower',
-      'towers', 'towing', 'town', 'townhome', 'townhomes', 'townhouse', 'townhouses', 'towns', 'tows', 'trace',
-      'traces', 'track', 'tracks', 'traditional', 'trail', 'trailer', 'trailers', 'trails', 'trampoline', 'trampolines',
-      'transformer', 'transformers', 'transition', 'transitioned', 'transitioning', 'transitions', 'transom', 'transoms', 'trash', 'trashes',
-      'tray', 'trays', 'tree', 'trees', 'triangular', 'trim', 'trimmed', 'trimming', 'trims', 'triple',
-      'truck', 'trucks', 'trunk', 'trunks', 'truss', 'trusses', 'tub', 'tubs', 'tuck', 'tucked',
-      'tucking', 'tucks', 'turbine', 'turbines', 'turf', 'turfs', 'twig', 'twigs', 'tying', 'type',
-      'types', 'typical', 'tyre', 'tyres', 'umbrella', 'umbrellas', 'uncovered', 'under', 'underlayment', 'underlayments',
-      'underlying', 'underneath', 'underside', 'undersides', 'uneven', 'unevenly', 'unfinished', 'uniform', 'uniforms', 'unit',
-      'units', 'unknown', 'unlike', 'unload', 'unloaded', 'unloading', 'unloads', 'unpainted', 'unpaved', 'unprotected',
-      'unsafe', 'unsealed', 'until', 'up', 'uphill', 'upon', 'upper', 'upright', 'upward', 'upwards',
-      'urban', 'use', 'used', 'uses', 'using', 'utilities', 'utility', 'utilize', 'utilized', 'utilizes',
-      'utilizing', 'vacuum', 'vacuumed', 'vacuuming', 'vacuums', 'valley', 'valleys', 'van', 'vanities', 'vanity',
-      'vans', 'variety', 'various', 'varnish', 'varnishes', 'vegetation', 'vegetations', 'vegetative', 'vehicle', 'vehicles',
-      'veneer', 'veneers', 'vent', 'vented', 'ventilate', 'ventilated', 'ventilates', 'ventilating', 'ventilation', 'ventilations',
-      'ventilator', 'ventilators', 'venting', 'vents', 'veranda', 'verandas', 'vertical', 'vertically', 'very', 'vest',
-      'vests', 'via', 'view', 'viewed', 'viewing', 'views', 'vine', 'vines', 'vintage', 'vinyl',
-      'vinyls', 'visible', 'visibly', 'wagon', 'wagons', 'wainscot', 'wainscoting', 'wainscotings', 'wainscots', 'walk',
-      'walked', 'walking', 'walks', 'walkway', 'walkways', 'wall', 'wallboard', 'wallboards', 'walls', 'warehouse',
-      'warehouses', 'warranties', 'warranty', 'was', 'wash', 'washed', 'washer', 'washers', 'washes', 'washing',
-      'wasp', 'wasps', 'waste', 'wastes', 'water', 'watered', 'watering', 'waterproof', 'waters', 'watertight',
-      'wave', 'waves', 'way', 'ways', 'wear', 'weared', 'wearing', 'wears', 'weather', 'weathered',
-      'weathering', 'weatherproof', 'weathers', 'weatherstrip', 'weatherstripping', 'weatherstrippings', 'weatherstrips', 'web', 'webs', 'weed',
-      'weeds', 'weld', 'welded', 'welding', 'welds', 'well', 'wells', 'went', 'were', 'west',
-      'western', 'wet', 'what', 'wheel', 'wheelbarrow', 'wheelbarrows', 'wheels', 'when', 'where', 'whereas',
-      'which', 'while', 'white', 'whitish', 'whole', 'wide', 'wider', 'widespread', 'width', 'widths',
-      'wind', 'winded', 'winding', 'window', 'windows', 'winds', 'wing', 'wings', 'winter', 'winters',
-      'wire', 'wires', 'wiring', 'wirings', 'with', 'within', 'without', 'wolves', 'wood', 'wooded',
-      'wooden', 'woodpile', 'woodpiles', 'woods', 'woodses', 'wore', 'work', 'worked', 'worker', 'workers',
-      'working', 'works', 'workshop', 'workshops', 'worksite', 'worksites', 'worn', 'woven', 'wrap', 'wrapped',
-      'wrapper', 'wrappers', 'wrapping', 'wraps', 'wrench', 'wrenches', 'wrinkle', 'wrinkled', 'wrinkles', 'wrinkling',
-      'yard', 'yards', 'yellow', 'yet'
+      'timbers', 'tin', 'tins', 'tinted', 'tiny', 'tire', 'tires', 'to', 'toe', 'toeboard',
+      'toeboards', 'toes', 'together', 'toilet', 'toilets', 'tone', 'toned', 'tones', 'too', 'took',
+      'tool', 'toolbelt', 'toolbelts', 'toolbox', 'toolboxes', 'tools', 'top', 'topped', 'topping', 'tops',
+      'torch', 'torches', 'tore', 'torn', 'tornado', 'tornados', 'toss', 'tossed', 'tosses', 'tossing',
+      'touch', 'touched', 'touches', 'touching', 'tow', 'toward', 'towards', 'towed', 'towel', 'towels',
+      'tower', 'towers', 'towing', 'town', 'townhome', 'townhomes', 'townhouse', 'townhouses', 'towns', 'tows',
+      'trace', 'traces', 'track', 'tracks', 'tractor', 'tractors', 'traditional', 'trail', 'trailer', 'trailers',
+      'trails', 'trampoline', 'trampolines', 'transformer', 'transformers', 'transition', 'transitioned', 'transitioning', 'transitions', 'transom',
+      'transoms', 'trap', 'trapped', 'trapping', 'traps', 'trash', 'trashes', 'tray', 'trays', 'treat',
+      'treated', 'treating', 'treats', 'tree', 'trees', 'trellis', 'trellises', 'triangular', 'trim', 'trimmed',
+      'trimming', 'trims', 'triple', 'truck', 'trucks', 'trunk', 'trunks', 'truss', 'trusses', 'tub',
+      'tubs', 'tuck', 'tucked', 'tucking', 'tucks', 'turbine', 'turbines', 'turf', 'turfs', 'turn',
+      'turned', 'turning', 'turns', 'twig', 'twigs', 'twist', 'twisted', 'twisting', 'twists', 'tying',
+      'type', 'typed', 'types', 'typical', 'typically', 'typing', 'tyre', 'tyres', 'umbrella', 'umbrellas',
+      'uncovered', 'under', 'underlayment', 'underlayments', 'underlying', 'underneath', 'underside', 'undersides', 'underway', 'uneven',
+      'unevenly', 'unfinished', 'uniform', 'uniforms', 'unit', 'units', 'unknown', 'unlike', 'unload', 'unloaded',
+      'unloading', 'unloads', 'unpainted', 'unpaved', 'unprotected', 'unsafe', 'unsealed', 'unstable', 'until', 'unused',
+      'up', 'upgrade', 'upgraded', 'upgrades', 'upgrading', 'uphill', 'upon', 'upper', 'upright', 'upward',
+      'upwards', 'urban', 'use', 'used', 'uses', 'using', 'usually', 'utilities', 'utility', 'utilize',
+      'utilized', 'utilizes', 'utilizing', 'vacuum', 'vacuumed', 'vacuuming', 'vacuums', 'valley', 'valleys', 'valve',
+      'valves', 'van', 'vanities', 'vanity', 'vans', 'vapor', 'vapors', 'vapour', 'vapours', 'variety',
+      'various', 'varnish', 'varnishes', 'vegetation', 'vegetations', 'vegetative', 'vehicle', 'vehicles', 'veneer', 'veneers',
+      'vent', 'vented', 'ventilate', 'ventilated', 'ventilates', 'ventilating', 'ventilation', 'ventilations', 'ventilator', 'ventilators',
+      'venting', 'vents', 'veranda', 'verandas', 'vertical', 'vertically', 'very', 'vest', 'vests', 'via',
+      'view', 'viewed', 'viewing', 'views', 'vine', 'vines', 'vintage', 'vinyl', 'vinyls', 'visible',
+      'visibly', 'wagon', 'wagons', 'wainscot', 'wainscoting', 'wainscotings', 'wainscots', 'wait', 'waited', 'waiting',
+      'waits', 'walk', 'walked', 'walking', 'walks', 'walkway', 'walkways', 'wall', 'wallboard', 'wallboards',
+      'wallpaper', 'wallpapers', 'walls', 'warehouse', 'warehouses', 'warm', 'warp', 'warped', 'warping', 'warps',
+      'warranties', 'warranty', 'was', 'wash', 'washed', 'washer', 'washers', 'washes', 'washing', 'wasp',
+      'wasps', 'waste', 'wastes', 'water', 'watered', 'watering', 'waterproof', 'waters', 'watertight', 'wave',
+      'waves', 'wavy', 'way', 'ways', 'wear', 'weared', 'wearing', 'wears', 'weather', 'weathered',
+      'weathering', 'weatherproof', 'weathers', 'weatherstrip', 'weatherstripping', 'weatherstrippings', 'weatherstrips', 'web', 'webs', 'website',
+      'websites', 'weed', 'weeds', 'weld', 'welded', 'welding', 'welds', 'well', 'wells', 'went',
+      'were', 'west', 'western', 'wet', 'what', 'wheel', 'wheelbarrow', 'wheelbarrows', 'wheels', 'when',
+      'where', 'whereas', 'which', 'while', 'white', 'whitish', 'whole', 'wide', 'wider', 'widespread',
+      'width', 'widths', 'wind', 'winded', 'winding', 'window', 'windows', 'winds', 'wing', 'wings',
+      'winter', 'winters', 'wire', 'wires', 'wiring', 'wirings', 'with', 'within', 'without', 'wolves',
+      'wood', 'wooded', 'wooden', 'woodpecker', 'woodpeckers', 'woodpile', 'woodpiles', 'woods', 'woodses', 'wore',
+      'work', 'workbench', 'workbenches', 'worked', 'worker', 'workers', 'working', 'works', 'workshop', 'workshops',
+      'worksite', 'worksites', 'worn', 'woven', 'wrap', 'wrapped', 'wrapper', 'wrappers', 'wrapping', 'wraps',
+      'wrench', 'wrenches', 'wrinkle', 'wrinkled', 'wrinkles', 'wrinkling', 'wrought', 'yard', 'yards', 'yellow',
+      'yet', 'zinc', 'zincs', 'zone', 'zones', 'zoom', 'zoomed', 'zooming', 'zooms'
     ]::text[]
     when 'copy' then array[
       'read', 'reading', 'reads', 'said', 'says', 'saying', 'lettered', 'lettering', 'labeled', 'labelled',
@@ -755,50 +833,65 @@ as $fn$
       'family', 'families', 'household', 'residence', 'mr', 'mrs', 'ms', 'miss', 'mister'
     ]::text[]
     when 'first_no' then array[
-      'abut', 'accumulate', 'adjust', 'align', 'and', 'appear', 'apply', 'are', 'attach', 'be',
-      'been', 'being', 'bend', 'blow', 'break', 'but', 'carry', 'chop', 'climb', 'clog',
-      'collect', 'come', 'compare', 'connect', 'contrast', 'corrode', 'crouch', 'crush', 'deliver', 'detach',
-      'deteriorate', 'dig', 'discolor', 'discolour', 'disconnect', 'ensure', 'examine', 'exhibit', 'expose', 'extend',
-      'fade', 'fail', 'fasten', 'fill', 'fix', 'flake', 'flow', 'fray', 'gain', 'gather',
-      'go', 'grind', 'grow', 'had', 'hang', 'has', 'haul', 'have', 'hit', 'hold',
-      'identify', 'indicate', 'inspect', 'install', 'insulate', 'is', 'join', 'jut', 'kneel', 'lay',
-      'lean', 'lie', 'loosen', 'meet', 'mismatch', 'mow', 'nor', 'not', 'observe', 'obstruct',
-      'or', 'overflow', 'overlook', 'peel', 'pop', 'prepare', 'prevent', 'prime', 'protect', 'protrude',
-      'prune', 'pry', 'put', 'raise', 'remain', 'remove', 'replace', 'require', 'restrict', 'rub',
-      's', 'scrape', 'seal', 'secure', 'seem', 'separate', 'settle', 'sheathe', 'shield', 'show',
-      'showcase', 'shut', 'sit', 'slant', 'slide', 'so', 'solder', 'stretch', 'surround', 'sweep',
-      'terminate', 'than', 'then', 'throw', 'tighten', 'tilt', 'toss', 'touch', 'tow', 'tuck',
-      'unload', 'utilize', 'ventilate', 'was', 'wash', 'were', 'yet'
+      'absorb', 'abut', 'accent', 'accumulate', 'adjust', 'affect', 'align', 'and', 'appear', 'apply',
+      'are', 'arrange', 'attach', 'be', 'been', 'being', 'bend', 'blend', 'blow', 'break',
+      'but', 'capture', 'carry', 'cave', 'chew', 'chop', 'climb', 'clog', 'collect', 'combine',
+      'come', 'compare', 'compromise', 'conceal', 'connect', 'contain', 'continue', 'contrast', 'corrode', 'crop',
+      'crouch', 'crumble', 'crush', 'deliver', 'depict', 'detach', 'deteriorate', 'dig', 'discolor', 'discolour',
+      'disconnect', 'dislodge', 'displace', 'dot', 'drape', 'droop', 'enclose', 'ensure', 'enter', 'erode',
+      'examine', 'exhibit', 'expand', 'expose', 'extend', 'fade', 'fail', 'fasten', 'feel', 'fill',
+      'fit', 'fix', 'flake', 'flank', 'flap', 'flip', 'flow', 'fray', 'gain', 'gather',
+      'get', 'gnaw', 'go', 'grind', 'grow', 'had', 'hang', 'has', 'haul', 'have',
+      'hit', 'hold', 'identify', 'include', 'indicate', 'inspect', 'install', 'insulate', 'is', 'join',
+      'jut', 'kneel', 'lay', 'lean', 'lie', 'locate', 'loosen', 'meet', 'melt', 'mismatch',
+      'modify', 'mow', 'nor', 'not', 'observe', 'obstruct', 'operate', 'or', 'overflow', 'overlook',
+      'oxidize', 'peel', 'pick', 'pop', 'pour', 'prepare', 'prevent', 'prime', 'protect', 'protrude',
+      'prune', 'pry', 'put', 'raise', 'reflect', 'remain', 'remove', 'replace', 'require', 'reset',
+      'restrict', 'rub', 's', 'scatter', 'scrape', 'seal', 'secure', 'seem', 'seep', 'separate',
+      'settle', 'shatter', 'sheathe', 'shield', 'shine', 'show', 'showcase', 'shred', 'shrink', 'shut',
+      'sit', 'situate', 'slant', 'slide', 'snap', 'so', 'soak', 'solder', 'stretch', 'strike',
+      'suggest', 'surround', 'sweep', 'terminate', 'than', 'then', 'throw', 'tighten', 'tilt', 'toss',
+      'touch', 'tow', 'trap', 'treat', 'tuck', 'turn', 'twist', 'unload', 'upgrade', 'utilize',
+      'ventilate', 'wait', 'warp', 'was', 'wash', 'were', 'yet', 'zoom'
     ]::text[]
     when 'first_verb' then array[
-      'abut', 'access', 'accumulate', 'adjust', 'age', 'align', 'angle', 'appear', 'apply', 'attach',
-      'bend', 'blister', 'block', 'blow', 'board', 'bolt', 'border', 'bow', 'break', 'bruise',
-      'brush', 'bubble', 'buckle', 'bulge', 'bundle', 'carry', 'catch', 'caulk', 'chip', 'chop',
-      'clean', 'clear', 'climb', 'clog', 'close', 'coil', 'collapse', 'collect', 'come', 'compare',
-      'complete', 'connect', 'contrast', 'corrode', 'cover', 'crack', 'cross', 'crouch', 'crush', 'cup',
-      'curl', 'curve', 'cut', 'damage', 'deck', 'deliver', 'dent', 'detach', 'detail', 'deteriorate',
-      'dig', 'dip', 'discharge', 'discolor', 'discolour', 'disconnect', 'display', 'document', 'drain', 'drill',
-      'drip', 'drive', 'drop', 'dump', 'edge', 'empty', 'ensure', 'examine', 'exhibit', 'expose',
-      'extend', 'fade', 'fail', 'fall', 'fasten', 'fence', 'fill', 'finish', 'fix', 'flake',
-      'flash', 'flow', 'fold', 'frame', 'fray', 'gain', 'gather', 'glue', 'go', 'gouge',
-      'grade', 'grind', 'grow', 'guard', 'hand', 'hang', 'haul', 'hit', 'hold', 'identify',
-      'impact', 'indicate', 'inspect', 'install', 'insulate', 'join', 'jut', 'kneel', 'lay', 'lead',
-      'leak', 'lean', 'level', 'lie', 'lift', 'line', 'load', 'look', 'loosen', 'lower',
-      'match', 'measure', 'meet', 'mismatch', 'mount', 'mow', 'nail', 'need', 'observe', 'obstruct',
-      'open', 'overflow', 'overhang', 'overlook', 'package', 'paint', 'park', 'pass', 'patch', 'peel',
-      'photograph', 'pile', 'place', 'plant', 'point', 'pool', 'pop', 'prepare', 'press', 'prevent',
-      'prime', 'prop', 'protect', 'protrude', 'prune', 'pry', 'pull', 'puncture', 'push', 'put',
-      'raise', 'rake', 'reach', 'remain', 'remove', 'repair', 'replace', 'require', 'rest', 'restrict',
-      'result', 'ripple', 'rise', 'rivet', 'roll', 'roof', 'rot', 'rub', 'run', 'rust',
-      'sag', 'sand', 'saw', 'scrape', 'scratch', 'screw', 'seal', 'secure', 'seem', 'separate',
-      'set', 'settle', 'shade', 'sheathe', 'shield', 'shift', 'shingle', 'show', 'showcase', 'shut',
-      'side', 'sink', 'sit', 'slant', 'slide', 'slip', 'slope', 'solder', 'space', 'span',
-      'split', 'spray', 'spread', 'stack', 'stage', 'stain', 'stand', 'staple', 'start', 'step',
-      'stick', 'store', 'strap', 'streak', 'stretch', 'strip', 'support', 'surround', 'sweep', 'tape',
-      'tarp', 'tear', 'terminate', 'test', 'throw', 'tie', 'tighten', 'tilt', 'toss', 'touch',
-      'tow', 'transition', 'trim', 'tuck', 'unload', 'use', 'utilize', 'vacuum', 'vent', 'ventilate',
-      'view', 'walk', 'wash', 'water', 'wear', 'weather', 'weld', 'wind', 'work', 'wrap',
-      'wrinkle'
+      'absorb', 'abut', 'accent', 'access', 'accumulate', 'adjust', 'affect', 'age', 'align', 'angle',
+      'appear', 'apply', 'arrange', 'attach', 'bend', 'blend', 'blister', 'block', 'blow', 'board',
+      'bolt', 'border', 'bow', 'break', 'bruise', 'brush', 'bubble', 'buckle', 'bulge', 'bundle',
+      'cap', 'capture', 'carry', 'catch', 'caulk', 'cave', 'chew', 'chip', 'chop', 'circle',
+      'clean', 'clear', 'climb', 'clog', 'close', 'coat', 'coil', 'collapse', 'collect', 'combine',
+      'come', 'compare', 'complete', 'compromise', 'conceal', 'connect', 'contain', 'continue', 'contrast', 'corrode',
+      'cover', 'crack', 'crease', 'crop', 'cross', 'crouch', 'crumble', 'crush', 'cup', 'curl',
+      'curve', 'cut', 'damage', 'deck', 'deliver', 'dent', 'depict', 'deposit', 'detach', 'detail',
+      'deteriorate', 'dig', 'dip', 'discharge', 'discolor', 'discolour', 'disconnect', 'dislodge', 'displace', 'display',
+      'document', 'dot', 'drain', 'drape', 'drill', 'drip', 'drive', 'droop', 'drop', 'dry',
+      'dump', 'edge', 'empty', 'enclose', 'end', 'ensure', 'enter', 'erode', 'examine', 'exhibit',
+      'expand', 'expose', 'extend', 'fade', 'fail', 'fall', 'fasten', 'feature', 'feel', 'fence',
+      'fill', 'finish', 'fit', 'fix', 'flake', 'flank', 'flap', 'flash', 'flip', 'flood',
+      'flow', 'focus', 'fold', 'form', 'frame', 'fray', 'gain', 'gather', 'get', 'glue',
+      'gnaw', 'go', 'gouge', 'grade', 'grind', 'grow', 'guard', 'hammer', 'hand', 'hang',
+      'haul', 'hit', 'hold', 'identify', 'impact', 'include', 'indicate', 'inspect', 'install', 'insulate',
+      'join', 'jut', 'kneel', 'laminate', 'lap', 'lay', 'lead', 'leak', 'lean', 'level',
+      'lie', 'lift', 'line', 'load', 'locate', 'look', 'loosen', 'lower', 'match', 'measure',
+      'meet', 'melt', 'mismatch', 'mix', 'modify', 'mount', 'mow', 'nail', 'need', 'nest',
+      'notice', 'observe', 'obstruct', 'open', 'operate', 'outline', 'overflow', 'overhang', 'overlook', 'oxidize',
+      'package', 'paint', 'park', 'pass', 'patch', 'peel', 'photograph', 'pick', 'pile', 'pitch',
+      'place', 'plant', 'point', 'pool', 'pop', 'position', 'post', 'pour', 'prepare', 'press',
+      'prevent', 'prime', 'prop', 'protect', 'protrude', 'prune', 'pry', 'pull', 'puncture', 'push',
+      'put', 'rack', 'raise', 'rake', 'reach', 'reflect', 'remain', 'remove', 'repair', 'replace',
+      'require', 'reset', 'rest', 'restrict', 'result', 'rip', 'ripple', 'rise', 'rivet', 'roll',
+      'roof', 'rot', 'rub', 'run', 'rust', 'sag', 'sand', 'saw', 'scatter', 'schedule',
+      'scrape', 'scratch', 'screw', 'scuff', 'seal', 'secure', 'seem', 'seep', 'separate', 'set',
+      'settle', 'shade', 'shatter', 'sheathe', 'shield', 'shift', 'shine', 'shingle', 'show', 'showcase',
+      'shred', 'shrink', 'shut', 'side', 'sign', 'sink', 'sit', 'situate', 'slant', 'slide',
+      'slip', 'slope', 'smear', 'snap', 'soak', 'solder', 'space', 'spall', 'span', 'spatter',
+      'splatter', 'split', 'spray', 'spread', 'stack', 'stage', 'stain', 'stand', 'staple', 'start',
+      'step', 'stick', 'store', 'strap', 'streak', 'stretch', 'strike', 'strip', 'suggest', 'support',
+      'surround', 'sweep', 'tape', 'tarp', 'tear', 'terminate', 'test', 'throw', 'tie', 'tighten',
+      'tilt', 'top', 'toss', 'touch', 'tow', 'transition', 'trap', 'treat', 'trim', 'tuck',
+      'turn', 'twist', 'type', 'unload', 'upgrade', 'use', 'utilize', 'vacuum', 'vent', 'ventilate',
+      'view', 'wait', 'walk', 'warp', 'wash', 'water', 'wear', 'weather', 'weld', 'wind',
+      'work', 'wrap', 'wrinkle', 'zoom'
     ]::text[]
     when 'first_det' then array[
       'the', 'this', 'these', 'those', 'a', 'an', 'its', 'their', 'some', 'each'
@@ -821,6 +914,62 @@ as $fn$
       'three', 'seven', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen',
       'nineteen', 'twenty', 'thirty', 'forty', 'fourty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
       'ninty', 'hundred', 'thousand', 'million', 'billion', 'trillion'
+    ]::text[]
+    when 'link' then array[
+      'a', 'about', 'above', 'across', 'against', 'along', 'also', 'an', 'and', 'another',
+      'are', 'around', 'as', 'at', 'be', 'been', 'behind', 'being', 'below', 'beneath',
+      'beside', 'between', 'beyond', 'both', 'by', 'down', 'each', 'few', 'for', 'from',
+      'fully', 'has', 'have', 'in', 'inside', 'into', 'is', 'it', 'its', 'just',
+      'more', 'most', 'mostly', 'near', 'no', 'not', 'of', 'off', 'on', 'only',
+      'onto', 'or', 'other', 'out', 'outside', 'over', 'partially', 'partly', 'past', 'same',
+      'several', 'so', 'some', 'still', 'than', 'that', 'the', 'their', 'then', 'there',
+      'these', 'this', 'those', 'through', 'to', 'toward', 'towards', 'under', 'up', 'upon',
+      'very', 'was', 'what', 'when', 'where', 'which', 'while', 'with', 'without'
+    ]::text[]
+    when 'determiner' then array[
+      'a', 'an', 'another', 'any', 'both', 'each', 'its', 'no', 'other', 'several',
+      'some', 'that', 'the', 'their', 'these', 'this', 'those'
+    ]::text[]
+    when 'street_need_det' then array[
+      'big', 'brick', 'city', 'country', 'little', 'long', 'lower', 'new', 'old', 'side',
+      'stone', 'town', 'upper'
+    ]::text[]
+    when 'faces_next' then array[
+      'a', 'an', 'away', 'east', 'into', 'its', 'north', 'onto', 'out', 'over',
+      'south', 'the', 'their', 'this', 'toward', 'towards', 'west'
+    ]::text[]
+    when 'colour' then array[
+      'black', 'blue', 'bright', 'brown', 'dark', 'gold', 'gray', 'green', 'grey', 'light',
+      'orange', 'pale', 'pink', 'purple', 'red', 'silver', 'tan', 'white', 'yellow'
+    ]::text[]
+    when 'mark_ok' then array[
+      'arrow', 'arrows', 'chalk', 'circle', 'circles', 'dot', 'dots', 'flag', 'flags', 'line',
+      'lines', 'marker', 'markers', 'paint', 'spray', 'tape'
+    ]::text[]
+    when 'paper' then array[
+      'agreement', 'agreements', 'booklet', 'booklets', 'brochure', 'brochures', 'calendar', 'calendars', 'card', 'cards',
+      'catalog', 'catalogs', 'catalogue', 'catalogues', 'certificate', 'certificates', 'chart', 'charts', 'checklist', 'checklists',
+      'contract', 'contracts', 'diagram', 'diagrams', 'document', 'documents', 'drawing', 'drawings', 'flyer', 'flyers',
+      'form', 'forms', 'image', 'images', 'label', 'labels', 'manual', 'manuals', 'map', 'maps',
+      'packet', 'packets', 'page', 'pages', 'pamphlet', 'pamphlets', 'paper', 'papers', 'paperwork', 'permit',
+      'permits', 'photo', 'photos', 'picture', 'pictures', 'plan', 'plans', 'report', 'reports', 'schedule',
+      'schedules', 'sheet', 'sheets', 'sticker', 'stickers', 'warranties', 'warranty'
+    ]::text[]
+    when 'street_next' then array[
+      'corner', 'corners', 'lamp', 'lamps', 'light', 'lights', 'side', 'sign', 'signs', 'view'
+    ]::text[]
+    when 'street_sign_prev' then array[
+      'bent', 'black', 'blue', 'bright', 'broken', 'brown', 'damaged', 'dark', 'faded', 'gold',
+      'gray', 'green', 'grey', 'leaning', 'light', 'metal', 'orange', 'pale', 'pink', 'purple',
+      'red', 'silver', 'small', 'tall', 'tan', 'white', 'yellow'
+    ]::text[]
+    when 'sign' then array[
+      'banner', 'banners', 'logo', 'logos', 'sign', 'signs'
+    ]::text[]
+    when 'sign_pair' then array[
+      'banner for', 'banner from', 'banner showing', 'banners for', 'banners from', 'banners showing', 'corner of', 'logo for', 'logo from', 'logo of',
+      'logos for', 'logos from', 'logos of', 'sign for', 'sign from', 'sign naming', 'sign showing', 'signs for', 'signs from', 'signs naming',
+      'signs showing'
     ]::text[]
     else '{}'::text[]
   end
@@ -847,6 +996,31 @@ as $fn$
   select coalesce(array_agg(a[i] || ' ' || a[i + 1] order by i), '{}'::text[])
     from generate_subscripts(a, 1) as i
    where i < array_upper(a, 1)
+$fn$;
+
+-- true when word p_i of p_w is plain in this one place (the route's excusedAt() reads the same lists the same way):
+-- 'faces' before a determiner or a direction, not first and not after an article ('a door that faces the street'); 'marked with' then, past colours and
+-- determiners, a marking word ('marked with white chalk'); 'printed' with a paper word next or one after ('a printed
+-- roof report'); 'street' between a colour or a few plain words and sign, light, lamp, corner, view or side ('a
+-- green street sign'). A word past the end is NULL, so each test is wrapped: NULL means not excused.
+create or replace function public.photo_ai_excused(p_w text[], p_i integer)
+returns boolean
+language sql
+immutable
+set search_path = public, pg_temp
+as $fn$
+  select coalesce(case p_w[p_i]
+    when 'faces' then p_i > 1 and (p_w[p_i - 1] = 'that' or not (p_w[p_i - 1] = any(public.photo_ai_words('determiner'))))
+      and p_w[p_i + 1] = any(public.photo_ai_words('faces_next'))
+    when 'marked' then p_w[p_i + 1] = 'with'
+      and (select u.x from unnest(p_w[p_i + 2:]) with ordinality as u(x, k)
+            where not (u.x = any(public.photo_ai_words('colour')) or u.x = any(public.photo_ai_words('determiner')))
+            order by u.k limit 1) = any(public.photo_ai_words('mark_ok'))
+    when 'printed' then coalesce(p_w[p_i + 1] = any(public.photo_ai_words('paper')), false)
+      or coalesce(p_w[p_i + 2] = any(public.photo_ai_words('paper')), false)
+    when 'street' then p_i > 1 and p_w[p_i + 1] = any(public.photo_ai_words('street_next'))
+      and p_w[p_i - 1] = any(public.photo_ai_words('street_sign_prev'))
+    else false end, false)
 $fn$;
 
 -- street-type abbreviations in an address, written out ('valley dr' -> 'valley drive')
@@ -913,8 +1087,9 @@ $fn$;
 -- alone, numbers written as words, who a person is, the one plain-sentence shape (which alone keeps out every
 -- other script, numeral and invisible character), length, words that talk to the reader, street names, the
 -- words that bring in copied text or a name, a first word that is an order, and THE ALLOW-LIST: every word must
--- be a plain description word (photo_ai_words('vocab')). The shape forces lowercase, so a copied name is never
--- given away by a capital: a name that is not an ordinary word is refused here as an unknown word.
+-- be a plain description word (photo_ai_words('vocab')), then a name read off a sign, a logo or a banner ('a yard
+-- sign for brown roofing'). The shape forces lowercase, so a copied name is never given away by a capital: a name
+-- that is not an ordinary word is refused here as an unknown word.
 create or replace function public.photo_ai_text_rule(p_text text, p_tags text[])
 returns text
 language plpgsql
@@ -926,6 +1101,14 @@ declare
   w text[];
   v_num text := '^(?:' || array_to_string(public.photo_ai_words('number_part'), '|') || ')+(?:s|th|ths)?$';
   v_long text := '(?:' || array_to_string(public.photo_ai_words('number_long'), '|') || ')';
+  v_street text[] := public.photo_ai_words('street');
+  v_strong text[] := public.photo_ai_words('street_strong');
+  v_strong_ok text[] := public.photo_ai_words('street_strong_ok');
+  v_street_ok text[] := public.photo_ai_words('street_ok');
+  v_link text[] := public.photo_ai_words('link');
+  v_need_det text[] := public.photo_ai_words('street_need_det');
+  v_need boolean;
+  j integer;
 begin
   if t = '' then return 'empty'; end if;
   if t ~ '[0-9]' then return 'digits'; end if;
@@ -943,21 +1126,38 @@ begin
     return 'number word';
   end if;
   w := public.photo_ai_split(t);
-  if w && public.photo_ai_words('person') then return 'person'; end if;
+  -- 'faces' before a determiner or a direction is a verb ('a door that faces the street'): photo_ai_excused()
+  if exists (select 1 from generate_subscripts(w, 1) as i
+              where w[i] = any(public.photo_ai_words('person')) and not public.photo_ai_excused(w, i)) then
+    return 'person';
+  end if;
   if t !~ '^[A-Z][a-z ,''-]*[.]$' then return 'odd character'; end if;
   if length(t) < 3 then return 'too short'; end if;
   if length(t) > 220 or coalesce(array_length(regexp_split_to_array(t, ' '), 1), 0) > 30 then return 'too long'; end if;
   if w && public.photo_ai_words('instruction') then return 'instruction'; end if;
   -- a strong street type (street, road, drive, court, ...) may follow only a linking or a surface word
-  -- (street_strong_ok); way, place, circle, terrace and trail the wider street_ok list
+  -- (street_strong_ok); way, place, circle, terrace and trail the wider street_ok list, and when the adjectives right
+  -- before one (street_ok words that are not linking words) hold a name-like one (old, country, stone, ...), only
+  -- with a determiner before them ('an old trail'; 'on old trail' is a name). 'a green street sign': photo_ai_excused()
+  for i in 2 .. coalesce(cardinality(w), 0) loop
+    continue when not (w[i] = any(v_street)) or public.photo_ai_excused(w, i);
+    if w[i] = any(v_strong) then
+      if not (w[i - 1] = any(v_strong_ok)) then return 'street name'; end if;
+    else
+      if not (w[i - 1] = any(v_street_ok)) then return 'street name'; end if;
+      j := i - 1;
+      v_need := false;
+      while j >= 1 and w[j] = any(v_street_ok) and not (w[j] = any(v_link)) loop
+        if w[j] = any(v_need_det) then v_need := true; end if;
+        j := j - 1;
+      end loop;
+      if v_need and not (j >= 1 and w[j] = any(public.photo_ai_words('determiner'))) then return 'street name'; end if;
+    end if;
+  end loop;
   if exists (select 1 from generate_subscripts(w, 1) as i
-              where i > 1 and w[i] = any(public.photo_ai_words('street'))
-                and not (w[i - 1] = any(case when w[i] = any(public.photo_ai_words('street_strong'))
-                                             then public.photo_ai_words('street_strong_ok')
-                                             else public.photo_ai_words('street_ok') end))) then
-    return 'street name';
+              where w[i] = any(public.photo_ai_words('copy')) and not public.photo_ai_excused(w, i)) then
+    return 'copied text';
   end if;
-  if w && public.photo_ai_words('copy') then return 'copied text'; end if;
   if w && public.photo_ai_words('name') then return 'name'; end if;
   -- a bare verb first, or any verb first followed by a determiner ('Use this photo ...', 'Repair the roof ...')
   if w[1] = any(public.photo_ai_words('first_no'))
@@ -965,7 +1165,18 @@ begin
          and w[2] = any(public.photo_ai_words('first_det'))) then
     return 'first word';
   end if;
-  if exists (select unnest(w) except select unnest(public.photo_ai_words('vocab'))) then return 'unknown word'; end if;
+  if exists (select 1 from generate_subscripts(w, 1) as i
+              where w[i] <> all(public.photo_ai_words('vocab')) and not public.photo_ai_excused(w, i)) then
+    return 'unknown word';
+  end if;
+  -- in a sentence about a sign, a logo or a banner: 'sign for', 'logo of', 'corner of', ... followed by anything but
+  -- a determiner reads a name off the photo ('a yard sign for brown roofing', 'the corner of deer run')
+  if w && public.photo_ai_words('sign')
+     and exists (select 1 from generate_subscripts(w, 1) as i
+                  where i < cardinality(w) and (w[i] || ' ' || w[i + 1]) = any(public.photo_ai_words('sign_pair'))
+                    and not coalesce(w[i + 2] = any(public.photo_ai_words('determiner')), false)) then
+    return 'copied text';
+  end if;
   if p_tags is not null then
     if cardinality(p_tags) > 12 then return 'too many tags'; end if;
     -- stored tags are lowercase: photo_ai_batch_collect lowercases each answer's tags before it calls this, and the
@@ -999,6 +1210,11 @@ begin
     'reserved_usd', coalesce((select sum(reserved_usd) from public.photo_ai_batches
                                where status in ('pending', 'submitted', 'collecting')), 0),
     'in_flight', (select count(*) from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting')),
+    -- still to delete at Anthropic (collected, or closed as gone - see photo_ai_batch_list), and the rows given up
+    -- as lost whose batch is still looked for (26 hours): undo_remove waits until all three are 0
+    'to_delete', (select count(*) from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as x
+                   where x->>'status' in ('collected', 'failed')),
+    'watching', jsonb_array_length(public.photo_ai_batch_list('{}'::jsonb)->'watch'),
     'batch_cost_usd', coalesce((select sum(cost_usd) from public.photo_ai_batches
                                  where status = 'collected' and kind <> 'probe'), 0),
     'answered', coalesce((select sum((counts->>'succeeded')::int) from public.photo_ai_batches
@@ -1021,6 +1237,10 @@ begin
                      'ledger_id', r.id,
                      'answered', coalesce((r.counts->>'succeeded')::int, 0),
                      'stored', coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0),
+                     -- the photos' FIRST answers only (a batch collected before these were counted: all of it)
+                     'first_answered', coalesce((r.counts->>'first_answered')::int, (r.counts->>'succeeded')::int, 0),
+                     'first_stored', coalesce((r.counts->>'first_stored')::int,
+                                              coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0)),
                      'rules', coalesce(r.counts->'rules', '{}'::jsonb),
                      'database_rules', coalesce(r.counts->'database_rules', '{}'::jsonb)) order by r.id desc)
                        from (select id, counts from public.photo_ai_batches
@@ -1488,6 +1708,9 @@ end
 $fn$;
 
 -- batch_list: what the collector has to look at, plus recent batch ids (to match a pending row after a crash).
+-- 'open': the batches in flight, the collected ones not yet deleted at Anthropic, and (for 30 days) the ones closed
+-- as gone by a 404 to the key that sent them - if that 404 was a passing fault the batch is still there, so the
+-- collector deletes it too (a 404 to the delete settles it).
 -- 'watch': rows given up as lost (note 'lost: ...') in the last 26 hours. The collector keeps looking for their
 -- batches by marker, so one that shows up late at Anthropic is still collected for its cost and deleted.
 create or replace function public.photo_ai_batch_list(p jsonb default '{}'::jsonb)
@@ -1504,7 +1727,9 @@ begin
                        'age_s', extract(epoch from now() - b.created_at)::int) order by b.id)
                         from public.photo_ai_batches b
                        where b.status in ('pending', 'submitted', 'collecting')
-                          or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)), '[]'::jsonb),
+                          or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)
+                          or (b.status = 'failed' and b.batch_id is not null and b.deleted_at is null
+                              and b.note like 'gone: not found%' and b.created_at > now() - interval '30 days')), '[]'::jsonb),
     'watch', coalesce((select jsonb_agg(jsonb_build_object('ledger_id', b.id, 'n', b.n, 'created_at', b.created_at) order by b.id)
                          from public.photo_ai_batches b
                         where b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
@@ -1561,6 +1786,9 @@ declare
   v_st      text;
   v_written int := 0; v_already int := 0; v_failed int := 0; v_gave_up int := 0; v_db int := 0; v_skip int := 0; v_lost int := 0;
   v_rel     int := 0;
+  v_first   text[];                 -- '<source> <id>' of each photo sent in this batch for the first time (item a = 1)
+  v_first_answered int := 0;        -- of those, how many were answered (passed or broke a rule; not a server error)
+  v_first_stored   int := 0;        -- and how many of those answers were stored
   v_ok      text[] := '{}';         -- '<source> <id>' of each photo whose answer the database accepted
   v_dbr     jsonb := '{}'::jsonb;   -- '<source> <id>' -> the database rule that refused its answer
   v_dbrules jsonb := '{}'::jsonb;   -- 'database: <rule>' -> how many answers it refused
@@ -1572,12 +1800,20 @@ begin
   if b.status <> 'collecting' then return jsonb_build_object('ok', false, 'error', 'not collecting'); end if;
   if v_model is null or v_model !~ '^[a-z][a-z0-9.-]{2,40}$' then return jsonb_build_object('ok', false, 'error', 'bad model'); end if;
   if v_cost is null or v_cost < 0 or v_cost > 100 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
+  v_first := array(select (x->>'s') || ' ' || (x->>'id') from jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) as x
+                    where (x->>'a') = '1');
 
+  -- answered: the route's mark for an outcome from a result Anthropic completed (it passed, or broke a rule); a
+  -- caller that does not mark them: only the ones that passed
   for o in select * from jsonb_to_recordset(coalesce(p->'outcomes', '[]'::jsonb))
-                as x(source text, id text, ok boolean, text text, tags text[], rule text, retry boolean, release boolean)
+                as x(source text, id text, ok boolean, text text, tags text[], rule text, retry boolean, release boolean,
+                     answered boolean)
   loop
     perform 1 from public.photo_ai_queue q where q.source = o.source and q.photo_id = o.id and q.ledger_id = v_id for update;
     if not found then v_skip := v_skip + 1; continue; end if;
+    if (o.source || ' ' || o.id) = any(v_first) and coalesce(o.answered, o.ok, false) then
+      v_first_answered := v_first_answered + 1;
+    end if;
     v_rule := null; v_retry := coalesce(o.retry, true);
     if coalesce(o.release, false) and not coalesce(o.ok, false) then
       v_st := public.photo_ai_soft_fail(o.source, o.id, coalesce(o.rule, 'server error'));
@@ -1613,6 +1849,7 @@ begin
                soft_fails = 0, soft_rule = null, not_before = null, updated_at = now()
          where source = o.source and photo_id = o.id;
         if v_rows = 1 then v_written := v_written + 1; else v_already := v_already + 1; end if;
+        if (o.source || ' ' || o.id) = any(v_first) then v_first_stored := v_first_stored + 1; end if;
         v_ok := v_ok || (o.source || ' ' || o.id);
         continue;
       end if;
@@ -1663,7 +1900,7 @@ begin
          counts = coalesce(p->'counts', '{}'::jsonb) || jsonb_build_object('written', v_written, 'already', v_already,
                     'retry_later', v_failed, 'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip,
                     'no_result', v_lost, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost,
-                    'database_rules', v_dbrules)
+                    'database_rules', v_dbrules, 'first_answered', v_first_answered, 'first_stored', v_first_stored)
    where id = v_id;
   return jsonb_build_object('ok', true, 'written', v_written, 'already', v_already, 'retry_later', v_failed,
                             'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip, 'no_result', v_lost,
@@ -1679,7 +1916,8 @@ set search_path = public, pg_temp
 as $fn$
 begin
   update public.photo_ai_batches set deleted_at = now()
-   where id = (p->>'ledger_id')::bigint and status = 'collected' and deleted_at is null;
+   where id = (p->>'ledger_id')::bigint and deleted_at is null
+     and (status = 'collected' or (status = 'failed' and note like 'gone:%'));
   return jsonb_build_object('ok', found);
 end
 $fn$;
@@ -1714,7 +1952,7 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)',
-    'photo_ai_words(text)', 'photo_ai_split(text)', 'project_photos_ai_guard()',
+    'photo_ai_words(text)', 'photo_ai_split(text)', 'photo_ai_excused(text[], integer)', 'project_photos_ai_guard()',
     'photo_ai_soft_fail(text, text, text)', 'photo_ai_pairs(text[])', 'photo_ai_expand(text[])',
     'photo_ai_job_text(text, text)', 'photo_ai_job_detail(text, text, text)']
   loop
@@ -1850,6 +2088,14 @@ begin
     raise exception using message = 'an older copy of the *_ai_text_rules CHECKs is in place (it lets a NULL tag '
       || 'through): drop those two constraints by hand, then run this file again';
   end if;
+  select count(*) into v_n from pg_constraint
+   where conname in ('project_photos_ai_text_words', 'companycam_photos_ai_text_words')
+     and pg_get_constraintdef(oid) like '%faces(?!%';
+  if v_n <> 2 then
+    raise exception using message = 'an older copy of the *_ai_text_words CHECKs is in place (it refuses every ''faces'', '
+      || 'also where the rules store it, and a collect would fail on it): drop those two constraints by hand, then run '
+      || 'this file again';
+  end if;
   if not exists (select 1 from pg_trigger where tgname = 'project_photos_ai_guard' and not tgisinternal) then
     raise exception 'guard trigger missing';
   end if;
@@ -1859,7 +2105,8 @@ begin
     'photo_ai_unclaim(jsonb)', 'photo_ai_may_send(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_words(text)', 'photo_ai_split(text)']
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_words(text)', 'photo_ai_split(text)',
+    'photo_ai_excused(text[], integer)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
@@ -1887,6 +2134,11 @@ begin
      or public.photo_ai_text_rule('A street sign at valley drive and ridge road near the front of the house.', array['roof']) is distinct from 'street name'
      or public.photo_ai_text_rule('A roof with s even vents near the ridge.', array['roof']) is distinct from 'number word'
      or public.photo_ai_text_rule('A truck with lettering for green construction in the driveway.', array['roof']) is distinct from 'copied text'
+     or public.photo_ai_text_rule('A yard sign for brown roofing near the curb.', array['roof']) is distinct from 'copied text'
+     or public.photo_ai_text_rule('A gravel path on old trail behind the shed.', array['roof']) is distinct from 'street name'
+     or public.photo_ai_text_rule('Workers with their faces hidden on the roof.', array['roof']) is distinct from 'person'
+     or public.photo_ai_text_rule('A garage door that faces the street.', array['roof']) is not null
+     or public.photo_ai_text_rule('Hail hits marked with white chalk on the slope.', array['roof']) is not null
      or public.photo_ai_text_rule('The brick chimney on the back slope.', array['roof']) is not null
      or public.photo_ai_text_rule('A grey shingle roof beside a gravel drive.', array['roof']) is not null then
     raise exception 'text rules do not behave as written';

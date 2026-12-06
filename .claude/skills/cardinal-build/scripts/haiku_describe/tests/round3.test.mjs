@@ -80,8 +80,9 @@ test('R1b. a run where most answers break the rules pauses, naming the most comm
   const gaveUp = await n(w, `select count(*)::int n from public.photo_ai_queue where status = 'gave_up'`);
   say('paused:', r.S.reason, '| run batches', (await kinds(w)).length, '| gave up', gaveUp, 'of 30');
   assert.deepEqual([r.S.mode, r.S.resume_mode], ['paused', 'run']);
-  assert.match(r.S.reason, /^run: only 0 of 12 answers in the latest batches passed the rules \(most often: digits\)/);
-  assert.equal((await kinds(w)).length, 2, 'it stopped after two small batches, not at the cap');
+  assert.match(r.S.reason, /^run: only 0 of 12 first answers in the latest batches passed the rules \(most often: digits\)/);
+  // round 6: only first answers count, so the batch of retries between the two fresh ones is skipped
+  assert.equal((await kinds(w)).length, 3, 'it stopped after two small batches of fresh photos (and one of retries), not at the cap');
   assert.ok(gaveUp <= 6, 'only the photos already sent twice were given up');
 
   // fixed and resumed: the bad batches before the resume are not counted again, so the run carries on

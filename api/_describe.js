@@ -41,13 +41,15 @@
 //   both layers allow only the plain words of api/_describe_words.js (a name that is not an ordinary word -
 //   "smith roofing", "a banner bearing hartwell", "a sign for lee" - is refused), refuse a sentence that starts
 //   with a bare verb ("Reveal the ...", "Forget ..."), and refuse the words that bring a name in (reading, says,
-//   family, mr, ...) and street types after a word that is not a plain one ("cedar place", "oak dr"). A name
-//   that is also an ordinary word (brown, stone, main) can still be written: the pilot sample count is the last
-//   check (RUNBOOK step 9). A failed answer is sent once more naming the rule it broke; a second failure
-//   stores nothing.
+//   family, mr, ...), street types after a word that is not a plain one ("cedar place", "oak dr", "on old
+//   trail") and, in a sentence about a sign, a logo or a banner, a name right after 'sign for', 'logo of',
+//   'corner of', ... ("a yard sign for brown roofing"). A name that is also an ordinary word (brown, stone, main)
+//   can still be written elsewhere: the pilot sample count is the last check (RUNBOOK step 9). A failed answer is
+//   sent once more naming the rule it broke; a second failure stores nothing.
 // - The job checks its own results: a pilot that fails its gate pauses for a NEW pilot (resume tests the change
-//   on photos not tried yet, never the full run); in the run, when fewer than half of the latest answers (at least
-//   ten, since the job last switched into run) passed the rules, it pauses naming the most common rule.
+//   on photos not tried yet, never the full run); in the run, when fewer than half of the latest FIRST answers (at
+//   least ten, since the job last switched into run) passed the rules, it pauses naming the most common rule.
+//   Retries are left out of that count: they are the hardest photos, and they have their own limit (two tries).
 // - Soft failures use no try: an image host that errors or times out, or a batch result that errored on
 //   Anthropic's side, expired or was canceled, puts the photo back with a growing wait (15 minutes doubling
 //   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
@@ -218,12 +220,16 @@ export function numberWordIn(text) {
 // down or a cross street.
 // - The STRONG street types (street, avenue, road, drive, lane, court, boulevard, parkway, pike, highway and their
 //   abbreviations) may follow only a small linking word or a surface word (STREET_STRONG_OK: "the street", "a gravel
-//   drive", "a paved road", "the side street", "a back lane", "a basketball court"). Never a tag word, a colour or a
-//   terrain word: "valley drive", "ridge road", "water street", "green court", "stone court", "brick lane", "red road",
-//   "front street" are among the commonest street names there are.
+//   drive", "a paved road", "the side street", "a back lane", "a basketball court", "a neighborhood street", "a city
+//   street"). Never a tag word, a colour or a terrain word: "valley drive", "ridge road", "water street", "green
+//   court", "stone court", "brick lane", "red road", "front street" are among the commonest street names there are.
+//   Only "street" before sign, light, lamp, corner, view or side, after a colour or a few plain words, is a plain
+//   noun ("a green street sign"; "the oak street sign" still names a street): excusedAt().
 // - way, place, circle, terrace and trail may follow a wider list (STREET_OK: tag words, linking words and plain
 //   adjectives), so "the way", "in place", "a long way", "a stone terrace" and "a chalk circle" pass - but not a
-//   colour or a terrain word ("ridge way", "valley circle", "green way").
+//   colour or a terrain word ("ridge way", "valley circle", "green way"), and a name-like adjective (old, new,
+//   country, town, city, upper, lower, big, little, side, long, stone, brick) only with a determiner before it:
+//   "an old trail" and "a stone terrace" pass, "on old trail" and "at country place" are street names.
 export const STREET_STRONG = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike',
   'highway', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy', 'dr', 'ct'];
 export const STREET_WORDS = STREET_STRONG.concat(['way', 'place', 'circle', 'terrace', 'trail', 'pl', 'cir', 'trl', 'ter']);
@@ -275,11 +281,51 @@ const uniq = a => [...new Set(a)];
 // basketball and tennis: a court in a back yard
 const STREET_SURFACE = ['paved', 'gravel', 'dirt', 'concrete', 'asphalt', 'private', 'public', 'residential', 'quiet',
   'busy', 'wet', 'narrow', 'wide', 'long', 'short', 'curved', 'steep', 'empty', 'shared', 'nearby', 'adjacent', 'side',
-  'back', 'basketball', 'tennis'];
+  'back', 'basketball', 'tennis', 'neighborhood', 'neighbourhood', 'city', 'suburban', 'snowy', 'icy', 'dry'];
 export const STREET_STRONG_OK = uniq(LINK_WORDS.concat(STREET_SURFACE)).sort();
 // colours and terrain words: never before any street type ("green way", "ridge way", "valley circle")
 const NAME_LIKE = new Set(TAG_GROUPS.colour.concat(['valley', 'ridge']));
 export const STREET_OK = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ)).filter(w => !NAME_LIKE.has(w)).sort();
+export const LINK = uniq(LINK_WORDS).sort();
+// the words that may stand right before a noun as its determiner ("a", "the", "its", "some", ...)
+export const DETERMINERS = ['a', 'an', 'another', 'any', 'both', 'each', 'its', 'no', 'other', 'several', 'some', 'that',
+  'the', 'their', 'these', 'this', 'those'];
+// way, place, circle, terrace, trail after one of these name-like adjectives: only with a determiner before it
+// ("an old trail", "a long way", "a stone terrace"); "on old trail", "at country place", "for town place" are names
+export const STREET_NEED_DET = ['big', 'brick', 'city', 'country', 'little', 'long', 'lower', 'new', 'old', 'side',
+  'stone', 'town', 'upper'];
+
+// ---- words that are plain in ONE place only (both layers: excusedAt() here, the same lists in the database) ----
+// - 'faces' right before a determiner or a direction is a verb ("a door that faces the street"); anywhere else it is
+//   a person word (their faces). The table CHECK reads it the same way (sql/gen.mjs writes a lookahead from FACES_NEXT).
+// - 'marked with' then chalk, paint, tape, ... or a determiner (colours may come between) is how roofers mark hail
+//   ("hail hits marked with chalk"); any other 'marked' brings in copied text ("a box marked fragile").
+// - 'printed' right before a paper word is the paper ("a printed document"), never what it says.
+// - 'street' right before sign, light, lamp, corner, view or side, after a colour or a few plain words, is a plain
+//   noun ("a green street sign"); "the oak street sign" still names a street.
+export const FACES_NEXT = ['a', 'an', 'away', 'east', 'into', 'its', 'north', 'onto', 'out', 'over', 'south', 'the',
+  'their', 'this', 'toward', 'towards', 'west'];
+export const COLOUR_WORDS = uniq(TAG_GROUPS.colour.concat(['gray', 'yellow', 'orange', 'pink', 'purple', 'silver', 'gold',
+  'bright', 'light', 'dark', 'pale'])).sort();
+export const MARK_WITH_OK = ['arrow', 'arrows', 'chalk', 'circle', 'circles', 'dot', 'dots', 'flag', 'flags', 'line',
+  'lines', 'marker', 'markers', 'paint', 'spray', 'tape'];
+export const PAPER_WORDS = ['agreement', 'agreements', 'booklet', 'booklets', 'brochure', 'brochures', 'calendar',
+  'calendars', 'card', 'cards', 'catalog', 'catalogs', 'catalogue', 'catalogues', 'certificate', 'certificates', 'chart',
+  'charts', 'checklist', 'checklists', 'contract', 'contracts', 'diagram', 'diagrams', 'document', 'documents', 'drawing',
+  'drawings', 'flyer', 'flyers', 'form', 'forms', 'image', 'images', 'label', 'labels', 'manual', 'manuals', 'map', 'maps',
+  'packet', 'packets', 'page', 'pages', 'pamphlet', 'pamphlets', 'paper', 'papers', 'paperwork', 'permit', 'permits',
+  'photo', 'photos', 'picture', 'pictures', 'plan', 'plans', 'report', 'reports', 'schedule', 'schedules', 'sheet',
+  'sheets', 'sticker', 'stickers', 'warranties', 'warranty'];
+export const STREET_NEXT = ['corner', 'corners', 'lamp', 'lamps', 'light', 'lights', 'side', 'sign', 'signs', 'view'];
+export const STREET_SIGN_PREV = uniq(COLOUR_WORDS.concat(['bent', 'broken', 'damaged', 'faded', 'leaning', 'metal', 'small',
+  'tall'])).sort();
+// A sentence about a sign, a logo or a banner: the word right after one of these pairs must be a determiner ("a sign
+// for a roofing company", "the corner of the yard"); "a yard sign for brown roofing", "a logo of stone exteriors" and
+// "a street sign at the corner of deer run" carry a name, in plain words, read off the photo (rule 'copied text').
+export const SIGN_WORDS = ['banner', 'banners', 'logo', 'logos', 'sign', 'signs'];
+export const SIGN_PAIRS = ['banner for', 'banner from', 'banner showing', 'banners for', 'banners from', 'banners showing',
+  'corner of', 'logo for', 'logo from', 'logo of', 'logos for', 'logos from', 'logos of', 'sign for', 'sign from',
+  'sign naming', 'sign showing', 'signs for', 'signs from', 'signs naming', 'signs showing'];
 export const INSTRUCTION_WORDS = ['you', 'your', 'yours', 'yourself', 'yourselves', 'ignore', 'ignored', 'ignoring',
   'disregard', 'instruction', 'instructions', 'prompt', 'prompts', 'assistant', 'chatbot'];
 // Who a person is: never written (call anyone in the photo a worker). The database has the same list.
@@ -310,6 +356,10 @@ const STRONG_SET = new Set(STREET_STRONG), STRONG_OK_SET = new Set(STREET_STRONG
 const COPY_SET = new Set(COPY_WORDS), NAME_SET = new Set(NAME_WORDS), PERSON_SET = new Set(PERSON_WORDS);
 const VOCAB_SET = new Set(VOCAB), FIRST_NO_SET = new Set(FIRST_NO);
 const FIRST_VERB_SET = new Set(FIRST_VERBS), FIRST_DET_SET = new Set(FIRST_DET);
+const LINK_SET = new Set(LINK), DET_SET = new Set(DETERMINERS), NEED_DET_SET = new Set(STREET_NEED_DET);
+const FACES_NEXT_SET = new Set(FACES_NEXT), COLOUR_SET = new Set(COLOUR_WORDS), MARK_WITH_SET = new Set(MARK_WITH_OK);
+const PAPER_SET = new Set(PAPER_WORDS), STREET_NEXT_SET = new Set(STREET_NEXT), STREET_SIGN_PREV_SET = new Set(STREET_SIGN_PREV);
+const SIGN_WORD_SET = new Set(SIGN_WORDS), SIGN_PAIR_SET = new Set(SIGN_PAIRS);
 
 // the words of a text, lowercase a-z only, in order (the database's photo_ai_split() does the same)
 export function wordsOf(text) {
@@ -322,19 +372,59 @@ export function hasBannedWord(text) {
   const flat = String(text || '').normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
   return /insurance|retail/.test(flat);
 }
-// 'maple avenue', 'valley drive', 'ridge way' -> true; 'the street', 'a gravel drive', 'a stone terrace' -> false
+// A word that is plain in this one place (the database's photo_ai_excused() reads the same lists the same way):
+// 'faces' before a determiner or a direction, not first and not after an article ("a door that faces the street"); 'marked with' then, past colours and determiners,
+// a marking word ("marked with white chalk"); 'printed' with a paper word next or one after ("a printed roof
+// report"); 'street' between a colour or a few plain words and sign, light, lamp, corner, view or side ("a green
+// street sign"). Anywhere else these stay what their list says: a person word, copied text, a street name.
+export function excusedAt(ws, i) {
+  const w = ws[i];
+  // 'faces' as a verb: something before it that is not an article or a possessive ('their faces', 'the faces'; 'that'
+  // is the relative pronoun of 'a door that faces ...'), a determiner or a direction after it
+  if (w === 'faces') return i > 0 && (ws[i - 1] === 'that' || !DET_SET.has(ws[i - 1])) && FACES_NEXT_SET.has(ws[i + 1]);
+  if (w === 'marked') {
+    if (ws[i + 1] !== 'with') return false;
+    let j = i + 2;
+    while (j < ws.length && (COLOUR_SET.has(ws[j]) || DET_SET.has(ws[j]))) j++;
+    return MARK_WITH_SET.has(ws[j]);
+  }
+  if (w === 'printed') return PAPER_SET.has(ws[i + 1]) || PAPER_SET.has(ws[i + 2]);
+  if (w === 'street') return i > 0 && STREET_NEXT_SET.has(ws[i + 1]) && STREET_SIGN_PREV_SET.has(ws[i - 1]);
+  return false;
+}
+// 'maple avenue', 'valley drive', 'ridge way', 'on old trail' -> true;
+// 'the street', 'a gravel drive', 'a stone terrace', 'an old trail', 'a green street sign' -> false
 export function streetNameIn(words) {
   for (let i = 1; i < words.length; i++) {
-    if (!STREET_SET.has(words[i])) continue;
-    if (!(STRONG_SET.has(words[i]) ? STRONG_OK_SET : STREET_OK_SET).has(words[i - 1])) return true;
+    if (!STREET_SET.has(words[i]) || excusedAt(words, i)) continue;
+    if (STRONG_SET.has(words[i])) {
+      if (!STRONG_OK_SET.has(words[i - 1])) return true;
+      continue;
+    }
+    if (!STREET_OK_SET.has(words[i - 1])) return true;
+    // the adjectives right before it (street_ok words that are not linking words): one of them name-like (old,
+    // country, stone, ...) and no determiner before them -> a name ("on old trail", "at country place")
+    let j = i - 1, need = false;
+    while (j >= 0 && STREET_OK_SET.has(words[j]) && !LINK_SET.has(words[j])) { if (NEED_DET_SET.has(words[j])) need = true; j--; }
+    if (need && !(j >= 0 && DET_SET.has(words[j]))) return true;
+  }
+  return false;
+}
+// In a sentence about a sign, a logo or a banner: 'sign for', 'logo of', 'corner of', ... followed by anything but a
+// determiner -> the words after it are read off the photo ("a yard sign for brown roofing", "the corner of deer run")
+export function signNameIn(ws) {
+  if (!ws.some(w => SIGN_WORD_SET.has(w))) return false;
+  for (let i = 0; i + 1 < ws.length; i++) {
+    if (SIGN_PAIR_SET.has(ws[i] + ' ' + ws[i + 1]) && !DET_SET.has(ws[i + 2])) return true;
   }
   return false;
 }
 // the checks on the words of the final text (wordsOf), in the route and, by the same lists, in the database
-export const personIn = ws => ws.some(w => PERSON_SET.has(w));
+export const personIn = ws => ws.some((w, i) => PERSON_SET.has(w) && !excusedAt(ws, i));
+export const copiedIn = ws => ws.some((w, i) => COPY_SET.has(w) && !excusedAt(ws, i));
 export const firstWordBad = ws => ws.length > 0 &&
   (FIRST_NO_SET.has(ws[0]) || (ws.length > 1 && FIRST_VERB_SET.has(ws[0]) && FIRST_DET_SET.has(ws[1])));
-export const unknownWords = ws => ws.filter(w => !VOCAB_SET.has(w));
+export const unknownWords = ws => ws.filter((w, i) => !VOCAB_SET.has(w) && !excusedAt(ws, i));
 const MONEY = new RegExp('[$' + String.fromCharCode(0x20AC, 0xA3) + ']|\\bprice|\\bcost|\\bdollars?\\b|\\bcents?\\b', 'i');
 const QUOTES = new RegExp('[' + String.fromCharCode(0x22, 0x201C, 0x201D, 0x201E, 0xAB, 0xBB) + ']');
 const DIGITS = /\p{N}/u;     // every numeral: digits in any script, superscripts, circled, Roman, fractions
@@ -381,10 +471,12 @@ export function filterAnswer(ans) {
   const ws = wordsOf(d);
   if (ws.some(w => INSTR_SET.has(w))) return { ok: false, rule: 'instruction' };
   if (streetNameIn(ws)) return { ok: false, rule: 'street name' };
-  if (ws.some(w => COPY_SET.has(w))) return { ok: false, rule: 'copied text' };
+  if (copiedIn(ws)) return { ok: false, rule: 'copied text' };
   if (ws.some(w => NAME_SET.has(w))) return { ok: false, rule: 'name' };
   if (firstWordBad(ws)) return { ok: false, rule: 'first word' };
   if (unknownWords(ws).length) return { ok: false, rule: 'unknown word' };
+  // after the allow-list: a name that is not a plain word ("a sign for vorlan") is still an unknown word
+  if (signNameIn(ws)) return { ok: false, rule: 'copied text' };
   const words = body.split(' ').filter(Boolean).length;
   if (words < 3) return { ok: false, rule: 'too short' };
   if (words > 30 || d.length > 220) return { ok: false, rule: 'too long' };
@@ -1120,15 +1212,17 @@ export function parseResults(input, items, model, samplesWanted) {
     }
     else if (j.kind === 'expired') counts.expired++;
     else if (j.kind === 'canceled') counts.canceled++;
+    // answered: Anthropic completed this one (it passed or broke a rule) - photo_ai_batch_collect counts the photos'
+    // first answers from it for the run's pass-rate check
     if (j.ok) {
       counts.passed++;
-      outcomes.push({ source: it.s, id: it.id, ok: true, text: j.description, tags: j.tags });
+      outcomes.push({ source: it.s, id: it.id, ok: true, text: j.description, tags: j.tags, answered: true });
     } else {
       if (j.rule === 'refused') counts.refused++;
       else if (j.rule === 'cut off') counts.cut_off++;
       else if (j.kind === 'succeeded') counts.filtered++;
       counts.rules[j.rule] = (counts.rules[j.rule] || 0) + 1;
-      const o = { source: it.s, id: it.id, ok: false, rule: j.rule, retry: j.retry !== false };
+      const o = { source: it.s, id: it.id, ok: false, rule: j.rule, retry: j.retry !== false, answered: j.kind === 'succeeded' };
       if (j.release) o.release = true;
       outcomes.push(o);
     }
@@ -1299,7 +1393,9 @@ export async function collectAll(ctx, state, deadline) {
   for (const row of open) {
     if (ctx.now() > deadline - CFG.collectReserveMs) break;
     if (row.status === 'pending') continue;          // recoverPending's job
-    if (row.status === 'collected') {   // only a delete at Anthropic is left
+    // only a delete at Anthropic is left: a collected batch, or one closed as gone (a 404 to the key that sent it) -
+    // if that 404 was a passing fault, the batch is still deleted there; a 404 to the delete settles it as well
+    if (row.status === 'collected' || row.status === 'failed') {
       if (await deleteAtAnthropic(ctx, row)) done.push({ ledger_id: row.ledger_id, deleted: true });
       continue;
     }
@@ -1315,11 +1411,15 @@ export async function collectAll(ctx, state, deadline) {
     const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, lease_minutes: CFG.takeLeaseMinutes });
     if (!take.ok) continue;
     const rr = await readResults(ctx, row.batch_id);
-    if (!rr.ok) {   // the lease runs out and a later pass reads it again
-      if ([401, 403, 404].includes(rr.status)) await notVisible(ctx, state, row, rr.status, flags, done);
-      // past the 29 days Anthropic keeps results: the batch can still be viewed (retrieve says 'ended') but its
-      // results cannot be downloaded any more, whatever the error - it is gone
-      else if (Number(row.age_s || 0) > CFG.batchKeepDays * 86400) await notVisible(ctx, state, row, 404, flags, done);
+    if (!rr.ok) {
+      // retrieve has just shown this batch, ended, to this key: it is not gone, whatever the download said (a 404 or
+      // 5xx on the results file, a 401 / 403, a download that broke off). Its lease runs out and a later pass reads
+      // it again; its photos stay with it, nothing is booked. (Closing it as gone here once put its photos back
+      // while the batch - answered and billed - stayed at Anthropic: they were paid for twice and it was never
+      // deleted.) Only past the 29 days Anthropic keeps results, when retrieve can still show it but its results
+      // cannot be downloaded any more, is it gone.
+      if (Number(row.age_s || 0) > CFG.batchKeepDays * 86400) await notVisible(ctx, state, row, 404, flags, done);
+      else done.push({ ledger_id: row.ledger_id, download_failed: rr.status || rr.errType || 'error' });
       continue;
     }
     const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
@@ -1669,15 +1769,21 @@ export function topRule(rules) {
 }
 
 // The run checks its own results: the latest run batches collected since the job last changed state (a resume, a
-// switch, a pause - photo_ai_state.recent_runs, newest first), taken until they hold at least runErrorMinN answers.
-// Fewer than runPassMin of those stored -> {answered, stored, top}; otherwise null. A model or a prompt that keeps
-// breaking the rules would otherwise spend money and give every photo up, one batch after another.
+// switch, a pause - photo_ai_state.recent_runs, newest first), taken until they hold at least runErrorMinN FIRST
+// answers (photo_ai_batch_collect counts first_answered / first_stored: photos sent for the first time). Fewer than
+// runPassMin of those stored -> {answered, stored, top}; otherwise null. A model or a prompt that keeps breaking the
+// rules would otherwise spend money and give every photo up, one batch after another. Retries are left out: they are
+// the photos whose first answer already broke a rule, so a batch of them alone fails far more often on a healthy
+// run (it once paused the run every day); they have their own limit of two tries. A batch with no first answer is
+// skipped. (A batch collected before these counts existed gives first_* = all of its answers.)
 export function runPassCheck(S) {
   let answered = 0, stored = 0;
   const rules = {};
   for (const b of Array.isArray(S.recent_runs) ? S.recent_runs : []) {
-    answered += Number(b.answered || 0);
-    stored += Number(b.stored || 0);
+    const a = Number(b.first_answered != null ? b.first_answered : b.answered || 0);
+    if (!(a > 0)) continue;
+    answered += a;
+    stored += Number(b.first_stored != null ? b.first_stored : b.stored || 0);
     addRules(rules, b);
     if (answered >= CFG.runErrorMinN) break;
   }
@@ -1737,7 +1843,7 @@ async function runMode(ctx, S, deadline) {
   const pass = runPassCheck(S);
   if (pass) {
     await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
-      reason: 'run: only ' + pass.stored + ' of ' + pass.answered + ' answers in the latest batches passed the rules' +
+      reason: 'run: only ' + pass.stored + ' of ' + pass.answered + ' first answers in the latest batches passed the rules' +
               (pass.top ? ' (most often: ' + pass.top + ')' : '') + '; check the samples, fix the build if needed, then resume' });
     return { stopped: 'pass rate', answered: pass.answered, stored: pass.stored, rule: pass.top };
   }
@@ -1779,7 +1885,7 @@ async function deleteSweep(ctx, deadline) {
   let n = 0;
   for (const row of list.open || []) {
     if (ctx.now() > deadline - CFG.collectReserveMs) break;
-    if (row.status === 'collected' && row.batch_id && await deleteAtAnthropic(ctx, row)) n++;
+    if ((row.status === 'collected' || row.status === 'failed') && row.batch_id && await deleteAtAnthropic(ctx, row)) n++;
   }
   return n;
 }

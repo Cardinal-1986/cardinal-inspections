@@ -89,6 +89,64 @@ test('street names, words that talk to the reader', () => {
   }
 });
 
+// round 6: ordinary caption-style sentences the plain-word list refused before (equipment, located, efflorescence,
+// a printed report, hail marked with chalk, a door that faces the street, a neighborhood street, a green street sign)
+// - every one must pass. Fake data only.
+const ROUND6_MUST_PASS = [
+  'Roofing equipment located near the garage on the driveway.',
+  'A ladder positioned against the gutter beside the porch.',
+  'A dumpster featuring old shingles scattered around its base.',
+  'Clay tiles on a low slope roof with soft spots near the eave.',
+  'An earlier repair with mismatched shingles instead of a matching set.',
+  'Gutters ending short of the corner, with leaves picking up in the backyard.',
+  'Debris buildup in a valley with warped and wavy shingles.',
+  'Mossy and moldy shingles of a medium grey colour under heavy foliage.',
+  'Seepage on a basement wall with white efflorescence near the floor.',
+  'Hail hits circled and outlined in chalk on a grey shingle.',
+  'Lines drawn on the underlayment for the shingle courses.',
+  'Flashing fitted and lapped under the shingles along the wall.',
+  'Caulk smeared over the flashing at the base of a skylight.',
+  'Shingle tails creased by wind along the rake edge.',
+  'Paint spatter on the siding below a window.',
+  'Spalling brick and efflorescence on a chimney crown.',
+  'A signed contract and a typed form on a desk.',
+  'A screenshot of the colour options on a mobile phone.',
+  'A dehumidifier running in a damp basement with little activity.',
+  'Hail hits marked with white chalk on the slope.',
+  'A printed roof report on a table.',
+  'A garage door that faces the street.',
+  'A neighborhood street with houses and parked cars.',
+  'A green street sign at the corner of the yard.',
+  'A yard sign for a roofing project near the curb.',
+  'An old trail behind the house beside a wooden fence.'
+];
+const ROUND6_MUST_REFUSE = [
+  ['Workers with their faces hidden on the roof.', 'person'],
+  ['A worker on the ridge who faces.', 'person'],
+  ['A box marked fragile on the porch.', 'copied text'],
+  ['A box marked with the words on the porch.', 'copied text'],
+  ['A sign printed with brown roofing near the curb.', 'copied text'],
+  ['The oak street sign near the curb.', 'street name'],
+  ['A yard sign for brown roofing near the curb.', 'copied text'],
+  ['A white truck with a logo for stone exteriors in the driveway.', 'copied text'],
+  ['A banner for green construction on a fence.', 'copied text'],
+  ['A street sign at the corner of deer run.', 'copied text'],
+  ['A street sign for pine ridge near the curb.', 'copied text'],
+  ['A green sign showing oak hill beside the porch.', 'copied text'],
+  ['A street sign for valley view near the curb.', 'copied text'],
+  ['A street sign for spring creek near the curb.', 'copied text'],
+  ['A street sign at the corner of park and main.', 'copied text'],
+  ['A house on old trail with a grey roof.', 'street name'],
+  ['A barn at country place beside a field.', 'street name'],
+  ['A street sign for stone terrace at the corner.', 'street name'],
+  ['A street sign for town place near the curb.', 'street name']
+];
+
+test('round 6: ordinary descriptions pass the plain-word list; names off signs and weak street names are refused', () => {
+  for (const d of ROUND6_MUST_PASS) assert.equal(rule(good({ side: 'side_unknown', description: d })), 'ok', d);
+  for (const [d, want] of ROUND6_MUST_REFUSE) assert.equal(rule(good({ side: 'side_unknown', description: d })), want, d);
+});
+
 test('people, money, quotes, capitals, length, sentences', () => {
   assert.equal(rule(good({ description: 'A man on a ladder at the eave.' })), 'person');
   assert.equal(rule(good({ description: 'The homeowner beside the garage.' })), 'person');

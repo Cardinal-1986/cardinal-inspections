@@ -35,6 +35,7 @@ upward upwards downward downwards outward outwards inward inwards overhead nearb
 sideways diagonally vertically horizontally straight completely entirely partly partially mostly fully visibly
 clearly likely possibly probably sparsely densely thinly thickly poorly properly improperly correctly incorrectly
 securely firmly roughly smoothly steeply gently sharply high low far close open well too
+instead otherwise mainly largely generally typically usually often previously currently approximately barely hardly
 s`;
 
 // nouns: the plural is made for each (shelf -> shelves and the like are written out in IRREGULAR)
@@ -110,6 +111,19 @@ documentation power air conditioner conditioning condenser unit hvac kick lead t
 skirting paver flagstone evergreen spreadsheet decoration holiday brand inlet construction
 set stand coil dump mount curve border chip cut point display catch rest span weld glue grade flash tie prop fold
 cross match spread slip shift rise press pass pull push reach hand
+base clay equipment backyard buildup foliage seepage efflorescence contract agreement signature activity
+dehumidifier humidifier option tail lint mineral deposit backsplash stabilizer standoff fin sawhorse checklist
+intersection brass chrome zinc tin epoxy silicone resin terracotta porcelain granite marble quartz limestone sandstone
+fieldstone pressure hardware shim spacer clip clamp hook chain socket circuit pump sump valve gauge radiator grate lid
+hatch arbor trellis boulder pinecone tractor mower bicycle bike boat camper thunderstorm lightning tornado hurricane
+flood humidity sunset sunrise erosion abrasion shrinkage expansion movement residue film scorch island pantry mudroom
+banister doorframe vapor vapour wallpaper gusset cavity filter drawer television printer blanket towel rag workbench
+jack toeboard cleat pulley packet flyer pamphlet dashboard website notification alert arrow symbol scale checkbox
+stamp barcode region zone patchwork appearance indication presence absence amount quantity batch kit process focus
+subdivision community development mouse rat bat pigeon woodpecker dropping conduit service refrigerant gas propane
+liner damper firebox hearth mantel brickmold gasket lever doorknob doormat endcap miter bitumen perimeter feature
+position smear crease spatter spall notice banner
+glove shoulder sheeting backing downpour splatter
 `;
 
 // verbs: the -s, -ed and -ing forms are made for each (torn, laid, hung and the like are in IRREGULAR). A sentence
@@ -130,6 +144,12 @@ obstruct restrict accumulate transition observe exhibit utilize access gain prev
 age discolor discolour deteriorate fail lie sink settle shift slip slide hit dent bruise scratch gouge chip blister
 bubble wrinkle ripple pop stain fray tear wind coil fold bundle package wrap tarp board level grade dig fence plant
 water mow grow collapse showcase result detail prop place tuck open space come go lead
+locate position feature scatter circle outline fit lap smear crease spatter spall warp end pick sign post schedule
+form snap dry crumble deposit flood melt soak twist treat coat top cap feel enter type view depict capture
+situate arrange dot flank accent combine mix blend displace dislodge compromise affect shred shatter scuff cave pitch
+droop pour seep absorb trap conceal erode shrink expand upgrade continue wait include contain enclose suggest notice
+reflect shine operate hammer rip strike focus zoom crop nest chew gnaw modify laminate rack
+flip turn flap drape oxidize reset get splatter
 `;
 
 // adjectives and the forms of a few of them: used as written
@@ -157,6 +177,10 @@ unpainted unsealed uncovered unknown unprotected airtight watertight weatherproo
 underlying hydraulic overall speckled mottled spotted blotchy corrugated ribbed galvanized seamless cultured
 manufactured fogged foggy french louvered arched peaked enclosed screened unpaved grassy wooded leafy overgrown
 retaining magnetic electric solar portable rigid flexible
+gloved oxidized soft softer medium mobile wavy mossy moldy mouldy earlier later previous former current future final initial ongoing
+underway entire additional unused sturdy flimsy brittle crumbly intact sound stable unstable tight flush plumb crooked
+misaligned irregular consistent inconsistent emergency mid noticeable faint subtle distinct prominent blurry blurred
+dim sunlit hot warm cool moist saturated organized stainless cast wrought elastomeric sunken scalloped tinted firm
 `;
 
 // forms the rules above do not make: irregular verbs, -ves plurals, and a few more
@@ -164,7 +188,7 @@ const IRREGULAR = `
 torn tore laid lain hung held built build sat stood knelt bent broke broken fell fallen blew blown threw thrown swept
 stuck sunk sank shut wore ran rose risen lit made done taken took seen saw shown grown grew driven dug frozen froze
 caught woven lying tying dying shelves leaves halves knives loaves wolves overlapping overlapped gone went came led
-people including due
+people including due drawn draws struck shrunk mice got gotten
 `;
 
 // never in the list (checked by the tests and by sql/gen.mjs): words a description has no need of that talk to the

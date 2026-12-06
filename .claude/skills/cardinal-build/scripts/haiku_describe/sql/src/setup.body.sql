@@ -112,7 +112,10 @@ alter table public.companycam_photos validate constraint companycam_photos_ai_te
 -- hyphens and apostrophes inside a word dropped as well ('s-e-v-e-n'); any word holding a long number
 -- ('fortyish'); a person word. The plain-word list itself (photo_ai_words('vocab')) is checked by
 -- photo_ai_text_rule() before every write, not here: a CHECK would hold its list for good, and a word added
--- to the list later would need this file run again.
+-- to the list later would need this file run again. 'faces' is a person word only when no determiner or direction
+-- follows it ('their faces' is refused, 'a door that faces the street' is not), as in photo_ai_text_rule(): a CHECK
+-- stricter than the rules would fail a whole collect on one stored answer. Section 10 refuses to carry on over an
+-- older copy of these CHECKs (without that lookahead); this file never drops one itself.
 do $words$
 begin
   if not exists (select 1 from pg_constraint where conname = 'project_photos_ai_text_words'
@@ -293,8 +296,9 @@ revoke all on public.photo_ai_work from public, anon, authenticated;
 
 -- the word lists the text rules use, generated from api/_describe.js (STREET_WORDS, STREET_OK, STREET_STRONG,
 -- STREET_STRONG_OK, INSTRUCTION_WORDS, VOCAB - the plain words a description may use, from api/_describe_words.js -
--- COPY_WORDS, NAME_WORDS, FIRST_NO, FIRST_VERBS, FIRST_DET, PERSON_WORDS, NUMBER_PARTS, NUMBER_LONG) so the route
--- and the database apply the same lists
+-- COPY_WORDS, NAME_WORDS, FIRST_NO, FIRST_VERBS, FIRST_DET, PERSON_WORDS, NUMBER_PARTS, NUMBER_LONG, and the
+-- context lists LINK, DETERMINERS, STREET_NEED_DET, FACES_NEXT, COLOUR_WORDS, MARK_WITH_OK, PAPER_WORDS,
+-- STREET_NEXT, STREET_SIGN_PREV, SIGN_WORDS, SIGN_PAIRS) so the route and the database apply the same lists
 create or replace function public.photo_ai_words(p_kind text)
 returns text[]
 language sql
@@ -344,6 +348,39 @@ as $fn$
     when 'number_long' then array[
       --@@W_NUMBER_LONG@@
     ]::text[]
+    when 'link' then array[
+      --@@W_LINK@@
+    ]::text[]
+    when 'determiner' then array[
+      --@@W_DETERMINER@@
+    ]::text[]
+    when 'street_need_det' then array[
+      --@@W_STREET_NEED_DET@@
+    ]::text[]
+    when 'faces_next' then array[
+      --@@W_FACES_NEXT@@
+    ]::text[]
+    when 'colour' then array[
+      --@@W_COLOUR@@
+    ]::text[]
+    when 'mark_ok' then array[
+      --@@W_MARK_OK@@
+    ]::text[]
+    when 'paper' then array[
+      --@@W_PAPER@@
+    ]::text[]
+    when 'street_next' then array[
+      --@@W_STREET_NEXT@@
+    ]::text[]
+    when 'street_sign_prev' then array[
+      --@@W_STREET_SIGN_PREV@@
+    ]::text[]
+    when 'sign' then array[
+      --@@W_SIGN@@
+    ]::text[]
+    when 'sign_pair' then array[
+      --@@W_SIGN_PAIR@@
+    ]::text[]
     else '{}'::text[]
   end
 $fn$;
@@ -369,6 +406,31 @@ as $fn$
   select coalesce(array_agg(a[i] || ' ' || a[i + 1] order by i), '{}'::text[])
     from generate_subscripts(a, 1) as i
    where i < array_upper(a, 1)
+$fn$;
+
+-- true when word p_i of p_w is plain in this one place (the route's excusedAt() reads the same lists the same way):
+-- 'faces' before a determiner or a direction, not first and not after an article ('a door that faces the street'); 'marked with' then, past colours and
+-- determiners, a marking word ('marked with white chalk'); 'printed' with a paper word next or one after ('a printed
+-- roof report'); 'street' between a colour or a few plain words and sign, light, lamp, corner, view or side ('a
+-- green street sign'). A word past the end is NULL, so each test is wrapped: NULL means not excused.
+create or replace function public.photo_ai_excused(p_w text[], p_i integer)
+returns boolean
+language sql
+immutable
+set search_path = public, pg_temp
+as $fn$
+  select coalesce(case p_w[p_i]
+    when 'faces' then p_i > 1 and (p_w[p_i - 1] = 'that' or not (p_w[p_i - 1] = any(public.photo_ai_words('determiner'))))
+      and p_w[p_i + 1] = any(public.photo_ai_words('faces_next'))
+    when 'marked' then p_w[p_i + 1] = 'with'
+      and (select u.x from unnest(p_w[p_i + 2:]) with ordinality as u(x, k)
+            where not (u.x = any(public.photo_ai_words('colour')) or u.x = any(public.photo_ai_words('determiner')))
+            order by u.k limit 1) = any(public.photo_ai_words('mark_ok'))
+    when 'printed' then coalesce(p_w[p_i + 1] = any(public.photo_ai_words('paper')), false)
+      or coalesce(p_w[p_i + 2] = any(public.photo_ai_words('paper')), false)
+    when 'street' then p_i > 1 and p_w[p_i + 1] = any(public.photo_ai_words('street_next'))
+      and p_w[p_i - 1] = any(public.photo_ai_words('street_sign_prev'))
+    else false end, false)
 $fn$;
 
 -- street-type abbreviations in an address, written out ('valley dr' -> 'valley drive')
@@ -435,8 +497,9 @@ $fn$;
 -- alone, numbers written as words, who a person is, the one plain-sentence shape (which alone keeps out every
 -- other script, numeral and invisible character), length, words that talk to the reader, street names, the
 -- words that bring in copied text or a name, a first word that is an order, and THE ALLOW-LIST: every word must
--- be a plain description word (photo_ai_words('vocab')). The shape forces lowercase, so a copied name is never
--- given away by a capital: a name that is not an ordinary word is refused here as an unknown word.
+-- be a plain description word (photo_ai_words('vocab')), then a name read off a sign, a logo or a banner ('a yard
+-- sign for brown roofing'). The shape forces lowercase, so a copied name is never given away by a capital: a name
+-- that is not an ordinary word is refused here as an unknown word.
 create or replace function public.photo_ai_text_rule(p_text text, p_tags text[])
 returns text
 language plpgsql
@@ -448,6 +511,14 @@ declare
   w text[];
   v_num text := '^(?:' || array_to_string(public.photo_ai_words('number_part'), '|') || ')+(?:s|th|ths)?$';
   v_long text := '(?:' || array_to_string(public.photo_ai_words('number_long'), '|') || ')';
+  v_street text[] := public.photo_ai_words('street');
+  v_strong text[] := public.photo_ai_words('street_strong');
+  v_strong_ok text[] := public.photo_ai_words('street_strong_ok');
+  v_street_ok text[] := public.photo_ai_words('street_ok');
+  v_link text[] := public.photo_ai_words('link');
+  v_need_det text[] := public.photo_ai_words('street_need_det');
+  v_need boolean;
+  j integer;
 begin
   if t = '' then return 'empty'; end if;
   if t ~ '[0-9]' then return 'digits'; end if;
@@ -465,21 +536,38 @@ begin
     return 'number word';
   end if;
   w := public.photo_ai_split(t);
-  if w && public.photo_ai_words('person') then return 'person'; end if;
+  -- 'faces' before a determiner or a direction is a verb ('a door that faces the street'): photo_ai_excused()
+  if exists (select 1 from generate_subscripts(w, 1) as i
+              where w[i] = any(public.photo_ai_words('person')) and not public.photo_ai_excused(w, i)) then
+    return 'person';
+  end if;
   if t !~ '^[A-Z][a-z ,''-]*[.]$' then return 'odd character'; end if;
   if length(t) < 3 then return 'too short'; end if;
   if length(t) > 220 or coalesce(array_length(regexp_split_to_array(t, ' '), 1), 0) > 30 then return 'too long'; end if;
   if w && public.photo_ai_words('instruction') then return 'instruction'; end if;
   -- a strong street type (street, road, drive, court, ...) may follow only a linking or a surface word
-  -- (street_strong_ok); way, place, circle, terrace and trail the wider street_ok list
+  -- (street_strong_ok); way, place, circle, terrace and trail the wider street_ok list, and when the adjectives right
+  -- before one (street_ok words that are not linking words) hold a name-like one (old, country, stone, ...), only
+  -- with a determiner before them ('an old trail'; 'on old trail' is a name). 'a green street sign': photo_ai_excused()
+  for i in 2 .. coalesce(cardinality(w), 0) loop
+    continue when not (w[i] = any(v_street)) or public.photo_ai_excused(w, i);
+    if w[i] = any(v_strong) then
+      if not (w[i - 1] = any(v_strong_ok)) then return 'street name'; end if;
+    else
+      if not (w[i - 1] = any(v_street_ok)) then return 'street name'; end if;
+      j := i - 1;
+      v_need := false;
+      while j >= 1 and w[j] = any(v_street_ok) and not (w[j] = any(v_link)) loop
+        if w[j] = any(v_need_det) then v_need := true; end if;
+        j := j - 1;
+      end loop;
+      if v_need and not (j >= 1 and w[j] = any(public.photo_ai_words('determiner'))) then return 'street name'; end if;
+    end if;
+  end loop;
   if exists (select 1 from generate_subscripts(w, 1) as i
-              where i > 1 and w[i] = any(public.photo_ai_words('street'))
-                and not (w[i - 1] = any(case when w[i] = any(public.photo_ai_words('street_strong'))
-                                             then public.photo_ai_words('street_strong_ok')
-                                             else public.photo_ai_words('street_ok') end))) then
-    return 'street name';
+              where w[i] = any(public.photo_ai_words('copy')) and not public.photo_ai_excused(w, i)) then
+    return 'copied text';
   end if;
-  if w && public.photo_ai_words('copy') then return 'copied text'; end if;
   if w && public.photo_ai_words('name') then return 'name'; end if;
   -- a bare verb first, or any verb first followed by a determiner ('Use this photo ...', 'Repair the roof ...')
   if w[1] = any(public.photo_ai_words('first_no'))
@@ -487,7 +575,18 @@ begin
          and w[2] = any(public.photo_ai_words('first_det'))) then
     return 'first word';
   end if;
-  if exists (select unnest(w) except select unnest(public.photo_ai_words('vocab'))) then return 'unknown word'; end if;
+  if exists (select 1 from generate_subscripts(w, 1) as i
+              where w[i] <> all(public.photo_ai_words('vocab')) and not public.photo_ai_excused(w, i)) then
+    return 'unknown word';
+  end if;
+  -- in a sentence about a sign, a logo or a banner: 'sign for', 'logo of', 'corner of', ... followed by anything but
+  -- a determiner reads a name off the photo ('a yard sign for brown roofing', 'the corner of deer run')
+  if w && public.photo_ai_words('sign')
+     and exists (select 1 from generate_subscripts(w, 1) as i
+                  where i < cardinality(w) and (w[i] || ' ' || w[i + 1]) = any(public.photo_ai_words('sign_pair'))
+                    and not coalesce(w[i + 2] = any(public.photo_ai_words('determiner')), false)) then
+    return 'copied text';
+  end if;
   if p_tags is not null then
     if cardinality(p_tags) > 12 then return 'too many tags'; end if;
     -- stored tags are lowercase: photo_ai_batch_collect lowercases each answer's tags before it calls this, and the
@@ -521,6 +620,11 @@ begin
     'reserved_usd', coalesce((select sum(reserved_usd) from public.photo_ai_batches
                                where status in ('pending', 'submitted', 'collecting')), 0),
     'in_flight', (select count(*) from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting')),
+    -- still to delete at Anthropic (collected, or closed as gone - see photo_ai_batch_list), and the rows given up
+    -- as lost whose batch is still looked for (26 hours): undo_remove waits until all three are 0
+    'to_delete', (select count(*) from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as x
+                   where x->>'status' in ('collected', 'failed')),
+    'watching', jsonb_array_length(public.photo_ai_batch_list('{}'::jsonb)->'watch'),
     'batch_cost_usd', coalesce((select sum(cost_usd) from public.photo_ai_batches
                                  where status = 'collected' and kind <> 'probe'), 0),
     'answered', coalesce((select sum((counts->>'succeeded')::int) from public.photo_ai_batches
@@ -543,6 +647,10 @@ begin
                      'ledger_id', r.id,
                      'answered', coalesce((r.counts->>'succeeded')::int, 0),
                      'stored', coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0),
+                     -- the photos' FIRST answers only (a batch collected before these were counted: all of it)
+                     'first_answered', coalesce((r.counts->>'first_answered')::int, (r.counts->>'succeeded')::int, 0),
+                     'first_stored', coalesce((r.counts->>'first_stored')::int,
+                                              coalesce((r.counts->>'written')::int, 0) + coalesce((r.counts->>'already')::int, 0)),
                      'rules', coalesce(r.counts->'rules', '{}'::jsonb),
                      'database_rules', coalesce(r.counts->'database_rules', '{}'::jsonb)) order by r.id desc)
                        from (select id, counts from public.photo_ai_batches
@@ -1010,6 +1118,9 @@ end
 $fn$;
 
 -- batch_list: what the collector has to look at, plus recent batch ids (to match a pending row after a crash).
+-- 'open': the batches in flight, the collected ones not yet deleted at Anthropic, and (for 30 days) the ones closed
+-- as gone by a 404 to the key that sent them - if that 404 was a passing fault the batch is still there, so the
+-- collector deletes it too (a 404 to the delete settles it).
 -- 'watch': rows given up as lost (note 'lost: ...') in the last 26 hours. The collector keeps looking for their
 -- batches by marker, so one that shows up late at Anthropic is still collected for its cost and deleted.
 create or replace function public.photo_ai_batch_list(p jsonb default '{}'::jsonb)
@@ -1026,7 +1137,9 @@ begin
                        'age_s', extract(epoch from now() - b.created_at)::int) order by b.id)
                         from public.photo_ai_batches b
                        where b.status in ('pending', 'submitted', 'collecting')
-                          or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)), '[]'::jsonb),
+                          or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)
+                          or (b.status = 'failed' and b.batch_id is not null and b.deleted_at is null
+                              and b.note like 'gone: not found%' and b.created_at > now() - interval '30 days')), '[]'::jsonb),
     'watch', coalesce((select jsonb_agg(jsonb_build_object('ledger_id', b.id, 'n', b.n, 'created_at', b.created_at) order by b.id)
                          from public.photo_ai_batches b
                         where b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
@@ -1083,6 +1196,9 @@ declare
   v_st      text;
   v_written int := 0; v_already int := 0; v_failed int := 0; v_gave_up int := 0; v_db int := 0; v_skip int := 0; v_lost int := 0;
   v_rel     int := 0;
+  v_first   text[];                 -- '<source> <id>' of each photo sent in this batch for the first time (item a = 1)
+  v_first_answered int := 0;        -- of those, how many were answered (passed or broke a rule; not a server error)
+  v_first_stored   int := 0;        -- and how many of those answers were stored
   v_ok      text[] := '{}';         -- '<source> <id>' of each photo whose answer the database accepted
   v_dbr     jsonb := '{}'::jsonb;   -- '<source> <id>' -> the database rule that refused its answer
   v_dbrules jsonb := '{}'::jsonb;   -- 'database: <rule>' -> how many answers it refused
@@ -1094,12 +1210,20 @@ begin
   if b.status <> 'collecting' then return jsonb_build_object('ok', false, 'error', 'not collecting'); end if;
   if v_model is null or v_model !~ '^[a-z][a-z0-9.-]{2,40}$' then return jsonb_build_object('ok', false, 'error', 'bad model'); end if;
   if v_cost is null or v_cost < 0 or v_cost > 100 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
+  v_first := array(select (x->>'s') || ' ' || (x->>'id') from jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) as x
+                    where (x->>'a') = '1');
 
+  -- answered: the route's mark for an outcome from a result Anthropic completed (it passed, or broke a rule); a
+  -- caller that does not mark them: only the ones that passed
   for o in select * from jsonb_to_recordset(coalesce(p->'outcomes', '[]'::jsonb))
-                as x(source text, id text, ok boolean, text text, tags text[], rule text, retry boolean, release boolean)
+                as x(source text, id text, ok boolean, text text, tags text[], rule text, retry boolean, release boolean,
+                     answered boolean)
   loop
     perform 1 from public.photo_ai_queue q where q.source = o.source and q.photo_id = o.id and q.ledger_id = v_id for update;
     if not found then v_skip := v_skip + 1; continue; end if;
+    if (o.source || ' ' || o.id) = any(v_first) and coalesce(o.answered, o.ok, false) then
+      v_first_answered := v_first_answered + 1;
+    end if;
     v_rule := null; v_retry := coalesce(o.retry, true);
     if coalesce(o.release, false) and not coalesce(o.ok, false) then
       v_st := public.photo_ai_soft_fail(o.source, o.id, coalesce(o.rule, 'server error'));
@@ -1135,6 +1259,7 @@ begin
                soft_fails = 0, soft_rule = null, not_before = null, updated_at = now()
          where source = o.source and photo_id = o.id;
         if v_rows = 1 then v_written := v_written + 1; else v_already := v_already + 1; end if;
+        if (o.source || ' ' || o.id) = any(v_first) then v_first_stored := v_first_stored + 1; end if;
         v_ok := v_ok || (o.source || ' ' || o.id);
         continue;
       end if;
@@ -1185,7 +1310,7 @@ begin
          counts = coalesce(p->'counts', '{}'::jsonb) || jsonb_build_object('written', v_written, 'already', v_already,
                     'retry_later', v_failed, 'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip,
                     'no_result', v_lost, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost,
-                    'database_rules', v_dbrules)
+                    'database_rules', v_dbrules, 'first_answered', v_first_answered, 'first_stored', v_first_stored)
    where id = v_id;
   return jsonb_build_object('ok', true, 'written', v_written, 'already', v_already, 'retry_later', v_failed,
                             'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip, 'no_result', v_lost,
@@ -1201,7 +1326,8 @@ set search_path = public, pg_temp
 as $fn$
 begin
   update public.photo_ai_batches set deleted_at = now()
-   where id = (p->>'ledger_id')::bigint and status = 'collected' and deleted_at is null;
+   where id = (p->>'ledger_id')::bigint and deleted_at is null
+     and (status = 'collected' or (status = 'failed' and note like 'gone:%'));
   return jsonb_build_object('ok', found);
 end
 $fn$;
@@ -1236,7 +1362,7 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)',
-    'photo_ai_words(text)', 'photo_ai_split(text)', 'project_photos_ai_guard()',
+    'photo_ai_words(text)', 'photo_ai_split(text)', 'photo_ai_excused(text[], integer)', 'project_photos_ai_guard()',
     'photo_ai_soft_fail(text, text, text)', 'photo_ai_pairs(text[])', 'photo_ai_expand(text[])',
     'photo_ai_job_text(text, text)', 'photo_ai_job_detail(text, text, text)']
   loop
@@ -1372,6 +1498,14 @@ begin
     raise exception using message = 'an older copy of the *_ai_text_rules CHECKs is in place (it lets a NULL tag '
       || 'through): drop those two constraints by hand, then run this file again';
   end if;
+  select count(*) into v_n from pg_constraint
+   where conname in ('project_photos_ai_text_words', 'companycam_photos_ai_text_words')
+     and pg_get_constraintdef(oid) like '%faces(?!%';
+  if v_n <> 2 then
+    raise exception using message = 'an older copy of the *_ai_text_words CHECKs is in place (it refuses every ''faces'', '
+      || 'also where the rules store it, and a collect would fail on it): drop those two constraints by hand, then run '
+      || 'this file again';
+  end if;
   if not exists (select 1 from pg_trigger where tgname = 'project_photos_ai_guard' and not tgisinternal) then
     raise exception 'guard trigger missing';
   end if;
@@ -1381,7 +1515,8 @@ begin
     'photo_ai_unclaim(jsonb)', 'photo_ai_may_send(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_words(text)', 'photo_ai_split(text)']
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_words(text)', 'photo_ai_split(text)',
+    'photo_ai_excused(text[], integer)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
@@ -1409,6 +1544,11 @@ begin
      or public.photo_ai_text_rule('A street sign at valley drive and ridge road near the front of the house.', array['roof']) is distinct from 'street name'
      or public.photo_ai_text_rule('A roof with s even vents near the ridge.', array['roof']) is distinct from 'number word'
      or public.photo_ai_text_rule('A truck with lettering for green construction in the driveway.', array['roof']) is distinct from 'copied text'
+     or public.photo_ai_text_rule('A yard sign for brown roofing near the curb.', array['roof']) is distinct from 'copied text'
+     or public.photo_ai_text_rule('A gravel path on old trail behind the shed.', array['roof']) is distinct from 'street name'
+     or public.photo_ai_text_rule('Workers with their faces hidden on the roof.', array['roof']) is distinct from 'person'
+     or public.photo_ai_text_rule('A garage door that faces the street.', array['roof']) is not null
+     or public.photo_ai_text_rule('Hail hits marked with white chalk on the slope.', array['roof']) is not null
      or public.photo_ai_text_rule('The brick chimney on the back slope.', array['roof']) is not null
      or public.photo_ai_text_rule('A grey shingle roof beside a gravel drive.', array['roof']) is not null then
     raise exception 'text rules do not behave as written';

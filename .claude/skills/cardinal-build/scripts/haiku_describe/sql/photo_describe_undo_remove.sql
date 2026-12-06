@@ -10,16 +10,27 @@ set local lock_timeout = '5s';
 do $pre$
 declare v_open text;
 begin
-  -- a batch Anthropic may still hold (sent, not deleted there yet): removing the ledger would forget its id. Pause
-  -- (a paused job still collects and deletes; nothing is written back, the queue is empty after undo_descriptions),
-  -- wait until photo_describe_status.sql shows none, then off, undo_descriptions again and this file.
-  select string_agg(b.batch_id || ' (ledger ' || b.id || ', ' || b.status || ')', ', ' order by b.id) into v_open
-    from public.photo_ai_batches b
-   where b.batch_id is not null and b.deleted_at is null and b.status <> 'failed';
+  -- a batch Anthropic may still hold: removing the ledger would forget it. That is every row the collector still
+  -- has to look at (photo_ai_batch_list): 'open' - sent and not collected, collected and not deleted there yet, or
+  -- PENDING (the POST's reply was lost: a batch may exist with no id written down yet; only the collector's search
+  -- by marker finds it) - and 'watch' - a row given up as lost in the last 26 hours, whose batch is still looked
+  -- for. Pause (a paused job still collects, searches and deletes; nothing is written back, the queue is empty after
+  -- undo_descriptions), wait until photo_describe_status.sql shows in_flight, to_delete and watching all 0, then
+  -- off, undo_descriptions again and this file.
+  select string_agg(x.what, ', ' order by x.id) into v_open
+    from (select (o->>'ledger_id')::bigint as id,
+                 coalesce(o->>'batch_id', 'no batch id yet') || ' (ledger ' || (o->>'ledger_id') || ', ' || (o->>'status') || ')' as what
+            from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as o
+          union all
+          select (o->>'ledger_id')::bigint,
+                 'a lost batch still looked for (ledger ' || (o->>'ledger_id') || ', given up ' ||
+                 to_char(((o->>'created_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)'
+            from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'watch') as o) x;
   if v_open is not null then
     raise exception using message = 'batches still at Anthropic, not deleted there yet: ' || v_open ||
-      '. Run photo_describe_pause.sql, wait for the passes to collect and delete them (photo_describe_status.sql), ' ||
-      'then photo_describe_off.sql, photo_describe_undo_descriptions.sql again and this file';
+      '. Run photo_describe_pause.sql, wait for the passes to collect, find and delete them (photo_describe_status.sql: ' ||
+      'in_flight, to_delete and watching all 0; a lost row is watched for 26 hours), then photo_describe_off.sql, ' ||
+      'photo_describe_undo_descriptions.sql again and this file';
   end if;
   if exists (select 1 from public.companycam_photos where ai_model is not null)
      or exists (select 1 from public.project_photos where ai_model is not null or ai_description is not null) then
@@ -37,7 +48,8 @@ drop function if exists public.photo_ai_state(jsonb), public.photo_ai_state_set(
   public.photo_ai_tick(jsonb), public.photo_ai_text_rule(text, text[]), public.photo_ai_may_send(jsonb),
   public.photo_ai_soft_fail(text, text, text), public.photo_ai_words(text), public.photo_ai_split(text),
   public.photo_ai_pairs(text[]), public.photo_ai_expand(text[]), public.photo_ai_job_text(text, text),
-  public.photo_ai_job_detail(text, text, text), public.photo_ai_batch_gone(jsonb), public.photo_ai_control(jsonb);
+  public.photo_ai_job_detail(text, text, text), public.photo_ai_batch_gone(jsonb), public.photo_ai_control(jsonb),
+  public.photo_ai_excused(text[], integer);
 drop view if exists public.photo_ai_work;
 drop table if exists public.photo_ai_queue, public.photo_ai_batches, public.photo_ai_state;
 drop trigger if exists project_photos_ai_guard on public.project_photos;

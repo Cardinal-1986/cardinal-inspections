@@ -46,7 +46,8 @@ function read(name) { return lf(fs.readFileSync(path.join(SRC, name + '.body.sql
 // the word lists of api/_describe.js, written into photo_ai_words() so both layers use the same words
 function wordList(name, words) {
   if (!Array.isArray(words) || !words.length) throw new Error('empty word list ' + name);
-  for (const w of words) if (!/^[a-z]+$/.test(w)) throw new Error('bad word in ' + name + ': ' + w);
+  const ok = name === 'W_SIGN_PAIR' ? /^[a-z]+ [a-z]+$/ : /^[a-z]+$/;   // sign_pair: two words, 'sign for'
+  for (const w of words) if (!ok.test(w)) throw new Error('bad word in ' + name + ': ' + w);
   const out = [];
   for (let i = 0; i < words.length; i += 10) out.push(words.slice(i, i + 10).map(w => "'" + w + "'").join(', '));
   return out.join(',\n      ');
@@ -56,7 +57,11 @@ const WORD_LISTS = { W_STREET: engine.STREET_WORDS, W_STREET_OK: engine.STREET_O
                      W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_VOCAB: engine.VOCAB,
                      W_COPY: engine.COPY_WORDS, W_NAME: engine.NAME_WORDS, W_FIRST_NO: engine.FIRST_NO,
                      W_FIRST_VERB: engine.FIRST_VERBS, W_FIRST_DET: engine.FIRST_DET,
-                     W_PERSON: engine.PERSON_WORDS, W_NUMBER_PART: engine.NUMBER_PARTS, W_NUMBER_LONG: engine.NUMBER_LONG };
+                     W_PERSON: engine.PERSON_WORDS, W_NUMBER_PART: engine.NUMBER_PARTS, W_NUMBER_LONG: engine.NUMBER_LONG,
+                     W_LINK: engine.LINK, W_DETERMINER: engine.DETERMINERS, W_STREET_NEED_DET: engine.STREET_NEED_DET,
+                     W_FACES_NEXT: engine.FACES_NEXT, W_COLOUR: engine.COLOUR_WORDS, W_MARK_OK: engine.MARK_WITH_OK,
+                     W_PAPER: engine.PAPER_WORDS, W_STREET_NEXT: engine.STREET_NEXT,
+                     W_STREET_SIGN_PREV: engine.STREET_SIGN_PREV, W_SIGN: engine.SIGN_WORDS, W_SIGN_PAIR: engine.SIGN_PAIRS };
 
 // the lists must not let through what another one refuses (the route builds VOCAB that way; this checks it)
 const vocabSet = new Set(engine.VOCAB);
@@ -74,9 +79,13 @@ const BS = String.fromCharCode(92);   // one backslash: \m and \M are the databa
 const RE = {
   RE_NUMBER_WORD: BS + 'm(?:' + engine.NUMBER_PARTS.join('|') + ')+(?:s|th|ths)?' + BS + 'M',
   RE_NUMBER_LONG: engine.NUMBER_LONG_SRC,
-  RE_PERSON: BS + 'm(?:' + engine.PERSON_WORDS.join('|') + ')' + BS + 'M'
+  // 'faces' only when no determiner or direction follows it (the route's excusedAt(), the database's
+  // photo_ai_excused()): a CHECK stricter than the rules would fail a whole collect on one stored answer
+  RE_PERSON: BS + 'm(?:' + engine.PERSON_WORDS.map(w => w !== 'faces' ? w
+    : 'faces(?![^a-z]+(?:' + engine.FACES_NEXT.join('|') + ')' + BS + 'M)').join('|') + ')' + BS + 'M'
 };
-for (const v of Object.values(RE)) if (!/^[a-zM|()?:+]+$/.test(v.split(BS).join(''))) throw new Error('odd CHECK pattern ' + v);
+for (const v of Object.values(RE)) if (!/^[a-zM|()?:+![\]^-]+$/.test(v.split(BS).join(''))) throw new Error('odd CHECK pattern ' + v);
+if (!RE.RE_PERSON.includes('faces(?!')) throw new Error('the person CHECK lost its faces lookahead');
 
 let setup = read('setup').replace('--@@VOCAB@@', vocab).split('--@@VOCAB_COUNT@@').join(String(rows.length));
 for (const [k, words] of Object.entries(WORD_LISTS)) {

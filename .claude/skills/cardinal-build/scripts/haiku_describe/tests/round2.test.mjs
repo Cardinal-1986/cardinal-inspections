@@ -317,7 +317,9 @@ test('2. GET batch answers 404 (another workspace\'s key): pause with the reason
   assert.equal(t3.collected.find(c => c.ledger_id === row.id).written, 4);
   assert.equal(await triesUsed(w), 0);
   assert.ok(near(await spent(w), 4 * PER_REQ));
-  // the same for the results download: a 404 there pauses too
+  // the results download answering 404 while retrieve has just shown the batch: the key in use CAN see it, so it is
+  // not another key's batch (round 6: no pause) and not gone - the row stays open (collecting, under its lease),
+  // nothing is booked, no try used, and a later pass reads it again
   const w2 = await world({ seed: { cc: 2, pp: 0 } });
   await startIn(w2, 'run', { batch_n: 2, probe_ok: true });
   const b = await w2.tick();
@@ -326,8 +328,9 @@ test('2. GET batch answers 404 (another workspace\'s key): pause with the reason
   w2.anthropic.handle = async (url, init) => (/\/results$/.test(new URL(url).pathname)
     ? new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'x' } }), { status: 404, headers: { 'content-type': 'application/json' } })
     : realHandle(url, init));
-  await w2.tick();
-  assert.equal((await w2.state()).mode, 'paused');
+  const t4 = await w2.tick();
+  assert.equal((await w2.state()).mode, 'run');
+  assert.ok(t4.collected.some(c => c.download_failed === 404), JSON.stringify(t4.collected));
   assert.equal((await w2.sql(`select status from public.photo_ai_batches where batch_id = $1`, [b.run.batch_id]))[0].status, 'collecting');
   assert.equal(await triesUsed(w2), 0);
 });
