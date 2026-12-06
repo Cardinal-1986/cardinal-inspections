@@ -245,7 +245,7 @@ test('1e. a running batch of the same size made near the same time blocks the gi
   assert.equal(await triesUsed(w), 0);
 });
 
-test('1f. a definite refusal releases at once: 429 does not pause, 400 pauses', async () => {
+test('1f. a definite refusal releases at once: a 429 does not pause (round 11: it holds new batches), 400 pauses', async () => {
   const w = await world({ seed: { cc: 6, pp: 0 } });
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   w.anthropic.opts.postMode = [429];
@@ -253,6 +253,8 @@ test('1f. a definite refusal releases at once: 429 does not pause, 400 pauses', 
   assert.equal(a.run.refused, 429);
   assert.equal((await ledger(w, (await w.sql(`select max(id) id from public.photo_ai_batches`))[0].id)).status, 'failed');
   assert.equal((await w.state()).mode, 'run');
+  // round 11: the 429 holds new batches (tests/round11.test.mjs has the rest); the hold is ended here by hand
+  await w.sql(`update public.photo_ai_state set post_hold_until = null where id = 1`);
   w.anthropic.opts.postMode = [400];
   const b = await w.tick();
   assert.equal(b.run.refused, 400);

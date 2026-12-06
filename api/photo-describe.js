@@ -89,7 +89,8 @@ export default async function handler(req, res) {
         patch = ['off', 'paused'].includes(S.mode) ? null : { mode: 'paused', reason: 'paused by ' + by,
           resume_mode: ['dry_run', 'pilot', 'run'].includes(S.mode) ? S.mode : S.resume_mode };
       } else {
-        patch = ['paused', 'off'].includes(S.mode) ? { mode: S.resume_mode || 'dry_run', reason: null } : null;
+        // a resume also ends a run of "too many requests" answers and its hold (as photo_describe_resume.sql does)
+        patch = ['paused', 'off'].includes(S.mode) ? { mode: S.resume_mode || 'dry_run', reason: null, clear_hold: true } : null;
       }
       // only from the mode just read: if the job moved on in between, nothing is changed and the reply says so
       let after = patch ? await rpc(ctx, 'photo_ai_state_set', Object.assign({ updated_by: by, expect_mode: S.mode }, patch)) : S;

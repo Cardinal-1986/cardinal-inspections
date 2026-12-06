@@ -5,12 +5,14 @@
 begin;
 -- photo_describe.sql - Claude Haiku photo descriptions for Perch 'Ask' (api/photo-describe.js).
 -- Written 5 Dec 2026 (round 7: closed choices, no model text). Runs ONLY after Theo has seen the dry run
--- (photo_describe.dryrun.sql: this text with the COMMIT replaced by an error and ROLLBACK) and said yes in chat.
--- Do not run near 03:00 UTC (the CompanyCam mirror cron).
+-- (photo_describe.dryrun.sql: this same text up to the line before this file's COMMIT; where this file then has
+-- COMMIT and the short VALIDATE transaction (11), the dry run has an error that says DRY RUN and ROLLBACK) and said
+-- yes in chat. Do not run near 03:00 UTC (the CompanyCam mirror cron).
 --
 -- What it adds. Additive only: no existing column, row, policy or index is changed or removed. Run AGAIN (after a
 -- list change), it also rebuilds each sentence the job stored from that row's own stored choices with the current
--- words, and re-makes and re-checks its own two CHECKs over every row (2b); nothing else in a photo row changes.
+-- words, and re-makes its own two CHECKs, which section 11 then validates over every row (2b); nothing else in a
+-- photo row changes. Run again with the lists unchanged, it keeps both CHECKs as they are and reads no stored row.
 --   1. Description columns. project_photos + ai_description, ai_choices, ai_model, ai_described_at;
 --      companycam_photos + ai_choices, ai_model (ai_description and ai_captioned_at already exist).
 --      ai_choices holds the model's answer: closed choices only (view, stage, parts, materials, colours, conditions,
@@ -21,7 +23,7 @@ begin;
 --      function, which builds the sentence itself. The route itself holds the service-role key, which can write any
 --      column of any table: a bug in the route could write elsewhere, but could not store a description that
 --      breaks the CHECKs.
---   2. A CHECK on each table. Any stored description: no digits, never the words Insurance or Retail (any case,
+--   2. A CHECK on each table (both made from one rule text, 2b). Any stored description: no digits, never the words Insurance or Retail (any case,
 --      looked for in its letters alone), printable ASCII only, 3-600 characters. One written by the job (ai_model
 --      set) also: ai_model is a model the job prices (photo_ai_models, from PRICES in api/_describe.js), its choices are each in
 --      their list (in list order, each once, within the most kept), and the description is EXACTLY
@@ -38,27 +40,44 @@ begin;
 --   8. Functions photo_ai_*: the only way the job reads and writes any of this. EXECUTE for service_role
 --      only - not anon, not authenticated, not public. The list helpers and the sentence builder are pure
 --      (immutable) functions the CHECKs call.
--- Locks: after making the pure list functions (2a, which read no photo table) the file takes an exclusive lock on
--- project_photos and companycam_photos and holds it to the end (lock_timeout 5s: if a table is busy the whole file
--- fails and nothing changes). While it is held, every read and write of a photo waits - the app's photo pages, Perch,
--- the CompanyCam mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch
--- rows; tests/lockwin.mjs, scaled by a whole-table hash timed on live): under 3 seconds on a first run (2.3 and 2.8
--- in round 9, 2.9 and 2.8 in round 10; about 12 before round 9, when the checks hashed every row under the lock).
--- What is left under it: validating the two CHECKs reads every row once (the 107 Gemini captions pass the rules for
--- text not written by the job), the job's tables and functions, the self-test, and the checks, which now look only at
--- the rows this run wrote (xmin) and at the descriptions the job stored. Run it at night all the same (06:00-09:00 UTC
--- is quiet; never near 03:00 UTC, the mirror cron; and not while the CompanyCam copy job is still writing).
+-- Locks. Three parts, and only the middle one blocks the app:
+--   before the lock: 2a (the pure list functions, which read no photo table) and, on a run AFTER a list change, the
+--     reading and rebuilding of the sentences the job stored (2b-pre). Plain reads and row writes: the app, Perch,
+--     the CompanyCam mirror and the copy job go on as normal (a rebuilt row stays locked for writes until COMMIT).
+--   the exclusive lock (0 to 10): project_photos and companycam_photos, held to COMMIT. Waiting for it: at most 3 s
+--     (lock_timeout 3s; past that the whole file fails and nothing changes) - while it waits, new reads of a photo
+--     queue behind it too. Holding it: every read and write of a photo waits. Each statement under it may run at
+--     most 30 s (statement_timeout) or the file fails and lets go. Under it now: the columns, the late rows (described
+--     by the job after 2b-pre read them: a handful, or none), the two CHECKs added NOT VALID (no row is read for
+--     that; NOT VALID CHECKs still hold every new write), the job's tables and functions, the self-test and the
+--     checks. Nothing reads every stored sentence any more under the lock.
+--     Measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch rows; tests/lockwin.mjs, scaled by
+--     a whole-table hash timed on live), the exclusive lock HELD (after a queue wait of at most 3 s):
+--       the first apply (nothing described yet)                        about 2.0 s;
+--       a re-run with every row described, lists unchanged            about 0.7 s (both CHECKs kept, no row read);
+--       a re-run after a list change no stored sentence uses           about 1.0 s;
+--       a re-run after a word change every stored sentence uses        about 2.5 s (67,063 rebuilt before the lock).
+--     Before round 11 a re-run on a described database held it for some 6 minutes.
+--     Before the lock, on a re-run after a list change: about 5.6 minutes reading every stored row (11.3 minutes
+--     when every one is rebuilt; each rebuilt row stays locked for writes until COMMIT). None before the first apply
+--     or an unchanged re-run (about 1 s for 2a).
+--   after COMMIT, section 11 (its own transaction): VALIDATE of both CHECKs over every row. It takes only a SHARE
+--     UPDATE EXCLUSIVE lock: reads and writes of photos go on while it reads (about 7 minutes after a list change,
+--     well under a second after the first apply). A CHECK already validated (kept) is skipped at once. Its own queue
+--     wait is at most 3 s too.
+-- Run it at night all the same (06:00-09:00 UTC is quiet; never near 03:00 UTC, the mirror cron; and not while the
+-- CompanyCam copy job is still writing).
 
-set local lock_timeout = '5s';
-set local statement_timeout = '180s';
+set local lock_timeout = '3s';
+set local statement_timeout = '30min';   -- before the lock only; 30s once the lock is taken (section 0)
 
 -- (2a comes first, before the lock: pure functions that read no photo table, and the check of the sentence
 -- builder, so the photo tables are not held while they are made. Until COMMIT nobody else sees them.)
 -- 2a. the lists, generated from api/_describe_choices.js (the route's own copy of them), the models the job prices
 --     (generated from PRICES in api/_describe.js), and the sentence builder. Pure functions: the CHECKs call them, so
 --     a list holds for good once this file has run. A list changed later needs this file run again: it replaces these
---     functions, then 2b rebuilds every stored sentence with the new words and re-makes and re-validates both CHECKs
---     over every row (VALIDATE alone would not: a CHECK already validated is never checked again).
+--     functions, then 2b-pre rebuilds every stored sentence with the new words, 2b re-makes both CHECKs, and section
+--     11 validates them over every row (VALIDATE alone would not: a CHECK already validated is never checked again).
 -- the fields: 'one' (one code each), 'many' (a list of codes each), 'all' (one then many, as stored)
 create or replace function public.photo_ai_fields(p_kind text)
 returns text[]
@@ -89,10 +108,10 @@ as $fn$
     when 'where' then array['front', 'back', 'left_side', 'right_side', 'ridge', 'valley', 'edge', 'chimney', 'whole_roof', 'not_clear']::text[]
     when 'people' then array['none', 'crew_working', 'person_present']::text[]
     when 'weather' then array['dry', 'wet', 'snow', 'not_clear']::text[]
-    when 'parts' then array['shingles', 'ridge', 'ridge_vent', 'hip', 'valley', 'gable', 'dormer', 'eave', 'rake', 'drip_edge', 'flashing', 'step_flashing', 'chimney', 'chimney_cap', 'cricket', 'skylight', 'pipe_boot', 'roof_vent', 'gable_vent', 'satellite_dish', 'solar_panel', 'electrical_mast', 'gutter', 'downspout', 'gutter_guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage_door', 'shutters', 'deck_boards', 'underlayment', 'ice_water_shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch_roof', 'flat_roof', 'foundation', 'outdoor_deck']::text[]
-    when 'materials' then array['asphalt_shingle', 'metal', 'flat_membrane', 'slate', 'tile', 'wood_shake', 'brick', 'stone', 'vinyl', 'wood', 'fiber_cement', 'stucco', 'aluminum', 'osb', 'plywood', 'glass', 'sealant', 'copper', 'drywall_plaster']::text[]
+    when 'parts' then array['shingles', 'ridge', 'ridge_vent', 'hip', 'valley', 'gable', 'dormer', 'eave', 'rake', 'drip_edge', 'flashing', 'step_flashing', 'chimney', 'chimney_cap', 'cricket', 'skylight', 'pipe_boot', 'roof_vent', 'gable_vent', 'satellite_dish', 'solar_panel', 'electrical_mast', 'ac_condenser', 'gutter', 'downspout', 'gutter_guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage_door', 'shutters', 'deck_boards', 'underlayment', 'ice_water_shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch_roof', 'flat_roof', 'foundation', 'outdoor_deck', 'fence', 'driveway_patio']::text[]
+    when 'materials' then array['asphalt_shingle', 'metal', 'flat_membrane', 'slate', 'tile', 'wood_shake', 'brick', 'stone', 'concrete', 'vinyl', 'wood', 'fiber_cement', 'stucco', 'aluminum', 'osb', 'plywood', 'glass', 'sealant', 'copper', 'drywall_plaster']::text[]
     when 'colours' then array['black', 'grey', 'brown', 'tan', 'white', 'red', 'blue', 'green', 'yellow']::text[]
-    when 'conditions' then array['missing_shingles', 'lifted_shingles', 'curling_shingles', 'blistering', 'granule_loss', 'hail_marks', 'wind_damage', 'cracked', 'nail_pops', 'exposed_nails', 'loose_flashing', 'missing_flashing', 'worn_sealant', 'moss_algae', 'mold', 'rot', 'water_stain', 'soft_decking', 'patched_repair', 'sagging', 'hole', 'rust', 'ice_dam', 'standing_water', 'debris', 'clogged_gutter', 'damaged_gutter', 'damaged_downspout', 'damaged_soffit', 'damaged_fascia', 'damaged_siding', 'damaged_masonry', 'branches_touching', 'peeling_paint', 'broken_glass', 'foggy_glass', 'damaged_window_frame', 'exposed_underlayment', 'exposed_wiring', 'tarp_on_roof', 'none_seen']::text[]
+    when 'conditions' then array['missing_shingles', 'lifted_shingles', 'curling_shingles', 'blistering', 'granule_loss', 'hail_marks', 'soft_metal_dents', 'wind_damage', 'cracked', 'nail_pops', 'exposed_nails', 'loose_flashing', 'missing_flashing', 'missing_drip_edge', 'worn_sealant', 'moss_algae', 'mold', 'rot', 'water_stain', 'active_leak', 'soft_decking', 'patched_repair', 'sagging', 'hole', 'rust', 'ice_dam', 'standing_water', 'debris', 'animal_damage', 'clogged_gutter', 'damaged_gutter', 'damaged_downspout', 'damaged_soffit', 'damaged_fascia', 'damaged_siding', 'damaged_masonry', 'branches_touching', 'fallen_tree', 'peeling_paint', 'broken_glass', 'foggy_glass', 'damaged_window_frame', 'exposed_underlayment', 'exposed_wiring', 'tarp_on_roof', 'none_seen']::text[]
     when 'equipment' then array['ladder', 'dumpster', 'tarp', 'harness', 'truck', 'trailer', 'lift', 'roof_jacks', 'scaffold', 'tools', 'none']::text[]
   end
 $fn$;
@@ -112,10 +131,10 @@ as $fn$
     when 'where' then array['at the front', 'at the back', 'on the left side', 'on the right side', 'near the ridge', 'in a valley', 'at the roof edge', 'around the chimney', 'across the whole roof', '']::text[]
     when 'people' then array['', 'crew at work', 'a person in view']::text[]
     when 'weather' then array['', 'wet surfaces', 'snow present', '']::text[]
-    when 'parts' then array['shingles', 'ridge', 'ridge vent', 'hip', 'valley', 'gable', 'dormer', 'eave', 'rake edge', 'drip edge', 'flashing', 'step flashing', 'chimney', 'chimney cap or crown', 'chimney cricket', 'skylight', 'pipe boot', 'roof vent', 'attic or gable vent', 'satellite dish', 'solar panels', 'electrical mast', 'gutter', 'downspout', 'gutter guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage door', 'shutters', 'deck boards or sheathing', 'underlayment', 'ice and water shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch roof', 'flat roof section', 'foundation', 'outdoor deck']::text[]
-    when 'materials' then array['asphalt shingles', 'metal', 'flat roof membrane', 'slate', 'roof tile', 'wood shakes', 'brick', 'stone', 'vinyl', 'wood', 'fiber cement', 'stucco', 'aluminum', 'OSB board', 'plywood', 'glass', 'sealant or caulk', 'copper', 'drywall or plaster']::text[]
+    when 'parts' then array['shingles', 'ridge', 'ridge vent', 'hip', 'valley', 'gable', 'dormer', 'eave', 'rake edge', 'drip edge', 'flashing', 'step flashing', 'chimney', 'chimney cap or crown', 'chimney cricket', 'skylight', 'pipe boot', 'roof vent', 'attic or gable vent', 'satellite dish', 'solar panels', 'electrical mast', 'air conditioner unit', 'gutter', 'downspout', 'gutter guard', 'fascia', 'soffit', 'siding', 'trim', 'wall', 'window', 'door', 'garage door', 'shutters', 'deck boards or sheathing', 'underlayment', 'ice and water shield', 'attic', 'rafters', 'insulation', 'ceiling', 'porch roof', 'flat roof section', 'foundation', 'outdoor deck', 'fence', 'driveway or patio']::text[]
+    when 'materials' then array['asphalt shingles', 'metal', 'flat roof membrane', 'slate', 'roof tile', 'wood shakes', 'brick', 'stone', 'concrete', 'vinyl', 'wood', 'fiber cement', 'stucco', 'aluminum', 'OSB board', 'plywood', 'glass', 'sealant or caulk', 'copper', 'drywall or plaster']::text[]
     when 'colours' then array['black', 'grey', 'brown', 'tan', 'white', 'red', 'blue', 'green', 'yellow']::text[]
-    when 'conditions' then array['missing shingles', 'lifted or creased shingles', 'curling or cupped shingles', 'blistering', 'granule loss', 'hail marks', 'wind damage', 'cracking', 'nail pops', 'exposed nails', 'loose flashing', 'missing flashing', 'worn sealant', 'moss or algae', 'mold', 'rot', 'water stains', 'soft decking', 'a patched or old repair', 'sagging', 'a hole', 'rust', 'an ice dam', 'standing water', 'debris', 'clogged gutter', 'damaged gutter', 'damaged downspout', 'damaged soffit', 'damaged fascia', 'damaged siding', 'damaged brick or masonry', 'branches touching the roof', 'peeling paint', 'broken glass', 'foggy window glass', 'damaged window frame', 'exposed underlayment', 'exposed wiring', 'a tarp on the roof', 'no damage seen']::text[]
+    when 'conditions' then array['missing shingles', 'lifted or creased shingles', 'curling or cupped shingles', 'blistering', 'granule loss', 'hail marks', 'hail dents in soft metal', 'wind damage', 'cracking', 'nail pops', 'exposed nails', 'loose flashing', 'missing flashing', 'missing drip edge', 'worn sealant', 'moss or algae', 'mold', 'rot', 'water stains', 'an active leak or drip', 'soft decking', 'a patched or old repair', 'sagging', 'a hole', 'rust', 'an ice dam', 'standing water', 'debris', 'animal or nest damage', 'clogged gutter', 'damaged gutter', 'damaged downspout', 'damaged soffit', 'damaged fascia', 'damaged siding', 'damaged brick or masonry', 'branches touching the roof', 'a fallen tree or limb', 'peeling paint', 'broken glass', 'foggy window glass', 'damaged window frame', 'exposed underlayment', 'exposed wiring', 'a tarp on the roof', 'no damage seen']::text[]
     when 'equipment' then array['a ladder', 'a dumpster', 'a tarp', 'a safety harness', 'a truck', 'a trailer', 'a lift', 'roof jacks', 'scaffolding', 'tools', '']::text[]
   end
 $fn$;
@@ -367,6 +386,7 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["satellite_dish"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: satellite dish.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["solar_panel"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: solar panels.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["electrical_mast"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: electrical mast.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["ac_condenser"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: air conditioner unit.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gutter"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gutter.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["downspout"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: downspout.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["gutter_guard"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: gutter guard.'),
@@ -390,6 +410,8 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["flat_roof"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flat roof section.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["foundation"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: foundation.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["outdoor_deck"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: outdoor deck.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["fence"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: fence.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":["driveway_patio"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: driveway or patio.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: asphalt shingles.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["metal"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: metal.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["flat_membrane"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: flat roof membrane.'),
@@ -398,6 +420,7 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["wood_shake"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wood shakes.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["brick"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: brick.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["stone"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: stone.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["concrete"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: concrete.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["vinyl"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: vinyl.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["wood"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: wood.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["fiber_cement"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: fiber cement.'),
@@ -424,17 +447,20 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["blistering"],"equipment":[]}'::jsonb, 'Close-up of a roof: blistering.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["granule_loss"],"equipment":[]}'::jsonb, 'Close-up of a roof: granule loss.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["hail_marks"],"equipment":[]}'::jsonb, 'Close-up of a roof: hail marks.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["soft_metal_dents"],"equipment":[]}'::jsonb, 'Close-up of a roof: hail dents in soft metal.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Close-up of a roof: wind damage.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["cracked"],"equipment":[]}'::jsonb, 'Close-up of a roof: cracking.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["nail_pops"],"equipment":[]}'::jsonb, 'Close-up of a roof: nail pops.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_nails"],"equipment":[]}'::jsonb, 'Close-up of a roof: exposed nails.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["loose_flashing"],"equipment":[]}'::jsonb, 'Close-up of a roof: loose flashing.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["missing_flashing"],"equipment":[]}'::jsonb, 'Close-up of a roof: missing flashing.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["missing_drip_edge"],"equipment":[]}'::jsonb, 'Close-up of a roof: missing drip edge.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["worn_sealant"],"equipment":[]}'::jsonb, 'Close-up of a roof: worn sealant.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["moss_algae"],"equipment":[]}'::jsonb, 'Close-up of a roof: moss or algae.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["mold"],"equipment":[]}'::jsonb, 'Close-up of a roof: mold.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["rot"],"equipment":[]}'::jsonb, 'Close-up of a roof: rot.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["water_stain"],"equipment":[]}'::jsonb, 'Close-up of a roof: water stains.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["active_leak"],"equipment":[]}'::jsonb, 'Close-up of a roof: an active leak or drip.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["soft_decking"],"equipment":[]}'::jsonb, 'Close-up of a roof: soft decking.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["patched_repair"],"equipment":[]}'::jsonb, 'Close-up of a roof: a patched or old repair.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["sagging"],"equipment":[]}'::jsonb, 'Close-up of a roof: sagging.'),
@@ -443,6 +469,7 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["ice_dam"],"equipment":[]}'::jsonb, 'Close-up of a roof: an ice dam.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["standing_water"],"equipment":[]}'::jsonb, 'Close-up of a roof: standing water.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["debris"],"equipment":[]}'::jsonb, 'Close-up of a roof: debris.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["animal_damage"],"equipment":[]}'::jsonb, 'Close-up of a roof: animal or nest damage.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["clogged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a roof: clogged gutter.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged gutter.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_downspout"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged downspout.'),
@@ -451,6 +478,7 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_siding"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged siding.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["damaged_masonry"],"equipment":[]}'::jsonb, 'Close-up of a roof: damaged brick or masonry.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["branches_touching"],"equipment":[]}'::jsonb, 'Close-up of a roof: branches touching the roof.'),
+    ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["fallen_tree"],"equipment":[]}'::jsonb, 'Close-up of a roof: a fallen tree or limb.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["peeling_paint"],"equipment":[]}'::jsonb, 'Close-up of a roof: peeling paint.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["broken_glass"],"equipment":[]}'::jsonb, 'Close-up of a roof: broken glass.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["foggy_glass"],"equipment":[]}'::jsonb, 'Close-up of a roof: foggy window glass.'),
@@ -478,86 +506,86 @@ begin
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle","metal"],"colours":["brown"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: asphalt shingles and metal in brown.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"none","weather":"dry","parts":[],"materials":["brick","vinyl"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a roof: brick and vinyl.'),
     ('{"subject":"roof","view":"close_up","stage":"other","where":"not_clear","people":"crew_working","weather":"snow","parts":[],"materials":[],"colours":[],"conditions":[],"equipment":["ladder","dumpster","tarp"]}'::jsonb, 'Close-up of a roof: with a ladder, a dumpster and a tarp; crew at work; snow present.'),
-    ('{"subject":"screen","view":"measurement","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":["dormer","step_flashing","gable_vent","gutter"],"materials":["stone"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a screen capture, during deck repair: dormer, step flashing, attic or gable vent and gutter across the whole roof; stone.'),
-    ('{"subject":"sample_board","view":"measurement","stage":"cleanup","where":"ridge","people":"none","weather":"dry","parts":[],"materials":["brick"],"colours":["yellow"],"conditions":["worn_sealant","damaged_gutter"],"equipment":[]}'::jsonb, 'Measurement shot of a sample board, during cleanup: worn sealant and damaged gutter near the ridge; yellow brick.'),
-    ('{"subject":"sample_board","view":"other","stage":"inspection","where":"edge","people":"none","weather":"dry","parts":[],"materials":[],"colours":["blue","green"],"conditions":["missing_shingles","foggy_glass"],"equipment":[]}'::jsonb, 'Photo of a sample board, at inspection: missing shingles and foggy window glass at the roof edge; mostly blue and green.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["hip","trim","window","ceiling"],"materials":["brick"],"colours":["white"],"conditions":["rot"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: rot across the whole roof; hip, trim, window and ceiling; white brick; crew at work.'),
-    ('{"subject":"yard","view":"measurement","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["fascia"],"materials":[],"colours":["grey","red"],"conditions":["lifted_shingles","ice_dam"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, before work: lifted or creased shingles and an ice dam across the whole roof; fascia; mostly grey and red; crew at work.'),
-    ('{"subject":"yard","view":"aerial","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["pipe_boot","shutters"],"materials":[],"colours":["black"],"conditions":["cracked","ice_dam","damaged_siding"],"equipment":[]}'::jsonb, 'Aerial view of a yard, at inspection: cracking, an ice dam and damaged siding near the ridge; pipe boot and shutters; mostly black; a person in view.'),
-    ('{"subject":"building_materials","view":"other","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["cricket","siding","underlayment","flat_roof"],"materials":[],"colours":["black","green"],"conditions":["damaged_window_frame"],"equipment":[]}'::jsonb, 'Photo of building materials, during install: damaged window frame across the whole roof; chimney cricket, siding, underlayment and flat roof section; mostly black and green; crew at work.'),
-    ('{"subject":"house","view":"other","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["ridge","porch_roof"],"materials":["osb"],"colours":["tan","green"],"conditions":["curling_shingles","clogged_gutter","damaged_downspout"],"equipment":[]}'::jsonb, 'Photo of a house, before work: curling or cupped shingles, clogged gutter and damaged downspout on the left side; ridge and porch roof; tan and green OSB board; a person in view.'),
-    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"whole_roof","people":"none","weather":"dry","parts":["flashing","roof_vent","underlayment"],"materials":["wood"],"colours":[],"conditions":["lifted_shingles"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: lifted or creased shingles across the whole roof; flashing, roof vent and underlayment; wood.'),
-    ('{"subject":"garage","view":"on_roof","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["shutters"],"materials":[],"colours":["green"],"conditions":["damaged_fascia"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, before work: damaged fascia on the left side; shutters; mostly green; a person in view.'),
-    ('{"subject":"screen","view":"other","stage":"deck_repair","where":"edge","people":"person_present","weather":"dry","parts":["dormer","drip_edge","ceiling"],"materials":["metal","sealant"],"colours":["green"],"conditions":["cracked","rot","damaged_siding"],"equipment":[]}'::jsonb, 'Photo of a screen capture, during deck repair: cracking, rot and damaged siding at the roof edge; dormer, drip edge and ceiling; metal and sealant or caulk in green; a person in view.'),
-    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["chimney","ice_water_shield","ceiling"],"materials":[],"colours":["green"],"conditions":["rust","ice_dam","debris","damaged_window_frame"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: rust, an ice dam, debris and damaged window frame at the roof edge; chimney, ice and water shield and ceiling; mostly green; crew at work.'),
-    ('{"subject":"house","view":"measurement","stage":"before","where":"front","people":"none","weather":"dry","parts":["gable_vent","siding","ice_water_shield"],"materials":[],"colours":[],"conditions":["wind_damage","exposed_nails","water_stain","soft_decking"],"equipment":[]}'::jsonb, 'Measurement shot of a house, before work: wind damage, exposed nails, water stains and soft decking at the front; attic or gable vent, siding and ice and water shield.'),
-    ('{"subject":"yard","view":"from_ground","stage":"deck_repair","where":"left_side","people":"person_present","weather":"dry","parts":["gable_vent","fascia","wall","underlayment"],"materials":["drywall_plaster"],"colours":[],"conditions":["wind_damage","branches_touching"],"equipment":[]}'::jsonb, 'Ground view of a yard, during deck repair: wind damage and branches touching the roof on the left side; attic or gable vent, fascia, wall and underlayment; drywall or plaster; a person in view.'),
-    ('{"subject":"screen","view":"from_ground","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["ridge_vent","valley","underlayment"],"materials":["stone","drywall_plaster"],"colours":["brown","green"],"conditions":["wind_damage","clogged_gutter"],"equipment":[]}'::jsonb, 'Ground view of a screen capture, during install: wind damage and clogged gutter across the whole roof; ridge vent, valley and underlayment; stone and drywall or plaster in brown and green.'),
-    ('{"subject":"yard","view":"measurement","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["stucco"],"colours":[],"conditions":["missing_shingles","loose_flashing","ice_dam","exposed_wiring"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during deck repair: missing shingles, loose flashing, an ice dam and exposed wiring on the left side; stucco.'),
-    ('{"subject":"screen","view":"aerial","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["cricket","wall"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, before work: chimney cricket and wall near the ridge.'),
-    ('{"subject":"screen","view":"on_roof","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["foundation"],"materials":["wood_shake","osb"],"colours":["red"],"conditions":["blistering","damaged_downspout","tarp_on_roof"],"equipment":[]}'::jsonb, 'Rooftop view of a screen capture, during cleanup: blistering, damaged downspout and a tarp on the roof at the front; foundation; wood shakes and OSB board in red.'),
-    ('{"subject":"building_materials","view":"measurement","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["electrical_mast"],"materials":[],"colours":["yellow"],"conditions":["water_stain","hole"],"equipment":[]}'::jsonb, 'Measurement shot of building materials, during install: water stains and a hole across the whole roof; electrical mast; mostly yellow; a person in view.'),
-    ('{"subject":"building_materials","view":"on_roof","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["chimney","satellite_dish","soffit"],"materials":[],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of building materials, at inspection: chimney, satellite dish and soffit near the ridge; mostly tan; a person in view.'),
-    ('{"subject":"house","view":"from_ground","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["gutter_guard"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a house, during install: gutter guard across the whole roof; crew at work.'),
-    ('{"subject":"yard","view":"measurement","stage":"before","where":"edge","people":"none","weather":"dry","parts":["cricket","satellite_dish"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a yard, before work: chimney cricket and satellite dish at the roof edge.'),
-    ('{"subject":"attic","view":"other","stage":"install","where":"front","people":"none","weather":"dry","parts":["hip","cricket","garage_door"],"materials":["slate","sealant"],"colours":["blue"],"conditions":["missing_shingles","damaged_siding"],"equipment":[]}'::jsonb, 'Photo of an attic, during install: missing shingles and damaged siding at the front; hip, chimney cricket and garage door; slate and sealant or caulk in blue.'),
-    ('{"subject":"yard","view":"on_roof","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["drip_edge"],"materials":["wood"],"colours":[],"conditions":["patched_repair","damaged_gutter"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during deck repair: a patched or old repair and damaged gutter at the roof edge; drip edge; wood.'),
-    ('{"subject":"yard","view":"measurement","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["hip"],"materials":[],"colours":["brown","red"],"conditions":["nail_pops","water_stain","ice_dam","broken_glass"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during install: nail pops, water stains, an ice dam and broken glass at the roof edge; hip; mostly brown and red; crew at work.'),
-    ('{"subject":"yard","view":"from_ground","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":[],"colours":["green"],"conditions":["sagging","damaged_masonry"],"equipment":[]}'::jsonb, 'Ground view of a yard, during cleanup: sagging and damaged brick or masonry on the left side; mostly green; a person in view.'),
-    ('{"subject":"building_materials","view":"aerial","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["electrical_mast","garage_door"],"materials":["asphalt_shingle","sealant"],"colours":["red"],"conditions":["blistering","wind_damage","nail_pops","standing_water"],"equipment":[]}'::jsonb, 'Aerial view of building materials, during cleanup: blistering, wind damage, nail pops and standing water at the front; electrical mast and garage door; asphalt shingles and sealant or caulk in red.'),
-    ('{"subject":"sample_board","view":"other","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":["chimney_cap","trim","insulation"],"materials":[],"colours":["brown","yellow"],"conditions":["exposed_nails","missing_flashing","standing_water","branches_touching"],"equipment":[]}'::jsonb, 'Photo of a sample board, during deck repair: exposed nails, missing flashing, standing water and branches touching the roof on the left side; chimney cap or crown, trim and insulation; mostly brown and yellow.'),
-    ('{"subject":"house","view":"close_up","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["shingles","flashing","downspout"],"materials":["metal","wood_shake"],"colours":[],"conditions":["wind_damage","rot","soft_decking","damaged_masonry"],"equipment":[]}'::jsonb, 'Close-up of a house, during install: wind damage, rot, soft decking and damaged brick or masonry at the roof edge; shingles, flashing and downspout; metal and wood shakes; crew at work.'),
-    ('{"subject":"screen","view":"close_up","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["fascia"],"materials":["slate","drywall_plaster"],"colours":["grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a screen capture, during cleanup: fascia on the left side; slate and drywall or plaster in grey; crew at work.'),
-    ('{"subject":"house","view":"measurement","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["solar_panel","insulation"],"materials":["osb","drywall_plaster"],"colours":[],"conditions":["granule_loss","patched_repair"],"equipment":[]}'::jsonb, 'Measurement shot of a house, during install: granule loss and a patched or old repair at the front; solar panels and insulation; OSB board and drywall or plaster; a person in view.'),
-    ('{"subject":"building_materials","view":"attic_or_interior","stage":"install","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["wood_shake","brick"],"colours":["grey"],"conditions":["blistering","hole","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of building materials, during install: blistering, a hole and foggy window glass on the left side; wood shakes and brick in grey.'),
-    ('{"subject":"screen","view":"close_up","stage":"cleanup","where":"ridge","people":"person_present","weather":"dry","parts":["fascia","window"],"materials":["metal"],"colours":["yellow"],"conditions":["worn_sealant","damaged_soffit","exposed_underlayment"],"equipment":[]}'::jsonb, 'Close-up of a screen capture, during cleanup: worn sealant, damaged soffit and exposed underlayment near the ridge; fascia and window; yellow metal; a person in view.'),
-    ('{"subject":"attic","view":"measurement","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":["cricket","foundation"],"materials":["fiber_cement","osb"],"colours":["blue"],"conditions":["nail_pops"],"equipment":[]}'::jsonb, 'Measurement shot of an attic, during cleanup: nail pops on the left side; chimney cricket and foundation; fiber cement and OSB board in blue; a person in view.'),
-    ('{"subject":"sample_board","view":"other","stage":"inspection","where":"whole_roof","people":"crew_working","weather":"dry","parts":["roof_vent","ceiling","flat_roof"],"materials":["flat_membrane","copper"],"colours":["yellow"],"conditions":["exposed_nails","missing_flashing"],"equipment":[]}'::jsonb, 'Photo of a sample board, at inspection: exposed nails and missing flashing across the whole roof; roof vent, ceiling and flat roof section; flat roof membrane and copper in yellow; crew at work.'),
-    ('{"subject":"attic","view":"on_roof","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["deck_boards","attic","rafters","flat_roof"],"materials":["stucco"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of an attic, before work: deck boards or sheathing, attic, rafters and flat roof section across the whole roof; stucco; crew at work.'),
-    ('{"subject":"yard","view":"measurement","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["shingles","electrical_mast","underlayment","attic"],"materials":["sealant","copper"],"colours":[],"conditions":["worn_sealant","debris","branches_touching"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during cleanup: worn sealant, debris and branches touching the roof on the left side; shingles, electrical mast, underlayment and attic; sealant or caulk and copper; crew at work.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["gable_vent","gutter","porch_roof"],"materials":[],"colours":["green"],"conditions":["damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: damaged brick or masonry on the left side; attic or gable vent, gutter and porch roof; mostly green.'),
-    ('{"subject":"building_materials","view":"from_ground","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":[],"materials":["asphalt_shingle","metal"],"colours":[],"conditions":["rot","damaged_gutter","branches_touching","broken_glass"],"equipment":[]}'::jsonb, 'Ground view of building materials, before work: rot, damaged gutter, branches touching the roof and broken glass on the left side; asphalt shingles and metal; crew at work.'),
-    ('{"subject":"yard","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"none","weather":"dry","parts":["chimney_cap","cricket","flat_roof"],"materials":["wood"],"colours":["grey","blue"],"conditions":["wind_damage","rot"],"equipment":[]}'::jsonb, 'Inside view of a yard, before work: wind damage and rot across the whole roof; chimney cap or crown, chimney cricket and flat roof section; grey and blue wood.'),
-    ('{"subject":"building_materials","view":"other","stage":"inspection","where":"whole_roof","people":"person_present","weather":"dry","parts":["ridge_vent","dormer","gutter","flat_roof"],"materials":[],"colours":[],"conditions":["soft_decking","sagging","ice_dam","standing_water"],"equipment":[]}'::jsonb, 'Photo of building materials, at inspection: soft decking, sagging, an ice dam and standing water across the whole roof; ridge vent, dormer, gutter and flat roof section; a person in view.'),
-    ('{"subject":"garage","view":"close_up","stage":"deck_repair","where":"ridge","people":"none","weather":"dry","parts":["eave"],"materials":["asphalt_shingle","osb"],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a garage, during deck repair: eave near the ridge; asphalt shingles and OSB board in tan.'),
-    ('{"subject":"house","view":"measurement","stage":"inspection","where":"left_side","people":"person_present","weather":"dry","parts":["gable","fascia","siding","garage_door"],"materials":["wood_shake"],"colours":[],"conditions":["missing_flashing","damaged_siding","branches_touching"],"equipment":[]}'::jsonb, 'Measurement shot of a house, at inspection: missing flashing, damaged siding and branches touching the roof on the left side; gable, fascia, siding and garage door; wood shakes; a person in view.'),
-    ('{"subject":"attic","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":["slate","brick"],"colours":[],"conditions":["missing_shingles","curling_shingles","hail_marks","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of an attic, during deck repair: missing shingles, curling or cupped shingles, hail marks and foggy window glass across the whole roof; slate and brick; crew at work.'),
-    ('{"subject":"house","view":"other","stage":"before","where":"edge","people":"crew_working","weather":"dry","parts":["valley"],"materials":[],"colours":[],"conditions":["curling_shingles","hail_marks","loose_flashing","standing_water"],"equipment":[]}'::jsonb, 'Photo of a house, before work: curling or cupped shingles, hail marks, loose flashing and standing water at the roof edge; valley; crew at work.'),
-    ('{"subject":"house","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":[],"materials":["vinyl","stucco"],"colours":["tan"],"conditions":["damaged_fascia","damaged_siding"],"equipment":[]}'::jsonb, 'Inside view of a house, during deck repair: damaged fascia and damaged siding across the whole roof; vinyl and stucco in tan.'),
-    ('{"subject":"attic","view":"aerial","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["gutter_guard"],"materials":["aluminum","glass"],"colours":[],"conditions":["moss_algae","hole"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during install: moss or algae and a hole across the whole roof; gutter guard; aluminum and glass.'),
-    ('{"subject":"garage","view":"on_roof","stage":"cleanup","where":"edge","people":"person_present","weather":"dry","parts":["satellite_dish","fascia"],"materials":["asphalt_shingle","metal"],"colours":["tan","red"],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during cleanup: wind damage at the roof edge; satellite dish and fascia; asphalt shingles and metal in tan and red; a person in view.'),
-    ('{"subject":"yard","view":"from_ground","stage":"install","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle","stucco"],"colours":["red"],"conditions":["soft_decking","damaged_gutter","damaged_fascia","broken_glass"],"equipment":[]}'::jsonb, 'Ground view of a yard, during install: soft decking, damaged gutter, damaged fascia and broken glass at the front; asphalt shingles and stucco in red; a person in view.'),
-    ('{"subject":"attic","view":"from_ground","stage":"before","where":"whole_roof","people":"person_present","weather":"dry","parts":["ridge_vent","wall","shutters"],"materials":[],"colours":["red","blue"],"conditions":["hail_marks","loose_flashing"],"equipment":[]}'::jsonb, 'Ground view of an attic, before work: hail marks and loose flashing across the whole roof; ridge vent, wall and shutters; mostly red and blue; a person in view.'),
-    ('{"subject":"building_materials","view":"close_up","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["electrical_mast"],"materials":["fiber_cement","stucco"],"colours":["white"],"conditions":["cracked","sagging","hole","damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of building materials, before work: cracking, sagging, a hole and damaged gutter on the left side; electrical mast; fiber cement and stucco in white; crew at work.'),
-    ('{"subject":"sample_board","view":"measurement","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["valley","dormer","chimney","skylight"],"materials":[],"colours":["green"],"conditions":["missing_shingles","curling_shingles"],"equipment":[]}'::jsonb, 'Measurement shot of a sample board, before work: missing shingles and curling or cupped shingles near the ridge; valley, dormer, chimney and skylight; mostly green.'),
-    ('{"subject":"sample_board","view":"on_roof","stage":"cleanup","where":"whole_roof","people":"person_present","weather":"dry","parts":["electrical_mast"],"materials":["brick"],"colours":["red"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a sample board, during cleanup: electrical mast across the whole roof; red brick; a person in view.'),
-    ('{"subject":"screen","view":"on_roof","stage":"deck_repair","where":"front","people":"none","weather":"dry","parts":["chimney","gable_vent","solar_panel"],"materials":[],"colours":["grey"],"conditions":["tarp_on_roof"],"equipment":["ladder"]}'::jsonb, 'Rooftop view of a screen capture, during deck repair: a tarp on the roof at the front; chimney, attic or gable vent and solar panels; mostly grey; with a ladder.'),
-    ('{"subject":"house","view":"close_up","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":["garage_door","insulation"],"materials":["drywall_plaster"],"colours":[],"conditions":["curling_shingles","damaged_fascia"],"equipment":[]}'::jsonb, 'Close-up of a house, during cleanup: curling or cupped shingles and damaged fascia at the front; garage door and insulation; drywall or plaster; a person in view.'),
-    ('{"subject":"sample_board","view":"from_ground","stage":"deck_repair","where":"front","people":"crew_working","weather":"dry","parts":["underlayment"],"materials":[],"colours":["white"],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a sample board, during deck repair: underlayment at the front; mostly white; crew at work.'),
-    ('{"subject":"sample_board","view":"from_ground","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["wood_shake","wood"],"colours":[],"conditions":["wind_damage","rot","clogged_gutter"],"equipment":[]}'::jsonb, 'Ground view of a sample board, during cleanup: wind damage, rot and clogged gutter at the front; wood shakes and wood; a person in view.'),
-    ('{"subject":"house","view":"measurement","stage":"before","where":"front","people":"none","weather":"dry","parts":["shingles","chimney","ceiling"],"materials":[],"colours":[],"conditions":["branches_touching","damaged_window_frame"],"equipment":[]}'::jsonb, 'Measurement shot of a house, before work: branches touching the roof and damaged window frame at the front; shingles, chimney and ceiling.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"none","weather":"dry","parts":["solar_panel","shutters","underlayment"],"materials":["aluminum"],"colours":["blue"],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: solar panels, shutters and underlayment at the front; blue aluminum.'),
-    ('{"subject":"house","view":"close_up","stage":"inspection","where":"front","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["curling_shingles","loose_flashing","damaged_gutter"],"equipment":[]}'::jsonb, 'Close-up of a house, at inspection: curling or cupped shingles, loose flashing and damaged gutter at the front.'),
-    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["step_flashing","window","ceiling"],"materials":[],"colours":[],"conditions":["granule_loss","missing_flashing","clogged_gutter","damaged_window_frame"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: granule loss, missing flashing, clogged gutter and damaged window frame near the ridge; step flashing, window and ceiling.'),
-    ('{"subject":"yard","view":"on_roof","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["door","garage_door"],"materials":["wood"],"colours":[],"conditions":["missing_shingles"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, at inspection: missing shingles at the front; door and garage door; wood; a person in view.'),
-    ('{"subject":"house","view":"aerial","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["shingles","gutter"],"materials":["flat_membrane","osb"],"colours":["black"],"conditions":["damaged_gutter","damaged_downspout"],"equipment":[]}'::jsonb, 'Aerial view of a house, before work: damaged gutter and damaged downspout on the left side; shingles and gutter; flat roof membrane and OSB board in black; crew at work.'),
-    ('{"subject":"sample_board","view":"close_up","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["siding"],"materials":[],"colours":[],"conditions":["missing_shingles","missing_flashing","rot"],"equipment":[]}'::jsonb, 'Close-up of a sample board, during cleanup: missing shingles, missing flashing and rot at the roof edge; siding; crew at work.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":["aluminum"],"colours":["white"],"conditions":["hole","damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of a garage, before work: a hole and damaged brick or masonry on the left side; white aluminum; a person in view.'),
-    ('{"subject":"yard","view":"on_roof","stage":"cleanup","where":"whole_roof","people":"crew_working","weather":"dry","parts":["ridge_vent","pipe_boot","solar_panel","shutters"],"materials":["wood_shake","brick"],"colours":[],"conditions":["missing_shingles","worn_sealant","peeling_paint"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during cleanup: missing shingles, worn sealant and peeling paint across the whole roof; ridge vent, pipe boot, solar panels and shutters; wood shakes and brick; crew at work.'),
-    ('{"subject":"building_materials","view":"other","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["roof_vent","rafters"],"materials":["vinyl","plywood"],"colours":["brown","yellow"],"conditions":["nail_pops","damaged_window_frame"],"equipment":[]}'::jsonb, 'Photo of building materials, during install: nail pops and damaged window frame across the whole roof; roof vent and rafters; vinyl and plywood in brown and yellow.'),
-    ('{"subject":"garage","view":"on_roof","stage":"install","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["tile"],"colours":["grey"],"conditions":["missing_shingles","rust","damaged_window_frame"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during install: missing shingles, rust and damaged window frame at the roof edge; grey roof tile; a person in view.'),
-    ('{"subject":"house","view":"from_ground","stage":"before","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["asphalt_shingle","sealant"],"colours":[],"conditions":["mold","broken_glass"],"equipment":[]}'::jsonb, 'Ground view of a house, before work: mold and broken glass at the roof edge; asphalt shingles and sealant or caulk; a person in view.'),
-    ('{"subject":"house","view":"aerial","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["soffit","wall","garage_door"],"materials":[],"colours":["grey","green"],"conditions":["granule_loss","ice_dam"],"equipment":[]}'::jsonb, 'Aerial view of a house, during install: granule loss and an ice dam at the front; soffit, wall and garage door; mostly grey and green; crew at work.'),
-    ('{"subject":"garage","view":"from_ground","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["ridge","valley","gable","foundation"],"materials":[],"colours":["yellow"],"conditions":["nail_pops","damaged_masonry","damaged_window_frame","exposed_underlayment"],"equipment":[]}'::jsonb, 'Ground view of a garage, at inspection: nail pops, damaged brick or masonry, damaged window frame and exposed underlayment at the front; ridge, valley, gable and foundation; mostly yellow; a person in view.'),
-    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["satellite_dish","porch_roof"],"materials":["metal","stucco"],"colours":["red"],"conditions":["hail_marks","damaged_downspout","damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: hail marks, damaged downspout and damaged brick or masonry at the front; satellite dish and porch roof; metal and stucco in red; a person in view.'),
-    ('{"subject":"attic","view":"attic_or_interior","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["ridge_vent","wall"],"materials":["drywall_plaster"],"colours":[],"conditions":["blistering","hail_marks","damaged_masonry"],"equipment":[]}'::jsonb, 'Inside view of an attic, during install: blistering, hail marks and damaged brick or masonry at the front; ridge vent and wall; drywall or plaster; crew at work.'),
-    ('{"subject":"garage","view":"measurement","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["shingles","flashing","cricket","flat_roof"],"materials":[],"colours":["tan"],"conditions":["mold"],"equipment":[]}'::jsonb, 'Measurement shot of a garage, during install: mold across the whole roof; shingles, flashing, chimney cricket and flat roof section; mostly tan.'),
-    ('{"subject":"yard","view":"aerial","stage":"deck_repair","where":"ridge","people":"person_present","weather":"dry","parts":[],"materials":["metal"],"colours":["black","white"],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a yard, during deck repair: near the ridge; black and white metal; a person in view.'),
-    ('{"subject":"yard","view":"on_roof","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["fascia","flat_roof"],"materials":["slate","aluminum"],"colours":["black","blue"],"conditions":["wind_damage"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, before work: wind damage on the left side; fascia and flat roof section; slate and aluminum in black and blue.'),
-    ('{"subject":"garage","view":"measurement","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["door"],"materials":[],"colours":["black","green"],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a garage, during deck repair: door at the roof edge; mostly black and green.'),
-    ('{"subject":"sample_board","view":"other","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":["damaged_soffit","foggy_glass"],"equipment":[]}'::jsonb, 'Photo of a sample board, during deck repair: damaged soffit and foggy window glass across the whole roof; mostly black; crew at work.'),
-    ('{"subject":"house","view":"close_up","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["ceiling"],"materials":["asphalt_shingle","osb"],"colours":["blue"],"conditions":["cracked"],"equipment":[]}'::jsonb, 'Close-up of a house, during install: cracking across the whole roof; ceiling; asphalt shingles and OSB board in blue; a person in view.'),
-    ('{"subject":"attic","view":"aerial","stage":"deck_repair","where":"ridge","people":"crew_working","weather":"dry","parts":["shingles"],"materials":[],"colours":["grey","brown"],"conditions":["lifted_shingles","cracked","nail_pops","water_stain"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during deck repair: lifted or creased shingles, cracking, nail pops and water stains near the ridge; shingles; mostly grey and brown; crew at work.')
+    ('{"subject":"screen","view":"measurement","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["concrete"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a screen capture, during deck repair: shingles, pipe boot and door across the whole roof; concrete.'),
+    ('{"subject":"sample_board","view":"measurement","stage":"cleanup","where":"ridge","people":"none","weather":"dry","parts":[],"materials":["concrete"],"colours":["yellow"],"conditions":["cracked","worn_sealant","foggy_glass"],"equipment":[]}'::jsonb, 'Measurement shot of a sample board, during cleanup: cracking, worn sealant and foggy window glass near the ridge; yellow concrete.'),
+    ('{"subject":"sample_board","view":"other","stage":"inspection","where":"edge","people":"none","weather":"dry","parts":[],"materials":[],"colours":["blue","green"],"conditions":["soft_metal_dents","cracked"],"equipment":[]}'::jsonb, 'Photo of a sample board, at inspection: hail dents in soft metal and cracking at the roof edge; mostly blue and green.'),
+    ('{"subject":"house","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot"],"materials":["tile"],"colours":["white"],"conditions":["exposed_nails"],"equipment":[]}'::jsonb, 'Inside view of a house, before work: exposed nails across the whole roof; shingles and pipe boot; white roof tile; crew at work.'),
+    ('{"subject":"yard","view":"measurement","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["pipe_boot"],"materials":[],"colours":["grey","red"],"conditions":["water_stain","peeling_paint"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, before work: water stains and peeling paint across the whole roof; pipe boot; mostly grey and red; crew at work.'),
+    ('{"subject":"yard","view":"aerial","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["shingles","pipe_boot"],"materials":[],"colours":["black"],"conditions":["granule_loss","soft_metal_dents","rust"],"equipment":[]}'::jsonb, 'Aerial view of a yard, at inspection: granule loss, hail dents in soft metal and rust near the ridge; shingles and pipe boot; mostly black; a person in view.'),
+    ('{"subject":"building_materials","view":"other","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["shingles","door"],"materials":[],"colours":["black","green"],"conditions":["soft_decking"],"equipment":[]}'::jsonb, 'Photo of building materials, during install: soft decking across the whole roof; shingles and door; mostly black and green; crew at work.'),
+    ('{"subject":"house","view":"other","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["pipe_boot","door"],"materials":["tile"],"colours":["tan","green"],"conditions":["soft_decking","animal_damage","foggy_glass"],"equipment":[]}'::jsonb, 'Photo of a house, before work: soft decking, animal or nest damage and foggy window glass on the left side; pipe boot and door; tan and green roof tile; a person in view.'),
+    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"whole_roof","people":"none","weather":"dry","parts":["pipe_boot","door"],"materials":["stucco"],"colours":[],"conditions":["rust"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: rust across the whole roof; pipe boot and door; stucco.'),
+    ('{"subject":"garage","view":"on_roof","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":["shingles"],"materials":[],"colours":["green"],"conditions":["exposed_nails"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, before work: exposed nails on the left side; shingles; mostly green; a person in view.'),
+    ('{"subject":"screen","view":"other","stage":"deck_repair","where":"edge","people":"person_present","weather":"dry","parts":["shingles","pipe_boot"],"materials":["stucco","glass"],"colours":["green"],"conditions":["granule_loss","rust","damaged_gutter"],"equipment":[]}'::jsonb, 'Photo of a screen capture, during deck repair: granule loss, rust and damaged gutter at the roof edge; shingles and pipe boot; stucco and glass in green; a person in view.'),
+    ('{"subject":"building_materials","view":"attic_or_interior","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot"],"materials":[],"colours":["green"],"conditions":["exposed_nails","soft_decking","animal_damage","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of building materials, during cleanup: exposed nails, soft decking, animal or nest damage and foggy window glass at the roof edge; shingles and pipe boot; mostly green; crew at work.'),
+    ('{"subject":"house","view":"measurement","stage":"before","where":"front","people":"none","weather":"dry","parts":["shingles"],"materials":[],"colours":[],"conditions":["soft_decking","standing_water","foggy_glass","tarp_on_roof"],"equipment":[]}'::jsonb, 'Measurement shot of a house, before work: soft decking, standing water, foggy window glass and a tarp on the roof at the front; shingles.'),
+    ('{"subject":"yard","view":"from_ground","stage":"deck_repair","where":"left_side","people":"person_present","weather":"dry","parts":["shingles","rake","pipe_boot","door"],"materials":["concrete"],"colours":[],"conditions":["missing_shingles","damaged_soffit"],"equipment":[]}'::jsonb, 'Ground view of a yard, during deck repair: missing shingles and damaged soffit on the left side; shingles, rake edge, pipe boot and door; concrete; a person in view.'),
+    ('{"subject":"screen","view":"from_ground","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["pipe_boot","door"],"materials":["asphalt_shingle","glass"],"colours":["brown","green"],"conditions":["missing_shingles","missing_flashing"],"equipment":[]}'::jsonb, 'Ground view of a screen capture, during install: missing shingles and missing flashing across the whole roof; pipe boot and door; asphalt shingles and glass in brown and green.'),
+    ('{"subject":"yard","view":"measurement","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["tile"],"colours":[],"conditions":["cracked","standing_water","peeling_paint","tarp_on_roof"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during deck repair: cracking, standing water, peeling paint and a tarp on the roof on the left side; roof tile.'),
+    ('{"subject":"screen","view":"aerial","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["door"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a screen capture, before work: door near the ridge.'),
+    ('{"subject":"screen","view":"on_roof","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["pipe_boot"],"materials":["concrete","glass"],"colours":["red"],"conditions":["soft_metal_dents","cracked","exposed_nails"],"equipment":[]}'::jsonb, 'Rooftop view of a screen capture, during cleanup: hail dents in soft metal, cracking and exposed nails at the front; pipe boot; concrete and glass in red.'),
+    ('{"subject":"building_materials","view":"measurement","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["shingles"],"materials":[],"colours":["yellow"],"conditions":["animal_damage","branches_touching"],"equipment":[]}'::jsonb, 'Measurement shot of building materials, during install: animal or nest damage and branches touching the roof across the whole roof; shingles; mostly yellow; a person in view.'),
+    ('{"subject":"building_materials","view":"on_roof","stage":"inspection","where":"ridge","people":"person_present","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":[],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of building materials, at inspection: shingles, pipe boot and door near the ridge; mostly tan; a person in view.'),
+    ('{"subject":"house","view":"from_ground","stage":"install","where":"whole_roof","people":"crew_working","weather":"dry","parts":["shingles"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a house, during install: shingles across the whole roof; crew at work.'),
+    ('{"subject":"yard","view":"measurement","stage":"before","where":"edge","people":"none","weather":"dry","parts":["pipe_boot","door"],"materials":[],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a yard, before work: pipe boot and door at the roof edge.'),
+    ('{"subject":"attic","view":"other","stage":"install","where":"front","people":"none","weather":"dry","parts":["shingles","door"],"materials":["tile","stucco"],"colours":["blue"],"conditions":["damaged_soffit","branches_touching"],"equipment":[]}'::jsonb, 'Photo of an attic, during install: damaged soffit and branches touching the roof at the front; shingles and door; roof tile and stucco in blue.'),
+    ('{"subject":"yard","view":"on_roof","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["shingles"],"materials":["concrete"],"colours":[],"conditions":["soft_metal_dents","worn_sealant","exposed_underlayment"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during deck repair: hail dents in soft metal, worn sealant and exposed underlayment at the roof edge; shingles; concrete.'),
+    ('{"subject":"yard","view":"measurement","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["shingles"],"materials":[],"colours":["brown","red"],"conditions":["standing_water","damaged_soffit","peeling_paint"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during install: standing water, damaged soffit and peeling paint at the roof edge; shingles; mostly brown and red; crew at work.'),
+    ('{"subject":"yard","view":"from_ground","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":[],"colours":["green"],"conditions":["granule_loss","exposed_nails","exposed_underlayment"],"equipment":[]}'::jsonb, 'Ground view of a yard, during cleanup: granule loss, exposed nails and exposed underlayment on the left side; mostly green; a person in view.'),
+    ('{"subject":"building_materials","view":"aerial","stage":"cleanup","where":"front","people":"none","weather":"dry","parts":["shingles","door"],"materials":["concrete","glass"],"colours":["red"],"conditions":["mold","rust","damaged_gutter","foggy_glass"],"equipment":[]}'::jsonb, 'Aerial view of building materials, during cleanup: mold, rust, damaged gutter and foggy window glass at the front; shingles and door; concrete and glass in red.'),
+    ('{"subject":"sample_board","view":"other","stage":"deck_repair","where":"left_side","people":"none","weather":"dry","parts":["shingles","pipe_boot"],"materials":[],"colours":["brown","yellow"],"conditions":["soft_metal_dents","cracked","worn_sealant","standing_water"],"equipment":[]}'::jsonb, 'Photo of a sample board, during deck repair: hail dents in soft metal, cracking, worn sealant and standing water on the left side; shingles and pipe boot; mostly brown and yellow.'),
+    ('{"subject":"house","view":"close_up","stage":"install","where":"edge","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["concrete","stucco"],"colours":[],"conditions":["soft_decking","damaged_siding","branches_touching"],"equipment":[]}'::jsonb, 'Close-up of a house, during install: soft decking, damaged siding and branches touching the roof at the roof edge; shingles, pipe boot and door; concrete and stucco; crew at work.'),
+    ('{"subject":"screen","view":"close_up","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["pipe_boot"],"materials":["asphalt_shingle","concrete"],"colours":["grey"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a screen capture, during cleanup: pipe boot on the left side; asphalt shingles and concrete in grey; crew at work.'),
+    ('{"subject":"house","view":"measurement","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["shingles","door"],"materials":["asphalt_shingle","glass"],"colours":[],"conditions":["granule_loss","worn_sealant","damaged_soffit"],"equipment":[]}'::jsonb, 'Measurement shot of a house, during install: granule loss, worn sealant and damaged soffit at the front; shingles and door; asphalt shingles and glass; a person in view.'),
+    ('{"subject":"building_materials","view":"attic_or_interior","stage":"install","where":"left_side","people":"none","weather":"dry","parts":[],"materials":["stucco"],"colours":["grey"],"conditions":["soft_metal_dents","sagging","exposed_underlayment"],"equipment":[]}'::jsonb, 'Inside view of building materials, during install: hail dents in soft metal, sagging and exposed underlayment on the left side; grey stucco.'),
+    ('{"subject":"screen","view":"close_up","stage":"cleanup","where":"ridge","people":"person_present","weather":"dry","parts":["shingles","pipe_boot"],"materials":["tile"],"colours":["yellow"],"conditions":["missing_shingles","soft_decking","foggy_glass"],"equipment":[]}'::jsonb, 'Close-up of a screen capture, during cleanup: missing shingles, soft decking and foggy window glass near the ridge; shingles and pipe boot; yellow roof tile; a person in view.'),
+    ('{"subject":"attic","view":"measurement","stage":"cleanup","where":"left_side","people":"person_present","weather":"dry","parts":["pipe_boot","door"],"materials":["asphalt_shingle","glass"],"colours":["blue"],"conditions":["standing_water","damaged_gutter"],"equipment":[]}'::jsonb, 'Measurement shot of an attic, during cleanup: standing water and damaged gutter on the left side; pipe boot and door; asphalt shingles and glass in blue; a person in view.'),
+    ('{"subject":"sample_board","view":"other","stage":"inspection","where":"whole_roof","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["concrete","glass"],"colours":["yellow"],"conditions":["water_stain","damaged_soffit"],"equipment":[]}'::jsonb, 'Photo of a sample board, at inspection: water stains and damaged soffit across the whole roof; shingles, pipe boot and door; concrete and glass in yellow; crew at work.'),
+    ('{"subject":"attic","view":"on_roof","stage":"before","where":"whole_roof","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["asphalt_shingle"],"colours":[],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of an attic, before work: shingles, pipe boot and door across the whole roof; asphalt shingles; crew at work.'),
+    ('{"subject":"yard","view":"measurement","stage":"cleanup","where":"left_side","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["concrete"],"colours":[],"conditions":["granule_loss","water_stain","sagging","animal_damage"],"equipment":[]}'::jsonb, 'Measurement shot of a yard, during cleanup: granule loss, water stains, sagging and animal or nest damage on the left side; shingles, pipe boot and door; concrete; crew at work.'),
+    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":[],"colours":["green"],"conditions":["rust"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: rust on the left side; shingles, pipe boot and door; mostly green.'),
+    ('{"subject":"building_materials","view":"from_ground","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":[],"materials":["tile","glass"],"colours":[],"conditions":["missing_shingles","damaged_gutter","branches_touching","foggy_glass"],"equipment":[]}'::jsonb, 'Ground view of building materials, before work: missing shingles, damaged gutter, branches touching the roof and foggy window glass on the left side; roof tile and glass; crew at work.'),
+    ('{"subject":"yard","view":"attic_or_interior","stage":"before","where":"whole_roof","people":"none","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["asphalt_shingle"],"colours":["grey","blue"],"conditions":["cracked","standing_water"],"equipment":[]}'::jsonb, 'Inside view of a yard, before work: cracking and standing water across the whole roof; shingles, pipe boot and door; grey and blue asphalt shingles.'),
+    ('{"subject":"building_materials","view":"other","stage":"inspection","where":"whole_roof","people":"person_present","weather":"dry","parts":["shingles","pipe_boot","downspout","door"],"materials":[],"colours":[],"conditions":["missing_flashing","mold","damaged_siding"],"equipment":[]}'::jsonb, 'Photo of building materials, at inspection: missing flashing, mold and damaged siding across the whole roof; shingles, pipe boot, downspout and door; a person in view.'),
+    ('{"subject":"garage","view":"close_up","stage":"deck_repair","where":"ridge","people":"none","weather":"dry","parts":["pipe_boot"],"materials":["glass"],"colours":["tan"],"conditions":[],"equipment":[]}'::jsonb, 'Close-up of a garage, during deck repair: pipe boot near the ridge; tan glass.'),
+    ('{"subject":"house","view":"measurement","stage":"inspection","where":"left_side","people":"person_present","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["stucco"],"colours":[],"conditions":["animal_damage","damaged_soffit"],"equipment":[]}'::jsonb, 'Measurement shot of a house, at inspection: animal or nest damage and damaged soffit on the left side; shingles, pipe boot and door; stucco; a person in view.'),
+    ('{"subject":"attic","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":["asphalt_shingle"],"colours":[],"conditions":["water_stain","animal_damage","damaged_siding","exposed_underlayment"],"equipment":[]}'::jsonb, 'Inside view of an attic, during deck repair: water stains, animal or nest damage, damaged siding and exposed underlayment across the whole roof; asphalt shingles; crew at work.'),
+    ('{"subject":"house","view":"other","stage":"before","where":"edge","people":"crew_working","weather":"dry","parts":["pipe_boot"],"materials":[],"colours":[],"conditions":["rust","animal_damage","tarp_on_roof"],"equipment":[]}'::jsonb, 'Photo of a house, before work: rust, animal or nest damage and a tarp on the roof at the roof edge; pipe boot; crew at work.'),
+    ('{"subject":"house","view":"attic_or_interior","stage":"deck_repair","where":"whole_roof","people":"none","weather":"dry","parts":[],"materials":["asphalt_shingle","tile"],"colours":["tan"],"conditions":["granule_loss","cracked","foggy_glass"],"equipment":[]}'::jsonb, 'Inside view of a house, during deck repair: granule loss, cracking and foggy window glass across the whole roof; asphalt shingles and roof tile in tan.'),
+    ('{"subject":"attic","view":"aerial","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["shingles"],"materials":["tile"],"colours":[],"conditions":["soft_decking","branches_touching"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during install: soft decking and branches touching the roof across the whole roof; shingles; roof tile.'),
+    ('{"subject":"garage","view":"on_roof","stage":"cleanup","where":"edge","people":"person_present","weather":"dry","parts":["pipe_boot"],"materials":["tile","glass"],"colours":["tan","red"],"conditions":["missing_flashing"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during cleanup: missing flashing at the roof edge; pipe boot; roof tile and glass in tan and red; a person in view.'),
+    ('{"subject":"yard","view":"from_ground","stage":"install","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["tile","glass"],"colours":["red"],"conditions":["cracked","exposed_nails","foggy_glass"],"equipment":[]}'::jsonb, 'Ground view of a yard, during install: cracking, exposed nails and foggy window glass at the front; roof tile and glass in red; a person in view.'),
+    ('{"subject":"attic","view":"from_ground","stage":"before","where":"whole_roof","people":"person_present","weather":"dry","parts":["shingles","door"],"materials":[],"colours":["red","blue"],"conditions":["peeling_paint"],"equipment":[]}'::jsonb, 'Ground view of an attic, before work: peeling paint across the whole roof; shingles and door; mostly red and blue; a person in view.'),
+    ('{"subject":"building_materials","view":"close_up","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["shingles"],"materials":["stucco","glass"],"colours":["white"],"conditions":["missing_flashing","water_stain","damaged_siding","tarp_on_roof"],"equipment":[]}'::jsonb, 'Close-up of building materials, before work: missing flashing, water stains, damaged siding and a tarp on the roof on the left side; shingles; stucco and glass in white; crew at work.'),
+    ('{"subject":"sample_board","view":"measurement","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["shingles","pipe_boot"],"materials":[],"colours":["green"],"conditions":["worn_sealant","animal_damage"],"equipment":[]}'::jsonb, 'Measurement shot of a sample board, before work: worn sealant and animal or nest damage near the ridge; shingles and pipe boot; mostly green.'),
+    ('{"subject":"sample_board","view":"on_roof","stage":"cleanup","where":"whole_roof","people":"person_present","weather":"dry","parts":["shingles"],"materials":["stucco"],"colours":["red"],"conditions":[],"equipment":[]}'::jsonb, 'Rooftop view of a sample board, during cleanup: shingles across the whole roof; red stucco; a person in view.'),
+    ('{"subject":"screen","view":"on_roof","stage":"deck_repair","where":"front","people":"none","weather":"dry","parts":["shingles","door"],"materials":[],"colours":["grey"],"conditions":["tarp_on_roof"],"equipment":["ladder"]}'::jsonb, 'Rooftop view of a screen capture, during deck repair: a tarp on the roof at the front; shingles and door; mostly grey; with a ladder.'),
+    ('{"subject":"house","view":"close_up","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":["shingles","door"],"materials":["tile"],"colours":[],"conditions":["cracked","rust","exposed_underlayment"],"equipment":[]}'::jsonb, 'Close-up of a house, during cleanup: cracking, rust and exposed underlayment at the front; shingles and door; roof tile; a person in view.'),
+    ('{"subject":"sample_board","view":"from_ground","stage":"deck_repair","where":"front","people":"crew_working","weather":"dry","parts":["door"],"materials":[],"colours":["white"],"conditions":[],"equipment":[]}'::jsonb, 'Ground view of a sample board, during deck repair: door at the front; mostly white; crew at work.'),
+    ('{"subject":"sample_board","view":"from_ground","stage":"cleanup","where":"front","people":"person_present","weather":"dry","parts":[],"materials":["glass"],"colours":[],"conditions":["cracked","exposed_nails","damaged_siding","peeling_paint"],"equipment":[]}'::jsonb, 'Ground view of a sample board, during cleanup: cracking, exposed nails, damaged siding and peeling paint at the front; glass; a person in view.'),
+    ('{"subject":"house","view":"measurement","stage":"before","where":"front","people":"none","weather":"dry","parts":["shingles","pipe_boot","downspout"],"materials":[],"colours":[],"conditions":["exposed_nails","standing_water"],"equipment":[]}'::jsonb, 'Measurement shot of a house, before work: exposed nails and standing water at the front; shingles, pipe boot and downspout.'),
+    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"none","weather":"dry","parts":["shingles","door"],"materials":["stucco"],"colours":["blue"],"conditions":[],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: shingles and door at the front; blue stucco.'),
+    ('{"subject":"house","view":"close_up","stage":"inspection","where":"front","people":"none","weather":"dry","parts":[],"materials":[],"colours":[],"conditions":["exposed_nails","water_stain","animal_damage"],"equipment":[]}'::jsonb, 'Close-up of a house, at inspection: exposed nails, water stains and animal or nest damage at the front.'),
+    ('{"subject":"sample_board","view":"attic_or_interior","stage":"before","where":"ridge","people":"none","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":[],"colours":[],"conditions":["water_stain","sagging","standing_water"],"equipment":[]}'::jsonb, 'Inside view of a sample board, before work: water stains, sagging and standing water near the ridge; shingles, pipe boot and door.'),
+    ('{"subject":"yard","view":"on_roof","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["pipe_boot","door"],"materials":["asphalt_shingle","concrete"],"colours":[],"conditions":["standing_water"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, at inspection: standing water at the front; pipe boot and door; asphalt shingles and concrete; a person in view.'),
+    ('{"subject":"house","view":"aerial","stage":"before","where":"left_side","people":"crew_working","weather":"dry","parts":["pipe_boot","downspout"],"materials":["asphalt_shingle","tile"],"colours":["black"],"conditions":["soft_metal_dents","worn_sealant"],"equipment":[]}'::jsonb, 'Aerial view of a house, before work: hail dents in soft metal and worn sealant on the left side; pipe boot and downspout; asphalt shingles and roof tile in black; crew at work.'),
+    ('{"subject":"sample_board","view":"close_up","stage":"cleanup","where":"edge","people":"crew_working","weather":"dry","parts":["shingles"],"materials":[],"colours":[],"conditions":["soft_metal_dents","exposed_nails","soft_decking"],"equipment":[]}'::jsonb, 'Close-up of a sample board, during cleanup: hail dents in soft metal, exposed nails and soft decking at the roof edge; shingles; crew at work.'),
+    ('{"subject":"garage","view":"attic_or_interior","stage":"before","where":"left_side","people":"person_present","weather":"dry","parts":[],"materials":["concrete"],"colours":["white"],"conditions":["cracked","mold"],"equipment":[]}'::jsonb, 'Inside view of a garage, before work: cracking and mold on the left side; white concrete; a person in view.'),
+    ('{"subject":"yard","view":"on_roof","stage":"cleanup","where":"whole_roof","people":"crew_working","weather":"dry","parts":["shingles","pipe_boot","door"],"materials":["tile","stucco"],"colours":[],"conditions":["soft_metal_dents","damaged_siding","tarp_on_roof"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, during cleanup: hail dents in soft metal, damaged siding and a tarp on the roof across the whole roof; shingles, pipe boot and door; roof tile and stucco; crew at work.'),
+    ('{"subject":"building_materials","view":"other","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["door"],"materials":["tile","concrete"],"colours":["brown","yellow"],"conditions":["rust","animal_damage"],"equipment":[]}'::jsonb, 'Photo of building materials, during install: rust and animal or nest damage across the whole roof; door; roof tile and concrete in brown and yellow.'),
+    ('{"subject":"garage","view":"on_roof","stage":"install","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["glass"],"colours":["grey"],"conditions":["missing_flashing","mold","peeling_paint"],"equipment":[]}'::jsonb, 'Rooftop view of a garage, during install: missing flashing, mold and peeling paint at the roof edge; grey glass; a person in view.'),
+    ('{"subject":"house","view":"from_ground","stage":"before","where":"edge","people":"person_present","weather":"dry","parts":[],"materials":["tile","glass"],"colours":[],"conditions":["sagging","rust"],"equipment":[]}'::jsonb, 'Ground view of a house, before work: sagging and rust at the roof edge; roof tile and glass; a person in view.'),
+    ('{"subject":"house","view":"aerial","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["door"],"materials":[],"colours":["grey","green"],"conditions":["rust","damaged_siding"],"equipment":[]}'::jsonb, 'Aerial view of a house, during install: rust and damaged siding at the front; door; mostly grey and green; crew at work.'),
+    ('{"subject":"garage","view":"from_ground","stage":"inspection","where":"front","people":"person_present","weather":"dry","parts":["pipe_boot","door"],"materials":[],"colours":["yellow"],"conditions":["water_stain","animal_damage","damaged_soffit","tarp_on_roof"],"equipment":[]}'::jsonb, 'Ground view of a garage, at inspection: water stains, animal or nest damage, damaged soffit and a tarp on the roof at the front; pipe boot and door; mostly yellow; a person in view.'),
+    ('{"subject":"garage","view":"attic_or_interior","stage":"install","where":"front","people":"person_present","weather":"dry","parts":["pipe_boot","door"],"materials":["stucco","glass"],"colours":["red"],"conditions":["exposed_nails","animal_damage","branches_touching","peeling_paint"],"equipment":[]}'::jsonb, 'Inside view of a garage, during install: exposed nails, animal or nest damage, branches touching the roof and peeling paint at the front; pipe boot and door; stucco and glass in red; a person in view.'),
+    ('{"subject":"attic","view":"attic_or_interior","stage":"install","where":"front","people":"crew_working","weather":"dry","parts":["door"],"materials":["asphalt_shingle","stucco"],"colours":[],"conditions":["granule_loss","exposed_nails","mold"],"equipment":[]}'::jsonb, 'Inside view of an attic, during install: granule loss, exposed nails and mold at the front; door; asphalt shingles and stucco; crew at work.'),
+    ('{"subject":"garage","view":"measurement","stage":"install","where":"whole_roof","people":"none","weather":"dry","parts":["shingles","rake","pipe_boot"],"materials":[],"colours":["tan"],"conditions":["standing_water"],"equipment":[]}'::jsonb, 'Measurement shot of a garage, during install: standing water across the whole roof; shingles, rake edge and pipe boot; mostly tan.'),
+    ('{"subject":"yard","view":"aerial","stage":"deck_repair","where":"ridge","people":"person_present","weather":"dry","parts":[],"materials":["stucco"],"colours":["black","white"],"conditions":[],"equipment":[]}'::jsonb, 'Aerial view of a yard, during deck repair: near the ridge; black and white stucco; a person in view.'),
+    ('{"subject":"yard","view":"on_roof","stage":"before","where":"left_side","people":"none","weather":"dry","parts":["pipe_boot","downspout"],"materials":["stucco","glass"],"colours":["black","blue"],"conditions":["branches_touching"],"equipment":[]}'::jsonb, 'Rooftop view of a yard, before work: branches touching the roof on the left side; pipe boot and downspout; stucco and glass in black and blue.'),
+    ('{"subject":"garage","view":"measurement","stage":"deck_repair","where":"edge","people":"none","weather":"dry","parts":["pipe_boot"],"materials":[],"colours":["black","green"],"conditions":[],"equipment":[]}'::jsonb, 'Measurement shot of a garage, during deck repair: pipe boot at the roof edge; mostly black and green.'),
+    ('{"subject":"sample_board","view":"other","stage":"deck_repair","where":"whole_roof","people":"crew_working","weather":"dry","parts":[],"materials":[],"colours":["black"],"conditions":["granule_loss","soft_metal_dents","standing_water"],"equipment":[]}'::jsonb, 'Photo of a sample board, during deck repair: granule loss, hail dents in soft metal and standing water across the whole roof; mostly black; crew at work.'),
+    ('{"subject":"house","view":"close_up","stage":"install","where":"whole_roof","people":"person_present","weather":"dry","parts":["pipe_boot"],"materials":["concrete","glass"],"colours":["blue"],"conditions":["rust"],"equipment":[]}'::jsonb, 'Close-up of a house, during install: rust across the whole roof; pipe boot; concrete and glass in blue; a person in view.'),
+    ('{"subject":"attic","view":"aerial","stage":"deck_repair","where":"ridge","people":"crew_working","weather":"dry","parts":["shingles"],"materials":[],"colours":["grey","brown"],"conditions":["granule_loss","exposed_nails","mold","standing_water"],"equipment":[]}'::jsonb, 'Aerial view of an attic, during deck repair: granule loss, exposed nails, mold and standing water near the ridge; shingles; mostly grey and brown; crew at work.')
   ) as v(c, x) loop
     if public.photo_ai_sentence(v_c) is distinct from v_x then
       raise exception 'the sentence built here differs from the route''s for %: % / %', v_c, public.photo_ai_sentence(v_c), v_x;
@@ -588,7 +616,118 @@ begin
 end
 $sent$;
 
--- 0. the lock first: under it nobody else can write a photo row, so the checks at the end need no copy of every row
+-- 2b-pre. before the lock: the rule both CHECKs are made from, and, on a run after a list change, every sentence the
+--     job stored, read and rebuilt here, where the app is not held up.
+--     The rule (one text, both tables): any text in ai_description (the job's, or a July Gemini caption with ai_model
+--     null): no digits, no Insurance / Retail in its letters, printable ASCII, 3-600 characters. What the job writes
+--     (ai_model set): the model is one this job prices (photo_ai_models, generated from PRICES in api/_describe.js),
+--     its choices are one stored answer and the description is exactly the sentence built from them. Choices only
+--     with a model.
+--     Each CHECK carries a mark (its COMMENT): a fingerprint of this rule text, of the list functions it calls (as 2a
+--     just made them) and of its own definition. A CHECK with this run's mark is KEPT as it is: the lists did not
+--     change, so every row it holds still passes, and no photo row is read. Any other CHECK (none yet, one made from
+--     other lists or other words, or a weaker one of the same name) is RE-MADE in 2b, and first every row the job
+--     described is read here:
+--       1. a stored row whose model or choices the lists no longer hold (a code or a model removed or renamed) stops
+--          the file here, naming the count, nothing changed: those rows need undo_descriptions, or a reviewed
+--          migration, first;
+--       2. a stored sentence that the current words build differently is rebuilt from the row's own stored choices
+--          (photo_ai_sentence; nothing else in the row changes; a July caption, ai_model null, is never touched). A
+--          row is rebuilt only if nobody wrote it since it was read (same xmin); one written since is a late row,
+--          done under the lock (2b). A rebuilt row stays locked for writes until COMMIT.
+do $pre$
+declare
+  v_fp text; v_n int;
+begin
+  create temp table _pd_rule on commit drop as select $rule$
+    (ai_description is null or (
+       ai_description !~ '[0-9]'
+       and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+       and ai_description ~ '^[ -~]+$'
+       and length(ai_description) between 3 and 600))
+    and (ai_model is null or (
+       ai_model = any(public.photo_ai_models())
+       and public.photo_ai_choices_ok(ai_choices)
+       and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
+    and (ai_choices is null or ai_model is not null)$rule$::text as def, null::text as fp, null::xid as horizon;
+  select md5(r.def || string_agg(pg_get_functiondef(p.oid), ' ' order by p.proname)) into v_fp
+    from _pd_rule r cross join pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('photo_ai_fields', 'photo_ai_codes', 'photo_ai_phrases', 'photo_ai_cap', 'photo_ai_none',
+                       'photo_ai_models', 'photo_ai_phrase', 'photo_ai_join', 'photo_ai_choices_ok', 'photo_ai_sentence')
+   group by r.def;
+  update _pd_rule set fp = v_fp;
+
+  -- keep or re-make, per table
+  create temp table _pd_plan on commit drop as
+    select t.tbl, coalesce(k.keep, false) as keep, coalesce(k.valid, false) as valid
+      from unnest(array['project_photos', 'companycam_photos']) as t(tbl)
+      left join lateral (
+        select obj_description(c.oid, 'pg_constraint') is not distinct from
+                 'photo_describe rules ' || md5(v_fp || regexp_replace(pg_get_constraintdef(c.oid), ' NOT VALID$', '')) as keep,
+               c.convalidated as valid
+          from pg_constraint c
+         where c.conrelid = ('public.' || t.tbl)::regclass and c.conname = t.tbl || '_ai_rules' and c.contype = 'c') k on true;
+
+  -- every row the job described, for a CHECK to be re-made (none on a first run: the columns come in section 1). The
+  -- horizon, taken first: every transaction that this read cannot see has an xid at or past it, so a row written
+  -- after the read (a late row, 2b) carries an xmin at or past it too
+  update _pd_rule set horizon = (pg_snapshot_xmin(pg_current_snapshot())::text::bigint % 4294967296)::text::xid;
+  create temp table _pd_seen (tbl text, id text, xm text, m text, d text, s text) on commit drop;
+  if not (select keep from _pd_plan where tbl = 'project_photos')
+     and exists (select 1 from pg_attribute where attrelid = 'public.project_photos'::regclass and attname = 'ai_model' and not attisdropped) then
+    insert into _pd_seen
+      select 'project_photos', p.id::text, p.xmin::text, p.ai_model, p.ai_description, public.photo_ai_sentence(p.ai_choices)
+        from public.project_photos p where p.ai_model is not null;
+  end if;
+  if not (select keep from _pd_plan where tbl = 'companycam_photos')
+     and exists (select 1 from pg_attribute where attrelid = 'public.companycam_photos'::regclass and attname = 'ai_model' and not attisdropped) then
+    insert into _pd_seen
+      select 'companycam_photos', c.id, c.xmin::text, c.ai_model, c.ai_description, public.photo_ai_sentence(c.ai_choices)
+        from public.companycam_photos c where c.ai_model is not null;
+  end if;
+  select count(*) into v_n from _pd_seen where s is null or not (m = any(public.photo_ai_models()));
+  if v_n > 0 then
+    raise exception 'photo_describe: % stored description(s) hold a model or a choice code these lists no longer have; nothing was changed. Take them back first (photo_describe_undo_descriptions.sql) or migrate them in a reviewed change, then run this file again', v_n;
+  end if;
+  select count(*) into v_n from _pd_seen
+   where not (s !~ '[0-9]' and lower(regexp_replace(s, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+              and s ~ '^[ -~]+$' and length(s) between 3 and 600);
+  if v_n > 0 then
+    raise exception 'photo_describe: % stored description(s) would be rebuilt into a sentence the text rules refuse; nothing was changed. Fix the words in api/_describe_choices.js, generate again and run this file again', v_n;
+  end if;
+
+  -- rebuild the stale ones: each only if nobody wrote it since it was read (same xmin), and nothing but its sentence
+  create temp table _pd_fix on commit drop as
+    select s.tbl, s.id, s.xm, s.s, null::text as h, null::text as h2, false as done from _pd_seen s where s.d is distinct from s.s;
+  -- (each table only when it has a row to rebuild: on a first run its columns do not exist yet)
+  if exists (select 1 from _pd_fix where tbl = 'project_photos') then
+    update _pd_fix f set h = md5((to_jsonb(p) - 'ai_description')::text)
+      from public.project_photos p where f.tbl = 'project_photos' and p.id::text = f.id and p.xmin::text = f.xm;
+    update public.project_photos p set ai_description = f.s
+      from _pd_fix f where f.tbl = 'project_photos' and p.id::text = f.id and p.xmin::text = f.xm and f.h is not null;
+    -- the ones this transaction wrote (xmin age 0), and that nothing but the sentence changed in them
+    update _pd_fix f set done = true, h2 = md5((to_jsonb(p) - 'ai_description')::text)
+      from public.project_photos p where f.tbl = 'project_photos' and p.id::text = f.id and age(p.xmin) = 0;
+  end if;
+  if exists (select 1 from _pd_fix where tbl = 'companycam_photos') then
+    update _pd_fix f set h = md5((to_jsonb(c) - 'ai_description')::text)
+      from public.companycam_photos c where f.tbl = 'companycam_photos' and c.id = f.id and c.xmin::text = f.xm;
+    update public.companycam_photos c set ai_description = f.s
+      from _pd_fix f where f.tbl = 'companycam_photos' and c.id = f.id and c.xmin::text = f.xm and f.h is not null;
+    update _pd_fix f set done = true, h2 = md5((to_jsonb(c) - 'ai_description')::text)
+      from public.companycam_photos c where f.tbl = 'companycam_photos' and c.id = f.id and age(c.xmin) = 0;
+  end if;
+  select count(*) into v_n from _pd_fix where done and h2 is distinct from h;
+  if v_n > 0 then
+    raise exception 'photo_describe: % rebuilt row(s) changed outside their sentence; nothing was changed', v_n;
+  end if;
+end
+$pre$;
+
+-- 0. the lock: under it nobody else can write a photo row, so the checks at the end need no copy of every row.
+--    From here each statement may run at most 30 s; the lock is let go at COMMIT (or at the first error).
+set local statement_timeout = '30s';
 lock table public.project_photos, public.companycam_photos in access exclusive mode;
 
 -- 1. description columns (added empty: no row is rewritten)
@@ -601,15 +740,11 @@ alter table public.companycam_photos
   add column if not exists ai_choices jsonb,
   add column if not exists ai_model   text;
 
--- snapshots for the checks at the end: the row counts, and the rows that already hold a description the job stored
--- (2b may rebuild their sentence, and nothing else in them). Every row this run writes is found again at the end by
--- its xmin; a row it does not write cannot change while the lock is held.
+-- the row counts, for the checks at the end. Every row this run writes is found again at the end by its xmin (2b-pre's
+-- rebuilt rows, 2b's late rows: in both, nothing but the sentence changed); a row it does not write cannot change
+-- while the lock is held.
 create temp table _pd_counts on commit drop as
   select (select count(*) from public.project_photos) as pp, (select count(*) from public.companycam_photos) as cc;
-create temp table _pd_before_pp on commit drop as
-  select id, md5((to_jsonb(p) - 'ai_description')::text) as h from public.project_photos p where ai_model is not null;
-create temp table _pd_before_cc on commit drop as
-  select id, md5((to_jsonb(c) - 'ai_description')::text) as h from public.companycam_photos c where ai_model is not null;
 
 comment on column public.project_photos.ai_description is
   'One sentence built by code from ai_choices (fixed words only; the model writes no text). The job writes it only through photo_ai_batch_collect(); the CHECK project_photos_ai_rules holds for any writer.';
@@ -622,66 +757,101 @@ comment on column public.companycam_photos.ai_choices is
 comment on column public.companycam_photos.ai_model is
   'Model that chose ai_choices. Null = not described by the Haiku job (the July Gemini sample rows are null).';
 
--- 2b. the CHECKs. Any text in ai_description (the job's, or a July Gemini caption with ai_model null): no digits, no
---     Insurance / Retail in its letters, printable ASCII, 3-600 characters. What the job writes (ai_model set): the
---     model is one this job prices (photo_ai_models, generated from PRICES in api/_describe.js), its choices are one
---     stored answer and the description is exactly the sentence built from them. Choices only with a model.
---     Every run of this file re-makes both CHECKs and re-checks every row, so a run after a list change really holds
---     the rows already stored to the new lists (a CHECK that is already validated is never checked again by VALIDATE,
---     and the list functions above were just replaced under it):
---       1. a stored row whose model or choices the lists no longer hold (a code or a model removed or renamed) stops
---          the file here, naming the count: those rows need undo_descriptions, or a reviewed migration, first;
---       2. both CHECKs are dropped (only these two, which this file made), every stored Haiku sentence is rebuilt from
---          its own stored choices with the current words (photo_ai_sentence; nothing else in the row changes; a July
---          caption, ai_model null, is never touched), and both CHECKs are added again and VALIDATED over every row.
+-- 2b. the CHECKs, under the lock (the rule text and keep-or-re-make are in 2b-pre). For each CHECK to be re-made:
+--       - late rows: a row the job described or changed after 2b-pre read it (the job may have been collecting
+--         meanwhile; found by its xmin, a handful at most) is checked and rebuilt here the same way;
+--       - rows with no model (the July captions) are held to the text rules here, so section 11 cannot fail on them;
+--       - the CHECK is dropped (only these two names, which this file makes) and added again NOT VALID from the rule
+--         text: no row is read for that, and from here on it holds every new write; then it is marked with this
+--         run's fingerprint. Section 11, after COMMIT, validates it over every row.
+--     A kept CHECK is left exactly as it is.
 do $rules$
-declare v_n int; v_pp int; v_cc int;
+declare
+  v_n int; v_pp int; v_cc int;
+  v_def text := (select def from _pd_rule);
+  v_fp text := (select fp from _pd_rule);
 begin
-  select count(*) into v_n from (
-    select ai_model, ai_choices from public.project_photos where ai_model is not null
-    union all
-    select ai_model, ai_choices from public.companycam_photos where ai_model is not null) s
-   where not (s.ai_model = any(public.photo_ai_models())) or not public.photo_ai_choices_ok(s.ai_choices);
+  -- late rows: described, written by a transaction at or past 2b-pre's horizon and not by this one (xmin age 0: 2b-pre's
+  -- own rebuilds), and not exactly as 2b-pre read them (same xmin). Found without reading the stored sentences: when
+  -- nobody wrote a described row meanwhile there is no candidate at all
+  create temp table _pd_late (tbl text, id text, xm text, m text, d text, s text, h text) on commit drop;
+  if not (select keep from _pd_plan where tbl = 'project_photos') then
+    insert into _pd_late (tbl, id, xm)
+      select 'project_photos', p.id::text, p.xmin::text from public.project_photos p
+       where p.ai_model is not null and age(p.xmin) <> 0 and age(p.xmin) <= age((select horizon from _pd_rule));
+  end if;
+  if not (select keep from _pd_plan where tbl = 'companycam_photos') then
+    insert into _pd_late (tbl, id, xm)
+      select 'companycam_photos', c.id, c.xmin::text from public.companycam_photos c
+       where c.ai_model is not null and age(c.xmin) <> 0 and age(c.xmin) <= age((select horizon from _pd_rule));
+  end if;
+  if exists (select 1 from _pd_late) then
+    delete from _pd_late l using _pd_seen v where v.tbl = l.tbl and v.id = l.id and v.xm = l.xm;
+    update _pd_late l set m = p.ai_model, d = p.ai_description, s = public.photo_ai_sentence(p.ai_choices),
+                          h = md5((to_jsonb(p) - 'ai_description')::text)
+      from public.project_photos p where l.tbl = 'project_photos' and p.id::text = l.id;
+    update _pd_late l set m = c.ai_model, d = c.ai_description, s = public.photo_ai_sentence(c.ai_choices),
+                          h = md5((to_jsonb(c) - 'ai_description')::text)
+      from public.companycam_photos c where l.tbl = 'companycam_photos' and c.id = l.id;
+  end if;
+  select count(*) into v_n from _pd_late where s is null or not (m = any(public.photo_ai_models()));
   if v_n > 0 then
     raise exception 'photo_describe: % stored description(s) hold a model or a choice code these lists no longer have; nothing was changed. Take them back first (photo_describe_undo_descriptions.sql) or migrate them in a reviewed change, then run this file again', v_n;
   end if;
-  alter table public.project_photos drop constraint if exists project_photos_ai_rules;
-  alter table public.companycam_photos drop constraint if exists companycam_photos_ai_rules;
-  update public.project_photos set ai_description = public.photo_ai_sentence(ai_choices)
-   where ai_model is not null and ai_description is distinct from public.photo_ai_sentence(ai_choices);
-  get diagnostics v_pp = row_count;
-  update public.companycam_photos set ai_description = public.photo_ai_sentence(ai_choices)
-   where ai_model is not null and ai_description is distinct from public.photo_ai_sentence(ai_choices);
-  get diagnostics v_cc = row_count;
+  select count(*) into v_n from _pd_late
+   where not (s !~ '[0-9]' and lower(regexp_replace(s, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+              and s ~ '^[ -~]+$' and length(s) between 3 and 600);
+  if v_n > 0 then
+    raise exception 'photo_describe: % stored description(s) would be rebuilt into a sentence the text rules refuse; nothing was changed. Fix the words in api/_describe_choices.js, generate again and run this file again', v_n;
+  end if;
+
+  -- rows with no model (the July captions, any text the job did not write): the text rules, and no choices
+  select count(*) into v_n from (
+    select ai_description, ai_choices from public.project_photos
+     where ai_model is null and not (select keep and valid from _pd_plan where tbl = 'project_photos')
+    union all
+    select ai_description, ai_choices from public.companycam_photos
+     where ai_model is null and not (select keep and valid from _pd_plan where tbl = 'companycam_photos')) x
+   where x.ai_choices is not null
+      or (x.ai_description is not null
+          and not (x.ai_description !~ '[0-9]'
+                   and lower(regexp_replace(x.ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+                   and x.ai_description ~ '^[ -~]+$' and length(x.ai_description) between 3 and 600));
+  if v_n > 0 then
+    raise exception 'photo_describe: % photo row(s) with no model hold choices, or a description the text rules refuse; nothing was changed', v_n;
+  end if;
+
+  if not (select keep from _pd_plan where tbl = 'project_photos') then
+    alter table public.project_photos drop constraint if exists project_photos_ai_rules;
+  end if;
+  if not (select keep from _pd_plan where tbl = 'companycam_photos') then
+    alter table public.companycam_photos drop constraint if exists companycam_photos_ai_rules;
+  end if;
+  update public.project_photos p set ai_description = l.s
+    from _pd_late l where l.tbl = 'project_photos' and p.id::text = l.id and l.d is distinct from l.s;
+  update public.companycam_photos c set ai_description = l.s
+    from _pd_late l where l.tbl = 'companycam_photos' and c.id = l.id and l.d is distinct from l.s;
+  select count(*) filter (where x.tbl = 'project_photos'), count(*) filter (where x.tbl = 'companycam_photos') into v_pp, v_cc
+    from (select tbl from _pd_fix where done union all select tbl from _pd_late where d is distinct from s) x;
   if v_pp + v_cc > 0 then
     raise notice 'photo_describe: % stored sentence(s) rebuilt from their choices with the current words (Perch %, CompanyCam %)', v_pp + v_cc, v_pp, v_cc;
   end if;
-  alter table public.project_photos add constraint project_photos_ai_rules check (
-    (ai_description is null or (
-       ai_description !~ '[0-9]'
-       and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
-       and ai_description ~ '^[ -~]+$'
-       and length(ai_description) between 3 and 600))
-    and (ai_model is null or (
-       ai_model = any(public.photo_ai_models())
-       and public.photo_ai_choices_ok(ai_choices)
-       and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
-    and (ai_choices is null or ai_model is not null)) not valid;
-  alter table public.companycam_photos add constraint companycam_photos_ai_rules check (
-    (ai_description is null or (
-       ai_description !~ '[0-9]'
-       and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
-       and ai_description ~ '^[ -~]+$'
-       and length(ai_description) between 3 and 600))
-    and (ai_model is null or (
-       ai_model = any(public.photo_ai_models())
-       and public.photo_ai_choices_ok(ai_choices)
-       and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
-    and (ai_choices is null or ai_model is not null)) not valid;
+  if not (select keep from _pd_plan where tbl = 'project_photos') then
+    execute format('alter table public.project_photos add constraint project_photos_ai_rules check (%s) not valid', v_def);
+    execute format('comment on constraint project_photos_ai_rules on public.project_photos is %L',
+      'photo_describe rules ' || md5(v_fp || (select regexp_replace(pg_get_constraintdef(k.oid), ' NOT VALID$', '')
+                                                from pg_constraint k
+                                               where k.conrelid = 'public.project_photos'::regclass and k.conname = 'project_photos_ai_rules')));
+  end if;
+  if not (select keep from _pd_plan where tbl = 'companycam_photos') then
+    execute format('alter table public.companycam_photos add constraint companycam_photos_ai_rules check (%s) not valid', v_def);
+    execute format('comment on constraint companycam_photos_ai_rules on public.companycam_photos is %L',
+      'photo_describe rules ' || md5(v_fp || (select regexp_replace(pg_get_constraintdef(k.oid), ' NOT VALID$', '')
+                                                from pg_constraint k
+                                               where k.conrelid = 'public.companycam_photos'::regclass and k.conname = 'companycam_photos_ai_rules')));
+  end if;
 end
 $rules$;
-alter table public.project_photos validate constraint project_photos_ai_rules;
-alter table public.companycam_photos validate constraint companycam_photos_ai_rules;
 
 -- 3. keep the July Gemini sample captions (the Haiku job replaces them; undo puts them back)
 create table if not exists public.photo_ai_gemini_backup (
@@ -772,29 +942,32 @@ select v.field, v.code, v.words, v.pos from (values
   ('parts', 'satellite_dish', 'satellite dish', 20),
   ('parts', 'solar_panel', 'solar panels', 21),
   ('parts', 'electrical_mast', 'electrical mast', 22),
-  ('parts', 'gutter', 'gutter', 23),
-  ('parts', 'downspout', 'downspout', 24),
-  ('parts', 'gutter_guard', 'gutter guard', 25),
-  ('parts', 'fascia', 'fascia', 26),
-  ('parts', 'soffit', 'soffit', 27),
-  ('parts', 'siding', 'siding', 28),
-  ('parts', 'trim', 'trim', 29),
-  ('parts', 'wall', 'wall', 30),
-  ('parts', 'window', 'window', 31),
-  ('parts', 'door', 'door', 32),
-  ('parts', 'garage_door', 'garage door', 33),
-  ('parts', 'shutters', 'shutters', 34),
-  ('parts', 'deck_boards', 'deck boards or sheathing', 35),
-  ('parts', 'underlayment', 'underlayment', 36),
-  ('parts', 'ice_water_shield', 'ice and water shield', 37),
-  ('parts', 'attic', 'attic', 38),
-  ('parts', 'rafters', 'rafters', 39),
-  ('parts', 'insulation', 'insulation', 40),
-  ('parts', 'ceiling', 'ceiling', 41),
-  ('parts', 'porch_roof', 'porch roof', 42),
-  ('parts', 'flat_roof', 'flat roof section', 43),
-  ('parts', 'foundation', 'foundation', 44),
-  ('parts', 'outdoor_deck', 'outdoor deck', 45),
+  ('parts', 'ac_condenser', 'air conditioner unit', 23),
+  ('parts', 'gutter', 'gutter', 24),
+  ('parts', 'downspout', 'downspout', 25),
+  ('parts', 'gutter_guard', 'gutter guard', 26),
+  ('parts', 'fascia', 'fascia', 27),
+  ('parts', 'soffit', 'soffit', 28),
+  ('parts', 'siding', 'siding', 29),
+  ('parts', 'trim', 'trim', 30),
+  ('parts', 'wall', 'wall', 31),
+  ('parts', 'window', 'window', 32),
+  ('parts', 'door', 'door', 33),
+  ('parts', 'garage_door', 'garage door', 34),
+  ('parts', 'shutters', 'shutters', 35),
+  ('parts', 'deck_boards', 'deck boards or sheathing', 36),
+  ('parts', 'underlayment', 'underlayment', 37),
+  ('parts', 'ice_water_shield', 'ice and water shield', 38),
+  ('parts', 'attic', 'attic', 39),
+  ('parts', 'rafters', 'rafters', 40),
+  ('parts', 'insulation', 'insulation', 41),
+  ('parts', 'ceiling', 'ceiling', 42),
+  ('parts', 'porch_roof', 'porch roof', 43),
+  ('parts', 'flat_roof', 'flat roof section', 44),
+  ('parts', 'foundation', 'foundation', 45),
+  ('parts', 'outdoor_deck', 'outdoor deck', 46),
+  ('parts', 'fence', 'fence', 47),
+  ('parts', 'driveway_patio', 'driveway or patio', 48),
   ('materials', 'asphalt_shingle', 'asphalt shingles', 1),
   ('materials', 'metal', 'metal', 2),
   ('materials', 'flat_membrane', 'flat roof membrane', 3),
@@ -803,17 +976,18 @@ select v.field, v.code, v.words, v.pos from (values
   ('materials', 'wood_shake', 'wood shakes', 6),
   ('materials', 'brick', 'brick', 7),
   ('materials', 'stone', 'stone', 8),
-  ('materials', 'vinyl', 'vinyl', 9),
-  ('materials', 'wood', 'wood', 10),
-  ('materials', 'fiber_cement', 'fiber cement', 11),
-  ('materials', 'stucco', 'stucco', 12),
-  ('materials', 'aluminum', 'aluminum', 13),
-  ('materials', 'osb', 'OSB board', 14),
-  ('materials', 'plywood', 'plywood', 15),
-  ('materials', 'glass', 'glass', 16),
-  ('materials', 'sealant', 'sealant or caulk', 17),
-  ('materials', 'copper', 'copper', 18),
-  ('materials', 'drywall_plaster', 'drywall or plaster', 19),
+  ('materials', 'concrete', 'concrete', 9),
+  ('materials', 'vinyl', 'vinyl', 10),
+  ('materials', 'wood', 'wood', 11),
+  ('materials', 'fiber_cement', 'fiber cement', 12),
+  ('materials', 'stucco', 'stucco', 13),
+  ('materials', 'aluminum', 'aluminum', 14),
+  ('materials', 'osb', 'OSB board', 15),
+  ('materials', 'plywood', 'plywood', 16),
+  ('materials', 'glass', 'glass', 17),
+  ('materials', 'sealant', 'sealant or caulk', 18),
+  ('materials', 'copper', 'copper', 19),
+  ('materials', 'drywall_plaster', 'drywall or plaster', 20),
   ('colours', 'black', 'black', 1),
   ('colours', 'grey', 'grey', 2),
   ('colours', 'brown', 'brown', 3),
@@ -829,41 +1003,46 @@ select v.field, v.code, v.words, v.pos from (values
   ('conditions', 'blistering', 'blistering', 4),
   ('conditions', 'granule_loss', 'granule loss', 5),
   ('conditions', 'hail_marks', 'hail marks', 6),
-  ('conditions', 'wind_damage', 'wind damage', 7),
-  ('conditions', 'cracked', 'cracking', 8),
-  ('conditions', 'nail_pops', 'nail pops', 9),
-  ('conditions', 'exposed_nails', 'exposed nails', 10),
-  ('conditions', 'loose_flashing', 'loose flashing', 11),
-  ('conditions', 'missing_flashing', 'missing flashing', 12),
-  ('conditions', 'worn_sealant', 'worn sealant', 13),
-  ('conditions', 'moss_algae', 'moss or algae', 14),
-  ('conditions', 'mold', 'mold', 15),
-  ('conditions', 'rot', 'rot', 16),
-  ('conditions', 'water_stain', 'water stains', 17),
-  ('conditions', 'soft_decking', 'soft decking', 18),
-  ('conditions', 'patched_repair', 'a patched or old repair', 19),
-  ('conditions', 'sagging', 'sagging', 20),
-  ('conditions', 'hole', 'a hole', 21),
-  ('conditions', 'rust', 'rust', 22),
-  ('conditions', 'ice_dam', 'an ice dam', 23),
-  ('conditions', 'standing_water', 'standing water', 24),
-  ('conditions', 'debris', 'debris', 25),
-  ('conditions', 'clogged_gutter', 'clogged gutter', 26),
-  ('conditions', 'damaged_gutter', 'damaged gutter', 27),
-  ('conditions', 'damaged_downspout', 'damaged downspout', 28),
-  ('conditions', 'damaged_soffit', 'damaged soffit', 29),
-  ('conditions', 'damaged_fascia', 'damaged fascia', 30),
-  ('conditions', 'damaged_siding', 'damaged siding', 31),
-  ('conditions', 'damaged_masonry', 'damaged brick or masonry', 32),
-  ('conditions', 'branches_touching', 'branches touching the roof', 33),
-  ('conditions', 'peeling_paint', 'peeling paint', 34),
-  ('conditions', 'broken_glass', 'broken glass', 35),
-  ('conditions', 'foggy_glass', 'foggy window glass', 36),
-  ('conditions', 'damaged_window_frame', 'damaged window frame', 37),
-  ('conditions', 'exposed_underlayment', 'exposed underlayment', 38),
-  ('conditions', 'exposed_wiring', 'exposed wiring', 39),
-  ('conditions', 'tarp_on_roof', 'a tarp on the roof', 40),
-  ('conditions', 'none_seen', 'no damage seen', 41),
+  ('conditions', 'soft_metal_dents', 'hail dents in soft metal', 7),
+  ('conditions', 'wind_damage', 'wind damage', 8),
+  ('conditions', 'cracked', 'cracking', 9),
+  ('conditions', 'nail_pops', 'nail pops', 10),
+  ('conditions', 'exposed_nails', 'exposed nails', 11),
+  ('conditions', 'loose_flashing', 'loose flashing', 12),
+  ('conditions', 'missing_flashing', 'missing flashing', 13),
+  ('conditions', 'missing_drip_edge', 'missing drip edge', 14),
+  ('conditions', 'worn_sealant', 'worn sealant', 15),
+  ('conditions', 'moss_algae', 'moss or algae', 16),
+  ('conditions', 'mold', 'mold', 17),
+  ('conditions', 'rot', 'rot', 18),
+  ('conditions', 'water_stain', 'water stains', 19),
+  ('conditions', 'active_leak', 'an active leak or drip', 20),
+  ('conditions', 'soft_decking', 'soft decking', 21),
+  ('conditions', 'patched_repair', 'a patched or old repair', 22),
+  ('conditions', 'sagging', 'sagging', 23),
+  ('conditions', 'hole', 'a hole', 24),
+  ('conditions', 'rust', 'rust', 25),
+  ('conditions', 'ice_dam', 'an ice dam', 26),
+  ('conditions', 'standing_water', 'standing water', 27),
+  ('conditions', 'debris', 'debris', 28),
+  ('conditions', 'animal_damage', 'animal or nest damage', 29),
+  ('conditions', 'clogged_gutter', 'clogged gutter', 30),
+  ('conditions', 'damaged_gutter', 'damaged gutter', 31),
+  ('conditions', 'damaged_downspout', 'damaged downspout', 32),
+  ('conditions', 'damaged_soffit', 'damaged soffit', 33),
+  ('conditions', 'damaged_fascia', 'damaged fascia', 34),
+  ('conditions', 'damaged_siding', 'damaged siding', 35),
+  ('conditions', 'damaged_masonry', 'damaged brick or masonry', 36),
+  ('conditions', 'branches_touching', 'branches touching the roof', 37),
+  ('conditions', 'fallen_tree', 'a fallen tree or limb', 38),
+  ('conditions', 'peeling_paint', 'peeling paint', 39),
+  ('conditions', 'broken_glass', 'broken glass', 40),
+  ('conditions', 'foggy_glass', 'foggy window glass', 41),
+  ('conditions', 'damaged_window_frame', 'damaged window frame', 42),
+  ('conditions', 'exposed_underlayment', 'exposed underlayment', 43),
+  ('conditions', 'exposed_wiring', 'exposed wiring', 44),
+  ('conditions', 'tarp_on_roof', 'a tarp on the roof', 45),
+  ('conditions', 'none_seen', 'no damage seen', 46),
   ('equipment', 'ladder', 'a ladder', 1),
   ('equipment', 'dumpster', 'a dumpster', 2),
   ('equipment', 'tarp', 'a tarp', 3),
@@ -924,6 +1103,9 @@ create table if not exists public.photo_ai_state (
   pilot_after_id bigint check (pilot_after_id >= 0), -- the job's pilot is the newest pilot row ABOVE this ledger id:
                                                   -- undo_descriptions sets it to the ledger's last id, so a pilot from
                                                   -- before an undo is never judged again (a resume sends a new one)
+  post_429_in_row integer not null default 0 check (post_429_in_row between 0 and 1000), -- "too many requests" (HTTP
+                                                  -- 429) to the batch POST or the test call, in a row (photo_ai_too_many)
+  post_hold_until timestamptz,                    -- no new batch and no test call before this (after a 429)
   reason         text,                            -- why it paused, in plain words
   tick_until     timestamptz,                     -- one pass at a time: the running pass's lease
   tick_token     text,
@@ -935,7 +1117,9 @@ alter table public.photo_ai_state
   add column if not exists cache_ttl text not null default '1h' check (cache_ttl in ('off', '5m', '1h')),
   add column if not exists cdn_until timestamptz not null default '2027-01-05 00:00:00+00',
   add column if not exists dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0),
-  add column if not exists pilot_after_id bigint check (pilot_after_id >= 0);
+  add column if not exists pilot_after_id bigint check (pilot_after_id >= 0),
+  add column if not exists post_429_in_row integer not null default 0 check (post_429_in_row between 0 and 1000),
+  add column if not exists post_hold_until timestamptz;
 -- the one-hour cache is the default since round 9 (the batch docs advise it); a value set by hand is kept
 alter table public.photo_ai_state alter column cache_ttl set default '1h';
 
@@ -1150,6 +1334,9 @@ begin
     pilot_n        = case when p ? 'pilot_n'        then (p->>'pilot_n')::int       else pilot_n end,
     cap_usd        = case when p ? 'cap_usd'        then least((p->>'cap_usd')::numeric, cap_usd) else cap_usd end,
     auto_continue  = case when p ? 'auto_continue'  then (p->>'auto_continue')::boolean else auto_continue end,
+    -- clear_hold (round 11: the admin page's resume): a run of 429s ends, the hold with it
+    post_429_in_row = case when coalesce((p->>'clear_hold')::boolean, false) then 0 else post_429_in_row end,
+    post_hold_until = case when coalesce((p->>'clear_hold')::boolean, false) then null else post_hold_until end,
     updated_at     = now(),
     updated_by     = coalesce(left(p->>'updated_by', 40), 'describer')
   where id = 1;
@@ -1413,6 +1600,10 @@ begin
   if s.mode not in ('pilot', 'run') or s.mode is distinct from p->>'expect_mode' then
     return jsonb_build_object('ok', false, 'error', 'mode', 'mode', s.mode);
   end if;
+  -- round 11: after a 429 (photo_ai_too_many) no test call is made before post_hold_until
+  if s.post_hold_until is not null and s.post_hold_until > now() then
+    return jsonb_build_object('ok', false, 'error', 'hold', 'hold_until', s.post_hold_until);
+  end if;
   select coalesce(sum(cost_usd), 0) into v_spent from public.photo_ai_batches where status in ('collected', 'failed');
   select coalesce(sum(reserved_usd), 0) into v_held from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting');
   if v_spent + v_held + greatest(v_need, v_res) > s.cap_usd then
@@ -1483,6 +1674,10 @@ begin
   if s.mode not in ('pilot', 'run') or (p ? 'expect_mode' and s.mode is distinct from p->>'expect_mode') then
     return jsonb_build_object('ok', false, 'error', 'mode', 'mode', s.mode);
   end if;
+  -- round 11: after a 429 (photo_ai_too_many) no batch is opened before post_hold_until
+  if s.post_hold_until is not null and s.post_hold_until > now() then
+    return jsonb_build_object('ok', false, 'error', 'hold', 'hold_until', s.post_hold_until);
+  end if;
   select coalesce(sum(cost_usd), 0) into v_spent from public.photo_ai_batches where status in ('collected', 'failed');
   select coalesce(sum(reserved_usd), 0) into v_held from public.photo_ai_batches where status in ('pending', 'submitted', 'collecting');
   if v_spent + v_held + v_res > s.cap_usd then
@@ -1543,6 +1738,11 @@ begin
   if v_st = 'pending' then
     update public.photo_ai_batches set status = 'submitted', batch_id = v_bid, submitted_at = now() where id = v_id;
     update public.photo_ai_queue set status = 'submitted', updated_at = now() where ledger_id = v_id and status = 'sending';
+    -- a batch POST Anthropic accepted ends a run of 429s (photo_ai_too_many); updated_at is left alone
+    if not v_adopt then
+      update public.photo_ai_state set post_429_in_row = 0, post_hold_until = null
+       where id = 1 and (post_429_in_row <> 0 or post_hold_until is not null);
+    end if;
     return jsonb_build_object('ok', true);
   end if;
   if v_st = 'failed' and v_adopt then
@@ -1897,6 +2097,11 @@ $fn$;
 --               its worst case (reserved_usd) is booked.
 -- A row already settled (photo_ai_tick booked its worst case because the pass looked dead) keeps that cost; ok true
 -- still records probe_ok.
+-- Round 11: a test call booked BEFORE the last undo (its ledger id is at or below pilot_after_id, which
+-- photo_describe_undo_descriptions.sql sets to the ledger's last id) never sets probe_ok: an undo run while the call
+-- was in flight sets probe_ok false, and the call's answer, logged after it, must not set it back to true - the build
+-- the job resumes with has to prove its request again. Its cost is still settled as above. An answered call (any
+-- answer) also ends a run of 429s (photo_ai_too_many).
 create or replace function public.photo_ai_probe_log(p jsonb)
 returns jsonb
 language plpgsql
@@ -1908,6 +2113,7 @@ declare
   v_id   bigint := (p->>'ledger_id')::bigint;
   v_out  text := coalesce(p->>'outcome', 'no clear answer');
   b      public.photo_ai_batches;
+  v_proved boolean := false;
 begin
   if v_cost > 5 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
   select * into b from public.photo_ai_batches where id = v_id and kind = 'probe' for update;
@@ -1921,10 +2127,40 @@ begin
            collected_at = now(), deleted_at = now()
      where id = v_id;
   end if;
-  if v_out = 'answered' and coalesce((p->>'ok')::boolean, false) then
-    update public.photo_ai_state set probe_ok = true, updated_at = now(), updated_by = 'describer' where id = 1;
+  if v_out = 'answered' then
+    update public.photo_ai_state set post_429_in_row = 0, post_hold_until = null
+     where id = 1 and (post_429_in_row <> 0 or post_hold_until is not null);
   end if;
-  return jsonb_build_object('ok', true, 'settled', b.status = 'pending');
+  if v_out = 'answered' and coalesce((p->>'ok')::boolean, false) then
+    update public.photo_ai_state set probe_ok = true, updated_at = now(), updated_by = 'describer'
+     where id = 1 and v_id > coalesce(pilot_after_id, 0);
+    v_proved := found;
+  end if;
+  return jsonb_build_object('ok', true, 'settled', b.status = 'pending', 'proved', v_proved);
+end
+$fn$;
+
+-- too_many (round 11): Anthropic answered 429 (too many requests) to a batch POST or to the test call. Counts it in a
+-- row (post_429_in_row: back to 0 when a batch POST is accepted, photo_ai_batch_sent; when a test call is answered,
+-- photo_ai_probe_log; and at a resume, photo_describe_resume.sql) and holds every new batch and test call for
+-- hold_minutes (post_hold_until: photo_ai_batch_open and photo_ai_probe_open refuse until then; collecting, finding
+-- and deleting go on). The route pauses the job at the second 429 in a row, or at once when the 429 says a spend
+-- limit is reached: neither clears by waiting. updated_at is left alone (it marks the job's last change of state).
+create or replace function public.photo_ai_too_many(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_n int; v_until timestamptz;
+begin
+  update public.photo_ai_state
+     set post_429_in_row = least(post_429_in_row + 1, 1000),
+         post_hold_until = now() + make_interval(mins => least(greatest(coalesce((p->>'hold_minutes')::int, 30), 1), 1440))
+   where id = 1
+  returning post_429_in_row, post_hold_until into v_n, v_until;
+  if not found then return jsonb_build_object('ok', false, 'error', 'no state row'); end if;
+  return jsonb_build_object('ok', true, 'in_row', v_n, 'hold_until', v_until);
 end
 $fn$;
 
@@ -1946,7 +2182,7 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
-    'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
+    'photo_ai_too_many(jsonb)', 'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     if f not in ('project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)') then
@@ -2046,7 +2282,7 @@ begin
 end
 $selftest$;
 
--- 10. checks (the dry run ends ROLLBACK after these; the real run COMMITs)
+-- 10. checks (the dry run ends ROLLBACK after these; the real run COMMITs, then validates the CHECKs in section 11)
 do $chk$
 declare
   v_n int; v_b int; f text; t text; v_c jsonb; v_x text;
@@ -2058,15 +2294,21 @@ begin
   if v_n <> 8 then raise exception 'expected 8 description columns, found %', v_n; end if;
 
   -- the photo rows. The lock (section 0) kept every other writer out, so a row this run did not write is as it was. A row
-  -- it wrote carries this transaction's id in its xmin (age 0; the self-test's writes were rolled back): each must be
-  -- one that already held a description the job stored (the snapshot), with nothing changed but its sentence (2b
-  -- rebuilds it from the row's own choices; the CHECK, validated again above, holds it to exactly that). No row added
-  -- or removed. (Before round 9 this hashed every row twice, most of the time the lock was held.)
+  -- it wrote carries this transaction's own id in its xmin (age exactly 0; the self-test's writes were rolled back; a
+  -- row another session wrote before the lock has a later id, not this one): each must be one 2b-pre rebuilt (checked
+  -- there: nothing but its sentence changed) or a late row 2b rebuilt, with nothing changed but its sentence. Both
+  -- sets are this run's own writes and never overlap (a late row is one this run had not written), so it is enough
+  -- that the rows with age 0 are as many as the two together. No row added or removed. (Before round 9 this hashed
+  -- every row twice, most of the time the lock was held; round 11 counts instead of joining every rebuilt row.)
   select count(*) into v_n from public.project_photos;
   if v_n <> (select pp from _pd_counts) then raise exception 'project_photos rows % -> %', (select pp from _pd_counts), v_n; end if;
-  select count(*) into v_n from public.project_photos p
-    left join _pd_before_pp b on b.id = p.id
-   where age(p.xmin) <= 0 and (b.id is null or b.h <> md5((to_jsonb(p) - 'ai_description')::text));
+  select count(*) into v_n from public.project_photos p where age(p.xmin) = 0;
+  v_b := (select count(*) from _pd_fix where tbl = 'project_photos' and done)
+       + (select count(*) from _pd_late where tbl = 'project_photos' and d is distinct from s);
+  if v_n <> v_b then raise exception '% project_photos rows written by this run, % of them rebuilt sentences', v_n, v_b; end if;
+  select count(*) into v_n from _pd_late l join public.project_photos p on p.id::text = l.id
+   where l.tbl = 'project_photos' and l.d is distinct from l.s
+     and (age(p.xmin) <> 0 or l.h is distinct from md5((to_jsonb(p) - 'ai_description')::text));
   if v_n <> 0 then raise exception '% project_photos rows changed outside a stored sentence', v_n; end if;
   if not exists (select 1 from public.photo_ai_batches where kind <> 'probe') then   -- first run only
     select count(*) into v_n from public.project_photos where ai_description is not null or ai_model is not null;
@@ -2077,9 +2319,13 @@ begin
   if v_n <> (select cc from _pd_counts) then raise exception 'companycam_photos rows % -> %', (select cc from _pd_counts), v_n; end if;
   -- a July caption (ai_model null) is never written, so it is never in this list; no timestamp changes (ai_captioned_at
   -- is in the hash)
-  select count(*) into v_n from public.companycam_photos c
-    left join _pd_before_cc b on b.id = c.id
-   where age(c.xmin) <= 0 and (b.id is null or b.h <> md5((to_jsonb(c) - 'ai_description')::text));
+  select count(*) into v_n from public.companycam_photos c where age(c.xmin) = 0;
+  v_b := (select count(*) from _pd_fix where tbl = 'companycam_photos' and done)
+       + (select count(*) from _pd_late where tbl = 'companycam_photos' and d is distinct from s);
+  if v_n <> v_b then raise exception '% companycam_photos rows written by this run, % of them rebuilt sentences', v_n, v_b; end if;
+  select count(*) into v_n from _pd_late l join public.companycam_photos c on c.id = l.id
+   where l.tbl = 'companycam_photos' and l.d is distinct from l.s
+     and (age(c.xmin) <> 0 or l.h is distinct from md5((to_jsonb(c) - 'ai_description')::text));
   if v_n <> 0 then raise exception '% companycam_photos rows changed outside a stored sentence', v_n; end if;
 
   select count(*) into v_n from public.photo_ai_gemini_backup;
@@ -2087,19 +2333,22 @@ begin
   if v_n < v_b then raise exception 'Gemini backup holds % rows, expected at least %', v_n, v_b; end if;
 
   select count(*) into v_n from public.photo_ai_vocab;
-  if v_n <> 173 then raise exception 'choice list has % rows, expected 173', v_n; end if;
+  if v_n <> 182 then raise exception 'choice list has % rows, expected 182', v_n; end if;
 
-  -- 2b re-made both CHECKs in this run and validated them over every row: each must be there, validated, and hold the
-  -- model list, the lists, the sentence and the text rules
-  select count(*) into v_n from pg_constraint
-   where conname in ('project_photos_ai_rules', 'companycam_photos_ai_rules') and convalidated
-     and pg_get_constraintdef(oid) like '%photo_ai_models()%'
-     and pg_get_constraintdef(oid) like '%photo_ai_sentence(ai_choices)%'
-     and pg_get_constraintdef(oid) like '%photo_ai_choices_ok(ai_choices)%'
-     and pg_get_constraintdef(oid) like '%[0-9]%'
-     and pg_get_constraintdef(oid) like '%(insurance|retail)%';
+  -- both CHECKs: there, made from this run's rule text and lists (kept, or re-made in 2b: the mark), and holding the
+  -- model list, the lists, the sentence and the text rules. A re-made one is NOT VALID until section 11 validates it
+  -- after COMMIT (it already holds every new write); a kept one is as validated as it was.
+  select count(*) into v_n from pg_constraint k
+   where k.conname in ('project_photos_ai_rules', 'companycam_photos_ai_rules') and k.contype = 'c'
+     and obj_description(k.oid, 'pg_constraint') =
+         'photo_describe rules ' || md5((select fp from _pd_rule) || regexp_replace(pg_get_constraintdef(k.oid), ' NOT VALID$', ''))
+     and pg_get_constraintdef(k.oid) like '%photo_ai_models()%'
+     and pg_get_constraintdef(k.oid) like '%photo_ai_sentence(ai_choices)%'
+     and pg_get_constraintdef(k.oid) like '%photo_ai_choices_ok(ai_choices)%'
+     and pg_get_constraintdef(k.oid) like '%[0-9]%'
+     and pg_get_constraintdef(k.oid) like '%(insurance|retail)%';
   if v_n <> 2 then
-    raise exception 'both rule CHECKs must exist, be validated, check the model and the lists and compare the sentence (found %)', v_n;
+    raise exception 'both rule CHECKs must exist, be made from these rules, check the model and the lists and compare the sentence (found %)', v_n;
   end if;
   if (select count(*) from (select unnest(public.photo_ai_models())) m) = 0 then raise exception 'no model in photo_ai_models'; end if;
   if not exists (select 1 from pg_trigger where tgname = 'project_photos_ai_guard' and not tgisinternal) then
@@ -2111,7 +2360,8 @@ begin
     'photo_ai_unclaim(jsonb)', 'photo_ai_probe_open(jsonb)', 'photo_ai_batch_open(jsonb)', 'photo_ai_batch_sent(jsonb)',
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
-    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)']
+    'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
+    'photo_ai_too_many(jsonb)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
@@ -2149,4 +2399,28 @@ begin
 end
 $chk$;
 
+commit;
+
+begin;
+-- 11. validate the two rule CHECKs over every row: its own transaction, right after the setup's COMMIT (and the same
+--     text as photo_describe_validate.sql, which runs it again on its own).
+--     VALIDATE takes only a SHARE UPDATE EXCLUSIVE lock: the app, Perch, the CompanyCam mirror and the copy job keep
+--     reading and writing photos while it reads every row (it does block another schema change or a manual VACUUM
+--     of the two tables meanwhile). Waiting for that lock: at most 3 s (lock_timeout). A CHECK that is already
+--     validated (the setup kept it) is skipped at once.
+--     If this part fails or is stopped, everything the setup did stays committed and each re-made CHECK stays NOT
+--     VALID - still held by every new write - until photo_describe_validate.sql is run.
+set local lock_timeout = '3s';
+set local statement_timeout = '30min';
+alter table public.project_photos validate constraint project_photos_ai_rules;
+alter table public.companycam_photos validate constraint companycam_photos_ai_rules;
+do $valid$
+declare v_n int;
+begin
+  select count(*) into v_n from pg_constraint
+   where conname in ('project_photos_ai_rules', 'companycam_photos_ai_rules') and contype = 'c' and convalidated;
+  if v_n <> 2 then raise exception 'photo_describe: both rule CHECKs must be validated (found %)', v_n; end if;
+  raise notice 'photo_describe CHECKs validated over every row';
+end
+$valid$;
 commit;

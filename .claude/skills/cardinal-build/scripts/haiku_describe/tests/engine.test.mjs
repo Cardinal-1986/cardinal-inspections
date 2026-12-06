@@ -627,8 +627,11 @@ test('P. the first test call: an image Anthropic cannot process is given up once
   say('(c)', JSON.stringify(c.pilot), '|', Sc.reason);
   assert.equal(c.pilot.probe, 'refused');
   assert.deepEqual([Sc.mode, Sc.resume_mode], ['paused', 'pilot']);
-  assert.match(Sc.reason, /^the first test call was refused \(HTTP 400, invalid_request_error\): the request itself is wrong, not an image$/);
+  // round 11: the message names a path in the request, and the reason names that path (never "this image"); the photo
+  // tried goes back marked (no try used, tried last), so a resume tests the request with another photo first
+  assert.match(Sc.reason, /^the first test call was refused \(HTTP 400, invalid_request_error\) at output_config\.format\.schema: Anthropic names a part of the request/);
   assert.equal((await w3.sql(`select count(*)::int n from public.photo_ai_queue where status <> 'waiting' or attempts <> 0`))[0].n, 0);
+  assert.equal((await w3.sql(`select count(*)::int n from public.photo_ai_queue where soft_rule = 'request error'`))[0].n, 1);
   assert.equal(w3.anthropic.probes, 1, 'one refused request is enough to stop');
 
   // (d) a key refused (401) pauses too

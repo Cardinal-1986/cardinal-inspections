@@ -7,9 +7,11 @@ with new photos.
 
 **Since review round 7 the model writes no text at all.** It answers only by picking codes from fixed lists (what the
 photo is of, how it was taken, the stage of the work, where on the house, people, weather, and lists of parts,
-materials, colours, damage and equipment: 173 codes; round 9 added gable, dormer, chimney cap or crown, chimney
+materials, colours, damage and equipment: 182 codes; round 9 added gable, dormer, chimney cap or crown, chimney
 cricket, attic or gable vent, satellite dish, solar panels, electrical mast, drywall or plaster, yellow, curling or
-cupped shingles, blistering, mold, a patched or old repair, and the view "measurement shot"). The answer format
+cupped shingles, blistering, mold, a patched or old repair, and the view "measurement shot"; round 11 added an active
+leak or drip, a fallen tree or limb, animal or nest damage, missing drip edge, hail dents in soft metal, fence, air
+conditioner unit, driveway or patio, and concrete). The answer format
 Anthropic enforces has no free string anywhere. The sentence is built from fixed words, for example:
 
 > Close-up of a roof: missing shingles and granule loss near the ridge; shingles and ridge; brown asphalt shingles.
@@ -82,18 +84,19 @@ key, which could write any column of any table: only the route's code keeps it t
 in the route could write elsewhere; it could not store a description that breaks the CHECK.
 
 **What it costs.** About $16-17 for everything, under the **$30 lifetime cap** (the database refuses a cap above $30).
-It was about $9 before round 7 and $12-16 before round 9. Per photo, at Message Batches' half price ($0.05 per million
-input tokens, $0.25 per million output tokens for `claude-haiku-5-5`):
-- the closed lists go with every photo as the answer format: about 1,700 text tokens (prompt + format, 173 codes), up
-  from about 1,500 with 158 codes;
+It was about $9 before round 7 and $12-16 before round 9; round 11's nine new codes add about 17 cents in all. Per
+photo, at Message Batches' half price ($0.05 per million input tokens, $0.25 per million output tokens for
+`claude-haiku-5-5`):
+- the closed lists go with every photo as the answer format: about 1,750 text tokens (prompt + format, 182 codes,
+  2,842 characters of schema), up from about 1,700 with 173 codes and 1,500 with 158;
 - the answer: about 110 tokens of codes;
 - the image: a 1600 px copy (`cc/<id>.jpg`, the large Studio copy, Perch's display copy) is about 2,500 tokens; a
   1024 px CDN copy about 1,040; a very large one is capped at about 4,800 (the API shrinks it to 2576 px on its long
   side). **Most photos now go as their 1600 px `cc/` copy**, so that is the usual case.
 
-That is about **$0.00024 a photo** from a 1600 px copy (4,200 input + 110 output tokens), $0.00016 from the CDN and at
+That is about **$0.00024 a photo** from a 1600 px copy (4,250 input + 110 output tokens), $0.00016 from the CDN and at
 most about $0.00035 for the largest image. Over the backlog (about 66,940 photos, nearly all from `cc/` copies) that is
-about $16, plus a little for the photos sent twice. The pilot measures the real cost per photo and prices the rest from
+about $16.10, plus a little for the photos sent twice (about $16.90 at a 5% resend rate). The pilot measures the real cost per photo and prices the rest from
 it.
 
 **Prompt caching: it will almost certainly not apply.** The fixed prompt (the system text, the same for every photo)
@@ -115,7 +118,10 @@ also checks the projected total, and it pauses itself if either would pass the c
   stores it only if the two are the same.
 - An answer outside the lists or cut off (`malformed`, `cut off`): the format makes this impossible short of a bug;
   the photo is sent once more, the same request.
-- A refusal by the model (`refused`): final for that photo, no retry.
+- A refusal by the model (`refused`): final for that photo, no retry - when it is one of a few. A **refusal wave**
+  (more than a fifth of one batch's photos refused, and at least 3) is not about each photo (a prompt, model or image
+  change): those photos go back with no try used and the job pauses, pilot or run (see the pause table). A pilot
+  paused that way counts as judged, so the resume sends a new pilot.
 - An image Anthropic cannot process ("Could not process image": `image unreadable`): final for that photo when it is
   alone. Many in one batch (3 or more, or 2 or more that are over 5% of a batch of 10 or more) may be the way the
   images are sent, not the photos: they go back with no try used and the job pauses (see E). A refusal that names a
@@ -171,25 +177,52 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
    - **Run it at night: 06:00-09:00 UTC (01:00-04:00 Eastern).** Never around 03:00 UTC (22:00 Eastern), when the
      CompanyCam mirror cron runs, and not while the CompanyCam copy job is still writing (it should finish about
      11:00 UTC on 6 Dec 2026), so the first window is the night after.
-   - **The lock.** From its first statement to its last it holds an exclusive lock on the two photo tables
-     (`project_photos`, `companycam_photos`): every read and write of a photo waits meanwhile - the app's photo
-     pages, Perch, the mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487
-     Perch rows, scaled by a whole-table hash the reviewer timed on live): **under 3 seconds (2.3 and 2.8 in round 9, 2.9 and 2.8 in round 10)** on a first run
-     (about 12 seconds before round 9, when the checks hashed every row; they now look only at the rows this run
-     wrote). It fails rather than waits (`lock_timeout` 5 s) if a table is busy, and then nothing changed: try again
-     a few minutes later.
+   - **The locks (round 11).** Three parts, and only the middle one blocks the app:
+     1. *Before the lock*: the pure list functions (2a) and, on a run after a list change, the reading and rebuilding
+        of every stored sentence (2b-pre). Plain reads and row writes: the app, Perch, the mirror and the copy job go
+        on. A rebuilt row stays locked for writes until COMMIT.
+     2. *The exclusive lock* on `project_photos` and `companycam_photos`, from section 0 to the first COMMIT: every
+        read and write of a photo waits meanwhile. **Queue wait: at most 3 s** (`lock_timeout`; past that the file
+        fails, nothing changed - try again a few minutes later; while it waits, new photo reads queue behind it too).
+        **Held**, measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch rows, every row
+        described for the re-runs; `tests/lockwin.mjs`, scaled by the whole-table hash the reviewer timed on live):
+
+        | run | exclusive lock held | before the lock | section 11 (VALIDATE) |
+        |---|---|---|---|
+        | first apply (nothing described) | **about 2.0 s** | about 1 s | under 1 s |
+        | re-run, lists unchanged | **about 0.7 s** | about 1 s | none (both CHECKs kept) |
+        | re-run after a list change no stored sentence uses | **about 1.0 s** | about 5.6 min | about 7 min |
+        | re-run after a word change every stored sentence uses (67,063 rebuilt) | **about 2.5 s** | about 11.3 min | about 6.7 min |
+
+        Before round 11 a re-run on a described database held the exclusive lock for about 6 minutes (it read and
+        rebuilt every stored sentence, and validated both CHECKs, under it). Each statement under the lock may run
+        at most 30 s (`statement_timeout`) or the file fails and lets go.
+     3. *Section 11*, its own transaction after that COMMIT: `VALIDATE` of both CHECKs over every row. It takes only
+        a SHARE UPDATE EXCLUSIVE lock (reads and writes of photos go on; it only blocks another schema change or a
+        manual VACUUM of the two tables). Queue wait at most 3 s too. A CHECK the run kept is skipped at once. If
+        this part fails or is stopped, the setup stays committed and a re-made CHECK stays NOT VALID - still held by
+        every new write - until `photo_describe_validate.sql` (the same section on its own) is run.
+     - A re-run after a list change: pause the job first (`photo_describe_pause.sql`) and run it in the night window,
+       because of the minutes before the lock and the rows it holds.
    - Before that DRY RUN error it must print two NOTICE lines and no other ERROR:
      - `self-test passed (...)`
      - `photo_describe checks passed`
-   - The checks compare 261 sentences built by the database with the ones the route builds; any difference stops it.
-   - Each run re-makes its own two CHECKs (`project_photos_ai_rules`, `companycam_photos_ai_rules`; it drops no
-     other constraint) and checks them over every row. On a database that already holds descriptions (a run after a
-     change to the lists or their words) it first rebuilds each stored sentence from that row's own stored choices
-     with the current words, and prints `photo_describe: N stored sentence(s) rebuilt ...`. Nothing else in a row
+   - The checks compare 270 sentences built by the database with the ones the route builds; any difference stops it.
+   - **The dry run differs from the real file only in its final lines**: from the line after section 10's checks,
+     the real file has `commit;` and then section 11 (`begin;`, the two `validate constraint` lines, a check,
+     `commit;`), where the dry run has the DRY RUN error and `rollback;`. Everything above is the same text, byte for
+     byte (tests/drift.test.mjs). So the dry run never runs section 11 (there is nothing committed to validate).
+   - Each run makes both CHECKs from one rule text and marks each with a fingerprint of that text and of the list
+     functions it calls (`comment on constraint`). **An unchanged re-run keeps both CHECKs as they are** (same
+     constraint, still validated) and reads no stored row. After a change to the lists or their words it re-makes them
+     (`project_photos_ai_rules`, `companycam_photos_ai_rules`; it drops no other constraint), added NOT VALID under the
+     lock and validated by section 11. Before that it rebuilds each stored sentence from that row's own stored choices
+     with the current words, and prints `photo_describe: N stored sentence(s) rebuilt ...`. A photo the job described
+     between that read and the lock is rebuilt under the lock (counted in the same line). Nothing else in a row
      changes, and a July caption is never touched.
    - Because of those two `alter table ... drop constraint` lines, the repo's `MIGRATIONS.md` (generated) marks
      `photo_describe.sql` and its dry run **DESTRUCTIVE**. They delete no row and drop nothing else: both CHECKs are
-     added back, and validated, in the same transaction.
+     added back in the same transaction (NOT VALID, so they hold every new write at once) and validated in section 11.
    - If it stops with `photo_describe: N stored description(s) hold a model or a choice code these lists no longer
      have; nothing was changed`, the change removed or renamed a code (or a model) that stored rows still hold. Nothing
      changed (the error rolls everything back). Stop and tell Theo: those rows need undo level 1 first (H, steps 16-17), or a
@@ -197,8 +230,8 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
 
    Show Theo those two lines.
 6. **[Theo]** One word to run it, e.g. "run photo SQL".
-   **[PC]** then runs `photo_describe.sql`, the same text ending in COMMIT, in the same night window (the same lock).
-   It prints the same two lines.
+   **[PC]** then runs `photo_describe.sql`, the same text ending in COMMIT and section 11, in the same night window
+   (the same locks). It prints the same two lines, then `photo_describe CHECKs validated over every row`.
    - The job is now set up but idle, in mode `dry_run`, because the route is not deployed yet.
    - The undo steps are written at its foot as comments.
 
@@ -237,7 +270,13 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         is sent, and the job **pauses** with `the first test call: each of the 3 photos tried was refused as an image
         Anthropic could not process ...`. A photo already put back once that is refused again on its own is given up.
       - Any other refusal (the model, the answer format, the key, the size of the request) **pauses** at once: the
-        request itself is wrong, whatever the photo. **[PC]** reads the Vercel log line, fixes, resumes.
+        request itself is wrong, whatever the photo. **[PC]** reads the Vercel log line, fixes, resumes. Round 11: a
+        400 that names a part of the request (`... at messages.#.content.#.image.source.base64: ...`) says so in the
+        reason, and the photo it went with goes back marked (no try used, tried last), so the resume tests the request
+        with another photo first and never stops on that same photo again.
+      - A 429 (too many requests) holds new batches and test calls for 30 minutes (collecting goes on); the second in
+        a row pauses, and one that says the spend limit is reached pauses at once (see the pause table). Never a
+        retry every pass for ever.
    3. **Pilot.** One batch of those 200 photos, about $0.05. It usually comes back within minutes, and at most within
       24 hours.
    4. **Gate.** The run starts only if all of these hold:
@@ -415,7 +454,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | What | File | Effect |
 |---|---|---|
 | Pause | `photo_describe_pause.sql` | No new batch. Batches already at Anthropic are still collected and stored (cents), then deleted there. Works from off as well. |
-| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. After an undo (step 17): the dry run, then a **new pilot**. |
+| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. After an undo (step 17): the dry run, then a **new pilot**. It also ends a run of "too many requests" answers and their hold (round 11), so the next pass may send at once. |
 | Go | `photo_describe_go_full.sql` | Full run now (after a pilot that waited for "go"). |
 | Stop after checks | `photo_describe_stop_after_checks.sql` | Pause after the dry run and after the pilot, for a look. |
 | Off | `photo_describe_off.sql` | Sends and collects nothing. It still deletes at Anthropic each batch whose answers are already stored (free). Batches in flight are not read: to have them collected and deleted, pause instead. Their photos stay with them, so they are never sent twice. |
@@ -459,6 +498,10 @@ step 17 is done.
       undo). It is never judged again, whether it had passed (that would start the full run on a build no pilot has
       tried) or failed (that would pause again with the old reason). `photo_describe_status.sql` shows no pilot
       (`"pilot": null`) until the resume sends the new one.
+    - A one-off test call still out when the undo runs (it is not a batch, so the guard above does not wait for it):
+      its answer, logged after the undo, is booked for its cost but **cannot set `probe_ok` back to true** (round 11:
+      a call booked at or below `pilot_after_id` never proves the request), so the build the job resumes with proves
+      its request again.
 18. **[Theo] (only to remove it completely)** Say yes.
     **[PC]** runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
     columns, tables, functions, trigger, CHECKs and the choice lists (`photo_ai_vocab`). `photo_ai_gemini_backup` is
@@ -499,10 +542,14 @@ step 17 is done.
 |---|---|---|
 | `dry run: only N of M images could be read` | CompanyCam's image links or storage changed, or (after `cdn_until`) most photos have no copy left. | [PC] check one link by hand; fix the allow-list in `api/_describe.js` (new build), or make the `cc/` copies. |
 | `dry run: estimated $X passes the $30 cap` | Images are bigger than expected. | [PC] report to Theo; nothing was spent. |
-| `the first test call was refused (HTTP 4xx ...)` | The key cannot use `claude-haiku-5-5`, or the request shape changed (with `: the request itself is wrong, not an image` for a 400). | [PC] read the Vercel log line, fix, resume. |
+| `the first test call was refused (HTTP 400, invalid_request_error) at <path>: Anthropic names a part of the request ...` | Anthropic refused the request and named the part of it (`messages.#.content.#.image.source.base64`, `output_config.format.schema`, ...): the request as this build makes it is wrong there. Nothing was sent. The photo it went with went back with no try used and marked, so it is tried last. | [PC] read the Vercel log; check that part of the request (new build if needed); resume. The resume tests the request with **another** photo first: if that passes, the marked photo comes back later on its own (and is given up if refused again); if it is refused the same way, it is the build. |
+| `the first test call was refused (HTTP 4xx ...)` | The key cannot use `claude-haiku-5-5` (401, 403, 404), or a 400 that names no part of the request (`: the request itself is wrong, not an image`). | [PC] read the Vercel log line, fix, resume. |
 | `the first test call: each of the 3 photos tried was refused as an image Anthropic could not process ...` | Three photos in a row refused for their image, and no call passed to prove the request: more likely the way the image is sent (a build or a change at Anthropic) than three bad photos. They went back with no try used (the reason gives the counts; one refused before is given up). Nothing was sent. | [PC] read the Vercel log; check the image part of the request (new build if needed); resume. The resume tries photos never refused first; each marked photo comes back later on its own and is given up if refused again. If the same pause comes back at once with new photos, it is the request: fix before resuming again. |
 | `run batch: N of M requests errored, expired or were canceled (...); in this batch ...` | Anthropic trouble (overloaded, outage). The photos counted went back with no try used; the reason says how many, and how many of the batch were given up for their own reasons. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. |
 | `run batch: N of M requests were refused as invalid (K request error, J image unreadable). So many at once ...` | Many requests of one kind refused as invalid in one batch: the request itself may be wrong (a change at Anthropic, or a bug, for instance in the way the images are sent). Those photos went back with no try used (the reason ends with the collector's counts). | [PC] read the Vercel log. Resume: each comes back in a later batch on its own and is given up if refused again, with no new pause. If the next batches are refused as invalid too: fix (new build), resume; after a fix, `photo_describe_retry_image_unreadable.sql` queues again any given up as `image unreadable` meanwhile. |
+| `run batch: the model declined to describe N of M photos (refusals). So many at once ...` / `pilot batch: ...` | A refusal wave: more than a fifth of one batch's photos (and at least 3) refused by the model - a prompt, model or image change, not each photo. Those photos went back with no try used (the reason ends with the collector's counts). A pilot paused this way counts as judged. | [PC] status.sql: the samples; Anthropic's model notes; fix (new build) if needed; resume (a pilot: a **new pilot**). A refusal now and then stays final for its photo. |
+| `Anthropic says the spend limit is reached (HTTP 429 to the batch POST / the test call, ...)` | The Anthropic workspace (or organisation) spend limit is reached. It does not clear by waiting. Nothing new is sent; batches already sent are still collected. | [Theo] raise the limit in the Console (Settings, Limits) or wait for the month to reset; then [PC] `photo_describe_resume.sql`. |
+| `Anthropic answered "too many requests" (HTTP 429) to the batch POST / the test call 2 times in a row ...` | The first 429 only holds new batches and test calls for 30 minutes (`post_hold_until`; collecting goes on); a second one in a row after that hold pauses. A rate limit that does not clear by waiting. | [PC] check the rate limits and usage in the Console (another job using the same key?); resume (it ends the hold and the count). |
 | `pilot: only N of M answers were stored (most often: <rule>)` | Many refusals, or answers outside the lists (a bug or a change in the format). | [PC] status.sql: which rule; fix (new build), resume. The resume sends a **new pilot** of photos not tried yet (about $0.05); the run starts only if that one passes. |
 | `pilot: N of M answers could not tell what the photo is (view or subject other)` | The images are too small or dark, or the lists do not fit these photos. | [PC] status.sql: the code counts and the samples; tell Theo; adjust the lists (new build, `npm run gen`), resume (a new pilot). |
 | `pilot: N of M requests errored, expired or were canceled (...)` | Anthropic trouble during the pilot (an image it could not process is not counted here). | [PC] resume when it is over (a new pilot). |
@@ -514,7 +561,7 @@ step 17 is done.
 | `pilot: projected total $X passes the $30 cap` / `projected total ...` | It would cost more than $30. | [PC] tell Theo the measured cost per photo. |
 | `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
 | `Anthropic refused the batch (HTTP 413 ...)` | A batch is too big (the job keeps each upload under 64 MB, so this should not happen). | [PC] `update photo_ai_state set batch_n = 75` (SQL, Theo's word), resume. |
-| `Anthropic refused the batch (HTTP 400 / 401 / 403 / 404 ...)` | Anthropic said no to the upload, so no batch was made; the photos went back unused. (A 429, too many requests, does not pause: the next pass tries again.) | [PC] read the Vercel log line (code and a short message only), fix, resume. |
+| `Anthropic refused the batch (HTTP 400 / 401 / 403 / 404 ...)` | Anthropic said no to the upload, so no batch was made; the photos went back unused. (A 429 is the two rows above: a hold, then a pause.) | [PC] read the Vercel log line (code and a short message only), fix, resume. |
 | `Anthropic cannot see a batch this job sent (HTTP 404 ...)` | The Anthropic key in Vercel is not the one that sent the batch (its `key_tag` differs): another workspace's key, or it was changed. Nothing was booked and no try was used; the photos stay with the batch. (A 404 to the same key, or past 29 days, never pauses: that batch is gone and is closed by itself.) | [Theo] put back the key that sent it (Vercel, Production, redeploy); then [PC] `photo_describe_resume.sql`. The batch is collected on the next pass. Only if that key is gone for good: [PC] `photo_describe_abandon_unseen.sql` (dry run first, Theo's word), then resume. |
 
 The route's reply to the cron says `not set up`: the SQL (step 6) has not run yet. It says `refused: a pass runs
@@ -537,7 +584,8 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     final check; the database builds the same sentence as the route for every code and thousands of random answers,
     and refuses none of them.
   - `tests/drift.test.mjs`: the generated files are current; the repo's dry run differs from `photo_describe.sql`
-    only in its last statement, and runs clean to its DRY RUN error leaving nothing behind.
+    only in its final lines (COMMIT and section 11 against the DRY RUN error and ROLLBACK), and runs clean to its
+    DRY RUN error leaving nothing behind.
   - `tests/sql.test.mjs`, `tests/engine.test.mjs`: the database part and the engine, including the image sources in
     order (S1-S3), the open-ledger hold, the test call's image rule (P), and the pilot gate.
   - `tests/round2.test.mjs` - `tests/round6.test.mjs`: the review cases of rounds 2-6 that still mean something
@@ -559,6 +607,14 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
   - `tests/round10.test.mjs`: the round-10 case: after `undo_descriptions` and a resume, a **new pilot** goes out
     before any run batch and is the only one judged, whether the pilot from before the undo had passed or failed,
     also with "stop after checks"; a setup run again keeps the mark (`pilot_after_id`).
+  - `tests/round11.test.mjs`: the round-11 cases: an unchanged setup re-run keeps both CHECKs (same constraints,
+    still validated, no stored row read); after a word change they are re-made NOT VALID under the lock (new writes
+    still refused) and section 11 validates them, and a photo described between the read and the lock is rebuilt
+    under it; a 429 to the batch POST or the test call (a hold, no call each pass, the second in a row pauses, a
+    resume and an accepted POST end the run), the spend-limit 429 (a pause at once); a refusal wave in a run batch
+    and in the pilot (a new pilot after the resume), one refusal still final; an undo while the test call is out
+    (`probe_ok` stays false); a path-named 400 at the test call (the reason names the path, the resume tests another
+    photo); an empty results stream (unexplained, the row not given up); the new codes' sentences.
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.
@@ -566,3 +622,6 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
 - `node --import ./tests/lib/register.mjs tests/lockwin.mjs .` (not part of `npm test`) measures how long the setup
   holds its lock, section by section, on a stand-in the size of live (fake rows), scaled to live by a whole-table
   hash timed there. Round 9: under 3 seconds (2.3 and 2.8 in two measurements; about 12 before); round 10: 2.9 and 2.8.
+  Round 11: four runs on the same stand-in (the first apply, then every row described and three re-runs: unchanged,
+  a list change, a word change every stored sentence uses); the exclusive lock held 2.0, 0.7, 1.0 and 2.5 seconds
+  (step 5 has the table).

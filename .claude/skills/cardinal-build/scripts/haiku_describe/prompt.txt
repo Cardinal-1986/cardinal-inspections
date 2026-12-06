@@ -1,6 +1,6 @@
 # The fixed prompt sent with every photo (generated from api/_describe_prompt.js and api/_describe_choices.js)
 
-## system (carries the prompt-cache mark: photo_ai_state.cache_ttl, default 1h. About 428 tokens by a generous estimate, under Claude Haiku 5.5's 512-token minimum, so the mark most likely caches nothing: no
+## system (carries the prompt-cache mark: photo_ai_state.cache_ttl, default 1h. About 475 tokens by a generous estimate, under Claude Haiku 5.5's 512-token minimum, so the mark most likely caches nothing: no
 error, no extra charge. Whether the answer format below counts toward the cached part the docs do not say; the pilot report
 shows what happened.)
 
@@ -11,7 +11,7 @@ view: how the photo was taken; measurement when a tape measure or ruler on a par
 stage: the stage of the work, only when it is clear from the photo itself; otherwise other.
 where: where on the roof or house the damage you chose is (or, with none, the parts you chose); otherwise not_clear.
 parts, materials, colours: only what is clearly visible, the most important first.
-conditions: only damage or wear that is clearly visible, the most important first; none_seen when the roof or surface is visible and nothing is wrong; leave it empty when you cannot tell.
+conditions: only damage or wear that is clearly visible, the most important first; none_seen when the roof or surface is visible and nothing is wrong; leave it empty when you cannot tell. active_leak only when water is visibly coming in or dripping; soft_metal_dents for hail dents in vents, gutters or an air conditioner unit.
 equipment: only what is clearly visible; none when there is none.
 people: whether people are in the photo and whether they are working. Never anything about who they are.
 weather: what the surfaces show; not_clear when you cannot tell.
@@ -152,6 +152,7 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "satellite_dish",
           "solar_panel",
           "electrical_mast",
+          "ac_condenser",
           "gutter",
           "downspout",
           "gutter_guard",
@@ -174,7 +175,9 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "porch_roof",
           "flat_roof",
           "foundation",
-          "outdoor_deck"
+          "outdoor_deck",
+          "fence",
+          "driveway_patio"
         ]
       }
     },
@@ -191,6 +194,7 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "wood_shake",
           "brick",
           "stone",
+          "concrete",
           "vinyl",
           "wood",
           "fiber_cement",
@@ -233,17 +237,20 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "blistering",
           "granule_loss",
           "hail_marks",
+          "soft_metal_dents",
           "wind_damage",
           "cracked",
           "nail_pops",
           "exposed_nails",
           "loose_flashing",
           "missing_flashing",
+          "missing_drip_edge",
           "worn_sealant",
           "moss_algae",
           "mold",
           "rot",
           "water_stain",
+          "active_leak",
           "soft_decking",
           "patched_repair",
           "sagging",
@@ -252,6 +259,7 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "ice_dam",
           "standing_water",
           "debris",
+          "animal_damage",
           "clogged_gutter",
           "damaged_gutter",
           "damaged_downspout",
@@ -260,6 +268,7 @@ api/_describe_choices.js; photo_ai_sentence in the database, the same words). Sc
           "damaged_siding",
           "damaged_masonry",
           "branches_touching",
+          "fallen_tree",
           "peeling_paint",
           "broken_glass",
           "foggy_glass",

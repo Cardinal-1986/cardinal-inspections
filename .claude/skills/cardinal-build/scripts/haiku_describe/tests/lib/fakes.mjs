@@ -19,7 +19,11 @@ export const ENV = { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: KEYS.service, ANTH
                      ANTHROPIC_BASE_URL: 'https://' + DECOY_HOST, VERCEL_ENV: 'production' };
 
 const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: Object.assign({ 'content-type': 'application/json' }, headers) });
-const apiErr = (status, type, message) => json({ type: 'error', error: { type, message: message || type } }, status);
+const apiErr = (status, type, message, code) => json({ type: 'error', error: Object.assign({ type, message: message || type },
+  code ? { details: { error_code: code } } : {}) }, status);
+// round 11: { refuse: <status>, code, message } - a refusal with error.details.error_code (e.g. the spend-limit 429)
+const refuseErr = m => apiErr(m.refuse, m.refuse === 429 ? 'rate_limit_error' : m.refuse >= 500 ? 'api_error' : 'invalid_request_error',
+  m.message || 'nope', m.code);
 
 // a good answer: closed choices only (the model writes no text); GOOD_TEXT is the sentence built from it
 export const GOOD = { subject: 'roof', view: 'from_ground', stage: 'finished', where: 'front', people: 'none', weather: 'dry',
@@ -45,6 +49,7 @@ export const badRequest = { type: 'errored', error: { type: 'error', error: { ty
 // script: { '<source>-<id>': [result for attempt 1, result for attempt 2] } ; default: ok(GOOD)
 // postMode: one entry per batch POST, in order:
 //   'ok' | <status> (refused, no batch made) | { status, create: true } (the batch IS made, the reply says <status>)
+//   | { refuse: <status>, code, message } (refused, no batch made, with error.details.error_code: round 11)
 //   | 'network' (made, then the connection drops) | 'networkNoCreate' | 'hang' (made, no reply until the job gives up)
 //   | 'hangNoCreate'
 // listMode: one entry per list call: 'ok' | <status>. hidden: batch ids GET / results answer 404 for (another
@@ -132,6 +137,7 @@ export class FakeAnthropic {
       if (mode === 'networkNoCreate') throw new TypeError('fetch failed');
       if (mode === 'hangNoCreate') return this.hang(init);
       if (typeof mode === 'number') return apiErr(mode, mode === 429 ? 'rate_limit_error' : mode === 529 ? 'overloaded_error' : mode >= 500 ? 'api_error' : 'invalid_request_error', 'nope');
+      if (mode && typeof mode === 'object' && mode.refuse) return refuseErr(mode);
       const b = this.makeBatch(body);
       if (mode && typeof mode === 'object') return apiErr(mode.status, mode.status === 529 ? 'overloaded_error' : mode.status === 504 ? 'timeout_error' : 'api_error', 'made, but the reply was an error');
       if (mode === 'network') throw new TypeError('fetch failed');   // the batch exists, the reply never arrives
@@ -176,14 +182,18 @@ export class FakeAnthropic {
       this.inspect(params, 'probe');
       if (mode === 'image') return apiErr(400, 'invalid_request_error', 'Could not process image');
       if (mode === 'schema') return apiErr(400, 'invalid_request_error', 'output_config.format.schema: too many enum values');
-      if (typeof mode === 'number') return apiErr(mode, mode >= 500 ? 'api_error' : 'invalid_request_error', 'nope');
+      // round 11: a 400 that names the image block by its path (about the request as built, whatever image it names)
+      if (mode === 'path') return apiErr(400, 'invalid_request_error', 'messages.0.content.0.image.source.base64: image exceeds 5 MB maximum');
+      if (mode && typeof mode === 'object' && mode.refuse) return refuseErr(mode);
+      if (typeof mode === 'number') return apiErr(mode, mode === 429 ? 'rate_limit_error' : mode >= 500 ? 'api_error' : 'invalid_request_error', 'nope');
       return json(message(GOOD, { usage: { input_tokens: 2222, output_tokens: 60 } }));
     }
     return apiErr(404, 'not_found_error', 'no such route');
   }
   jsonl(b) {
     if (!b.results) b.results = b.requests.map(c => ({ custom_id: c, result: this.result(c) })).filter(x => x.result !== 'MISSING');
-    const text = b.results.map(x => JSON.stringify(x)).join('\n') + '\n';
+    // round 11: no result at all (results: []) is an empty body - a stream with no line
+    const text = b.results.length ? b.results.map(x => JSON.stringify(x)).join('\n') + '\n' : '';
     return this.opts.resultsMode === 'truncated' ? text.slice(0, text.length - 25) : text;
   }
   // the redirected download: served only without the key

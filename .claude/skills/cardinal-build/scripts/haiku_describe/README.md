@@ -14,9 +14,9 @@ repo's `api/` folder (`photo-describe.js`, `_describe.js`, `_describe_prompt.js`
 | `prompt.txt`, `choices.json` | Generated: exactly what goes with every photo (the prompt and the answer format), and the lists with the fixed words each code becomes. |
 | `cli/describe.mjs` | A local dry run on local image files. It sends nothing and reads no keys. |
 
-**One source for the lists.** `api/_describe_choices.js` holds every list (173 codes in 11 fields since round 9) and the fixed words
+**One source for the lists.** `api/_describe_choices.js` holds every list (182 codes in 11 fields since round 11) and the fixed words
 for each code, the answer format (an enum-only JSON schema), the sentence builder and the final check. `sql/gen.mjs`
-generates from it the database's list functions, the `photo_ai_vocab` table, 261 sentence cases compared inside the
+generates from it the database's list functions, the `photo_ai_vocab` table, 270 sentence cases compared inside the
 setup (before it takes its lock on the photo tables), and the test cases. The database builds the same sentence step for step (`photo_ai_sentence`) and its CHECK
 refuses any row the job wrote whose sentence is not exactly the one built from its choices. The models `ai_model` may
 hold (`photo_ai_models`) are generated from `PRICES` in `api/_describe.js`.
@@ -54,9 +54,12 @@ A script outside this folder that imports `api/_describe.js` can use it too:
 - To the lists, the words, the sentence builder (`api/_describe_choices.js`), the prompt or `sql/src/`: `npm run gen`
   (regenerates `sql/*.sql`, the repo's `photo_describe.sql` and `photo_describe.dryrun.sql`, `prompt.txt` and
   `choices.json`), then `npm test`. `tests/drift.test.mjs` fails while they are out of date, and checks that the two
-  repo files differ only in their last statement (COMMIT in one, a DRY RUN error and ROLLBACK in the other).
+  repo files differ only in their final lines (COMMIT and section 11, the VALIDATE transaction, in one; a DRY RUN
+  error and ROLLBACK in the other).
 - On a database that already holds descriptions, running the new setup again rebuilds every stored sentence from its
-  stored choices with the new words and re-makes and re-checks both CHECKs. A change that removes or renames a code
+  stored choices with the new words BEFORE it takes its lock, re-makes both CHECKs NOT VALID under the lock, and
+  validates them after the COMMIT (section 11, a SHARE UPDATE EXCLUSIVE lock only). Run again with the lists unchanged
+  it keeps both CHECKs as they are and reads no stored row. A change that removes or renames a code
   (or a model) that stored rows hold stops the setup with nothing changed: take those rows back first (undo level 1)
   or migrate them in a reviewed change.
 - A change to the sentence builder must be made in `photo_ai_sentence` (`sql/src/setup.body.sql`) too:
@@ -64,8 +67,10 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   stops if any generated case differs.
 - The repo's `MIGRATIONS.md` lists both repo SQL files: `python -X utf8 -I .claude/skills/cardinal-build/scripts/migration_manifest.py --check`.
 - After a change to `sql/src/setup.body.sql`, measure the lock again: `node --import ./tests/lib/register.mjs
-  tests/lockwin.mjs .` (a live-sized stand-in, fake rows; rounds 9 and 10: under 3 seconds on live, from about 12), and put
-  the figure in the RUNBOOK (step 5) and the setup's header.
+  tests/lockwin.mjs .` (a live-sized stand-in, fake rows; rounds 9 and 10: under 3 seconds on live, from about 12;
+  round 11, the exclusive lock held: first apply 2.0 s, an unchanged re-run 0.7 s, a list change 1.0 s, a word change
+  every stored sentence uses 2.5 s, after a queue wait of at most 3 s; it was about 6 minutes for a re-run before),
+  and put the figures in the RUNBOOK (step 5) and the setup's header.
 
 ## The local dry run
 

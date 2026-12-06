@@ -193,7 +193,8 @@ test('G3b. the test call refused for anything but the image pauses at once, nami
   say('probes:', f.seen.join(','), '|', S.reason);
   assert.deepEqual(f.seen, ['bad'], 'one refusal is enough: it is not about a photo');
   assert.deepEqual([S.mode, S.resume_mode], ['paused', 'pilot']);
-  assert.match(S.reason, /the first test call was refused \(HTTP 400, invalid_request_error\): the request itself is wrong, not an image/);
+  // round 11: the reason names the path the message names (the request as built), never the image
+  assert.match(S.reason, /the first test call was refused \(HTTP 400, invalid_request_error\) at output_config\.format\.schema: Anthropic names a part of the request/);
   assert.equal(out.pilot.probe, 'refused');
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where status <> 'waiting' or attempts <> 0`), 0, 'no try used');
   assert.equal(w.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, 0);

@@ -436,7 +436,7 @@ test('negative control: with the sentence rule cut out of the CHECK, the forged-
   const ids = await seed(db, { cc: 3, pp: 0, gemini: 0 });
   const real = sqlFile('photo_describe_setup.sql');
   const cut = 'and ai_description is not distinct from public.photo_ai_sentence(ai_choices)';
-  assert.equal(real.split(cut).length - 1, 2, 'both CHECKs carry the sentence rule');
+  assert.equal(real.split(cut).length - 1, 1, 'the one rule text both CHECKs are made from (round 11) carries the sentence rule');
   const broken = real.split(cut).join('').replace(/do \$chk\$[\s\S]*?\$chk\$;/, '').replace(/do \$selftest\$[\s\S]*?\$selftest\$;/, '');
   await execNotices(db, broken);
   const good = C.normalizeChoices(GOOD).choices;

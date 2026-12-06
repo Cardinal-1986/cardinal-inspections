@@ -46,7 +46,10 @@ test('the lists: snake_case codes, unique, never differing only in case; plain-w
   for (const [f, c] of Object.entries(C.NONE)) assert.ok(C.CODES[f].includes(c), f);
   // the view always has words (it opens the sentence)
   for (const w of C.PHRASES.view) assert.ok(w.length > 0);
-  assert.equal(n, 173);   // 158 + round 9: eight parts, four conditions, a material, a colour, the measurement view
+  // 158 + round 9: eight parts, four conditions, a material, a colour, the measurement view (173); + round 11: five
+  // conditions (active leak, fallen tree, animal damage, missing drip edge, hail dents in soft metal), three parts
+  // (fence, air conditioner unit, driveway or patio), a material (concrete)
+  assert.equal(n, 182);
   // nothing that names a person, a business, a place read off a photo, or money
   const all = C.FIELDS.flatMap(f => C.PHRASES[f]).join(' ').toLowerCase();
   for (const w of ['street', 'road', 'avenue', 'sign', 'name', 'company', 'owner', 'customer', 'dollar', 'price', 'claim', 'adjuster', 'family']) {

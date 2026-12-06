@@ -15,7 +15,8 @@ export const SYSTEM = [
   'where: where on the roof or house the damage you chose is (or, with none, the parts you chose); otherwise not_clear.',
   'parts, materials, colours: only what is clearly visible, the most important first.',
   'conditions: only damage or wear that is clearly visible, the most important first; none_seen when the roof or ' +
-  'surface is visible and nothing is wrong; leave it empty when you cannot tell.',
+  'surface is visible and nothing is wrong; leave it empty when you cannot tell. active_leak only when water is ' +
+  'visibly coming in or dripping; soft_metal_dents for hail dents in vents, gutters or an air conditioner unit.',
   'equipment: only what is clearly visible; none when there is none.',
   'people: whether people are in the photo and whether they are working. Never anything about who they are.',
   'weather: what the surfaces show; not_clear when you cannot tell.',

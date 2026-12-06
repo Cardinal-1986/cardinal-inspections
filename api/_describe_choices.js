@@ -11,7 +11,9 @@
 // stains, granule loss, soft decking, nail pops, sealant, ventilation, chimney, fascia, soffit, ...). Round 9 (6 Dec)
 // added what the reviewers found missing in the same counts: gable, dormer, chimney cap, cricket, satellite dish,
 // solar panels, attic or gable vent, electrical mast; curling, blistering, patched repairs, mold; drywall or plaster;
-// yellow; and the measurement photo (a tape measure on a part).
+// yellow; and the measurement photo (a tape measure on a part). Round 11 (6 Dec) added the gaps the sixth review found:
+// an active leak or drip, a fallen tree or limb, animal or nest damage, missing drip edge, hail dents in soft metal;
+// fence, air conditioner unit, driveway or patio; concrete.
 //
 // Rules every list keeps (tests/choices.test.mjs checks each one):
 //   - a code is lowercase snake_case (a-z and _), unique within its list; codes never differ only in case
@@ -64,18 +66,20 @@ export const MANY = {
     ['step_flashing', 'step flashing'], ['chimney', 'chimney'], ['chimney_cap', 'chimney cap or crown'],
     ['cricket', 'chimney cricket'], ['skylight', 'skylight'], ['pipe_boot', 'pipe boot'],
     ['roof_vent', 'roof vent'], ['gable_vent', 'attic or gable vent'], ['satellite_dish', 'satellite dish'],
-    ['solar_panel', 'solar panels'], ['electrical_mast', 'electrical mast'],
+    ['solar_panel', 'solar panels'], ['electrical_mast', 'electrical mast'], ['ac_condenser', 'air conditioner unit'],
     ['gutter', 'gutter'], ['downspout', 'downspout'], ['gutter_guard', 'gutter guard'],
     ['fascia', 'fascia'], ['soffit', 'soffit'], ['siding', 'siding'], ['trim', 'trim'], ['wall', 'wall'],
     ['window', 'window'], ['door', 'door'], ['garage_door', 'garage door'], ['shutters', 'shutters'],
     ['deck_boards', 'deck boards or sheathing'], ['underlayment', 'underlayment'],
     ['ice_water_shield', 'ice and water shield'], ['attic', 'attic'], ['rafters', 'rafters'],
     ['insulation', 'insulation'], ['ceiling', 'ceiling'], ['porch_roof', 'porch roof'],
-    ['flat_roof', 'flat roof section'], ['foundation', 'foundation'], ['outdoor_deck', 'outdoor deck']
+    ['flat_roof', 'flat roof section'], ['foundation', 'foundation'], ['outdoor_deck', 'outdoor deck'],
+    ['fence', 'fence'], ['driveway_patio', 'driveway or patio']
   ],
   materials: [
     ['asphalt_shingle', 'asphalt shingles'], ['metal', 'metal'], ['flat_membrane', 'flat roof membrane'],
     ['slate', 'slate'], ['tile', 'roof tile'], ['wood_shake', 'wood shakes'], ['brick', 'brick'], ['stone', 'stone'],
+    ['concrete', 'concrete'],
     ['vinyl', 'vinyl'], ['wood', 'wood'], ['fiber_cement', 'fiber cement'], ['stucco', 'stucco'],
     ['aluminum', 'aluminum'], ['osb', 'OSB board'], ['plywood', 'plywood'], ['glass', 'glass'],
     ['sealant', 'sealant or caulk'], ['copper', 'copper'], ['drywall_plaster', 'drywall or plaster']
@@ -87,16 +91,21 @@ export const MANY = {
   conditions: [
     ['missing_shingles', 'missing shingles'], ['lifted_shingles', 'lifted or creased shingles'],
     ['curling_shingles', 'curling or cupped shingles'], ['blistering', 'blistering'],
-    ['granule_loss', 'granule loss'], ['hail_marks', 'hail marks'], ['wind_damage', 'wind damage'],
+    ['granule_loss', 'granule loss'], ['hail_marks', 'hail marks'], ['soft_metal_dents', 'hail dents in soft metal'],
+    ['wind_damage', 'wind damage'],
     ['cracked', 'cracking'], ['nail_pops', 'nail pops'], ['exposed_nails', 'exposed nails'],
-    ['loose_flashing', 'loose flashing'], ['missing_flashing', 'missing flashing'], ['worn_sealant', 'worn sealant'],
+    ['loose_flashing', 'loose flashing'], ['missing_flashing', 'missing flashing'],
+    ['missing_drip_edge', 'missing drip edge'], ['worn_sealant', 'worn sealant'],
     ['moss_algae', 'moss or algae'], ['mold', 'mold'], ['rot', 'rot'], ['water_stain', 'water stains'],
+    ['active_leak', 'an active leak or drip'],
     ['soft_decking', 'soft decking'], ['patched_repair', 'a patched or old repair'],
     ['sagging', 'sagging'], ['hole', 'a hole'], ['rust', 'rust'], ['ice_dam', 'an ice dam'],
-    ['standing_water', 'standing water'], ['debris', 'debris'], ['clogged_gutter', 'clogged gutter'],
+    ['standing_water', 'standing water'], ['debris', 'debris'], ['animal_damage', 'animal or nest damage'],
+    ['clogged_gutter', 'clogged gutter'],
     ['damaged_gutter', 'damaged gutter'], ['damaged_downspout', 'damaged downspout'],
     ['damaged_soffit', 'damaged soffit'], ['damaged_fascia', 'damaged fascia'], ['damaged_siding', 'damaged siding'],
     ['damaged_masonry', 'damaged brick or masonry'], ['branches_touching', 'branches touching the roof'],
+    ['fallen_tree', 'a fallen tree or limb'],
     ['peeling_paint', 'peeling paint'], ['broken_glass', 'broken glass'], ['foggy_glass', 'foggy window glass'],
     ['damaged_window_frame', 'damaged window frame'], ['exposed_underlayment', 'exposed underlayment'],
     ['exposed_wiring', 'exposed wiring'], ['tarp_on_roof', 'a tarp on the roof'], ['none_seen', 'no damage seen']

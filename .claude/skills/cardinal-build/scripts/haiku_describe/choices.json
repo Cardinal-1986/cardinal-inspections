@@ -87,6 +87,7 @@
       "satellite_dish": "satellite dish",
       "solar_panel": "solar panels",
       "electrical_mast": "electrical mast",
+      "ac_condenser": "air conditioner unit",
       "gutter": "gutter",
       "downspout": "downspout",
       "gutter_guard": "gutter guard",
@@ -109,7 +110,9 @@
       "porch_roof": "porch roof",
       "flat_roof": "flat roof section",
       "foundation": "foundation",
-      "outdoor_deck": "outdoor deck"
+      "outdoor_deck": "outdoor deck",
+      "fence": "fence",
+      "driveway_patio": "driveway or patio"
     },
     "materials": {
       "asphalt_shingle": "asphalt shingles",
@@ -120,6 +123,7 @@
       "wood_shake": "wood shakes",
       "brick": "brick",
       "stone": "stone",
+      "concrete": "concrete",
       "vinyl": "vinyl",
       "wood": "wood",
       "fiber_cement": "fiber cement",
@@ -150,17 +154,20 @@
       "blistering": "blistering",
       "granule_loss": "granule loss",
       "hail_marks": "hail marks",
+      "soft_metal_dents": "hail dents in soft metal",
       "wind_damage": "wind damage",
       "cracked": "cracking",
       "nail_pops": "nail pops",
       "exposed_nails": "exposed nails",
       "loose_flashing": "loose flashing",
       "missing_flashing": "missing flashing",
+      "missing_drip_edge": "missing drip edge",
       "worn_sealant": "worn sealant",
       "moss_algae": "moss or algae",
       "mold": "mold",
       "rot": "rot",
       "water_stain": "water stains",
+      "active_leak": "an active leak or drip",
       "soft_decking": "soft decking",
       "patched_repair": "a patched or old repair",
       "sagging": "sagging",
@@ -169,6 +176,7 @@
       "ice_dam": "an ice dam",
       "standing_water": "standing water",
       "debris": "debris",
+      "animal_damage": "animal or nest damage",
       "clogged_gutter": "clogged gutter",
       "damaged_gutter": "damaged gutter",
       "damaged_downspout": "damaged downspout",
@@ -177,6 +185,7 @@
       "damaged_siding": "damaged siding",
       "damaged_masonry": "damaged brick or masonry",
       "branches_touching": "branches touching the roof",
+      "fallen_tree": "a fallen tree or limb",
       "peeling_paint": "peeling paint",
       "broken_glass": "broken glass",
       "foggy_glass": "foggy window glass",
@@ -220,9 +229,9 @@
   },
   "counts": {
     "fields": 11,
-    "codes": 173,
-    "sentence_cases": 261,
+    "codes": 182,
+    "sentence_cases": 270,
     "refused_cases": 16,
-    "schema_chars": 2708
+    "schema_chars": 2842
   }
 }
