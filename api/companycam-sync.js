@@ -122,48 +122,8 @@ async function sb(service, path, init) {
   });
 }
 
-/* 505: the second rung, same as 502 elsewhere. gemini-3.5-flash 503s "high
-   demand" in spells - measured at roughly one call in four this afternoon - and
-   this route had NO fallback, so it simply failed while OpenAI sat idle at 0.6s.
-
-   Returns GEMINI'S OWN response shape, so the call site below reads it unchanged.
-   Never throws: on any failure it hands back the original Gemini response and the
-   existing error path behaves exactly as before.
-
-   Handles BOTH part spellings: inlineData/mimeType (most routes) and
-   inline_data/mime_type (sol.js). Missing that would have shipped a silently
-   text-only fallback for the one route whose whole job is reading a document. */
-async function aiFallback(parts, geminiRes) {
-  const oaKey = (process.env.OPENAI_API_KEY || '').trim();
-  if (!oaKey) return geminiRes;
-  try {
-    const content = [];
-    (parts || []).forEach(p => {
-      if (!p) return;
-      if (typeof p.text === 'string') { content.push({ type: 'text', text: p.text }); return; }
-      const inl = p.inlineData || p.inline_data;
-      if (inl) {
-        const mime = inl.mimeType || inl.mime_type || 'image/jpeg';
-        content.push({ type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + inl.data } });
-      }
-    });
-    if (!content.length) return geminiRes;
-    const r = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + oaKey },
-      body: JSON.stringify({ model: 'gpt-4o-mini', max_tokens: 1200, messages: [{ role: 'user', content }] })
-    });
-    if (!r || !r.ok) return geminiRes;
-    const d = await r.json();
-    const t = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-    if (!t) return geminiRes;
-    return { ok: true, status: 200, _via: 'openai', json: async () => ({
-      candidates: [{ content: { parts: [{ text: String(t) }] } }]
-    }) };
-  } catch (e) {
-    return geminiRes;
-  }
-}
+/* 505's aiFallback (an OpenAI second rung for the Gemini caption sample) went with that action, retired by
+   haiku describe (5 Dec 2026): see the sample_captions branch in the handler. */
 
 /* ── 933 · the nightly top-up ───────────────────────────────────────────────
    Theo: "company cam has not been updated." It had not — the backfill FINISHED
@@ -470,108 +430,14 @@ export default async function handler(req, res) {
       return;
     }
 
-    // ---- AI caption sample ----
-    /* Theo asked whether AI captions would help find pictures. Only 79 of 60,485
-       photos carry a human caption, so content search has nothing to work with -
-       but a general vision model may not know roofing well enough to be worth
-       60,406 calls. This answers that on a SMALL sample before anything is spent.
-
-       Deliberate choices:
-       - The prompt is lifted VERBATIM from api/caption.js, so this measures what
-         the app would really produce, not a prompt written to flatter the test.
-       - Results go to ai_description, never description. The 79 human captions
-         are untouchable and the whole sample is one UPDATE away from discarded.
-       - The sample is drawn by a stable ordering, so re-running captions the SAME
-         photos instead of spending on a fresh 50.
-       - Six per call. Downloading a photo and captioning it is slow, and the
-         serverless limit is the same one the photo sync works around. */
+    // ---- AI caption sample: RETIRED (haiku describe, 5 Dec 2026) ----
+    /* The July Gemini caption trial wrote ai_description straight onto companycam_photos with a PATCH. Claude
+       Haiku now describes every photo through api/photo-describe.js, whose one writer is the database function
+       photo_ai_batch_collect() behind a CHECK on the table. A second, unchecked writer of the same column would
+       undo that, so this action now answers 410 and writes nothing: no image is fetched, no model is called, no
+       row is touched. (The panel shows the detail below as its stop reason.) */
     if (b.action === 'sample_captions') {
-      const gem = (process.env.GEMINI_API_KEY || '').trim();
-      if (!gem) { res.status(500).json({ error: 'GEMINI_API_KEY not configured in Vercel' }); return; }
-      const want = Math.min(Math.max(parseInt(b.limit, 10) || 50, 1), 50);
-      const per  = Math.min(Math.max(parseInt(b.per, 10) || 6, 1), 8);
-
-      /* 485: ONE PHOTO PER JOB. The 478 version ordered by id and called that a
-         spread. It is not one - ids sort near creation order, so it took the
-         oldest rows, which on this account are 53 photographs of a SINGLE roof
-         over two days. The trial therefore answered nothing, and half its output
-         read "water staining indicating an active roof leak" because that is
-         what that one house looked like.
-
-         companycam_caption_sample() does the real thing: distinct on project_id,
-         jobs that already carry a caption excluded outright, ordered by md5(id)
-         so it is a stable spread rather than a slice of one year. Measured on
-         the live index: 50 photos, 50 jobs, 5 crews, 2024-04-30..2026-07-30. */
-      const q = await rpc(service, 'companycam_caption_sample', { n: per });
-      if (!q.ok) { res.status(502).json({ error: 'Could not read the index', detail: scrub(await q.text(), service) }); return; }
-      const batch = await q.json();
-
-      /* Progress is JOBS, not photographs. 53 photos of one roof is one data
-         point, and counting it as 53 is exactly how the first trial reported
-         itself finished while having proved nothing. */
-      const dj = await rpc(service, 'companycam_caption_jobs_done', {});
-      const already = dj.ok ? (parseInt(await dj.text(), 10) || 0) : 0;
-      if (!batch.length || already >= want) {
-        res.status(200).json({ jobs: already, captioned: already, done: true, remaining: 0 });
-        return;
-      }
-
-      /* Verbatim from api/caption.js. Do not "improve" it here - a different
-         prompt would make the sample unrepresentative of the real feature. */
-      const prompt =
-        'You are captioning a photo for a professional roof inspection report. ' +
-        'In one concise sentence (under 20 words), describe what the photo shows in ' +
-        'plain, professional roofing-inspection language. No preamble, no quotes, just the caption sentence.';
-
-      let wrote = 0; const failures = [];
-      for (const ph of batch) {
-        try {
-          const img = await fetch(ph.preview_url || ph.thumb_url);
-          if (!img.ok) { failures.push({ id: ph.id, why: 'image ' + img.status }); continue; }
-          const buf = Buffer.from(await img.arrayBuffer());
-          if (buf.length > 4 * 1024 * 1024) { failures.push({ id: ph.id, why: 'too large' }); continue; }
-          const mime = img.headers.get('content-type') || 'image/jpeg';
-
-          const _parts = [
-            { text: prompt },
-            { inlineData: { mimeType: mime.split(';')[0], data: buf.toString('base64') } }
-          ];
-          let g = await fetch(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',
-            { method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gem },
-              body: JSON.stringify({ contents: [ { parts: _parts } ] }) });
-          /* 505: one photograph failing to a 503 used to cost that caption
-             outright, in a pass that runs over tens of thousands of them. */
-          if (!g.ok) g = await aiFallback(_parts, g);
-          if (!g.ok) { failures.push({ id: ph.id, why: 'gemini ' + g.status }); continue; }
-          const gj = await g.json();
-          const cap = (((gj.candidates || [])[0] || {}).content || {}).parts?.[0]?.text;
-          if (!cap) { failures.push({ id: ph.id, why: 'empty caption' }); continue; }
-
-          const up = await sb(service, 'companycam_photos?id=eq.' + encodeURIComponent(ph.id), {
-            method: 'PATCH',
-            headers: { Prefer: 'return=minimal' },
-            body: JSON.stringify({ ai_description: String(cap).trim().slice(0, 400),
-                                   ai_captioned_at: new Date().toISOString() })
-          });
-          if (up.ok) wrote++; else failures.push({ id: ph.id, why: 'write ' + up.status });
-        } catch (e) {
-          failures.push({ id: ph.id, why: scrub((e && e.message) || e, gem).slice(0, 60) });
-        }
-      }
-
-      /* Re-read rather than assuming already+wrote: a batch can fail partway,
-         and the job count is the thing the panel and I both reason about. */
-      const dj2 = await rpc(service, 'companycam_caption_jobs_done', {});
-      const jobs = dj2.ok ? (parseInt(await dj2.text(), 10) || 0) : (already + wrote);
-
-      /* `captioned` is kept as an alias of `jobs` on purpose. The panel that is
-         already on Theo's phone reads that field, and a route deploying ahead of
-         index.html must not make it read undefined. */
-      res.status(200).json({ wrote, jobs, captioned: jobs, target: want,
-                             remaining: Math.max(0, want - jobs),
-                             done: jobs >= want, failures });
+      res.status(410).json({ error: 'Retired', detail: 'Retired: replaced by photo-describe (Claude Haiku now describes every photo). Nothing was written.' });
       return;
     }
 
