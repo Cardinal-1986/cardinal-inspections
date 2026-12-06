@@ -174,7 +174,7 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
    - **The lock.** From its first statement to its last it holds an exclusive lock on the two photo tables
      (`project_photos`, `companycam_photos`): every read and write of a photo waits meanwhile - the app's photo
      pages, Perch, the mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487
-     Perch rows, scaled by a whole-table hash the reviewer timed on live): **under 3 seconds (2.3 and 2.8 in two measurements)** on a first run
+     Perch rows, scaled by a whole-table hash the reviewer timed on live): **under 3 seconds (2.3 and 2.8 in round 9, 2.9 and 2.8 in round 10)** on a first run
      (about 12 seconds before round 9, when the checks hashed every row; they now look only at the rows this run
      wrote). It fails rather than waits (`lock_timeout` 5 s) if a table is busy, and then nothing changed: try again
      a few minutes later.
@@ -415,7 +415,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | What | File | Effect |
 |---|---|---|
 | Pause | `photo_describe_pause.sql` | No new batch. Batches already at Anthropic are still collected and stored (cents), then deleted there. Works from off as well. |
-| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. |
+| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. After an undo (step 17): the dry run, then a **new pilot**. |
 | Go | `photo_describe_go_full.sql` | Full run now (after a pilot that waited for "go"). |
 | Stop after checks | `photo_describe_stop_after_checks.sql` | Pause after the dry run and after the pilot, for a look. |
 | Off | `photo_describe_off.sql` | Sends and collects nothing. It still deletes at Anthropic each batch whose answers are already stored (free). Batches in flight are not read: to have them collected and deleted, pause instead. Their photos stay with them, so they are never sent twice. |
@@ -454,7 +454,11 @@ step 17 is done.
       July Gemini captions back exactly; empties the queue; clears the sample answers kept in the batch ledger
       (`photo_ai_batches.samples`; the costs and counts stay); and changes nothing else (a check proves this).
     - It **leaves the job paused**, with `resume_mode` `dry_run` and the test call to be proved again: a resume
-      after an undo starts again at the dry run and the pilot, never straight into the full run.
+      after an undo starts again at the dry run and a **new pilot**, never straight into the full run.
+    - The pilot from before the undo becomes history (`photo_ai_state.pilot_after_id`: the ledger's last id at the
+      undo). It is never judged again, whether it had passed (that would start the full run on a build no pilot has
+      tried) or failed (that would pause again with the old reason). `photo_describe_status.sql` shows no pilot
+      (`"pilot": null`) until the resume sends the new one.
 18. **[Theo] (only to remove it completely)** Say yes.
     **[PC]** runs `photo_describe_undo_remove.dryrun.sql`, then `photo_describe_undo_remove.sql`. That removes the
     columns, tables, functions, trigger, CHECKs and the choice lists (`photo_ai_vocab`). `photo_ai_gemini_backup` is
@@ -552,10 +556,13 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     that keep failing (at most 3 batches, a pause, then all collected once), the test call's booking (answered,
     refused, a 500, a lost reply, a failed settling call, too little time, the cap), the 1h cache default, the
     quality watch, and the new codes' sentences (the database builds the same).
+  - `tests/round10.test.mjs`: the round-10 case: after `undo_descriptions` and a resume, a **new pilot** goes out
+    before any run batch and is the only one judged, whether the pilot from before the undo had passed or failed,
+    also with "stop after checks"; a setup run again keeps the mark (`pilot_after_id`).
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.
   Run it after any change to `api/_describe_choices.js`, the prompt or `sql/src/`.
 - `node --import ./tests/lib/register.mjs tests/lockwin.mjs .` (not part of `npm test`) measures how long the setup
   holds its lock, section by section, on a stand-in the size of live (fake rows), scaled to live by a whole-table
-  hash timed there. Round 9: under 3 seconds (2.3 and 2.8 in two measurements; about 12 before).
+  hash timed there. Round 9: under 3 seconds (2.3 and 2.8 in two measurements; about 12 before); round 10: 2.9 and 2.8.

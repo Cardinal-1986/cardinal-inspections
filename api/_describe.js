@@ -1855,8 +1855,9 @@ async function pilotGate(ctx, S, P) {
 async function pilotMode(ctx, S, deadline) {
   const P = S.pilot;
   if (P && ['pending', 'submitted', 'collecting'].includes(P.status)) return { waiting: 'pilot batch in flight' };
-  // a collected pilot not yet judged -> judge it. One already judged (pilot asked for again) -> a fresh pilot
-  // of photos not yet described.
+  // a collected pilot not yet judged -> judge it. One already judged (pilot asked for again), or none (S.pilot is null
+  // before the first pilot and after undo_descriptions: photo_ai_state lists only pilots sent since the last undo,
+  // pilot_after_id) -> a fresh pilot of photos not yet described. A pilot from before an undo is never judged again.
   const judged = S.pilot_report && Number(S.pilot_report.ledger_id) === Number(P && P.ledger_id);
   if (P && P.status === 'collected' && !judged) return { gate: await pilotGate(ctx, S, P) };
   return submit(ctx, S, deadline, { kind: 'pilot', claim: { n: S.pilot_n, pilot: true } });

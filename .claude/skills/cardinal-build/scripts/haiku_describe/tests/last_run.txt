@@ -1,302 +1,315 @@
 # npm test, run from .claude/skills/cardinal-build/scripts/haiku_describe on 6 Dec 2026 (Node 22, Windows)
 
 > test
-> node --test --test-reporter=spec --test-concurrency=1 tests/choices.test.mjs tests/strip.test.mjs tests/drift.test.mjs tests/sql.test.mjs tests/engine.test.mjs tests/round2.test.mjs tests/round3.test.mjs tests/round4.test.mjs tests/round5.test.mjs tests/round6.test.mjs tests/round8.test.mjs tests/round9.test.mjs tests/cli.test.mjs tests/route.test.mjs
+> node --test --test-reporter=spec --test-concurrency=1 tests/choices.test.mjs tests/strip.test.mjs tests/drift.test.mjs tests/sql.test.mjs tests/engine.test.mjs tests/round2.test.mjs tests/round3.test.mjs tests/round4.test.mjs tests/round5.test.mjs tests/round6.test.mjs tests/round8.test.mjs tests/round9.test.mjs tests/round10.test.mjs tests/cli.test.mjs tests/route.test.mjs
 
     longest sentence: 439 characters
     schema: 2708 characters, 173 codes
-✔ the lists: snake_case codes, unique, never differing only in case; plain-word phrases; a way to say "cannot tell" (1.1577ms)
-✔ no two phrases can run together into a banned word (letters only, across any gap): every split is checked (0.4381ms)
-✔ the longest possible sentence is under the 600-character limit; every built sentence passes the final check (41.1444ms)
-✔ the answer format: every field required, closed lists only (no free string anywhere), no bound the API refuses (1.5327ms)
-✔ normalizeChoices: case, spaces and hyphens mended; duplicates dropped; the cap keeps the first named; list order stored; anything else malformed (0.3435ms)
+✔ the lists: snake_case codes, unique, never differing only in case; plain-word phrases; a way to say "cannot tell" (1.2247ms)
+✔ no two phrases can run together into a banned word (letters only, across any gap): every split is checked (0.4529ms)
+✔ the longest possible sentence is under the 600-character limit; every built sentence passes the final check (43.8819ms)
+✔ the answer format: every field required, closed lists only (no free string anywhere), no bound the API refuses (1.3961ms)
+✔ normalizeChoices: case, spaces and hyphens mended; duplicates dropped; the cap keeps the first named; list order stored; anything else malformed (0.3494ms)
     answers: 3173 | refused by the database: 0 | sentence differs: 0
-✔ the sentence: examples, and the database builds exactly the same one for 3000 random answers and every code (2185.6701ms)
-✔ judgeMessage / judgeAnswer: a refusal is final; cut off and malformed retry; a valid answer gives its sentence (0.4981ms)
-✔ judgeLine: an image Anthropic cannot process is final for that photo; another invalid request is final too (and counted); other errors, expired and canceled come back with no try used (0.4929ms)
-✔ the prompt: no digits, no example sentence to copy, and text in the photo is never an instruction (0.2544ms)
-✔ negative control: a builder that writes the model's own words would fail the final check (0.1715ms)
+✔ the sentence: examples, and the database builds exactly the same one for 3000 random answers and every code (2347.0405ms)
+✔ judgeMessage / judgeAnswer: a refusal is final; cut off and malformed retry; a valid answer gives its sentence (0.4577ms)
+✔ judgeLine: an image Anthropic cannot process is final for that photo; another invalid request is final too (and counted); other errors, expired and canceled come back with no try used (0.4873ms)
+✔ the prompt: no digits, no example sentence to copy, and text in the photo is never an instruction (0.2588ms)
+✔ negative control: a builder that writes the model's own words would fail the final check (0.1758ms)
     DRY RUN - local files only; nothing was sent anywhere.
     {"photos":5,"reached":5,"read_ok":5,"read_ok_by_source":{"cc":3,"pp":2},"read_ok_by_copy":{"inline":5},"failed":{},"not_reached":0,"transient_errors":0,"metadata_leaks":0,"kept_rotation":0,"mean_image_kb":515,"mean_image_tokens":1710,"request_mb":3.38,"per_photo_typical_usd":0.000198,"per_photo_worst_usd":0.0005115,"assumed":{"text_tokens":1700,"output_tokens":110,"max_tokens":1024,"prompt_cache":"1h","prompt_cache_can_apply":"unlikely"},"ms":20,"sent_to_anthropic":0,"files_unreadable":1,"waiting":66940,"projected_typical_usd":13.25,"projected_worst_usd":34.24}
-✔ --dry-run --photos: local files only, sends nothing, reads no keys, prints counts and the cost estimate (49.7395ms)
-✔ the money-spending commands are gone: --pilot, --full, --resume, --status, --cap-usd each refuse (0.5918ms)
-✔ the runner's fetch refuses the network even if the engine tried (1.6841ms)
-✔ the choice lists in the SQL are exactly the code lists, with the same words (1.3603ms)
-✔ the repo copy holds the same setup as the build file; the repo dry run is the same text byte for byte except its one COMMIT (2.7919ms)
-✔ the repo dry run runs clean to its DRY RUN error and leaves nothing behind (922.5283ms)
-✔ prompt.txt and choices.json are current (4.7757ms)
-    dry run report: {"photos":10,"reached":10,"read_ok":10,"read_ok_by_source":{"cc":7,"pp":3},"read_ok_by_copy":{"perch_copy":3,"companycam_cdn":7},"failed":{},"not_reached":0,"transient_errors":0,"metadata_leaks":0,"kept_rotation":3,"mean_image_kb":130,"mean_image_tokens":972,"request_mb":1.73,"per_photo_typical_usd":0.0001611,"per_photo_worst_usd":0.0004746,"assumed":{"text_tokens":1700,"output_tokens":110,"max_tokens":1024,"prompt_cache":"1h","prompt_cache_can_apply":"unlikely"},"ms":16,"sent_to_anthropic":0,"waiting":36,"projected_typical_usd":0.01,"projected_worst_usd":0.02}
+✔ --dry-run --photos: local files only, sends nothing, reads no keys, prints counts and the cost estimate (52.3882ms)
+✔ the money-spending commands are gone: --pilot, --full, --resume, --status, --cap-usd each refuse (0.7146ms)
+✔ the runner's fetch refuses the network even if the engine tried (1.8068ms)
+✔ the choice lists in the SQL are exactly the code lists, with the same words (1.3427ms)
+✔ the repo copy holds the same setup as the build file; the repo dry run is the same text byte for byte except its one COMMIT (2.487ms)
+✔ the repo dry run runs clean to its DRY RUN error and leaves nothing behind (986.169ms)
+✔ prompt.txt and choices.json are current (2.3958ms)
+    dry run report: {"photos":10,"reached":10,"read_ok":10,"read_ok_by_source":{"cc":7,"pp":3},"read_ok_by_copy":{"perch_copy":3,"companycam_cdn":7},"failed":{},"not_reached":0,"transient_errors":0,"metadata_leaks":0,"kept_rotation":3,"mean_image_kb":130,"mean_image_tokens":972,"request_mb":1.73,"per_photo_typical_usd":0.0001611,"per_photo_worst_usd":0.0004746,"assumed":{"text_tokens":1700,"output_tokens":110,"max_tokens":1024,"prompt_cache":"1h","prompt_cache_can_apply":"unlikely"},"ms":17,"sent_to_anthropic":0,"waiting":36,"projected_typical_usd":0.01,"projected_worst_usd":0.02}
     pilot submit: {"claimed":10,"read_ok":10,"image_failed":0,"not_reached":0,"probe":"ok","request_mb":1.73,"submitted":10,"batch_id":"msgbatch_000001","reserved_usd":0.0047}
     pilot gate: {"ledger_id":3,"photos":10,"answered":10,"stored":10,"stored_needed":10,"pilot_photos":10,"parse_rate":1,"refused":0,"malformed":0,"image_unreadable":0,"not_answered":{"errored":0,"expired":0,"canceled":0,"no_result":0},"unsure_share":0,"unsure_by_answer":{"subject_other":0,"view_other":0,"stage_other":0,"where_not_clear":0,"weather_not_clear":0,"view_and_subject_other":0},"error_rate":0,"cost_usd":0.0013,"per_photo_usd":0.0001261,"prompt_cache":{"ttl":"1h","applied":false,"read_tokens":0,"write_tokens":0,"hit_rate":null,"marked_tokens_estimate":428,"minimum_tokens":512,"note":"the cache did not apply: nothing was cached and nothing extra was charged (the marked part is under the model's 512-token minimum, or the batch did not reuse it)"},"waiting":26,"projected_usd":0,"cap_usd":30,"rules":{},"database_rules":{},"passed":true,"next":"run"}
     settled after 4 more ticks; spent 0.0047918
     measured cost 0.004792 expected 0.004792
-✔ 1. success: dry run -> pilot -> gate -> full run; only the description columns change; nothing leaks (1174.9723ms)
+✔ 1. success: dry run -> pilot -> gate -> full run; only the description columns change; nothing leaks (1328.7178ms)
     after the first batch: [{"photo_id":"700000001","status":"waiting","attempts":0,"soft_fails":1,"soft_rule":"server error","last_rule":null,"waits":true},{"photo_id":"700000003","status":"waiting","attempts":0,"soft_fails":1,"soft_rule":"expired","last_rule":null,"waits":true},{"photo_id":"700000004","status":"waiting","attempts":0,"soft_fails":1,"soft_rule":"canceled","last_rule":null,"waits":true},{"photo_id":"700000007","status":"submitted","attempts":1,"soft_fails":0,"soft_rule":null,"last_rule":"no result","waits":null},{"photo_id":"700000008","status":"gave_up","attempts":1,"soft_fails":0,"soft_rule":null,"last_rule":"image unreadable","waits":null},{"photo_id":"700000009","status":"gave_up","attempts":1,"soft_fails":0,"soft_rule":null,"last_rule":"request error","waits":null}]
     queue after: [{"photo_id":"700000005","status":"gave_up","attempts":2,"last_rule":"server error"},{"photo_id":"700000006","status":"gave_up","attempts":2,"last_rule":"expired"},{"photo_id":"700000008","status":"gave_up","attempts":1,"last_rule":"image unreadable"},{"photo_id":"700000009","status":"gave_up","attempts":1,"last_rule":"request error"}] | waits skipped: 11
     cost 0.0032786 for 26 succeeded answers
-✔ 2. errored / expired / canceled come back with no try used (a wait instead); missing uses a try; an image refused or a request refused is final; not billed (1014.8417ms)
+✔ 2. errored / expired / canceled come back with no try used (a wait instead); missing uses a try; an image refused or a request refused is final; not billed (1009.4495ms)
     (a) paused | run batch: 12 of 12 requests errored, expired or were canceled (overloaded_error); in this batch 12 went back with no try used, 0 were given up
     (b) paused | run batch: 4 of 20 requests were refused as invalid (4 request error). So many at once points at the request (the way the images or the format are sent), not at each photo: in this batch 4 went back with no try used, 0 were given up. Check the build, then resume: each comes back in a later batch on its own and is given up if it is refused again
     (c) paused | run batch: 4 of 20 requests were refused as invalid (4 image unreadable). So many at once points at the request (the way the images or the format are sent), not at each photo: in this batch 4 went back with no try used, 0 were given up. Check the build, then resume: each comes back in a later batch on its own and is given up if it is refused again
-✔ 2b. a run batch that mostly errors pauses the job; many invalid requests of one kind (request error, image unreadable) put the photos back with no try used and pause (2821.1664ms)
-✔ 3. an answer outside the lists is retried once; a second one stores nothing; a refusal is final; letter case and order are mended (975.9681ms)
+✔ 2b. a run batch that mostly errors pauses the job; many invalid requests of one kind (request error, image unreadable) put the photos back with no try used and pause (2998.9025ms)
+✔ 3. an answer outside the lists is retried once; a second one stores nothing; a refusal is final; letter case and order are mended (1042.3756ms)
     three of the sentences: Photo of a yard, before work: soffit and flat roof section on the left side; with a dumpster, a safety harness and a truck; a person in view. | Close-up of a house, during deck repair: hail marks, cracking, missing flashing and sagging near the ridge; hip, skylight, electrical mast and garage door; with a ladder, a lift and roof jacks; a person in view. | Photo of a garage, during cleanup: rake edge and shutters at the front; with a safety harness and scaffolding; crew at work.
-✔ 4. every valid answer is stored: random answers from the lists all build a sentence the database accepts (no refusals) (1066.8468ms)
+✔ 4. every valid answer is stored: random answers from the lists all build a sentence the database accepts (no refusals) (1186.1786ms)
     (a) lost reply: {"claimed":6,"read_ok":6,"image_failed":0,"not_reached":0,"request_mb":1.04,"pending":2,"post_status":0}
     (a) adopted: [{"ledger_id":2,"adopted":"msgbatch_000001"},{"ledger_id":3,"kind":"run","written":6,"retry_later":0,"released":0,"gave_up":0,"cost_usd":0.0007566,"deleted":true}]
     (b) given back: [{"ledger_id":5,"lost":true}]
     (c) crashed tick: {"error":"database 500 on photo_ai_batch_collect: injected fault"}
     (d) crashed tick: {"mode":"run","collected":[{"ledger_id":7,"kind":"run","written":6,"retry_later":0,"released":0,"gave_up":0,"cost_usd":0.0007566,"deleted":true},{"ledger_id":8,"kind":"run","written":6,"retry_later":0,"released":0,"gave_up":0,"cost_usd":0.0007566,"deleted":true}],"error":"database 500 on photo_ai_batch_open: injected fault"}
     settled: 2 ticks
-✔ 6. crash and resume: a lost POST reply, a batch never created, a crash mid-collect, a crash before the ledger (1281.2384ms)
+✔ 6. crash and resume: a lost POST reply, a batch never created, a crash mid-collect, a crash before the ledger (1336.669ms)
     (a) {"claimed":7,"read_ok":7,"image_failed":0,"not_reached":0,"stopped":"cap"} | cap: spent $0.0000 + in flight $0.0000 + this batch $0.0043 would pass the $0.0030 cap
     (b) pilot: projected total $0.0103 passes the $0.0060 cap {"projected":0.01,"per_photo":0.0001261}
     (c) cap 0.0033 spent 0.002522 | projected total $0.0076 passes the $0.0033 cap
-✔ 7. cost cap: nothing is sent past the cap; the projection stops the run; the database re-checks (3214.3329ms)
+✔ 7. cost cap: nothing is sent past the cap; the projection stops the run; the database re-checks (3061.2311ms)
     setup again: self-test: no waiting photos, skipped | photo_describe checks passed
-✔ 8. idempotent re-run: a finished job sends nothing more; collect twice is a no-op; the setup can run again (1243.7359ms)
+✔ 8. idempotent re-run: a finished job sends nothing more; collect twice is a no-op; the setup can run again (1117.9325ms)
     3 new photos: {"idle":true,"held":true}
     after two hours: {"claimed":3,"read_ok":3,"image_failed":0,"not_reached":0,"request_mb":0.52,"submitted":3,"batch_id":"msgbatch_000002","reserved_usd":0.0014}
-✔ 9. daily: new photos wait for a fuller batch or two hours, then go in one batch (980.1212ms)
-✔ 10. switched off: PHOTO_DESCRIBE_OFF and mode off do nothing at all; a second pass at the same time is turned away (873.8325ms)
+✔ 9. daily: new photos wait for a fuller batch or two hours, then go in one batch (1026.2758ms)
+✔ 10. switched off: PHOTO_DESCRIBE_OFF and mode off do nothing at all; a second pass at the same time is turned away (899.1351ms)
     first pass: {"claimed":6,"read_ok":0,"image_failed":6,"not_reached":0}
-✔ 11. images that cannot be read use a try; a host error puts the photo back with no try used; the CDN refusing a photo is that source gone (905.2025ms)
+✔ 11. images that cannot be read use a try; a host error puts the photo back with no try used; the CDN refusing a photo is that source gone (948.9572ms)
     after the pass: off | report note: mode changed to off during the dry run
-✔ B. off during the dry-run pass wins: the pass does not move the job on and nothing is ever sent (997.246ms)
+✔ B. off during the dry-run pass wins: the pass does not move the job on and nothing is ever sent (974.2421ms)
     after the dry run: paused pilot | dry run done; waiting for go
-✔ B2. "stop after checks" set during the dry-run pass is honoured: the job pauses before the pilot (1025.7245ms)
+✔ B2. "stop after checks" set during the dry-run pass is honoured: the job pauses before the pilot (980.2407ms)
     pass: {"claimed":4,"read_ok":4,"image_failed":0,"not_reached":0,"error":"mode changed to off during the pass; nothing sent"} | mode: off
-✔ B3. off during a first pilot pass: the mode is checked again before the test call, so nothing is sent (914.8811ms)
+✔ B3. off during a first pilot pass: the mode is checked again before the test call, so nothing is sent (931.2995ms)
     pass: {"claimed":10,"read_ok":10,"image_failed":0,"not_reached":0,"error":"ledger: mode"}
-✔ B4. a pause during a run pass wins over the pass (the batch is not opened) (919.5159ms)
+✔ B4. a pause during a run pass wins over the pass (the batch is not opened) (891.5429ms)
     described after 6 passes: 55 with five failing photos; 60 without
     after six soft failures: [{"attempts":1,"soft_fails":0,"status":"failed"},{"attempts":1,"soft_fails":0,"status":"failed"},{"attempts":1,"soft_fails":0,"status":"failed"},{"attempts":1,"soft_fails":0,"status":"failed"},{"attempts":1,"soft_fails":0,"status":"failed"}]
-✔ C. photos whose host always fails wait instead of blocking the queue; the sixth soft failure uses a try (2459.805ms)
+✔ C. photos whose host always fails wait instead of blocking the queue; the sixth soft failure uses a try (2659.2917ms)
     pass: {"claimed":40,"read_ok":0,"image_failed":15,"not_reached":25,"host_errors":15}
-✔ C2. a host outage ends the fetching for that pass; the photos it reached wait, the rest go back untouched (952.0931ms)
+✔ C2. a host outage ends the fetching for that pass; the photos it reached wait, the rest go back untouched (921.7115ms)
     (a) {"claimed":4,"read_ok":4,"image_failed":0,"not_reached":0,"probe":"ok","probe_gave_up":1,"request_mb":0.52,"submitted":3,"batch_id":"msgbatch_000001","reserved_usd":0.0014}
     (b) {"claimed":4,"read_ok":4,"image_failed":0,"not_reached":0,"probe":"each photo tried was refused for its image","probe_put_back":3} | paused | the first test call: each of the 3 photos tried was refused as an image Anthropic could not process (image unreadable). 3 went back with no try used and 0 were given up (refused before). So many in a row points at the request (the way the image is sent), not at the photos: check the build, then resume. Each comes back later on its own and is given up if it is refused again
     (b) after the resume {"claimed":4,"read_ok":4,"image_failed":0,"not_reached":0,"probe":"ok","request_mb":0.69,"submitted":4,"batch_id":"msgbatch_000001","reserved_usd":0.0019}
     (c) {"claimed":4,"read_ok":4,"image_failed":0,"not_reached":0,"probe":"refused"} | the first test call was refused (HTTP 400, invalid_request_error): the request itself is wrong, not an image
-✔ P. the first test call: an image Anthropic cannot process is given up once another photo passes; every photo refused puts them back and pauses; a refused request pauses (3801.919ms)
-✔ M. a metadata-free photo whose image data happens to hold G P S is described, not refused (936.9588ms)
+✔ P. the first test call: an image Anthropic cannot process is given up once another photo passes; every photo refused puts them back and pauses; a refused request pauses (3764.8763ms)
+✔ M. a metadata-free photo whose image data happens to hold G P S is described, not refused (909.1619ms)
     sources: {"700000001":["storage:cc/700000001.jpg","storage:studio/700000001.jpg","cdn:cdn"],"700000002":["storage:studio/700000002.jpg","cdn:cdn"],"700000003":["cdn:cdn"],"700000004":["storage:cc/700000004.jpg","storage:studio/700000004.jpg","cdn:cdn"],"700000005":["cdn:cdn"],"700000006":["cdn:cdn"]}
     storage reads: ["cc/700000001.jpg","studio/700000002.jpg","cc/700000004.jpg","studio/700000004.jpg"] | CDN reads: 3
-✔ S1. CompanyCam sources, best first: own copy cc/<id>.jpg, then a Studio copy of 1000 px or more, then the CDN; location is stripped from each (1087.5541ms)
-✔ S2. after the CDN end date a photo with no copy is given up as "no source" (nothing sent, no cost); retry_no_source puts it back once a copy exists (1005.6179ms)
-✔ S3. Perch photos read their own display copy from storage; a Perch row with nothing to read is not in the work list (941.3979ms)
-✔ 1/6 pure: the custom_id carries the ledger id; markers read back; errors are redacted (1.3779ms)
-✔ 3/5 pure: API base, the key-safe fetch, display copies and the base64 limit (25.8125ms)
-✔ extra (privacy review p7): a fake ICC_PROFILE segment carrying text is dropped; a real profile is kept (2.0128ms)
+✔ S1. CompanyCam sources, best first: own copy cc/<id>.jpg, then a Studio copy of 1000 px or more, then the CDN; location is stripped from each (1042.7708ms)
+✔ S2. after the CDN end date a photo with no copy is given up as "no source" (nothing sent, no cost); retry_no_source puts it back once a copy exists (962.0845ms)
+✔ S3. Perch photos read their own display copy from storage; a Perch row with nothing to read is not in the work list (997.4584ms)
+    after undo: paused dry_run | old pilot ledger 2 | the job's pilot now none | pilot_after_id 4 | ledger last id 4
+    passes after the resume: [{"mode":"dry_run","dry":true},{"mode":"pilot","dry":false,"pilot":["claimed","read_ok","image_failed","not_reached","probe","request_mb","submitted","batch_id","reserved_usd"]},{"mode":"pilot","dry":false,"pilot":"gate ledger 6 passed"},{"mode":"run","dry":false,"run":10},{"mode":"run","dry":false,"run":10}]
+    batches after the undo, in order: [{"id":6,"kind":"pilot"},{"id":7,"kind":"run"},{"id":8,"kind":"run"}] | old pilot ledger 2 | mode now run | null
+✔ V1a. an old pilot that PASSED: after undo + resume a new pilot goes out before any run batch (never straight into the run) (1248.883ms)
+    after undo: paused dry_run | old pilot ledger 2 | the job's pilot now none | pilot_after_id 2 | ledger last id 2
+    passes after the resume: [{"mode":"dry_run","dry":true},{"mode":"pilot","dry":false,"pilot":["claimed","read_ok","image_failed","not_reached","probe","request_mb","submitted","batch_id","reserved_usd"]},{"mode":"pilot","dry":false,"pilot":"gate ledger 4 passed"},{"mode":"run","dry":false,"run":10},{"mode":"run","dry":false,"run":10}]
+    batches after the undo, in order: [{"id":4,"kind":"pilot"},{"id":5,"kind":"run"},{"id":6,"kind":"run"}] | old pilot ledger 2 | mode now run | null
+✔ V1b. an old pilot that FAILED: after undo + resume the fix is tried on a new pilot, never paused again on the old reason (891.5017ms)
+    after undo: paused dry_run | old pilot ledger 2 | the job's pilot now none | pilot_after_id 4 | ledger last id 4
+    pilot passes: ["claimed","read_ok","image_failed","not_reached","probe","request_mb","submitted","batch_id","reserved_usd"] {"ledger":6,"passed":true} | paused pilot passed; waiting for go
+✔ V1c. stop after checks: after undo + resume the job waits after the dry run, then after the NEW pilot (966.6804ms)
+    after undo: paused dry_run | old pilot ledger 2 | the job's pilot now none | pilot_after_id 2 | ledger last id 2
+✔ V1d. a setup run again after an undo keeps the mark: the old pilot stays history (985.1679ms)
+✔ 1/6 pure: the custom_id carries the ledger id; markers read back; errors are redacted (1.2702ms)
+✔ 3/5 pure: API base, the key-safe fetch, display copies and the base64 limit (22.4537ms)
+✔ extra (privacy review p7): a fake ICC_PROFILE segment carrying text is dropped; a real profile is kept (1.5774ms)
     adopted: [{"ledger_id":3,"adopted":"msgbatch_000002"},{"ledger_id":2,"adopted":"msgbatch_000001"}]
     settled in 2 ticks
-✔ 1a. two lost replies of the SAME size are each matched to their own row by the ledger marker (1042.9745ms)
+✔ 1a. two lost replies of the SAME size are each matched to their own row by the ledger marker (1006.159ms)
     POST replies: [{"claimed":3,"read_ok":3,"image_failed":0,"not_reached":0,"request_mb":0.52,"pending":2,"post_status":529},{"claimed":3,"read_ok":3,"image_failed":0,"not_reached":0,"request_mb":0.52,"pending":3,"post_status":500},{"claimed":3,"read_ok":3,"image_failed":0,"not_reached":0,"request_mb":0.52,"pending":4,"post_status":504}]
-✔ 1b. a 529 (or 500 / 504) on the POST whose batch WAS made: kept pending, found by marker, billed once (732.7089ms)
+✔ 1b. a 529 (or 500 / 504) on the POST whose batch WAS made: kept pending, found by marker, billed once (721.1326ms)
     list failed: [{"ledger_id":2,"lookup":"the batch list could not be read; still waiting"}]
     given back: [{"ledger_id":2,"lost":true}]
-✔ 1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no batch; its photos wait out the 26-hour watch, then go out with no try used (689.3087ms)
-    timed out after 7504 ms: {"claimed":3,"read_ok":3,"image_failed":0,"not_reached":0,"request_mb":0.52,"pending":2,"post_status":0}
-✔ 1d. a timeout on the POST (no reply at all): kept pending, then adopted by marker (8243.41ms)
+✔ 1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no batch; its photos wait out the 26-hour watch, then go out with no try used (669.7212ms)
+    timed out after 7510 ms: {"claimed":3,"read_ok":3,"image_failed":0,"not_reached":0,"request_mb":0.52,"pending":2,"post_status":0}
+✔ 1d. a timeout on the POST (no reply at all): kept pending, then adopted by marker (8165.832ms)
     blocked: [{"ledger_id":2,"lookup":"a batch of the same size has not ended yet; still waiting"}]
-✔ 1e. a running batch of the same size made near the same time blocks the give-up until it can be read (882.4545ms)
-✔ 1f. a definite refusal releases at once: 429 does not pause, 400 pauses (901.8119ms)
+✔ 1e. a running batch of the same size made near the same time blocks the give-up until it can be read (741.6017ms)
+✔ 1f. a definite refusal releases at once: 429 does not pause, 400 pauses (721.5034ms)
     orphan: [{"ledger_id":2,"adopted":"msgbatch_000001","orphan":true}]
-✔ 1g. a batch that turns up after its row was given up is adopted: its answers are used, it is deleted, and the photos were never sent twice (886.0735ms)
+✔ 1g. a batch that turns up after its row was given up is adopted: its answers are used, it is deleted, and the photos were never sent twice (743.5563ms)
     paused: Anthropic cannot see a batch this job sent (HTTP 404): the Anthropic key in Vercel is probably from another workspace, or it was changed. Its photos stay with the batch (no try used). Put back the key that sent it, then resume (only if that key is gone for good: photo_describe_abandon_unseen.sql, then resume)
-✔ 2. GET batch answers 404 (another workspace's key): pause with the reason, nothing booked, no try, photos kept (1814.2377ms)
+✔ 2. GET batch answers 404 (another workspace's key): pause with the reason, nothing booked, no try, photos kept (1507.6282ms)
     calls: POST /v1/messages | POST /v1/messages/batches | GET /v1/messages/batches/msgbatch_000001 | GET /v1/messages/batches/msgbatch_000001/results | DELETE /v1/messages/batches/msgbatch_000001
-✔ 3. the official SDK makes every call: its headers, the same request shape, no key off the API origin (909.3062ms)
-✔ 3b. a results download cut short is never booked: the next pass reads it again (943.0282ms)
-✔ 4. choice codes in capitals or with spaces: accepted, stored lowercase; the CHECK refuses capitals from any writer (1027.1097ms)
-✔ 5a. Perch: a photo whose path points into orig/ is read from its display copy; orig/ is never fetched (1030.9384ms)
+✔ 3. the official SDK makes every call: its headers, the same request shape, no key off the API origin (916.893ms)
+✔ 3b. a results download cut short is never booked: the next pass reads it again (795.1911ms)
+✔ 4. choice codes in capitals or with spaces: accepted, stored lowercase; the CHECK refuses capitals from any writer (796.8864ms)
+✔ 5a. Perch: a photo whose path points into orig/ is read from its display copy; orig/ is never fetched (797.3006ms)
     first pass: {"claimed":7,"read_ok":6,"image_failed":1,"not_reached":0,"next_pass":4,"request_mb":0.35,"submitted":2,"batch_id":"msgbatch_000001","reserved_usd":0.0009}
     POST sizes: 2 req / 363646 B, 2 req / 363646 B, 2 req / 363646 B
-✔ 5b. an image over the base64 limit uses a try and is never sent; one POST stays under the byte cap (1019.4583ms)
+✔ 5b. an image over the base64 limit uses a try and is never sent; one POST stays under the byte cap (811.3951ms)
     pass error: database 400 on photo_ai_batch_collect: 23514 new row for relation "?" violates check constraint "?" for #
     cron reply error: database 400 on photo_ai_batch_collect: 23514 new row for relation "?" violates check constraint "?" for #
     admin reply error: database 400 on photo_ai_state: P0001 state "?" #
-✔ 6. database errors: code + redacted message only, in the pass reply, the cron reply and its log (1038.0144ms)
+✔ 6. database errors: code + redacted message only, in the pass reply, the cron reply and its log (763.1269ms)
     reply: {"error":"Retired","detail":"Retired: replaced by photo-describe (Claude Haiku now describes every photo). Nothing was written."} | calls: GET yipslubcptjoarblzbpl.supabase.co/auth/v1/user
-✔ 8. companycam-sync sample_captions is retired: 410, no image fetched, no model called, nothing written (4.0714ms)
+✔ 8. companycam-sync sample_captions is retired: 410, no image fetched, no model called, nothing written (2.4017ms)
     after the pilot: paused | resume_mode pilot | pilot: only 0 of 10 answers were stored (most often: malformed)
     the pass after resume: {"pilot":{"submitted":10}}
     after the fix: run | batches pilot,pilot,pilot,run,run | described 24
-✔ R1. a failed pilot pauses for a NEW pilot: resume tests the change on photos not tried yet, never starts the run (1141.6221ms)
+✔ R1. a failed pilot pauses for a NEW pilot: resume tests the change on photos not tried yet, never starts the run (1157.4273ms)
     paused: run: only 0 of 12 first answers in the latest batches were stored (most often: malformed); check the samples, fix the build if needed, then resume | run batches 3 | gave up 6 of 30
     after resume: run | described 24
-✔ R1b. a run where most answers are not stored pauses, naming the most common rule; a resume counts afresh (887.9054ms)
-✔ R1c. a run where most answers pass is not stopped by the pass-rate check (756.5508ms)
+✔ R1b. a run where most answers are not stored pauses, naming the most common rule; a resume counts afresh (868.7482ms)
+✔ R1c. a run where most answers pass is not stopped by the pass-rate check (730.6841ms)
     pass: {"claimed":10,"read_ok":0,"image_failed":10,"not_reached":0} | run null
-✔ R2. the CompanyCam CDN answers 403 for every image mid-run: never a pause; the photos are no source until their own copies exist (1128.3429ms)
+✔ R2. the CompanyCam CDN answers 403 for every image mid-run: never a pause; the photos are no source until their own copies exist (951.3877ms)
     pass: {"claimed":10,"read_ok":0,"image_failed":10,"not_reached":0} | run null
-✔ R2. the CompanyCam CDN answers an HTML page (200) for every image mid-run: never a pause; the photos are no source until their own copies exist (1101.7891ms)
+✔ R2. the CompanyCam CDN answers an HTML page (200) for every image mid-run: never a pause; the photos are no source until their own copies exist (963.2344ms)
     pass: {"claimed":12,"read_ok":0,"image_failed":12,"not_reached":0,"host_failed":12,"stopped":"image host"} | images: 12 of 12 from Cardinal photo storage answered 403; a photo described before does not load either (or none was described yet). They wait 15 minutes or more with no try used. Check the image host, then resume
-✔ R2b. Perch storage answers 403 for every display copy: paused naming the photo storage, nothing given up (710.3642ms)
+✔ R2b. Perch storage answers 403 for every display copy: paused naming the photo storage, nothing given up (708.6378ms)
     mode run | the missing three: [{"status":"gave_up","attempts":2,"last_rule":"image not found"},{"status":"gave_up","attempts":2,"last_rule":"image not found"},{"status":"gave_up","attempts":2,"last_rule":"image not found"}]
-✔ R2c. scattered failures are the photos' own problem: 3 missing of 20 use their tries, the job carries on (753.5336ms)
+✔ R2c. scattered failures are the photos' own problem: 3 missing of 20 use their tries, the job carries on (863.1561ms)
     samples: [{"c":"cc-700000002-a1-l2","rule":"malformed"},{"c":"cc-700000004-a1-l2","choices":{"view":"from_ground","parts":["shingles","porch_roof"],"stage":"finished","where":"front","people":"none","colours":["black"],"subject":"roof","weather":"dry","equipment":[],"materials":["asphalt_shingle"],"conditions":["none_seen"]},"description":"Ground view of a roof, finished work: no damage seen; shingles and porch roof at the front; black asphalt shingles."},{"c":"cc-700000003-a1-l2","rule":"malformed"},{"c":"cc-700000001-a1-l2","choices":{"view":"from_ground","parts":["shingles","porch_roof"],"stage":"finished","where":"front","people":"none","colours":["black"],"subject":"roof","weather":"dry","equipment":[],"materials":["asphalt_shingle"],"conditions":["none_seen"]},"description":"Ground view of a roof, finished work: no damage seen; shingles and porch roof at the front; black asphalt shingles."}]
-✔ R4. ledger samples keep only stored answers, as codes and the sentence built from them; an extra field or a refused answer leaves no words; undo clears them (771.5449ms)
+✔ R4. ledger samples keep only stored answers, as codes and the sentence built from them; an extra field or a refused answer leaves no words; undo clears them (759.2337ms)
     samples: [{"c":"cc-700000001-a1-l2","choices":{"view":"from_ground","parts":["shingles","porch_roof"],"stage":"finished","where":"front","people":"none","colours":["black"],"subject":"roof","weather":"dry","equipment":[],"materials":["asphalt_shingle"],"conditions":["none_seen"]},"description":"Ground view of a roof, finished work: no damage seen; shingles and porch roof at the front; black asphalt shingles."},{"c":"cc-700000001-a1-l2","rule":"sample differs"},{"c":"cc-700000001-a1-l2","rule":"sample differs"},{"c":"cc-700000002-a1-l2","rule":"not used"},{"c":"cc-1-a1-l999","rule":"not used"},{"c":"cc-700000001-a1-l2x","rule":"malformed"}]
-✔ R4b. a sample whose answer was not used, or that differs from what the database built, keeps no sentence (730.4876ms)
+✔ R4b. a sample whose answer was not used, or that differs from what the database built, keeps no sentence (703.0734ms)
     [{"pass":1,"mode":"run","reason":null},{"pass":2,"mode":"run","reason":null},{"pass":3,"mode":"run","reason":null},{"pass":4,"mode":"run","reason":null}]
-✔ F1a. dead photos of a deleted project beside good new ones: never a pause; the dead use their tries (1032.4913ms)
+✔ F1a. dead photos of a deleted project beside good new ones: never a pause; the dead use their tries (1071.4878ms)
     mode run | dead: {"gave_up/2":12}
-✔ F1b. a pass of nothing but dead photos, while photos described before still load: the host is up, tries are used (715.9125ms)
+✔ F1b. a pass of nothing but dead photos, while photos described before still load: the host is up, tries are used (733.8725ms)
     pass 1: {"claimed":10,"read_ok":0,"image_failed":10,"not_reached":0,"host_failed":10,"stopped":"image host"} | images: 10 of 10 from Cardinal photo storage answered 403; a photo described before does not load either (or none was described yet). They wait 15 minutes or more with no try used. Check the image host, then resume
     pass 2: {"claimed":10,"read_ok":10,"image_failed":0,"not_reached":0,"request_mb":1.73,"submitted":10,"batch_id":"msgbatch_000001","reserved_usd":0.0047} | run
-✔ F1c. the host really is down (nothing described yet): pause; the failed photos wait, so a resume reaches others (784.9421ms)
-✔ F1d. hostsDown: a host that served good images on the pass is not a candidate; the CompanyCam CDN never is (0.3056ms)
+✔ F1c. the host really is down (nothing described yet): pause; the failed photos wait, so a resume reaches others (797.5415ms)
+✔ F1d. hostsDown: a host that served good images on the pass is not a candidate; the CompanyCam CDN never is (0.3571ms)
     [{"pass":1,"mode":"run","sent":10},{"pass":2,"mode":"run","sent":10},{"pass":3,"mode":"run","sent":10}]
-✔ F2a. a batch deleted at Anthropic (the same key): closed as gone, reserved booked, photos back unused, the job runs (808.7664ms)
-✔ F2b. a 404 to ANOTHER key pauses (photos kept); abandon_unseen closes it when that key is gone for good (806.9265ms)
-✔ F2c. a 404 for a batch older than 29 days is gone whatever key asks (742.4361ms)
+✔ F2a. a batch deleted at Anthropic (the same key): closed as gone, reserved booked, photos back unused, the job runs (1026.9785ms)
+✔ F2b. a 404 to ANOTHER key pauses (photos kept); abandon_unseen closes it when that key is gone for good (982.4352ms)
+✔ F2c. a 404 for a batch older than 29 days is gone whatever key asks (911.0237ms)
     pauses: 1 | run batch: 2 of 12 requests were refused as invalid (2 request error). So many at once points at the request (the way the images or the format are sent), not at each photo: in this batch 2 went back with no try used, 0 were given up. Check the build, then resume: each comes back in a later batch on its own and is given up if it is refused again
     the two photos: [{"photo_id":"700000001","status":"gave_up","attempts":1,"last_rule":"request error"},{"photo_id":"700000002","status":"gave_up","attempts":1,"last_rule":"request error"}]
-✔ G1. two requests refused as invalid (not for the image) in a small batch pause the run once; after the resume each is given up on its own (1002.328ms)
+✔ G1. two requests refused as invalid (not for the image) in a small batch pause the run once; after the resume each is given up on its own (989.9042ms)
     pauses: 1
-✔ G1b. three requests refused as invalid in a full backlog batch: one pause, then each is given up on its own (1256.4853ms)
-✔ G1c. the share clause needs a batch of 10: two invalid results in a batch of 6 are the photos' own, no pause (699.5164ms)
-✔ G1d. photo_ai_claim takes at most one photo put back as "request error", and puts it last (706.9519ms)
+✔ G1b. three requests refused as invalid in a full backlog batch: one pause, then each is given up on its own (1253.9572ms)
+✔ G1c. the share clause needs a batch of 10: two invalid results in a batch of 6 are the photos' own, no pause (694.7766ms)
+✔ G1d. photo_ai_claim takes at most one photo put back as "request error", and puts it last (826.4771ms)
     pauses 1 | run batch: 12 of 30 requests were refused as invalid (12 image unreadable). So many at once points at the request (the way the images or the format are sent), not at each photo: in this batch 12 went back with no try used, 0 were given up. Check the build, then resume: each comes back in a later batch on its own and is given up if it is refused again | the twelve: ["gave_up/1/image unreadable"]
-✔ G1e. round 8: a batch where many images cannot be processed pauses once (they go back with no try used); after the resume each comes back on its own and is given up if refused again (1099.1176ms)
+✔ G1e. round 8: a batch where many images cannot be processed pauses once (they go back with no try used); after the resume each comes back on its own and is given up if refused again (1175.35ms)
     probes: bad,good | pass: {"claimed":6,"read_ok":6,"image_failed":0,"not_reached":0,"probe":"ok","probe_gave_up":1,"request_mb":0.87,"submitted":5,"batch_id":"msgbatch_000001","reserved_usd":0.0024} | the photo: {"status":"gave_up","attempts":1,"last_rule":"image unreadable"}
-✔ G3. the test call: a photo refused for its image is given up as image unreadable and the next one is tried; the batch goes without it (729.0331ms)
+✔ G3. the test call: a photo refused for its image is given up as image unreadable and the next one is tried; the batch goes without it (887.8053ms)
     probes: bad | the first test call was refused (HTTP 400, invalid_request_error): the request itself is wrong, not an image
-✔ G3b. the test call refused for anything but the image pauses at once, naming the request; nothing is given up, no try used (717.8015ms)
+✔ G3b. the test call refused for anything but the image pauses at once, naming the request; nothing is given up, no try used (859.0596ms)
     pass: {"claimed":5,"read_ok":5,"image_failed":0,"not_reached":0,"probe":"each photo tried was refused for its image","probe_put_back":3} | queue: [{"status":"waiting","attempts":0,"soft_rule":null},{"status":"waiting","attempts":0,"soft_rule":null},{"status":"waiting","attempts":0,"soft_rule":"image unreadable"},{"status":"waiting","attempts":0,"soft_rule":"image unreadable"},{"status":"waiting","attempts":0,"soft_rule":"image unreadable"}] | the first test call: each of the 3 photos tried was refused as an image Anthropic could not process (image unreadable). 3 went back with no try used and 0 were given up (refused before). So many in a row points at the request (the way the image is sent), not at the photos: check the build, then resume. Each comes back later on its own and is given up if it is refused again
-✔ G3c. round 8: the test call refused for the image of every photo tried: none is given up, each goes back with no try used (marked), nothing is sent, the job pauses (733.1512ms)
+✔ G3c. round 8: the test call refused for the image of every photo tried: none is given up, each goes back with no try used (marked), nothing is sent, the job pauses (954.6093ms)
     off pass: {"mode":"off","deleted":1} | calls: DELETE /v1/messages/batches/msgbatch_000001
-✔ G4. off still deletes at Anthropic a batch whose answers are stored, and reads or sends nothing else (774.0848ms)
-    after the paused pass: {"status":"collected","deleted_at":"2026-12-06T05:01:26.233Z","written":"6"}
-✔ G4b. undo: undo_descriptions (like undo_remove) refuses while a batch is still at Anthropic; pause (from off) collects and deletes it, then both go through (845.4552ms)
-✔ G5. ANTHROPIC_BASE_URL is ignored in production; elsewhere it may name a stand-in (843.1416ms)
-✔ G6. a NULL inside the choices is refused by both CHECKs, from any writer; the collector refuses it as bad choices (790.9203ms)
-✔ G6b. round 8: a re-run of the setup re-makes its own two rule CHECKs, so an older, weaker one of the same name is replaced; it drops no other constraint (783.1078ms)
+✔ G4. off still deletes at Anthropic a batch whose answers are stored, and reads or sends nothing else (979.8157ms)
+    after the paused pass: {"status":"collected","deleted_at":"2026-12-06T05:44:59.037Z","written":"6"}
+✔ G4b. undo: undo_descriptions (like undo_remove) refuses while a batch is still at Anthropic; pause (from off) collects and deletes it, then both go through (1056.7912ms)
+✔ G5. ANTHROPIC_BASE_URL is ignored in production; elsewhere it may name a stand-in (990.0403ms)
+✔ G6. a NULL inside the choices is refused by both CHECKs, from any writer; the collector refuses it as bad choices (948.8453ms)
+✔ G6b. round 8: a re-run of the setup re-makes its own two rule CHECKs, so an older, weaker one of the same name is replaced; it drops no other constraint (1006.1499ms)
     pass: {"collected":[{"ledger_id":2,"download_failed":"stream_error"}],"run":7}
-✔ G7. a results download that breaks off partway (a dropped connection) is a soft failure: the pass carries on, a later one collects (800.3509ms)
+✔ G7. a results download that breaks off partway (a dropped connection) is a soft failure: the pass carries on, a later one collects (1005.1322ms)
     pass: {"collected":[{"ledger_id":2,"download_failed":"stream_error"}],"run":7}
-✔ G7. a results download that breaks off partway (the abort signal) is a soft failure: the pass carries on, a later one collects (798.0949ms)
+✔ G7. a results download that breaks off partway (the abort signal) is a soft failure: the pass carries on, a later one collects (1015.8355ms)
     pass: {"collected":[{"ledger_id":2,"download_failed":"stream_error"}],"run":7}
-✔ G7. a results download that breaks off partway (a socket error) is a soft failure: the pass carries on, a later one collects (815.8858ms)
+✔ G7. a results download that breaks off partway (a socket error) is a soft failure: the pass carries on, a later one collects (1075.5982ms)
     pass 2: {"collected":[]}
     pass 3: [{"ledger_id":2,"adopted":"msgbatch_000001"}]
-✔ G7b. the marker read of a lost batch that breaks off partway leaves the row waiting; the next pass adopts it (727.1716ms)
+✔ G7b. the marker read of a lost batch that breaks off partway leaves the row waiting; the next pass adopts it (1030.37ms)
     a 500 on the download: [{"ledger_id":2,"gone":true,"released":4}] | {"status":"failed","note":"gone: older than the 29 days Anthropic keeps a batch"}
-✔ G7c. past 29 days a batch that still says "ended" but whose results fail (a 500 on the download) is gone: no pause, no try (739.5049ms)
+✔ G7c. past 29 days a batch that still says "ended" but whose results fail (a 500 on the download) is gone: no pause, no try (1043.3384ms)
     a download that breaks off: [{"ledger_id":2,"gone":true,"released":4}] | {"status":"failed","note":"gone: older than the 29 days Anthropic keeps a batch"}
-✔ G7c. past 29 days a batch that still says "ended" but whose results fail (a download that breaks off) is gone: no pause, no try (772.5245ms)
+✔ G7c. past 29 days a batch that still says "ended" but whose results fail (a download that breaks off) is gone: no pause, no try (991.7173ms)
     pass 2 collected: [{"ledger_id":2,"download_failed":404}]
     row of A: {"status":"collected","deleted":true,"written":6} | requests sent: 6 | at Anthropic: 0 | mode run
-✔ H1. a 404 on the results download right after retrieve said "ended": the row stays open, the next pass collects it once and deletes it (944.0844ms)
+✔ H1. a 404 on the results download right after retrieve said "ended": the row stays open, the next pass collects it once and deletes it (992.894ms)
     mode run | 
-✔ H1b. a 403 from the redirected file host on the results download: no pause (the same key just retrieved the batch), collected later (659.519ms)
+✔ H1b. a 403 from the redirected file host on the results download: no pause (the same key just retrieved the batch), collected later (726.1783ms)
     pass 2 collected: [{"ledger_id":2,"gone":true,"released":4}]
     row of A after: {"status":"failed","deleted":true} | at Anthropic: false | deleted: ["msgbatch_000001","msgbatch_000002"]
-✔ H1c. retrieve answers 404 once to the key that sent it: closed as gone (photos back, no try), and the batch still there is deleted by the next pass (679.0879ms)
-✔ H1d. off: the delete sweep also deletes a batch closed as gone (579.2393ms)
+✔ H1c. retrieve answers 404 once to the key that sent it: closed as gone (photos back, no try), and the batch still there is deleted by the next pass (680.9379ms)
+✔ H1d. off: the delete sweep also deletes a batch closed as gone (671.2061ms)
     batches: [{"id":2,"n":100,"answered":100,"first_answered":100,"first_stored":90},{"id":3,"n":10,"answered":10,"first_answered":0,"first_stored":0},{"id":4,"n":100,"answered":100,"first_answered":100,"first_stored":90},{"id":5,"n":10,"answered":10,"first_answered":0,"first_stored":0}]
-✔ H2. a batch of retries alone does not pause a healthy run (first answers pass at 90%), on either day (1501.3308ms)
-✔ H2b. runPassCheck counts first answers, skips batches of retries, and reads a batch from before these counts as all first answers (0.4734ms)
+✔ H2. a batch of retries alone does not pause a healthy run (first answers pass at 90%), on either day (1864.7307ms)
+✔ H2b. runPassCheck counts first answers, skips batches of retries, and reads a batch from before these counts as all first answers (0.4609ms)
     photo_describe_undo_descriptions.sql: batches still at Anthropic, not deleted there yet: no batch id yet (ledger 2, pending). Nothing was changed. Run photo_describe_pause.sql, wait for the passes t
     photo_describe_undo_remove.sql: batches still at Anthropic, not deleted there yet: no batch id yet (ledger 2, pending). Run photo_describe_pause.sql, wait for the passes to collect, find and d
-✔ H3. undo_remove refuses while a row is pending (the POST reply was lost, the batch exists); status counts it in flight (769.1889ms)
+✔ H3. undo_remove refuses while a row is pending (the POST reply was lost, the batch exists); status counts it in flight (875.8983ms)
     after the paused passes: in_flight 0 | to_delete 0 | watching 1
-    undo_descriptions: batches still at Anthropic, not deleted there yet: a lost batch still looked for (ledger 2, given up 2026-12-06 04:30 UTC, watched 26 hours). Nothing was change
-✔ H3b. RUNBOOK H.16: a lost row stays on the watch list; undo_remove waits for it; the batch that turns up is collected and deleted, then undo goes through (795.3518ms)
-✔ H1. an image refusal is only Anthropic's own text for one picture with no request path; a path-named refusal is a request error (1.0697ms)
-✔ H2. probeAside: given up once a later call passed or on a second refusal; back with no try used otherwise (0.5259ms)
+    undo_descriptions: batches still at Anthropic, not deleted there yet: a lost batch still looked for (ledger 2, given up 2026-12-06 05:14 UTC, watched 26 hours). Nothing was change
+✔ H3b. RUNBOOK H.16: a lost row stays on the watch list; undo_remove waits for it; the batch that turns up is collected and deleted, then undo goes through (984.4653ms)
+✔ H1. an image refusal is only Anthropic's own text for one picture with no request path; a path-named refusal is a request error (1.0087ms)
+✔ H2. probeAside: given up once a later call passed or on a second refusal; back with no try used otherwise (0.5328ms)
     pass 1: {"claimed":6,"read_ok":6,"image_failed":0,"not_reached":0,"probe":"each photo tried was refused for its image","probe_put_back":3} | the first test call: each of the 3 photos tried was refused as an image Anthropic could not process (image unreadable). 3 went back with no try used and 0 were given up (refused before). So many in a row points at the request (the way the image is sent), not at the photos: check the build, then resume. Each comes back later on its own and is given up if it is refused again
     pass 3: {"claimed":1,"read_ok":1,"image_failed":0,"not_reached":0,"probe":"each photo tried was refused for its image","probe_gave_up":1} | run
     retry_image_unreadable: 1 photo(s) back in the work list | retry_image_unreadable checks passed
-✔ H3. the test call refuses every image, pass after pass: nothing is lost while it may be the request; the job pauses with a plain reason; retry_image_unreadable puts back what was given up (1047.7824ms)
-✔ H3b. retry_image_unreadable puts back only the photos given up as image unreadable (613.6982ms)
+✔ H3. the test call refuses every image, pass after pass: nothing is lost while it may be the request; the job pauses with a plain reason; retry_image_unreadable puts back what was given up (1067.9594ms)
+✔ H3b. retry_image_unreadable puts back only the photos given up as image unreadable (637.5852ms)
     paused | run batch: 15 of 15 requests were refused as invalid (15 request error). So many at once points at the request (the way the images or the format are sent), not at each photo: in this batch 15 went back with no try used, 0 were given up. Check the build, then resume: each comes back in a later batch on its own and is given up if it is refused again
-✔ H4. every request of a run batch refused with a path-named image-block message: a request error, back with no try used, paused saying so (nothing given up) (670.3643ms)
+✔ H4. every request of a run batch refused with a path-named image-block message: a request error, back with no try used, paused saying so (nothing given up) (694.0148ms)
     paused | run batch: 16 of 30 requests were refused as invalid (16 image unreadable). So many at once points at the request (the way the images or the format are sent), not at each photo: in this batch 16 went back with no try used, 0 were given up. Check the build, then resume: each comes back in a later batch on its own and is given up if it is refused again
-✔ H4b. sixteen of thirty images refused in one run batch: back with no try used (marked), one pause whose reason is true (709.1924ms)
+✔ H4b. sixteen of thirty images refused in one run batch: back with no try used (marked), one pause whose reason is true (807.2009ms)
     (a) paused | run batch: 6 of 10 requests errored, expired or were canceled (expired); in this batch 6 went back with no try used, 1 was given up
     (b) run | null
-✔ H5. an image refused on its own is never counted as put back: the pause share and the reason count only what went back (1466.4462ms)
-✔ H6. ai_model holds only a model the job prices, from any writer; batch_open and the collector refuse any other, and the collector refuses one that is not its batch's (719.7332ms)
+✔ H5. an image refused on its own is never counted as put back: the pause share and the reason count only what went back (1664.1378ms)
+✔ H6. ai_model holds only a model the job prices, from any writer; batch_open and the collector refuse any other, and the collector refuses one that is not its batch's (851.1208ms)
     photo_describe: 2 stored sentence(s) rebuilt from their choices with the current words (Perch 1, CompanyCam 1) | photo_describe checks passed
-✔ H7. a re-run of the setup after a word change rebuilds every stored sentence from its choices and re-checks both CHECKs; ordinary edits still work (890.5272ms)
-✔ H8. a re-run with a list that no longer has a stored code or model stops clearly and changes nothing (1564.6011ms)
+✔ H7. a re-run of the setup after a word change rebuilds every stored sentence from its choices and re-checks both CHECKs; ordinary edits still work (1113.2622ms)
+✔ H8. a re-run with a list that no longer has a stored code or model stops clearly and changes nothing (2065.3949ms)
     expired: pilot: 29 of 30 requests errored, expired or were canceled (29 expired); only 1 answers were stored, too few to judge (at least 24 for a 30-photo pilot)
-✔ P1a. pilot of 30 with 29 expired and 1 answered: paused for a new pilot, never the run (986.5496ms)
+✔ P1a. pilot of 30 with 29 expired and 1 answered: paused for a new pilot, never the run (1008.0027ms)
     canceled: pilot: 29 of 30 requests errored, expired or were canceled (29 canceled); only 1 answers were stored, too few to judge (at least 24 for a 30-photo pilot)
-✔ P1a. pilot of 30 with 29 canceled and 1 answered: paused for a new pilot, never the run (738.511ms)
+✔ P1a. pilot of 30 with 29 canceled and 1 answered: paused for a new pilot, never the run (741.174ms)
     errored: pilot: 29 of 30 requests errored, expired or were canceled (29 errored); only 1 answers were stored, too few to judge (at least 24 for a 30-photo pilot)
-✔ P1a. pilot of 30 with 29 errored and 1 answered: paused for a new pilot, never the run (681.408ms)
+✔ P1a. pilot of 30 with 29 errored and 1 answered: paused for a new pilot, never the run (736.5784ms)
     gate: {"passed":true,"unreadable":2,"error_rate":0} | run null
-✔ P1b. image unreadable is per photo: 2 of 30 in a pilot never fail it (reported on their own) (738.2471ms)
+✔ P1b. image unreadable is per photo: 2 of 30 in a pilot never fail it (reported on their own) (958.2478ms)
     pilot pass: {"claimed":30,"read_ok":3,"image_failed":15,"not_reached":12,"host_errors":15,"request_mb":0.52,"submitted":3,"batch_id":"msgbatch_000001","reserved_usd":0.0014} | paused pilot: only 3 answers were stored, too few to judge (at least 24 for a 30-photo pilot)
-✔ P1c. pilot of 30 where only 3 images load (storage answers 503 for the rest): paused, too few to judge (760.7084ms)
-✔ P1d. the minimum: 30, or 80% of the pilot if smaller, never under 10; the pilot is pilot_n or all the job had (0.2141ms)
+✔ P1c. pilot of 30 where only 3 images load (storage answers 503 for the rest): paused, too few to judge (1001.3403ms)
+✔ P1d. the minimum: 30, or 80% of the pilot if smaller, never under 10; the pilot is pilot_n or all the job had (0.3494ms)
     mode run | pauses 0 | CDN reads 0 | Perch rows [{"status":"gave_up","last_rule":"no source","n":12}]
-✔ C1a. after cdn_until: 12 Perch rows that link to the CDN read nothing from it, never pause, and are no source (811.495ms)
+✔ C1a. after cdn_until: 12 Perch rows that link to the CDN read nothing from it, never pause, and are no source (1071.997ms)
     Perch rows described: 3 | CDN reads: 0
-✔ C1b. a Perch row linking to the CDN whose CompanyCam photo has its own copy: read from that copy, never the CDN (759.6473ms)
-    after cdn_until: ["c94cac5f-6452-4c4c-a962-6c437deb74a9:0","293f3ecb-c50d-4090-957f-f4206c4052f1:0","1:0"]
-✔ C1c. before cdn_until a Perch row with no copy reads the CDN; after it, none does (707.4482ms)
-✔ C1d. the control photo is only ever a storage copy: photo_ai_control has no CDN host (687.9597ms)
+✔ C1b. a Perch row linking to the CDN whose CompanyCam photo has its own copy: read from that copy, never the CDN (936.4557ms)
+    after cdn_until: ["8db4cdb3-27c1-4031-8b7e-1b9073cef218:0","480c2731-edb1-4e9e-a75a-0f5823c6fd82:0","1:0"]
+✔ C1c. before cdn_until a Perch row with no copy reads the CDN; after it, none does (921.6027ms)
+✔ C1d. the control photo is only ever a storage copy: photo_ai_control has no CDN host (842.4453ms)
     refused: batches still at Anthropic, not deleted there yet: msgbatch_000001 (ledger 2, submitted). Nothing was changed. Run photo_describe_pause.sql, wait for 
-✔ U1a. undo_descriptions with a batch in flight refuses and changes nothing; the photos are never paid for twice (751.6997ms)
+✔ U1a. undo_descriptions with a batch in flight refuses and changes nothing; the photos are never paid for twice (1015.6265ms)
     after undo: paused dry_run false | undone: descriptions removed (photo_describe_undo_descriptions.sql). Resume starts again with a dry run
-✔ U1b. RUNBOOK 16-18: pause, wait, undo_descriptions leaves it paused (resume = a dry run first), undo_remove last (837.7506ms)
+✔ U1b. RUNBOOK 16-18: pause, wait, undo_descriptions leaves it paused (resume = a dry run first), undo_remove last (1040.8615ms)
     batches at Anthropic 2 | paused | results: 3 result downloads in a row failed (last: HTTP 500). Nothing new is sent while answers cannot be read; the batches stay at Anthropic with their photos (no try used) and every pass tries them again. Check Anthropic's status, then resume
-✔ D1. every results download fails (500): at most 3 batches, then a pause; once downloads work, all is collected once (1047.7774ms)
-✔ D1b. the database counts: per batch and job-wide in a row; a download that works resets the job count only (884.0173ms)
+✔ D1. every results download fails (500): at most 3 batches, then a pause; once downloads work, all is collected once (1394.9522ms)
+✔ D1b. the database counts: per batch and job-wide in a row; a download that works resets the job count only (966.6252ms)
     probe rows: [{"status":"collected","cost":0.0002522,"res":0.000949,"note":"probe ok"}]
-✔ B1a. every test call is booked before it is made; an answered one is settled at its measured cost (769.4901ms)
+✔ B1a. every test call is booked before it is made; an answered one is settled at its measured cost (983.4209ms)
     pass 1: {"mode":"run","collected":[],"error":"database 500 on photo_ai_probe_log: injected fault"}
     probe rows: [{"status":"failed","cost":0.000949,"res":0.000949,"note":"probe: no outcome was logged (the pass ended first); its worst case is booked"},{"status":"collected","cost":0.0002522,"res":0.000949,"note":"probe ok"}] | calls 2
-✔ B1b. the log call fails after an answered test call: the row stays open and the next pass books its worst case (854.8351ms)
+✔ B1b. the log call fails after an answered test call: the row stays open and the next pass books its worst case (983.4864ms)
     a lost reply (the call was made): [{"status":"failed","cost":0.000949,"res":0.000949,"note":"probe got no clear answer (HTTP 0, no_answer)"}]
-✔ B1c. the test call gets a lost reply (the call was made): booked at its worst case (775.6354ms)
+✔ B1c. the test call gets a lost reply (the call was made): booked at its worst case (941.2655ms)
     a 500: [{"status":"failed","cost":0.000949,"res":0.000949,"note":"probe got no clear answer (HTTP 500, api_error)"}]
-✔ B1c. the test call gets a 500: booked at its worst case (740.3719ms)
+✔ B1c. the test call gets a 500: booked at its worst case (943.8708ms)
     a 400 refusal: [{"status":"failed","cost":0,"res":0.000949,"note":"probe refused (HTTP 400, invalid_request_error)"}]
-✔ B1c. the test call gets a 400 refusal: booked at nothing (a 4xx is not billed) (737.2705ms)
+✔ B1c. the test call gets a 400 refusal: booked at nothing (a 4xx is not billed) (983.3399ms)
     pass: {"claimed":6,"read_ok":6,"image_failed":0,"not_reached":0,"probe":"not enough time left in this pass; next pass"}
-✔ B1d. with too little of the pass left for a test call and the POST, none is made: the photos wait, no try used (706.3455ms)
-✔ B1e. a test call that would pass the cap is never made: photo_ai_probe_open refuses it, the job pauses (700.5567ms)
+✔ B1d. with too little of the pass left for a test call and the POST, none is made: the photos wait, no try used (973.4657ms)
+✔ B1e. a test call that would pass the cap is never made: photo_ai_probe_open refuses it, the job pauses (907.0143ms)
     cache outlook: {"marked_chars":1284,"marked_tokens_estimate":428,"minimum_tokens":512,"can_apply":"unlikely"}
-✔ K1. the prompt cache: 1h by default; the marked part is likely under the 512-token minimum, said plainly (702.2371ms)
+✔ K1. the prompt cache: 1h by default; the marked part is likely under the 512-token minimum, said plainly (950.3129ms)
     paused | run: in each of the last 2 batches more than 35% of the stored answers could not tell what the photo is (view and subject both other: 10 of 10, 10 of 10). The answers are stored; check the samples (dark, tiny or broken images?), fix the build if needed, then resume
-✔ Q1. two run batches in a row where most stored answers are view and subject other: paused (the answers are kept) (792.4833ms)
-✔ Q1b. one bad batch between good ones, or a share at the line: no pause (0.1835ms)
+✔ Q1. two run batches in a row where most stored answers are view and subject other: paused (the answers are kept) (1197.7105ms)
+✔ Q1b. one bad batch between good ones, or a share at the line: no pause (0.3634ms)
     Close-up of a roof, at inspection: cracking and a patched or old repair around the chimney; chimney, chimney cap or crown and chimney cricket; red brick.
     Ground view of a roof, before work: curling or cupped shingles and blistering at the front; gable, dormer and attic or gable vent; grey asphalt shingles.
     Aerial view of a house: no damage seen; satellite dish, solar panels and electrical mast across the whole roof; black asphalt shingles.
     Inside view of an interior room, at inspection: mold and water stains; ceiling; yellow drywall or plaster.
     Measurement shot of a roof, during install: eave and drip edge at the roof edge; white aluminum; with a ladder and tools; crew at work.
-✔ N1. the new codes build plain sentences, and the database builds exactly the same ones (715.9408ms)
+✔ N1. the new codes build plain sentences, and the database builds exactly the same ones (947.1967ms)
 photo-describe {"mode":"run","collected":0,"run":{"claimed":4,"read_ok":4,"image_failed":0,"not_reached":0,"request_mb":0.69,"submitted":4,"batch_id":"msgbatch_000001","reserved_usd":0.0019},"spent_usd":0}
 photo-describe {"mode":"run","collected":1,"run":{"idle":true,"held":true},"spent_usd":0.0005044}
-✔ route: cron needs CRON_SECRET; POST needs an admin session; replies never hold keys or links (963.3183ms)
+✔ route: cron needs CRON_SECRET; POST needs an admin session; replies never hold keys or links (1039.8132ms)
     self-test passed (claim, open with the ledger id in each custom_id, sent, one collector, a model it does not price refused, one write of the description columns only, the sentence as built, a bad choice refused, idempotent collect) | photo_describe checks passed
-✔ dry-run file: every check passes and nothing is left behind (855.7215ms)
-✔ app sessions (anon, authenticated) can call none of the job functions and read none of the job tables (662.7782ms)
-✔ the guard trigger: a signed-in session can never set the ai columns on Perch photos (and can still add a photo) (580.9231ms)
-✔ the CHECKs: a description by the job is exactly the sentence built from its choices; any text has no digits and never Insurance / Retail (595.138ms)
-✔ the CHECKs refuse look-alike letters, other numerals, invisible characters and split words from any writer; July captions stay (725.171ms)
-✔ open ledger rows hold their photos: a photo whose batch is still open is never claimed again, however old its lease (the job off for days) (811.1065ms)
+✔ dry-run file: every check passes and nothing is left behind (919.8006ms)
+✔ app sessions (anon, authenticated) can call none of the job functions and read none of the job tables (664.5641ms)
+✔ the guard trigger: a signed-in session can never set the ai columns on Perch photos (and can still add a photo) (610.2784ms)
+✔ the CHECKs: a description by the job is exactly the sentence built from its choices; any text has no digits and never Insurance / Retail (662.4786ms)
+✔ the CHECKs refuse look-alike letters, other numerals, invisible characters and split words from any writer; July captions stay (891.4559ms)
+✔ open ledger rows hold their photos: a photo whose batch is still open is never claimed again, however old its lease (the job off for days) (914.9108ms)
     soft failures: [["waiting",0,1,15],["waiting",0,2,30],["waiting",0,3,60],["waiting",0,4,120],["waiting",0,5,120],["failed",1,0,120]]
-✔ soft failures: no try used, a wait of 15 minutes doubling to 2 hours, the sixth in a row uses a try (778.5711ms)
-✔ state_set only from the expected mode, and "advance" reads auto_continue at that moment; probe_open checks mode and money and books the call (808.657ms)
+✔ soft failures: no try used, a wait of 15 minutes doubling to 2 hours, the sixth in a row uses a try (918.424ms)
+✔ state_set only from the expected mode, and "advance" reads auto_continue at that moment; probe_open checks mode and money and books the call (899.4355ms)
     collect: {"ok":true,"already":0,"gave_up":1,"written":1,"released":0,"no_result":1,"retry_later":3,"not_in_batch":0,"database_refused":3}
-✔ the one write path builds the sentence itself, refuses choices outside the lists or a sentence that differs, and writes only the description columns (806.2535ms)
-✔ a described photo is marked done; clearing its ai_model later queues it again with two fresh tries (787.3308ms)
-✔ two claims at once never hand out the same photo; a collector cannot take a batch another holds (798.1774ms)
-✔ batch_open: the last money check under a lock, and no batch while paused (781.4193ms)
-✔ one pass at a time: the tick lease (736.0287ms)
+✔ the one write path builds the sentence itself, refuses choices outside the lists or a sentence that differs, and writes only the description columns (942.5346ms)
+✔ a described photo is marked done; clearing its ai_model later queues it again with two fresh tries (934.1011ms)
+✔ two claims at once never hand out the same photo; a collector cannot take a batch another holds (997.5644ms)
+✔ batch_open: the last money check under a lock, and no batch while paused (944.0118ms)
+✔ one pass at a time: the tick lease (849.3493ms)
     undo level 1: undo_descriptions checks passed
     undo level 2: function public.photo_ai_may_send(jsonb) does not exist, skipping | undo_remove checks passed
-✔ undo: level 1 takes the descriptions back and restores the Gemini captions; level 2 removes it all; setup again works (945.903ms)
-✔ the operation files: pause, resume, go_full, stop_after_checks, off, retry_no_source - dry runs change nothing (772.1426ms)
+✔ undo: level 1 takes the descriptions back and restores the Gemini captions; level 2 removes it all; setup again works (1129.0544ms)
+✔ the operation files: pause, resume, go_full, stop_after_checks, off, retry_no_source - dry runs change nothing (976.0864ms)
     broken SQL stored a sentence that was not built from the choices
-✔ negative control: with the sentence rule cut out of the CHECK, the forged-sentence test notices (1399.374ms)
+✔ negative control: with the sentence rule cut out of the CHECK, the forged-sentence test notices (1825.1688ms)
 <python site-packages>\PIL\JpegImagePlugin.py:874: UserWarning: Image appears to be a malformed MPO file, it will be interpreted as a base JPEG file
   warnings.warn(
   python check gps.jpg pixels_identical=True exif_keys=[] gps=False orientation=None size=1000x750
@@ -307,22 +320,22 @@ photo-describe {"mode":"run","collected":1,"run":{"idle":true,"held":true},"spen
   warnings.warn(
   python check rot6.jpg pixels_identical=True exif_keys=[274] gps=False orientation=6 size=1000x750
   python check meta.png pixels_identical=True exif_keys=[] gps=False orientation=None size=800x600
-✔ JPEG gps.jpg: GPS, camera, XMP, IPTC, MPF, comment and trailing bytes gone; pixels identical; ICC kept (218.0888ms)
-✔ JPEG prog.jpg: GPS, camera, XMP, IPTC, MPF, comment and trailing bytes gone; pixels identical; ICC kept (112.6667ms)
-✔ JPEG rotated by EXIF: only the rotation survives (a 32-byte EXIF block), no GPS (94.6239ms)
-✔ PNG: tEXt, iTXt, zTXt and eXIf chunks gone, pixels identical (94.1089ms)
-✔ metadata words that happen to sit in the compressed image data are not leaks; the image is sent (2.5335ms)
-✔ the leak check still finds every real hiding place: added segments, chunks, thumbnails and trailing bytes (1.6585ms)
-✔ the JFIF thumbnail is dropped and an Adobe colour block (CMYK) is kept, so nothing else rides along (1.7032ms)
-✔ prepareImage: sizes, tokens, refusals (4.5616ms)
-✔ image tokens follow ceil(w/28) x ceil(h/28) with the 2576 px and 4784 token caps (0.1603ms)
-✔ CompanyCam CDN: only static.companycam.com/lambda/projects, only d changes (0.3787ms)
-✔ own storage links resolve to a storage path; anything else is refused (0.294ms)
-ℹ tests 163
+✔ JPEG gps.jpg: GPS, camera, XMP, IPTC, MPF, comment and trailing bytes gone; pixels identical; ICC kept (191.0843ms)
+✔ JPEG prog.jpg: GPS, camera, XMP, IPTC, MPF, comment and trailing bytes gone; pixels identical; ICC kept (115.6368ms)
+✔ JPEG rotated by EXIF: only the rotation survives (a 32-byte EXIF block), no GPS (105.2126ms)
+✔ PNG: tEXt, iTXt, zTXt and eXIf chunks gone, pixels identical (102.1063ms)
+✔ metadata words that happen to sit in the compressed image data are not leaks; the image is sent (2.2134ms)
+✔ the leak check still finds every real hiding place: added segments, chunks, thumbnails and trailing bytes (1.789ms)
+✔ the JFIF thumbnail is dropped and an Adobe colour block (CMYK) is kept, so nothing else rides along (1.4955ms)
+✔ prepareImage: sizes, tokens, refusals (4.51ms)
+✔ image tokens follow ceil(w/28) x ceil(h/28) with the 2576 px and 4784 token caps (0.1742ms)
+✔ CompanyCam CDN: only static.companycam.com/lambda/projects, only d changes (0.3803ms)
+✔ own storage links resolve to a storage path; anything else is refused (0.3798ms)
+ℹ tests 167
 ℹ suites 0
-ℹ pass 163
+ℹ pass 167
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 250104.0708
+ℹ duration_ms 275305.5996

@@ -64,7 +64,7 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   stops if any generated case differs.
 - The repo's `MIGRATIONS.md` lists both repo SQL files: `python -X utf8 -I .claude/skills/cardinal-build/scripts/migration_manifest.py --check`.
 - After a change to `sql/src/setup.body.sql`, measure the lock again: `node --import ./tests/lib/register.mjs
-  tests/lockwin.mjs .` (a live-sized stand-in, fake rows; round 9: under 3 seconds on live, from about 12), and put
+  tests/lockwin.mjs .` (a live-sized stand-in, fake rows; rounds 9 and 10: under 3 seconds on live, from about 12), and put
   the figure in the RUNBOOK (step 5) and the setup's header.
 
 ## The local dry run

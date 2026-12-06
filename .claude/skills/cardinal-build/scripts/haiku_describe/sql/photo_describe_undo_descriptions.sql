@@ -6,6 +6,9 @@ begin;
 -- undo level 1: take back every description the Haiku job wrote and put the July Gemini sample captions
 -- back. The job's tables and functions stay; the job is left PAUSED (resume starts again with a dry run); nothing else
 -- in either photo table changes.
+-- The pilot from before the undo becomes history (pilot_after_id = the ledger's last id): the job has no pilot until
+-- a resume sends a NEW one, so the old pilot is never judged again - had it passed, judging it again would start the
+-- full run on a build no pilot has tried; had it failed, it would pause again with the old reason.
 -- The order is held here, not only in the RUNBOOK (steps 16-18): this file refuses while any batch may still bring
 -- answers back - sent and not collected, collected and not deleted at Anthropic yet, pending (the POST's reply was
 -- lost), or a lost one still watched (26 hours) - exactly the guard of photo_describe_undo_remove.sql. Otherwise a
@@ -36,6 +39,8 @@ begin
   update public.photo_ai_state
      set mode = 'paused', resume_mode = 'dry_run', probe_ok = false, pilot_report = null, dry_run_report = null,
          dl_fails_in_row = 0,
+         -- read under the state row's lock: no batch can be opened meanwhile (photo_ai_batch_open locks it first)
+         pilot_after_id = (select coalesce(max(id), 0) from public.photo_ai_batches),
          reason = 'undone: descriptions removed (photo_describe_undo_descriptions.sql). Resume starts again with a dry run',
          updated_at = now(), updated_by = 'sql'
    where id = 1;
@@ -77,6 +82,10 @@ begin
   end if;
   if (select mode from public.photo_ai_state where id = 1) is distinct from 'paused' then
     raise exception 'the job should be left paused';
+  end if;
+  if exists (select 1 from public.photo_ai_batches b, public.photo_ai_state s
+              where s.id = 1 and b.kind = 'pilot' and b.id > coalesce(s.pilot_after_id, 0)) then
+    raise exception 'a pilot from before the undo would be judged again';
   end if;
   raise notice 'undo_descriptions checks passed';
 end

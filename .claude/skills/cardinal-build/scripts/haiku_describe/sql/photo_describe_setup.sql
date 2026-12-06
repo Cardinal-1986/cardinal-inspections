@@ -43,11 +43,11 @@ begin;
 -- fails and nothing changes). While it is held, every read and write of a photo waits - the app's photo pages, Perch,
 -- the CompanyCam mirror and the copy job. Measured on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch
 -- rows; tests/lockwin.mjs, scaled by a whole-table hash timed on live): under 3 seconds on a first run (2.3 and 2.8
--- in two measurements; about 12 before round 9, when the checks hashed every row under the lock). What is left under
--- it: validating the two CHECKs reads every row once (the 107 Gemini captions pass the rules for text not written by
--- the job), the job's tables and functions, the self-test, and the checks, which now look only at the rows this run
--- wrote (xmin) and at the descriptions the job stored. Run it at night all the same (06:00-09:00 UTC is quiet; never
--- near 03:00 UTC, the mirror cron; and not while the CompanyCam copy job is still writing).
+-- in round 9, 2.9 and 2.8 in round 10; about 12 before round 9, when the checks hashed every row under the lock).
+-- What is left under it: validating the two CHECKs reads every row once (the 107 Gemini captions pass the rules for
+-- text not written by the job), the job's tables and functions, the self-test, and the checks, which now look only at
+-- the rows this run wrote (xmin) and at the descriptions the job stored. Run it at night all the same (06:00-09:00 UTC
+-- is quiet; never near 03:00 UTC, the mirror cron; and not while the CompanyCam copy job is still writing).
 
 set local lock_timeout = '5s';
 set local statement_timeout = '180s';
@@ -921,6 +921,9 @@ create table if not exists public.photo_ai_state (
   per_photo_usd  numeric(14,10),                  -- measured: batch cost / answered requests
   dry_run_report jsonb,
   pilot_report   jsonb,
+  pilot_after_id bigint check (pilot_after_id >= 0), -- the job's pilot is the newest pilot row ABOVE this ledger id:
+                                                  -- undo_descriptions sets it to the ledger's last id, so a pilot from
+                                                  -- before an undo is never judged again (a resume sends a new one)
   reason         text,                            -- why it paused, in plain words
   tick_until     timestamptz,                     -- one pass at a time: the running pass's lease
   tick_token     text,
@@ -931,7 +934,8 @@ insert into public.photo_ai_state (id) values (1) on conflict (id) do nothing;
 alter table public.photo_ai_state
   add column if not exists cache_ttl text not null default '1h' check (cache_ttl in ('off', '5m', '1h')),
   add column if not exists cdn_until timestamptz not null default '2027-01-05 00:00:00+00',
-  add column if not exists dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0);
+  add column if not exists dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0),
+  add column if not exists pilot_after_id bigint check (pilot_after_id >= 0);
 -- the one-hour cache is the default since round 9 (the batch docs advise it); a value set by hand is kept
 alter table public.photo_ai_state alter column cache_ttl set default '1h';
 
@@ -1078,9 +1082,12 @@ begin
     'gave_up', (select count(*) from public.photo_ai_queue where status = 'gave_up'),
     'backing_off', (select count(*) from public.photo_ai_queue
                      where status in ('waiting', 'failed') and attempts < 2 and not_before > now()),
+    -- the job's pilot: the newest pilot row sent since the last undo (pilot_after_id). Null = no pilot yet: the route
+    -- then sends one (pilotMode), and never judges one from before an undo again
     'pilot', (select jsonb_build_object('ledger_id', id, 'status', status, 'n', n, 'cost_usd', cost_usd, 'counts', counts,
                                         'usage', usage)
-                from public.photo_ai_batches where kind = 'pilot' order by id desc limit 1),
+                from public.photo_ai_batches where kind = 'pilot' and id > coalesce(s.pilot_after_id, 0)
+               order by id desc limit 1),
     -- the run batches collected since the job last changed state (a resume, a switch, a pause), newest first:
     -- the route pauses the run when too few of their answers were stored (runPassCheck), or when two in a row could
     -- not tell what too many photos were (qualityCheck: passed and unsure_both, the route's own counts; null for a

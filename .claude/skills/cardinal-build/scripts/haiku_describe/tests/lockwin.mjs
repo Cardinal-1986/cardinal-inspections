@@ -3,7 +3,7 @@
 // 5.4 KB, one inline image of about 1.96 MB, 12 CompanyCam links), studio_photos 60,503 rows. Nothing here is live data.
 //   node --import ./tests/lib/register.mjs tests/lockwin.mjs . [label]      (from the package folder; not part of npm test)
 // Prints the time of each section of the setup and the exclusive-lock time, on PGlite and scaled to live by the
-// whole-table hash the round-5 reviewer timed on live (5,945 ms). Round 9: under 3 s (2.3 and 2.8 s; about 12 s before).
+// whole-table hash the round-5 reviewer timed on live (5,945 ms). Round 9: under 3 s (2.3 and 2.8 s; about 12 s before); round 10: 2.9 and 2.8 s.
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
