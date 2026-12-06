@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1521<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1522<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -25765,8 +25765,14 @@ async function woTextCrew(id, crew, num){
   await db.update(id, { share_token: tok });
   var url = location.origin + '/api/share?t=' + tok;
   try{ await sb.from('crew_work_orders').update({ status: 'sent', sent_at: new Date().toISOString(), sent_to: tel }).eq('report_id', id); }catch(_){}
-  try{ await sb.from('crew_work_orders').update({ sent_via: 'link' }).eq('report_id', id); }catch(_){}
-  var body = 'Cardinal work order ' + num + ' ' + String.fromCharCode(8212) + ' everything for the job, the pay and the photos to take: ' + url;
+  /* 1522: the crew's own link - photos at each checkpoint, counts, Complete (api/crew-wo.js).
+     Refused until crew_wo_link_1522.sql has run; then the read-only share link above still goes. */
+  var crewTok = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : window.crUuid4();
+  try{
+    var ct = await sb.from('crew_work_orders').update({ crew_token: crewTok, sent_via: 'text' }).eq('report_id', id);
+    if(ct && !ct.error) url = location.origin + '/api/crew-wo?t=' + crewTok;
+  }catch(_){}
+  var body = 'Cardinal work order ' + num + ' ' + String.fromCharCode(8212) + ' the job, the pay, and a photo at each step (Complete unlocks when they are all in): ' + url;
   if(tel) location.href = 'sms:' + tel + '?&body=' + encodeURIComponent(body);
 }
 
@@ -48165,6 +48171,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1522, d:'2026-12-06', t:'The crew finishes the work order from their phone', s:'<b>Text to crew</b> now sends the crew their own link. On their phone they see the work order with a <b>Take photo</b> button beside every checkpoint (before start, tear-off edge, bare boards, ice &amp; water, flashing, finished, clean-up and the rest), a box for the actual counts, and <b>Complete</b>, which stays locked until every checkpoint has a photo. Each photo is saved with the work order as it is taken, and the first one moves the job to In progress. Found damage? The page tells them to photo it and call before fixing it. English and Spanish.' },
   { b: 1521, d:'2026-12-06', t:'Book & brief: booking a crew makes a one-page work order', s:'Booking a crew now opens a short sheet that asks only what the crew needs: squares, layers to tear off, shingle and drip edge color (from the signed contract), debris, and the job in plain words. For admins it lists that crew&#8217;s own rates with a quantity box each and a live total, and that total is what the work order records (it used to add up one of each rate). Add an aerial or diagram photo and tap tags onto it (Ridge, Valley, Steep, Chimney, Remove, Leave it, Note); the marks print on the crew&#8217;s copy. The photos the crew must take are listed and editable per job, and Spanish can sit beside the English. The crew&#8217;s copy is one page: when and where, squares, color and layers big, the job, the pay lines, materials, the roof map, the photos to take and the closeout. <b>Text to crew</b> stays off until squares, the shingle color and the crew&#8217;s phone are filled in, then texts them the link.' },
   { b: 1520, d:'2026-12-06', t:'Crew Dispatch: how long each job has waited', s:'Each job in <b>Needs a crew</b> now says how long ago it was sold, for example <b>sold 52 days ago</b> (bold once it passes 30 days). The list runs Habitat first, then the oldest sale first. Jobs brought over from AccuLynx with no real sold date say <b>sold date unknown</b> and sit at the bottom, rather than guessing a date.' },
   { b: 1519, d:'2026-12-06', t:'Crew Dispatch: Needs a crew is a dropdown', s:'The long wall of job chips at the top of <b>Crew Dispatch</b> is now one line: <b>Needs a crew (36)</b> with a chevron. Tap it and the jobs open in a list with a search box (type a name or an address). Tap a job and the list closes; the job sits next to the bar as <b>Booking</b> with an \u2715 to put it back, and the crew grid is right there to tap a day. Tap that job again for the full picker, as before. Nothing about booking itself changed.' },
