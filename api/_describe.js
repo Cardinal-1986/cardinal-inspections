@@ -1047,18 +1047,25 @@ export function streamBroke(e) {
 // A batch's results, every line parsed (the SDK's JSONL reader). A line that is not JSON (a cut-off download), or a
 // download that breaks off partway, fails the whole read softly, so nothing is booked from half a file and the pass
 // carries on; a later pass reads it again.
-// deadline (optional): the pass's own end. The whole read - the SDK's own retrieve inside results(), which takes the
-// client's 20 s timeout and not this signal, and the download - is cut off 3 s before it, so a slow answer can never
-// run the pass past Vercel's 60 s.
+// deadline (optional): the pass's own end. The whole read - the SDK's own retrieve inside results() and the download -
+// is cut off 3 s before it, so a slow answer can never run the pass past Vercel's 60 s.
 export function leftFor(ctx, deadline, most) {
-  return deadline ? Math.max(3000, Math.min(most, deadline - ctx.now() - 3000)) : most;
+  return deadline ? Math.max(3000, Math.floor(Math.min(most, deadline - ctx.now() - 3000))) : most;
+}
+// Round 15: a batch's results stream with the pass's budget on BOTH of its requests. The SDK's results() first asks for
+// the batch (its own retrieve) WITHOUT the options handed to results(): that request ran on the client's 20 s and no
+// signal, so a hanging retrieve could run a pass past its end. A copy of the pass's client made with them
+// (withOptions: its timeout, and a fetch signal it puts on every request it makes) carries them on both. The one way
+// readResults and batchMarker read results.
+function resultsStream(ctx, batchId, ms) {
+  const signal = AbortSignal.timeout(ms);
+  return anthropicClient(ctx).withOptions({ timeout: Math.min(25000, ms), fetchOptions: { signal } })
+    .messages.batches.results(batchId, { signal });
 }
 export async function readResults(ctx, batchId, deadline) {
   try {
     const lines = [];
-    const ms = leftFor(ctx, deadline, 40000);
-    const dec = await anthropicClient(ctx).messages.batches.results(batchId,
-      { timeout: Math.min(25000, ms), signal: AbortSignal.timeout(ms) });
+    const dec = await resultsStream(ctx, batchId, leftFor(ctx, deadline, 40000));
     for await (const obj of dec) lines.push(obj);
     return { ok: true, lines };
   } catch (e) {
@@ -1189,8 +1196,7 @@ async function batchesSince(ctx, sinceMs) {
 // yet), never "not this job's": it is {ok:false}, so the batch stays unexplained and the row stays on watch.
 export async function batchMarker(ctx, batchId, deadline) {
   try {
-    const ms = leftFor(ctx, deadline, 30000);
-    const dec = await anthropicClient(ctx).messages.batches.results(batchId, { timeout: Math.min(25000, ms), signal: AbortSignal.timeout(ms) });
+    const dec = await resultsStream(ctx, batchId, leftFor(ctx, deadline, 30000));
     for await (const line of dec) return { ok: true, ledger: markerOf(line && line.custom_id) };
     return { ok: false, empty: true };
   } catch (e) {
@@ -1246,6 +1252,22 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
       done.push(Object.assign({ ledger_id: Number(m.ledger), adopted: b.id }, s.orphan ? { orphan: true } : {}));
     }
   }
+  // round 15: each batch that could be a pending row's (the same size, made from 2 minutes before the row to 10 minutes
+  // after it) counts for ONE row only: the one made nearest to it (the older on a tie), of the rows still looking for
+  // theirs (not adopted above, not marked never posted). Before, a batch counted for every row whose window held it: two
+  // rows sent 5 minutes apart whose batches both could not be read gave the older row both batches - it was given up at
+  // its 26 hours ("two, none can be told apart") while the newer one adopted only its own a pass later, and the older
+  // row's batch was left at Anthropic for good. Now each row adopts its own.
+  const fits = (b, r) => batchTotal(b) === Number(r.n) &&
+    Date.parse(b.created_at) >= created(r) - 120000 && Date.parse(b.created_at) <= created(r) + 600000;
+  const gap = (b, r) => Math.abs(Date.parse(b.created_at) - created(r));
+  const owner = new Map();
+  const looking = pend.filter(r => !adopted.has(String(r.ledger_id)) && r.not_posted !== true);
+  for (const b of unexplained) {
+    let best = null;
+    for (const r of looking) if (fits(b, r) && (!best || gap(b, r) < gap(b, best))) best = r;
+    if (best) owner.set(b, best);
+  }
   for (const r of pend) {
     if (adopted.has(String(r.ledger_id))) continue;
     if (r.not_posted === true) {
@@ -1255,9 +1277,7 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
       continue;
     }
     if (Number(r.age_s) <= CFG.giveUpPendingAfterS) continue;
-    const t = created(r);
-    const maybe = unexplained.filter(b => !known.has(b.id) && batchTotal(b) === Number(r.n) &&
-      Date.parse(b.created_at) >= t - 120000 && Date.parse(b.created_at) <= t + 600000);
+    const maybe = unexplained.filter(b => !known.has(b.id) && owner.get(b) === r);
     const ended = maybe.filter(b => unreadable.has(b));
     // round 14: a row kept waiting only by ENDED batches whose results cannot be read (or come down empty) waits at most
     // CFG.watchHours from its own start - by then any batch of its own has ended (Anthropic ends a batch within 24
@@ -1265,16 +1285,31 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
     // minutes, in the job's own "Photo describe" workspace, RUNBOOK step 4) is adopted by size and time: it becomes the
     // row's batch and goes the way of any batch whose results do not come down (read again, set aside, deleted at
     // Anthropic after 26 hours, its photos back with no try used, its reserved amount booked) - never orphaned at
-    // Anthropic. Two or more: none can be told from the others, so the row is given up as lost with its reserved amount
-    // booked (one of them may be its batch, billed).
+    // Anthropic. Two or more (round 15: both nearest to this row - a second batch made for one POST, or a batch of the
+    // same size from outside the job in its workspace): none can be told from the others, and no other row will take
+    // them, so each is deleted at Anthropic first (it was listed to this key just now, so a 404 there means it is gone)
+    // and the row is given up as lost with its reserved amount booked (one of them may be its batch, billed). A delete
+    // that fails keeps the row waiting, tried again next pass: a batch is never left at Anthropic with no row looking
+    // for it. A row sent with another key (key_tag) never had its batch in this key's list: nothing is deleted for it.
     if (ended.length && ended.length === maybe.length && Number(r.age_s) > CFG.watchHours * 3600) {
       if (ended.length === 1) {
         const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: r.ledger_id, batch_id: ended[0].id, adopt: true, guess: true });
         if (s.ok) { known.add(ended[0].id); done.push({ ledger_id: r.ledger_id, adopted: ended[0].id, guessed: true }); continue; }
       }
+      let kept = 0;
+      if (!r.key_tag || r.key_tag === keyTag(ctx.anthropicKey)) {
+        for (const b of ended) {
+          const d = await api(ctx, c => c.messages.batches.delete(b.id, { timeout: leftFor(ctx, deadline, 15000) }));
+          if (d.ok || d.status === 404) known.add(b.id); else kept++;
+        }
+      }
+      if (kept) {
+        done.push({ ledger_id: r.ledger_id, lookup: kept + ' ended batch(es) it might be could not be deleted at Anthropic; tried again next pass' });
+        continue;
+      }
       const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id, book: true,
         note: 'lost: ' + ended.length + ' ended batch(es) of the same size made then (' + ended.map(b => b.id).join(', ').slice(0, 120) +
-              ') could not be read for ' + CFG.watchHours + ' hours; its reserved amount is booked; its photos wait with it while it is watched, no try used' });
+              ') could not be read for ' + CFG.watchHours + ' hours; deleted at Anthropic; its reserved amount is booked; its photos wait with it while it is watched, no try used' });
       if (a.ok) done.push({ ledger_id: r.ledger_id, lost: true, booked: true });
       continue;
     }
@@ -1510,17 +1545,23 @@ export async function collectAll(ctx, state, deadline) {
     }
     if (row.status === 'collecting' && row.lease_until && Date.parse(row.lease_until) > ctx.now()) continue;
     const g = await api(ctx, c => c.messages.batches.retrieve(row.batch_id, { timeout: leftFor(ctx, deadline, 15000) }));
-    if (!g.ok) {
-      // 404 (or 401 / 403): gone (the same key, or past 29 days) or another key: notVisible. Anything else (no
-      // answer, 5xx): the next pass asks again.
-      if ([401, 403, 404].includes(g.status)) await notVisible(ctx, state, row, g.status, flags, done);
+    // 404 (or 401 / 403): gone (the same key, or past 29 days) or another key: notVisible
+    if (!g.ok && [401, 403, 404].includes(g.status)) { await notVisible(ctx, state, row, g.status, flags, done); continue; }
+    // anything else (no answer, 5xx, 429): the next pass asks again. Round 15: once the batch is CFG.watchHours old it
+    // has ended for sure (Anthropic ends a batch within 24 hours), so from then on a failed retrieve is a failed read
+    // of its results, counted by the one rule below: three in a row set it aside (booked), it is read again hourly for
+    // 26 hours, then deleted at Anthropic and its photos go back with no try used. Before, a batch whose retrieve
+    // failed for good was asked again every pass for ever: never counted, its photos held, the undo refused.
+    if (!g.ok && Number(row.age_s || 0) <= CFG.watchHours * 3600) {
+      done.push({ ledger_id: row.ledger_id, retrieve_failed: g.status || g.errType || 'error' });
       continue;
     }
-    if (!g.data || g.data.processing_status !== 'ended') continue;
+    if (g.ok && (!g.data || g.data.processing_status !== 'ended')) continue;
     const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, lease_minutes: CFG.takeLeaseMinutes });
     if (!take.ok) continue;
-    const rr = await readResults(ctx, row.batch_id, deadline);
+    const rr = g.ok ? await readResults(ctx, row.batch_id, deadline) : g;
     if (!rr.ok) {
+      // (or, round 15, retrieve failed and the batch is past CFG.watchHours: see above)
       // retrieve has just shown this batch, ended, to this key: it is not gone, whatever the download said (a 404 or
       // 5xx on the results file, a 401 / 403, a download that broke off). Its lease runs out and a later pass reads
       // it again; its photos stay with it, nothing is booked. (Closing it as gone here once put its photos back

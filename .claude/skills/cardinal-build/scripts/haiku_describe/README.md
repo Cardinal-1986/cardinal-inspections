@@ -89,7 +89,19 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   `_ai_todo` indexes, `sql/src/todo_index.body.sql`) and 11 on their own; `photo_describe_abandon_unseen.sql` also
   gives up by hand the deletes another key could not see. The undo files are measured with `r14/m14u.mjs` (private
   copy): `undo_descriptions` keeps the rows it takes back locked for writes about 2.6 s on the stand-in with every
-  row described (RUNBOOK step 17).
+  row described (RUNBOOK step 17). Round 15: Perch rows are written last, so a Perch edit waits about 30 ms there
+  (about 0.1 s on live) and Perch needs no warning; a CompanyCam row about 1.7 s (only the mirror and the copy job).
+- Round 15: **`npm run gate:pg17`** (`tests/pg17_gate.mjs`, permanent) starts a real PostgreSQL 17 (the
+  `embedded-postgres` dev dependency, a temporary folder, port 54391 or `PG17_PORT`, `shared_buffers` 224MB), seeds a
+  live-sized fake database (66,576 CompanyCam rows at live row widths, 473 Perch rows in storage, 12 old Perch rows
+  holding only a CompanyCam CDN link), applies `photo_describe.sql` and then calls **every RPC the setup grants to
+  `service_role`** through the dry run, the pilot, five run passes and the time after the backlog, each in its own
+  transaction as `service_role` with `statement_timeout = 8s`. It fails if any call errors, takes over **2 s** there,
+  or would take over 8 s on live (scaled by the whole-table hash timed on live, at least x3.8), if a run claim reads
+  more than 1,000 CompanyCam rows in full scans, or if a granted RPC is never called (`tests/round15.test.mjs` G1).
+  It deletes its folder and stops its server at the end. Round 15's run: 89 calls, the slowest 0.63 s there (a pilot
+  collect of 198, about 2.4 s on live); claims 0.13-0.14 s (pilot, about 0.5 s on live); a run claim after the
+  backlog reads no CompanyCam row in a full scan. Run it after any change to `sql/src/`; it takes about 3 minutes.
 
 ## The local dry run
 

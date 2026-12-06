@@ -38,7 +38,7 @@ begin
       exit;
     exception when lock_not_available then
       if clock_timestamp() - v_t0 >= interval '2.8 seconds' then
-        raise exception 'photo_describe: the photo tables were in use for 3 s (% tries, never waiting in the queue); the setup above IS committed, only the _ai_todo indexes are not built yet. Run photo_describe_validate.sql in a quiet minute', v_tries;
+        raise exception 'photo_describe: the photo tables were in use for 3 s (% tries, never waiting in the queue); the setup above IS committed, only the _ai_todo indexes are not built yet. Most often app writes; once many photos are described, an autovacuum of companycam_photos, which never gives way to a lock asked for this way (RUNBOOK G, "busy for 3 s": how to see one, read only). Wait a few minutes, then run photo_describe_validate.sql', v_tries;
       end if;
       perform pg_sleep(0.1 + random() * 0.1);
     end;

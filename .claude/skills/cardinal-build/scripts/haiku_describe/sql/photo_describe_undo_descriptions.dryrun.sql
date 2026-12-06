@@ -18,19 +18,19 @@ begin;
 -- Its last check compares every photo row it writes, outside the description columns, with the row as it was when
 -- this file began: an ordinary edit by the app or the CompanyCam mirror to such a row during the undo makes it refuse
 -- (round 13: it says so), and then nothing is kept - run it again in a quiet minute.
--- WRITES WAIT (round 14). From its first UPDATE of a photo row to its COMMIT every row it takes back is locked for
--- writes: an app edit of a described photo (a Perch photo moved or renamed, a mirror sync or a copy-job write to a
--- described CompanyCam row) waits until the file ends, and fails if its own statement limit comes first (the app's
--- sessions: 3 s signed out, 8 s signed in). Reads never wait. Measured on a live-sized PostgreSQL 17 stand-in
--- (66,576 CompanyCam rows, 487 Perch rows, shared_buffers 64MB, r14/m14u.mjs): with every photo described the rows
--- stay locked about 2.6 s (2.5 s before round 14), which is about 9-10 s on live (scaled by the whole-table hash timed
--- on live, x3.8; the reviewer's own estimate 5-9 s), longer when the table is not in memory - past the app's limits;
--- with about a thousand described (a pilot and a little more) about 0.13 s (0.6 s before round 14), about 0.5 s on
--- live. So BEFORE it: pause the job, switch the CompanyCam mirror off for the night (or run well away from its 03:00
--- UTC cron), make sure the CompanyCam copy job is finished or stopped, and ask that nobody edits photos in Perch
--- meanwhile (RUNBOOK step 17). Round 14: each written row is compared as it is written (UPDATE ... RETURNING), not
--- every row of both tables read again while the rows are locked, so an app edit of a row it does not write no longer
--- makes it refuse.
+-- WRITES WAIT (round 15). From its first UPDATE of a photo row to its COMMIT every row it takes back is locked for
+-- writes: an edit of a described photo waits until the file ends, and fails if its own statement limit comes first
+-- (the app's sessions: 3 s signed out, 8 s signed in). Reads never wait. Round 15 writes the job's own rows first
+-- (queue, samples), then CompanyCam, and the Perch rows LAST, right before the checks, so a Perch edit waits only for
+-- the Perch UPDATE and the checks. Measured on a live-sized PostgreSQL 17 stand-in (66,576 CompanyCam rows, 487 Perch
+-- rows, every photo described, a no-op write to a described row every few ms; three runs): a Perch write waited at
+-- most 23-32 ms (1.9 s before round 15), about 0.1 s on live (x3.8, the whole-table hash timed on live) - well inside
+-- the app's limits, so Perch needs no warning; a CompanyCam write waited 1.6-1.75 s, about 6-7 s on live (longer when
+-- the table is not in memory). Only the 03:00 UTC mirror and the CompanyCam copy job write those rows, so BEFORE it:
+-- pause the job, switch the CompanyCam mirror off for the night (or run well away from its 03:00 UTC cron) and make
+-- sure the CompanyCam copy job is finished or stopped (RUNBOOK step 17). Round 14: each written row is compared as it
+-- is written (UPDATE ... RETURNING), not every row of both tables read again while the rows are locked, so an app
+-- edit of a row it does not write never makes it refuse.
 set local lock_timeout = '5s';
 do $pre$
 declare v_open text;
@@ -77,15 +77,15 @@ create temp table _pd_u_cc on commit drop as
     from public.companycam_photos c
    where c.ai_model is not null or c.ai_description is not null
       or exists (select 1 from public.photo_ai_gemini_backup g where g.id = c.id);
--- from here each row written stays locked for writes until COMMIT (see WRITES WAIT above). Each written row is
--- compared as it is written (RETURNING: the row as stored, after any trigger) with the row as it was above
 create temp table _pd_u_bad (tbl text, n bigint) on commit drop;
-with u as (
-  update public.project_photos p set ai_description = null, ai_choices = null, ai_model = null, ai_described_at = null
-   where p.ai_model is not null or p.ai_description is not null
-  returning p.id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h)
-insert into _pd_u_bad
-  select 'project_photos', count(*) from u left join _pd_u_pp b on b.id = u.id where b.h is distinct from u.h;
+-- round 15: the job's own rows first, before any photo row is written (no photo row waits on these)
+delete from public.photo_ai_queue;
+-- the ledger keeps its costs and counts, but no sentence the model wrote
+update public.photo_ai_batches set samples = null where samples is not null;
+-- from here each row written stays locked for writes until COMMIT (see WRITES WAIT above). Each written row is
+-- compared as it is written (RETURNING: the row as stored, after any trigger) with the row as it was above.
+-- CompanyCam first (only the 03:00 UTC mirror and the copy job write those rows), Perch LAST (round 15), right before
+-- the checks: a Perch edit of a described photo waits only for the Perch UPDATE and the checks
 with u as (
   update public.companycam_photos c set ai_description = null, ai_choices = null, ai_model = null, ai_captioned_at = null
    where c.ai_model is not null
@@ -98,9 +98,12 @@ with u as (
   returning c.id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) as h)
 insert into _pd_u_bad
   select 'companycam_photos', count(*) from u left join _pd_u_cc b on b.id = u.id where b.h is distinct from u.h;
-delete from public.photo_ai_queue;
--- the ledger keeps its costs and counts, but no sentence the model wrote
-update public.photo_ai_batches set samples = null where samples is not null;
+with u as (
+  update public.project_photos p set ai_description = null, ai_choices = null, ai_model = null, ai_described_at = null
+   where p.ai_model is not null or p.ai_description is not null
+  returning p.id, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) as h)
+insert into _pd_u_bad
+  select 'project_photos', count(*) from u left join _pd_u_pp b on b.id = u.id where b.h is distinct from u.h;
 
 do $chk$
 declare v_n int;

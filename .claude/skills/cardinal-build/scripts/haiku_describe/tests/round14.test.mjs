@@ -90,7 +90,8 @@ test('K1. the exclusive lock reads no CompanyCam row on a first apply or an unch
     const w = db ? { db } : await world({ seed: { cc: 30, pp: 6, gemini: 3 } });
     if (db) await D.seed(db, { cc: 30, pp: 6, gemini: 3 });
     // the newest waiting Perch photo is an old-style row holding a CompanyCam CDN link: the claim's lookup of its
-    // CompanyCam photo by that link reads all of companycam_photos (it did, under the lock, on the PG stand-in)
+    // CompanyCam photo by that link read all of companycam_photos (it did, under the lock, on the PG stand-in); round
+    // 15: the self-test claims with sources again, and that lookup is one read of photo_ai_ppcc by primary key
     await w.db.query(`update public.project_photos set created_at = now() where data like 'https://static.companycam.com/%'`);
     let text = insertAt(setup, L0, mark('K1 after the lock'));
     text = insertAt(text, L10, mark('K1 before the checks'));
@@ -186,7 +187,7 @@ test('U1. undo_descriptions compares only the rows it writes, as it writes them:
   const chk = body.slice(body.indexOf('do $chk$'));
   assert.ok(!/md5\(/.test(chk), 'no hash of the photo rows after the UPDATEs');
   assert.equal(body.split('returning').length - 1, 3, 'each of the three UPDATEs compares the rows it writes');
-  assert.match(body, /WRITES WAIT \(round 14\)/);
+  assert.match(body, /WRITES WAIT \(round 1[45]\)/);   // round 15: Perch written last
   const rb = fs.readFileSync(path.join(BUILD_DIR, 'RUNBOOK.md'), 'utf8');
   const s17 = rb.slice(rb.indexOf('17. **[PC]**'), rb.indexOf('18. **'));
   assert.match(s17, /app writes .*wait/i);

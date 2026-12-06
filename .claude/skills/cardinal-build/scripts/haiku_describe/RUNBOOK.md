@@ -593,6 +593,23 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 - **[PC]** A Vercel env `PHOTO_DESCRIBE_OFF=1` is the hard stop: with it a pass does nothing at all, not even the
   delete. Vercel only reads env changes on the next deploy, so the SQL `off` is the quick way.
 
+### "busy for 3 s": is it an autovacuum? (round 15)
+
+The setup, 11a (`photo_describe_validate.sql`) and `photo_describe_undo_remove.sql` ask for their locks without
+waiting in the queue, again and again for 3 s, and then stop with nothing changed (`... were in use for 3 s ...` or
+`... were busy for 3 s ...`). Usually an app write or a pass of the job held the table for a moment: try again a few
+minutes later. Once many photos are described (and right after `photo_describe_undo_descriptions.sql`, which rewrites
+each described row), the likeliest holder is an **autovacuum of companycam_photos**: it runs for minutes and never
+gives way to a lock asked for this way. **[PC]** To see one, read only, in the Supabase SQL editor:
+
+```sql
+select p.pid, p.relid::regclass as tbl, p.phase, p.heap_blks_scanned, p.heap_blks_total, a.query_start
+  from pg_stat_progress_vacuum p join pg_stat_activity a using (pid);
+```
+
+A row for `companycam_photos` (or `project_photos`) means one is running: wait until the query returns no row, then
+run the file again. **Never cancel or terminate it** (it is the database's own clean-up); just wait.
+
 ## H. Undo
 
 The SQL holds the order of these three steps: step 17 refuses until step 16 is done, and step 18 refuses until
@@ -611,17 +628,16 @@ step 17 is done.
     good, `photo_describe_abandon_unseen.sql` (G).
 17. **[PC]** Run `photo_describe_undo_descriptions.dryrun.sql` and show Theo the line
     `undo_descriptions checks passed`. **[Theo]** says yes. **[PC]** runs `photo_describe_undo_descriptions.sql`.
-    - **App writes to described photos wait while it runs (round 14).** From its first UPDATE to its COMMIT every
-      photo row it takes back is locked for writes (reads never wait; the dry run locks them the same way): an edit
-      of a described photo - a Perch photo moved or renamed, a mirror sync or a CompanyCam copy job write to a
-      described CompanyCam row - waits, and fails if the app's own limit comes first (3 s signed out, 8 s signed in).
-      Measured on the PostgreSQL 17 stand-in (r14/m14u.mjs): with every photo described the rows stay locked about
-      2.6 s, **about 9-10 s on live** (longer if the table is not in memory); after a pilot and a little more
-      (about a thousand described) about 0.13 s there, about 0.5 s on live. So **first**: pause the job (step 16),
-      **switch the CompanyCam mirror off for the night** (or run well away from its 03:00 UTC cron), make sure the
-      **CompanyCam copy job** is finished or stopped, and ask that **nobody edits photos in Perch** meanwhile; run
-      both the dry run and the real file in the night window (06:00-09:00 UTC). Each row it writes is compared as it
-      is written (round 14), so an edit of a photo it does not write no longer makes it refuse.
+    - **App writes to described photos wait while it runs (rounds 14-15).** From its first UPDATE to its COMMIT
+      every photo row it takes back is locked for writes (reads never wait; the dry run locks them the same way): an
+      edit of a described photo waits, and fails if the app's own limit comes first (3 s signed out, 8 s signed in).
+      Round 15 writes the Perch rows **last**, right before its checks: on the PostgreSQL 17 stand-in with every
+      photo described a Perch edit waited at most about 30 ms (1.9 s before), **about 0.1 s on live**, so Perch can
+      be used as usual. A CompanyCam row (only the mirror and the **CompanyCam copy job** write those) waits about
+      1.7 s there, **about 6-7 s on live**. So **first**: pause the job (step 16), **switch the CompanyCam mirror off
+      for the night** (or run well away from its 03:00 UTC cron) and make sure the CompanyCam copy job is finished or
+      stopped; run both the dry run and the real file in the night window (06:00-09:00 UTC). Each row it writes is
+      compared as it is written (round 14), so an edit of a photo it does not write never makes it refuse.
     - It **refuses while any batch may still be at Anthropic** - sent and not collected, collected and not deleted
       there yet, `pending` (its upload got no reply: a batch may exist with no id written down yet), or a lost one
       still watched (26 hours) - and names each one (`batches still at Anthropic, not deleted there yet:
@@ -808,6 +824,27 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     `pending` row whose only candidate ended unreadable is adopted after 26 hours and later deleted, booked; a row
     that waited on such a batch and is given up is booked; a 404 to a delete from another key keeps the row to delete
     and pauses (the right key back deletes it; `abandon_unseen` gives it up by hand), from the same key it is gone.
+  - `tests/round15.test.mjs`: the round-15 cases: an old Perch row holding a CompanyCam CDN link is mapped to its
+    CompanyCam photo before the lock (`photo_ai_ppcc`, refreshed with the hourly counts), and the claim reads that
+    map by primary key and no CompanyCam row (it read every one, per such photo, before); a stale mapping is never
+    used; the map and its fill are reachable by no app role and `undo_remove` drops them; a run claim counts the
+    waiting photos only up to `min_n`; `undo_descriptions` writes Perch last; two lost POST replies 5 minutes apart,
+    neither batch readable: each row adopts its own batch, both are deleted at Anthropic and booked; two batches no
+    pass can tell apart are deleted at Anthropic before the row is given up (a failed delete keeps it waiting); a
+    retrieve that fails for good is set aside after 26 hours like a failed download; the SDK's own retrieve inside a
+    results read is cut off at the pass's budget; section 11 ANALYZEs both photo tables; the "busy for 3 s" messages
+    name an autovacuum; the PostgreSQL 17 gate calls every granted RPC.
+- Round 15: **`npm run gate:pg17`** (`tests/pg17_gate.mjs`, permanent) starts a real PostgreSQL 17 (the
+  `embedded-postgres` dev dependency, a temporary folder, port 54391 or `PG17_PORT`, `shared_buffers` 224MB), seeds a
+  live-sized fake database (66,576 CompanyCam rows at live row widths, 473 Perch rows in storage, 12 old Perch rows
+  holding only a CompanyCam CDN link), applies `photo_describe.sql` and then calls **every RPC the setup grants to
+  `service_role`** through the dry run, the pilot, five run passes and the time after the backlog, each in its own
+  transaction as `service_role` with `statement_timeout = 8s`. It fails if any call errors, takes over **2 s** there,
+  or would take over 8 s on live (scaled by the whole-table hash timed on live, at least x3.8), if a run claim reads
+  more than 1,000 CompanyCam rows in full scans, or if a granted RPC is never called (`tests/round15.test.mjs` G1).
+  It deletes its folder and stops its server at the end. Round 15's run: 89 calls, the slowest 0.63 s there (a pilot
+  collect of 198, about 2.4 s on live); claims 0.13-0.14 s (pilot, about 0.5 s on live); a run claim after the
+  backlog reads no CompanyCam row in a full scan. Run it after any change to `sql/src/`; it takes about 3 minutes.
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.

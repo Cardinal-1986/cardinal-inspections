@@ -139,7 +139,7 @@ test('L1. undo_remove and its dry run: plain read locks only before the lock; th
   assert.match(s2, /lock table %s in access exclusive mode nowait/);
   assert.match(s2, /exception when lock_not_available/);
   assert.match(s2, /interval '2\.8 seconds'/);
-  assert.match(s2, /Nothing was changed: run it again in a quiet minute/);
+  assert.match(s2, /Nothing was changed: wait a few minutes, then run it again/);   // round 15: names autovacuum
   assert.doesNotMatch(real, /^\s*lock table public\.[a-z_, .]+ in [a-z ]+ mode;/m);
   assert.doesNotMatch(real, /for update/i, 'no row lock before the lock (the state row is not held while the file waits)');
   // the dry run is the same text up to its last line

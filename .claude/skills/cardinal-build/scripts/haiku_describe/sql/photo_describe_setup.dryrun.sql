@@ -37,7 +37,8 @@ begin;
 --   6. The job's own tables, all service_role only: photo_ai_state (one row: mode, the $30 cap),
 --      photo_ai_batches (the ledger of every Anthropic batch and its measured cost), photo_ai_queue
 --      (which photo is in which batch, attempts, why an answer was not stored, soft failures and the
---      wait before the next try).
+--      wait before the next try), and (round 15) photo_ai_ppcc (an old Perch row holding a CompanyCam CDN link -> that
+--      CompanyCam photo, ids only, 2d).
 --   7. Views photo_ai_work_pp and photo_ai_work_cc (one per photo table) and photo_ai_work (the two together): the
 --      photos still waiting for a description.
 --   8. Functions photo_ai_*: the only way the job reads and writes any of this. EXECUTE for service_role
@@ -47,7 +48,8 @@ begin;
 -- third (11a, round 14) its photo writes:
 --   before the lock: 2a (the pure list functions, which read no photo table); 2b-pre's full read of both photo tables
 --     (round 12: the early check of the rows with no model; round 14: it does NOT leave companycam_photos in memory on
---     live, see 2b-pre); 2c (round 14: the copy of the July Gemini captions, which reads all of companycam_photos); and,
+--     live, see 2b-pre); 2c (round 14: the copy of the July Gemini captions, which reads all of companycam_photos); 2d
+--     (round 15: the map of the old Perch rows that hold a CompanyCam CDN link, photo_ai_ppcc); and,
 --     on a run AFTER a list change, the reading and rebuilding of the sentences the job stored (2b-pre), then rounds
 --     that read and rebuild the rows described or changed since (2b-catch-up, until fewer than 20 are left). Plain
 --     reads and row writes: the app, Perch, the CompanyCam mirror and the copy job go on as normal (a rebuilt row stays
@@ -98,7 +100,9 @@ begin;
 --   then section 11 (its own transaction): VALIDATE of both CHECKs over every row. It takes only a SHARE
 --     UPDATE EXCLUSIVE lock: reads and writes of photos go on while it reads (about 7 minutes after a list change,
 --     well under a second after the first apply), and they never queue behind it while it waits. A CHECK already
---     validated (kept) is skipped at once. Its own wait for that lock: at most 3 s per table.
+--     validated (kept) is skipped at once. Its own wait for that lock: at most 3 s per table. Round 15: then ANALYZE of
+--     both photo tables under the same lock (no other lock asked for), so the planner knows the new ai_model column
+--     (all null on a first apply: every photo waits) before the first pass; about 1 s on live.
 -- The dry run (photo_describe.dryrun.sql) takes the same locks for the same time: run it in the same night window.
 -- Run it at night all the same (06:00-09:00 UTC is quiet; never near 03:00 UTC, the mirror cron; and not while the
 -- CompanyCam copy job is still writing). A run after a list change: pause the job first and wait for in_flight 0.
@@ -925,6 +929,57 @@ begin
 end
 $gem$;
 
+-- 2d. (round 15) the old Perch rows that hold only a CompanyCam CDN link (12 on live, read-only count 6 Dec 2026), each
+--     mapped to the CompanyCam photo whose link it holds, before the lock: photo_ai_claim reads this map by primary key,
+--     one index lookup per item. Before round 15 the claim found each one with a join on the link that read all of
+--     companycam_photos once per such item (1.4 s per item on live, read-only EXPLAIN ANALYZE, 6 Dec 2026): the dry
+--     run's first claim and the run's first claim, which both hold such rows, would have hit every pass's 8 s
+--     statement limit. photo_ai_ppcc_fill reads only those Perch rows, and companycam_photos once (no join: the links
+--     go in as one array) only when one of them is not mapped yet; photo_ai_state calls it again with its hourly
+--     counts, so a new such row is mapped within the hour (until then the claim lists only its CDN link). Seen by
+--     nobody until COMMIT on a first apply; its row security and grants are set under the lock (6, grants).
+create table if not exists public.photo_ai_ppcc (
+  pp_id text primary key,   -- project_photos.id
+  link  text not null,      -- its CDN link without the query string, as it was when mapped
+  cc_id text                -- the CompanyCam photo with that preview link (the lowest id); null: looked, none has it
+);
+create or replace function public.photo_ai_ppcc_fill()
+returns integer
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+declare v_links text[]; v_found jsonb; v_n int;
+begin
+  -- one filler at a time, never waiting: a pass that finds another filling (the setup's 2d, held to its COMMIT, or
+  -- another pass) leaves it to that one, so no pass waits on the setup's rows here and the setup's lock never waits
+  -- on a pass stuck behind them
+  if not pg_try_advisory_xact_lock(hashtext('photo_ai_ppcc_fill')) then return 0; end if;
+  -- the links of the Perch rows not mapped yet (or mapped from a link the row no longer holds)
+  select array_agg(distinct split_part(pp.data, '?', 1)) into v_links
+    from public.project_photos pp
+   where pp.storage_path is null and pp.data like 'https://static.companycam.com/%'
+     and not exists (select 1 from public.photo_ai_ppcc m where m.pp_id = pp.id::text and m.link = split_part(pp.data, '?', 1));
+  if v_links is null then return 0; end if;
+  -- one read of companycam_photos whatever the planner guesses: a filter on one array, never a join
+  select coalesce(jsonb_object_agg(f.link, f.cc_id), '{}'::jsonb) into v_found
+    from (select split_part(c.preview_url, '?', 1) as link, min(c.id) as cc_id
+            from public.companycam_photos c
+           where split_part(c.preview_url, '?', 1) = any(v_links)
+           group by 1) f;
+  -- every one looked for is written down, found or not (null: none has its link), so it is not looked for again
+  -- until its link changes
+  insert into public.photo_ai_ppcc as m (pp_id, link, cc_id)
+    select pp.id::text, split_part(pp.data, '?', 1), v_found->>split_part(pp.data, '?', 1)
+      from public.project_photos pp
+     where pp.storage_path is null and pp.data like 'https://static.companycam.com/%'
+       and split_part(pp.data, '?', 1) = any(v_links)
+  on conflict (pp_id) do update set link = excluded.link, cc_id = excluded.cc_id;
+  get diagnostics v_n = row_count;
+  return v_n;
+end
+$fn$;
+do $ppcc$ begin perform public.photo_ai_ppcc_fill(); end $ppcc$;
+
 -- 0. the lock: under it nobody else can write a photo row, so the checks at the end need no copy of every row.
 --    Round 12: every lock this file takes from here on, in one statement, all at once or none. Each try asks for each
 --    lock with NOWAIT, so it never waits in the queue (and nobody queues behind it): a try that finds one of them
@@ -957,8 +1012,8 @@ begin
     begin
       foreach v_rel in array array['public.project_photos', 'public.companycam_photos', 'public.photo_ai_state',
                                    'public.photo_ai_batches', 'public.photo_ai_queue', 'public.photo_ai_gemini_backup',
-                                   'public.photo_ai_vocab', 'public.photo_ai_work', 'public.photo_ai_work_pp',
-                                   'public.photo_ai_work_cc'] loop
+                                   'public.photo_ai_ppcc', 'public.photo_ai_vocab', 'public.photo_ai_work',
+                                   'public.photo_ai_work_pp', 'public.photo_ai_work_cc'] loop
         if to_regclass(v_rel) is not null then
           execute format('lock table %s in access exclusive mode nowait', v_rel);
         end if;
@@ -977,7 +1032,7 @@ begin
         if v_mine > 0 then
           raise exception 'photo_describe: % session(s) wait for this run to end (a write to a photo row it rebuilt before the lock, or another schema change) and keep the tables it needs (% tries in 10 s, never waiting in the queue); nothing was changed. Pause the job, make sure nothing else writes photos (the mirror, the copy job), then run it again', v_mine, v_tries;
         end if;
-        raise exception 'photo_describe: the photo tables (or the job''s own) were in use for 3 s (% tries, never waiting in the queue); nothing was changed. Run it again in a quiet minute', v_tries;   -- the last try starts before 3 s
+        raise exception 'photo_describe: the photo tables (or the job''s own) were in use for 3 s (% tries, never waiting in the queue); nothing was changed. Most often the app or a pass of the job; once many photos are described, an autovacuum of companycam_photos, which never gives way to a lock asked for this way (RUNBOOK G, "busy for 3 s": how to see one, read only). Wait a few minutes, then run it again', v_tries;   -- the last try starts before 3 s
       end if;
       perform pg_sleep(0.1 + random() * 0.1);
     end;
@@ -1479,7 +1534,9 @@ $todo$;
 alter table public.photo_ai_state   enable row level security;
 alter table public.photo_ai_batches enable row level security;
 alter table public.photo_ai_queue   enable row level security;
-revoke all on public.photo_ai_state, public.photo_ai_batches, public.photo_ai_queue from public, anon, authenticated;
+alter table public.photo_ai_ppcc    enable row level security;   -- round 15: made and filled before the lock (2d)
+revoke all on public.photo_ai_state, public.photo_ai_batches, public.photo_ai_queue, public.photo_ai_ppcc
+  from public, anon, authenticated;
 revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authenticated;
 
 -- 7. the work list: photos with no description yet that are not in flight, not waiting out a soft failure
@@ -1550,7 +1607,8 @@ revoke all on public.photo_ai_work, public.photo_ai_work_pp, public.photo_ai_wor
 -- state: the state row and the counts. Round 13: the counts that are only shown - photos described (a read of every
 -- described row) and given up - come from the state row (counts, counts_at), counted again at most once an hour, or now
 -- when fresh is true (the admin page's status, photo_describe_status.sql); a read-only call (status.sql) counts them
--- without storing. The counts each pass decides by - waiting (photo_ai_work_pp and photo_ai_work_cc, read through the
+-- without storing. Round 15: when it stores them it also maps any new old-style Perch row (photo_ai_ppcc_fill, 2d).
+-- The counts each pass decides by - waiting (photo_ai_work_pp and photo_ai_work_cc, read through the
 -- two _ai_todo indexes: only the rows with no description) and backing off (photo_ai_queue_waits) - are always counted
 -- now. So once the backlog is described no pass reads a whole photo table.
 create or replace function public.photo_ai_state(p jsonb default '{}'::jsonb)
@@ -1579,6 +1637,9 @@ begin
       perform 1 from public.photo_ai_state where id = 1 for update skip locked;
       if found then
         update public.photo_ai_state set counts = v_c, counts_at = now() where id = 1;
+        -- round 15: with the counts, the map of the old Perch rows holding a CompanyCam CDN link (2d): reads only those
+        -- Perch rows, and companycam_photos once only when one of them is not mapped yet
+        perform public.photo_ai_ppcc_fill();
       end if;
     end if;
   end if;
@@ -1714,9 +1775,11 @@ $fn$;
 --   Perch: its storage path (the display copy), an inline data URL, or a URL in data. An old Perch row whose data is
 --   a CompanyCam CDN link (12 rows, read-only count 6 Dec 2026; each one is the preview link of a CompanyCam photo in
 --   the mirror) is treated exactly like that CompanyCam photo: its own copy (cc/<id>.jpg), its Studio copy, then the
---   CDN link only until cdn_until. The CompanyCam photo is found by the link without its query string (one scan of
---   the mirror per claim, only when the claim holds such a row).
+--   CDN link only until cdn_until. Round 15: the CompanyCam photo is read from photo_ai_ppcc by the Perch row's id (2d;
+--   one index lookup, and only while the row still holds the link it was mapped from); before, a join on the link read
+--   all of companycam_photos once per such item.
 --   No source at all: srcs is empty and the route gives the photo up as 'no source'.
+--   Every source is found by index lookups per item: no claim reads a whole photo table for its sources.
 create or replace function public.photo_ai_claim(p jsonb)
 returns jsonb
 language plpgsql
@@ -1740,14 +1803,18 @@ declare
   v_pick   jsonb;
   v_got    jsonb;
   v_out    jsonb;
-  v_ppcc   jsonb := '{}'::jsonb;   -- Perch row id -> the CompanyCam photo whose CDN link it holds
-  v_srcs   boolean := coalesce((p->>'srcs')::boolean, true);   -- false: the setup's self-test (round 14), see below
 begin
   if v_n = 0 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb); end if;
   if not v_pilot and v_min > 0 then
-    select count(*), min(arrived_at) into v_count, v_oldest from public.photo_ai_work;
-    if v_count < v_min and (v_oldest is null or v_oldest > now() - make_interval(mins => v_wait)) then
-      return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'held', true, 'waiting', v_count);
+    -- round 15: counted only up to min_n (the first min_n rows found end it), and the oldest looked for only when fewer
+    -- wait. Before, this read every waiting photo on every run pass: the whole of companycam_photos through the
+    -- backlog (measured, tests/pg17_gate.mjs)
+    select count(*) into v_count from (select 1 from public.photo_ai_work limit v_min) w;
+    if v_count < v_min then
+      select min(arrived_at) into v_oldest from public.photo_ai_work;
+      if v_oldest is null or v_oldest > now() - make_interval(mins => v_wait) then
+        return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'held', true, 'waiting', v_count);
+      end if;
     end if;
   end if;
 
@@ -1819,27 +1886,9 @@ begin
       into v_got from up join want on want.s = up.source and want.i = up.photo_id;
   end if;
 
-  -- srcs false (only the setup's self-test, under its lock): the photos come back with no srcs. Finding a Perch row's
-  -- CompanyCam photo by its CDN link reads all of companycam_photos, and the self-test sends nothing anywhere.
-  if not v_srcs then
-    return jsonb_build_object('ok', true, 'items', v_got, 'peek', v_peek);
-  end if;
-
-  -- Perch rows that hold a CompanyCam CDN link: the CompanyCam photo with that link (see above)
-  if exists (select 1 from jsonb_array_elements(v_got) as g(x)
-               join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
-              where pp.storage_path is null and pp.data like 'https://static.companycam.com/%') then
-    select coalesce(jsonb_object_agg(m.pid, m.ccid), '{}'::jsonb) into v_ppcc
-      from (select distinct on (pp.id) pp.id::text as pid, c.id as ccid
-              from jsonb_array_elements(v_got) as g(x)
-              join public.project_photos pp on g.x->>'source' = 'pp' and pp.id::text = g.x->>'id'
-              join public.companycam_photos c on split_part(c.preview_url, '?', 1) = split_part(pp.data, '?', 1)
-             where pp.storage_path is null and pp.data like 'https://static.companycam.com/%'
-             order by pp.id, c.id) m;
-  end if;
-
   -- where each photo's bytes are, best first (see above). A CompanyCam source (k: the CompanyCam photo's id, its CDN
-  -- link) is the same for a CompanyCam row and for a Perch row that holds one of its links.
+  -- link) is the same for a CompanyCam row and for a Perch row that holds one of its links (its CompanyCam photo read
+  -- from photo_ai_ppcc by primary key, round 15).
   select coalesce(jsonb_agg(g.x || jsonb_build_object('srcs', case
            when k.ccid is not null or k.cdn is not null then coalesce((
              select jsonb_agg(s.v order by s.k) from (
@@ -1866,7 +1915,9 @@ begin
     -- whole table when the planner guessed many items; the setup's self-test claims Perch photos, and reads none)
     cross join lateral (
       select case when g.x->>'source' = 'cc' then (select c.id from public.companycam_photos c where c.id = g.x->>'id')
-                  else v_ppcc->>(pp.id::text) end as ccid,
+                  when pp.storage_path is null and pp.data like 'https://static.companycam.com/%'
+                    then (select m.cc_id from public.photo_ai_ppcc m
+                           where m.pp_id = pp.id::text and m.link = split_part(pp.data, '?', 1)) end as ccid,
              case when g.x->>'source' = 'cc' then (select c.preview_url from public.companycam_photos c where c.id = g.x->>'id')
                   when pp.storage_path is null and pp.data like 'https://static.companycam.com/%' then pp.data end as cdn) k;
   return jsonb_build_object('ok', true, 'items', v_out, 'peek', v_peek);
@@ -2756,10 +2807,10 @@ begin
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
     'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)', 'photo_ai_batch_waiting(jsonb)',
-    'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
+    'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)', 'photo_ai_ppcc_fill()']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
-    if f not in ('project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)') then
+    if f not in ('project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)', 'photo_ai_ppcc_fill()') then
       execute format('grant execute on function public.%s to service_role', f);
     end if;
   end loop;
@@ -2790,9 +2841,10 @@ begin
     -- the newest two, not the pilot's spread over every waiting photo: the lock is held meanwhile. Round 14: the claim
     -- reads only what it takes - the marked photo from the queue, then Perch newest first (487 rows on live), and
     -- CompanyCam only for the room left (none when two Perch photos wait, so no CompanyCam row is read; on a first
-    -- apply its _ai_todo index is built only after COMMIT, section 11a). srcs false: no lookup of where the pixels are
-    -- (for an old Perch row holding a CompanyCam CDN link that lookup reads all of companycam_photos; measured round 14)
-    r := public.photo_ai_claim('{"n": 2, "pilot": false, "srcs": false}'::jsonb);
+    -- apply its _ai_todo index is built only after COMMIT, section 11a). Round 15: with its sources, as every claim -
+    -- an old Perch row holding a CompanyCam CDN link is one lookup in photo_ai_ppcc (2d), no longer a read of all of
+    -- companycam_photos, so the self-test no longer needs a way round it (round 14's "srcs": false is gone)
+    r := public.photo_ai_claim('{"n": 2, "pilot": false}'::jsonb);
     v_items := r->'items';
     if jsonb_array_length(v_items) = 0 then
       raise notice 'self-test: no waiting photos, skipped';
@@ -2987,7 +3039,7 @@ begin
       raise exception 'service_role cannot call %', f;
     end if;
   end loop;
-  foreach f in array array['photo_ai_soft_fail(text, text, text)', 'project_photos_ai_guard()'] loop
+  foreach f in array array['photo_ai_soft_fail(text, text, text)', 'project_photos_ai_guard()', 'photo_ai_ppcc_fill()'] loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
     end if;
@@ -3001,7 +3053,7 @@ begin
   -- (the sentence builder was checked before the lock, right after 2a)
 
   foreach t in array array['photo_ai_state', 'photo_ai_batches', 'photo_ai_queue', 'photo_ai_gemini_backup', 'photo_ai_work',
-                           'photo_ai_work_pp', 'photo_ai_work_cc'] loop
+                           'photo_ai_work_pp', 'photo_ai_work_cc', 'photo_ai_ppcc'] loop
     if has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select')
        or has_table_privilege('authenticated', 'public.' || t, 'update') then
       raise exception '% is reachable from an app session', t;

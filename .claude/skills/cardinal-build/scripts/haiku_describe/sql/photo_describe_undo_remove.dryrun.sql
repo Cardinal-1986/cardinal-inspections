@@ -10,7 +10,8 @@ begin;
 -- Locks (round 13), the same way as the setup's section 0. Three parts, and only the middle one blocks the app:
 --   1. the checks, before any lock that blocks anyone (plain reads: the app, Perch and the CompanyCam mirror go on);
 --   2. the lock: EVERY lock the rest of this file needs, in one statement, all at once or none - ACCESS EXCLUSIVE on
---      project_photos, companycam_photos, the job's tables (photo_ai_state, photo_ai_batches, photo_ai_queue) and
+--      project_photos, companycam_photos, the job's tables (photo_ai_state, photo_ai_batches, photo_ai_queue and,
+--      round 15, photo_ai_ppcc) and
 --      views (photo_ai_work, photo_ai_work_pp, photo_ai_work_cc, photo_ai_vocab), each that exists. Each try asks
 --      for each lock with NOWAIT: a try that cannot have them all at once holds none of them and leaves no request
 --      waiting, so no read or write of a photo ever queues behind this file; it tries again 0.1-0.2 s later, for at
@@ -80,8 +81,9 @@ begin
     v_tries := v_tries + 1;
     begin
       foreach v_rel in array array['public.project_photos', 'public.companycam_photos', 'public.photo_ai_state',
-                                   'public.photo_ai_batches', 'public.photo_ai_queue', 'public.photo_ai_work',
-                                   'public.photo_ai_work_pp', 'public.photo_ai_work_cc', 'public.photo_ai_vocab'] loop
+                                   'public.photo_ai_batches', 'public.photo_ai_queue', 'public.photo_ai_ppcc',
+                                   'public.photo_ai_work', 'public.photo_ai_work_pp', 'public.photo_ai_work_cc',
+                                   'public.photo_ai_vocab'] loop
         if to_regclass(v_rel) is not null then
           execute format('lock table %s in access exclusive mode nowait', v_rel);
         end if;
@@ -90,7 +92,7 @@ begin
     exception when lock_not_available then
       -- this try's locks are let go with its subtransaction: nothing is held, nothing waits
       if clock_timestamp() - v_t0 >= interval '2.8 seconds' then
-        raise exception 'undo_remove: the photo tables were busy for 3 s (% tries: the app, the CompanyCam mirror or a pass of the job held them). Nothing was changed: run it again in a quiet minute', v_tries;
+        raise exception 'undo_remove: the photo tables were busy for 3 s (% tries: the app, the CompanyCam mirror or a pass of the job held them; right after undo_descriptions, most likely an autovacuum of companycam_photos, which never gives way to a lock asked for this way: RUNBOOK G, "busy for 3 s", how to see one, read only). Nothing was changed: wait a few minutes, then run it again', v_tries;
       end if;
       perform pg_sleep(0.1 + random() * 0.1);
     end;
@@ -133,11 +135,11 @@ drop function if exists public.photo_ai_state(jsonb), public.photo_ai_state_set(
   public.photo_ai_tick(jsonb), public.photo_ai_may_send(jsonb), public.photo_ai_soft_fail(text, text, text),
   public.photo_ai_batch_gone(jsonb), public.photo_ai_control(jsonb), public.photo_ai_probe_open(jsonb),
   public.photo_ai_batch_dl_failed(jsonb), public.photo_ai_too_many(jsonb), public.photo_ai_batch_abandon(jsonb),
-  public.photo_ai_batch_posting(jsonb), public.photo_ai_batch_waiting(jsonb);
+  public.photo_ai_batch_posting(jsonb), public.photo_ai_batch_waiting(jsonb), public.photo_ai_ppcc_fill();
 drop view if exists public.photo_ai_work;
 drop view if exists public.photo_ai_work_pp, public.photo_ai_work_cc;
 drop function if exists public.photo_ai_open_ledger(bigint);
-drop table if exists public.photo_ai_queue, public.photo_ai_batches, public.photo_ai_state;
+drop table if exists public.photo_ai_queue, public.photo_ai_batches, public.photo_ai_state, public.photo_ai_ppcc;
 drop trigger if exists project_photos_ai_guard on public.project_photos;
 drop function if exists public.project_photos_ai_guard();
 drop function if exists public.photo_ai_sentence(jsonb), public.photo_ai_choices_ok(jsonb), public.photo_ai_join(text[]),
