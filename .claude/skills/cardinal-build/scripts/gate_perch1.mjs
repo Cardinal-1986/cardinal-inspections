@@ -602,12 +602,12 @@ try { const pg = await ctx.newPage(); await pg.addInitScript(FAKE); pg.on('pagee
 try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.addInitScript(FAKE); pg.on('pageerror', e => errs.push('chat desk: ' + String(e)));
   await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow');
   const d0 = await pg.locator('#chat').count();
-  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .cmsg');
-  const d1 = await pg.evaluate(() => { const c = document.getElementById('chat').getBoundingClientRect(), w = document.querySelector('.wrap').getBoundingClientRect(), t = document.querySelector('.dhead').getBoundingClientRect(); return { cw: Math.round(c.width), right: Math.round(innerWidth - c.right), wrapClear: w.right <= c.left + 1, tabClear: t.right <= c.left + 1, row: document.querySelectorAll('.chatrow').length, n: document.querySelectorAll('#chat .cmsg').length, wide: document.documentElement.scrollWidth <= innerWidth }; });
-  ok(d0 === 0 && d1.cw === 400 && d1.right === 0 && d1.wrapClear && d1.tabClear && d1.row === 0 && d1.n === 2 && d1.wide, 'at a desk a client page has the chat as a panel on the right, and the page and top bar stop short of it', { d0, d1 });
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chatBtn'); const d0b = await pg.locator('#chat').count(); await pg.click('#chatBtn'); await pg.waitForSelector('#chat .cmsg');   /* perch 26b: the button opens the pop-up */
+  const d1 = await pg.evaluate(() => { const c = document.getElementById('chat').getBoundingClientRect(); return { cw: Math.round(c.width), right: Math.round(innerWidth - c.right), wrapClear: true, tabClear: true, row: document.querySelectorAll('.chatrow').length, n: document.querySelectorAll('#chat .cmsg').length, wide: document.documentElement.scrollWidth <= innerWidth }; });
+  ok(d0 === 0 && d0b === 0 && d1.cw === 400 && d1.right === 0 && d1.row === 0 && d1.n === 2 && d1.wide, 'at a desk a client page has no chat until its button opens it as a pop-up on the right (perch 26b; a docked panel before)', { d0, d0b, d1 });
   await pg.fill('#chatmsg', 'From the desk'); await pg.press('#chatmsg', 'Enter'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 3);
-  await DESKOPEN16(pg, 'c3'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
-  ok((await pg.locator('#chat .mtx').textContent()) === 'Other client', 'Enter sends at a desk, and opening another client swaps the panel to that client\'s notes');
+  await DESKOPEN16(pg, 'c3'); await pg.waitForSelector('#chatBtn'); await pg.click('#chatBtn'); await pg.waitForFunction(() => document.querySelectorAll('#chat .cmsg').length === 1);
+  ok((await pg.locator('#chat .mtx').textContent()) === 'Other client', 'Enter sends at a desk, and on another client the pop-up shows that client\'s notes');
   await pg.click('[data-go="home"]'); await pg.waitForSelector('#home .pcard');
   ok(await pg.locator('#chat').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('has-chat'))), 'away from a client the panel is gone');
   await pg.close(); } catch (e) { ok(false, 'the chat checks could not run on this build: ' + String(e).slice(0, 140)); }
@@ -714,9 +714,9 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   const pk = await pg.evaluate(() => { const r = document.getElementById('pick').getBoundingClientRect(); return { mid: Math.round(r.left + r.width / 2 - innerWidth / 2), top: Math.round(r.top), w: Math.round(r.width) }; });
   await pg.keyboard.press('Escape');
   ok(Math.abs(pk.mid) <= 2 && pk.top < 300 && pk.w <= 480 && await pg.locator('#pick').count() === 0, 'at a computer a sheet opens as a centred box, and Esc closes it', pk);
-  await pg.click('.ctable tbody tr:has-text("Test Alder") td:nth-child(2)'); await pg.waitForSelector('#chat .status');
-  const p = await pg.evaluate(() => ({ bar: document.querySelectorAll('.tabbar').length, row: document.querySelectorAll('.chatrow').length, job: document.querySelectorAll('#jobBtn').length, det: (document.querySelector('#chat .ddet') || {}).innerText || '', facts: (document.querySelector('.facts') || {}).innerText || '', tabs: [...document.querySelectorAll('.dtabs .dtab')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), call: document.querySelectorAll('.dacts #call').length, wide: document.documentElement.scrollWidth <= innerWidth }));
-  ok(p.bar === 0 && p.row === 0 && p.job === 0 && p.call === 1 && /Shot list\s*0 of 14 done/.test(p.det) && /130/.test(p.facts) && /Shot list/.test(p.facts) && p.wide, 'a client page: name and buttons on top, a facts strip, and the status bar and job details (the shot list, perch 18) laid out in the right column (no pop-up)', p);
+  await pg.click('.ctable tbody tr:has-text("Test Alder") td:nth-child(2)'); await pg.waitForSelector('#dinfo2 .status');
+  const p = await pg.evaluate(() => ({ bar: document.querySelectorAll('.tabbar').length, row: document.querySelectorAll('.chatrow').length, job: document.querySelectorAll('#jobBtn').length, det: (document.querySelector('#dinfo2 .ddet') || {}).innerText || '', facts: (document.querySelector('.facts') || {}).innerText || '', tabs: [...document.querySelectorAll('.dtabs .dtab')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), call: document.querySelectorAll('.dacts #call').length, wide: document.documentElement.scrollWidth <= innerWidth }));
+  ok(p.bar === 0 && p.row === 0 && p.job === 0 && p.call === 1 && /Shot list\s*0 of 14 done/.test(p.det) && /130/.test(p.facts) && /Shot list/.test(p.facts) && p.wide, 'a client page: name and buttons on top, a facts strip, and the status bar and job details (the shot list, perch 18) laid out above the photos (perch 26b; the right column before)', p);
   ok(p.tabs.length === 2 && p.tabs[0] === 'Photos 130' && p.tabs[1] === 'By shot 0 of 14', 'the photos have tabs: Photos and By shot', p.tabs);
   await pg.click('.dtabs [data-go="shots"]'); await pg.waitForSelector('.takeit');
   const bs = await pg.evaluate(() => { const rows = [...document.querySelectorAll('#gal .srow')]; return { n: rows.length, take: document.querySelectorAll('#gal .srow .takeit').length, up: rows.filter(r => { const b = r.querySelector('.takeit'), rr = r.getBoundingClientRect(), br = b ? b.getBoundingClientRect() : null; return !!br && b.textContent.trim() === 'Upload' && rr.right - br.right <= 20; }).length, tall: Math.max(...rows.map(r => Math.round(r.getBoundingClientRect().height))), head: (document.querySelector('#gal .sdone b') || {}).textContent || '' }; });
@@ -749,7 +749,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   const order = await pg.evaluate(() => { const rows = [...document.querySelectorAll('#side .mrow')], o = rows.find(x => /Sign out/.test(x.textContent)); return { first: rows.slice(0, 4).map(x => x.textContent.replace(/\d+$/, '').trim()).join('|'), list: document.querySelectorAll('#side .drow,#side [data-dpid]').length, out: !!o && o.getBoundingClientRect().bottom <= innerHeight }; });
   ok(order.first === 'Home|Clients|Messages|Recents' && order.list === 0 && order.out, 'the side panel puts Home, Clients, Messages and Recents first (perch 19), lists no clients (perch 16, as perch 10b), and Sign out stays on screen', order);
   await pg.evaluate(() => { window.__slow = 'a1'; }); await DESKOPEN16(pg, 'a1'); await DESKOPEN16(pg, 'c3');
-  await pg.waitForSelector('#chat .status'); await pg.waitForTimeout(900);
+  await pg.waitForSelector('#dinfo2 .status'); await pg.waitForTimeout(900);
   const r = await pg.evaluate(() => ({ pid: window.Perch.state.pid, h1: (document.querySelector('.dname h1') || {}).textContent, photos: window.Perch.state.photos.map(x => x.project_id).filter((v, i, a) => a.indexOf(v) === i), tiles: document.querySelectorAll('#gal .ph').length }));
   ok(r.pid === 'c3' && r.h1 === 'Test Cedar' && r.photos.join() === 'c3' && r.tiles === 1, 'clicking a second client before the first has loaded never shows the first family\'s photos under the second name', r);
   await pg.close(); } catch (e) { ok(false, 'the quick-click check could not run on this build: ' + String(e).slice(0, 160)); }
@@ -794,7 +794,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 26 · Ask on an ultrawide · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 26b · the Team chat is a pop-up · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -980,8 +980,8 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
   await pg.click('#padBtn'); await pg.click('#side .mrow[data-go="past"]'); await pg.click('.pgrid .prow[data-past="pi1"]'); await pg.waitForSelector('#padBtn');
   const a4 = await pg.evaluate(() => ({ exp: document.getElementById('padBtn').getAttribute('aria-expanded'), hidden: document.getElementById('padBox').hidden, sel: window.__calls.selects.filter(x => x.table === 'past_installs_private').length }));
   ok(a4.exp === 'false' && a4.hidden && a4.sel === 1, 'opened again it starts closed (it never opens by itself)', a4);
-  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn');
-  await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#dinfo2 #showBtn');
+  await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow');
   const a5 = await pg.evaluate(() => { const r = document.getElementById('pick').getBoundingClientRect(); return { mid: Math.round(r.left + r.width / 2 - innerWidth / 2), w: Math.round(r.width), past: document.querySelectorAll('#pick [data-past], #pick #padBtn').length, text: document.getElementById('pick').innerText, sel: window.__calls.selects.filter(x => x.table === 'past_installs_private').length }; });
   const cv1 = await pg.evaluate(COVER), df4 = await pg.evaluate(FLOOR, '#pick');
   ok(cv1.alpha >= 0.9 && cv1.n === 0, 'perch 13 review: at a computer nothing behind Show a customer can be read: not the side menu\'s client names, not the team chat (an opaque cover; both are hidden while it is open)', cv1);
@@ -1443,19 +1443,19 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
   await pg.goto(P13); await pg.waitForSelector('#side .mrow');
   const dk = { taps: [] };
   await T('the tap-outside check (computer)', async () => {
-    await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+    await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#dinfo2 #showBtn'); await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow');
     for (const pt of [[700, 30], [150, 450], [1300, 450], [700, 985]]) {
       const hit = await pg.evaluate(HIT, pt); await pg.mouse.click(pt[0], pt[1]); await pg.waitForTimeout(150);
       const o = await pg.evaluate(SCOPEN); dk.taps.push(Object.assign({ at: pt.join(','), hit }, o));
-      if (!o.pick) { await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow'); }
+      if (!o.pick) { await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow'); }
     }
     dk.chat = await pg.evaluate(() => { const c = document.getElementById('chat'); return c ? getComputedStyle(c).visibility : 'none'; });
     await pg.click('#scX'); await pg.waitForTimeout(150); dk.x = await pg.evaluate(SCOPEN);
-    await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150); dk.esc = await pg.evaluate(SCOPEN);
+    await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150); dk.esc = await pg.evaluate(SCOPEN);
   });
-  ok(dk.taps.length === 4 && dk.taps.every(t => t.hit === 'scrim' && t.pick && t.on && t.app === 'hidden') && dk.chat === 'hidden' && !!dk.x && !dk.x.pick && dk.x.app === 'visible' && !!dk.esc && !dk.esc.pick && dk.esc.app === 'visible', 'perch 13g: at a computer a click anywhere outside Show a customer (four points round the box) leaves it open and the page and the Team-only chat hidden; its X closes it, and so does Esc', dk);
+  ok(dk.taps.length === 4 && dk.taps.every(t => t.hit === 'scrim' && t.pick && t.on && t.app === 'hidden') && dk.chat !== 'visible' && !!dk.x && !dk.x.pick && dk.x.app === 'visible' && !!dk.esc && !dk.esc.pick && dk.esc.app === 'visible', 'perch 13g: at a computer a click anywhere outside Show a customer (four points round the box) leaves it open and the page and the Team-only chat hidden; its X closes it, and so does Esc', dk);
   await T('the header check (computer)', async () => {
-    await pg.evaluate(MANY); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+    await pg.evaluate(MANY); await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow');
     await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow').length === 12);
     await pg.evaluate(() => { document.getElementById('pick').scrollTop = 1e6; }); await pg.waitForTimeout(200);
     dk.end = await pg.evaluate(XEND); dk.w = await pg.evaluate(() => Math.round(document.getElementById('pick').getBoundingClientRect().width));
@@ -1608,13 +1608,13 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.setVi
   const rd = {};
   await T('the reload check (computer, admin)', async () => {
     await pg.goto(P13 + '?wide=1'); await pg.waitForSelector('#side .mrow');
-    await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow'); rd.u0 = await pg.evaluate(() => location.href);
+    await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#dinfo2 #showBtn'); await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow'); rd.u0 = await pg.evaluate(() => location.href);
     await pg.evaluate(() => sessionStorage.setItem('p13gwatch', '1'));
     await pg.reload(); await pg.waitForFunction(() => document.querySelector('#pick.scs .scrow') || (document.querySelector('#side .mrow') && !document.body.classList.contains('scs-on')));
     await pg.waitForTimeout(400); rd.after = await pg.evaluate(RLST); rd.admin = await pg.evaluate(() => window.Perch.state.padmin === true);
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); rd.esc = await pg.evaluate(RLST);
   });
-  ok(!!rd.after && rd.admin && rd.after.pick && rd.after.on && rd.after.app === 'hidden' && rd.after.side === 'hidden' && rd.after.chat === 'hidden' && rd.after.rows > 0 && rd.after.url === rd.u0 && rd.after.pid === 'a1' && CLEAN(rd.after) && !!rd.esc && !rd.esc.pick && rd.esc.app === 'visible' && rd.esc.side === 'visible' && rd.esc.chat === 'visible' && !/perchShow/.test(rd.esc.st),
+  ok(!!rd.after && rd.admin && rd.after.pick && rd.after.on && rd.after.app === 'hidden' && rd.after.side === 'hidden' && rd.after.chat !== 'visible' && rd.after.rows > 0 && rd.after.url === rd.u0 && rd.after.pid === 'a1' && CLEAN(rd.after) && !!rd.esc && !rd.esc.pick && rd.esc.app === 'visible' && rd.esc.side === 'visible' && rd.esc.chat !== 'hidden' && !/perchShow/.test(rd.esc.st),
     'perch 13g: at a computer (an admin) a reload while Show a customer is open comes back to it with the page, the side menu and the Team-only chat hidden from the first frame; Esc then closes it', rd);
   await pg.close(); } catch (e) { ok(false, 'perch 13g: the computer reload check could not run on this build: ' + String(e).slice(0, 200)); }
 /* ---- perch 14 (5 Dec 2026): Perch's colours (Theo's pick), and what was still broken. The gate's own sample clients only ---- */
@@ -1698,9 +1698,9 @@ await RUN('the sign-in screen', { __signedOut: true }, [], async (pg, o) => {
 }, c2); await c2.close(); } }
 await RUN('the computer screens', {}, [SEED13], async (pg) => { const a = sw.desk, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, false);
   await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
-  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph'); await pg.click('#chatBtn'); await pg.waitForSelector('#chat .cmsg'); await S_('a client', '#app, #side, #chat'); await pg.keyboard.press('Escape');   /* perch 26b: the chat is a pop-up */
   await pg.click('#gal .ph >> nth=1'); await pg.waitForSelector('#viewer .vside'); await S_('the photo viewer', '#viewer'); await pg.click('#vClose'); await pg.waitForFunction(() => !document.getElementById('viewer'));
-  await pg.click('#chat #showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await S_('Show a customer', '#pick'); await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
+  await pg.click('#dinfo2 #showBtn'); await pg.waitForFunction(() => document.querySelectorAll('#pick .scrow img').length === 2); await S_('Show a customer', '#pick'); await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
   await pg.click('#side [data-go="list"]'); await pg.waitForSelector('.ctable'); await S_('Clients', '#app');
   await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
   await pg.click('#plist .prow[data-past="pi1"]'); await pg.waitForSelector('#pjstrip img'); await S_('a past job', '#app');
@@ -1708,7 +1708,7 @@ await RUN('the computer screens', {}, [SEED13], async (pg) => { const a = sw.des
 }, ctx, DESK);
 await RUN('the 3440-wide screens', {}, [SEED13], async (pg) => { const a = sw.wide, S_ = (nm, sc) => SWEEP(pg, a, nm, sc, false);
   await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!document.querySelector('#hupd .rec')); await S_('Home', '#app, #side');
-  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .cmsg'); await pg.waitForSelector('#gal .ph'); await S_('a client', '#app, #side, #chat');
+  await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph'); await pg.click('#chatBtn'); await pg.waitForSelector('#chat .cmsg'); await S_('a client', '#app, #side, #chat'); await pg.keyboard.press('Escape');   /* perch 26b: the chat is a pop-up */
   await pg.click('#side [data-go="past"]'); await pg.waitForSelector('#plist .prow img'); await S_('Past jobs', '#app');
 }, ctx, WIDE);
 ok(CLEANC(sw.phone) && sw.phone.n >= 19 && sw.phone.soonN === 0, 'perch 14 (1, 6): on a phone every text on every screen (' + PHONE_SCREENS + ') is 4.5:1 or more on its background (perch 19 (6): a rep sees no Preview tag at all)', SWD(sw.phone));
@@ -1743,7 +1743,7 @@ ok(K1.acts === 'Call: rgb(25, 45, 67)|Directions: rgb(255, 255, 255)' && !!K1.ba
 { const OLD = ['#2C3742', '#F3F1EC', '#FAF9F5', '#1E2328', '#5B646E', '#E7E3DB', '#2F6FB3', '#E0A400', '#D9D5CC', '#C9A227', '#F5B301', '#8A1F1F', '#0B0D0F', '#3A4754', '#C4BDB1', '#2A2F35', '#EAF0F6', 'rgba(30,35,40', 'rgba(17,20,23', 'rgba(11,13,15', 'rgba(44,55,66'], hit = OLD.filter(h => src.toUpperCase().includes(h.toUpperCase()));
   ok(hit.length === 0, 'perch 14 (1): no colour of the old palette is left anywhere in the file (styles, inline styles, map pins, drawings)', hit); }
 await RUN('the colours (computer)', { __more: true }, [], async (pg, k) => {
-  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat .status'); await pg.waitForSelector('#gal .ph');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#dinfo2 .status'); await pg.waitForSelector('#gal .ph'); await pg.click('#chatBtn'); await pg.waitForSelector('#chat .chathead');   /* perch 26b */
   Object.assign(k, await pg.evaluate(() => { const cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; }, side = cs('#side'), cur = cs('#side .mrow[aria-current="page"]'), sm = cs('#side .who small'), lab = cs('#side .lab'), up = cs('#upBtn'), call = cs('#call'), okn = cs('#side .mrow[data-go="took"] .n');
     return { side: side ? side.backgroundColor : '', cur: cur ? cur.backgroundColor : '', edge: cur ? cur.boxShadow : '', small: sm ? sm.color : '', lab: lab ? lab.color : '', up: up ? [up.backgroundColor, up.color].join(' / ') : '', call: call ? [call.backgroundColor, call.color].join(' / ') : '', okn: okn ? [okn.backgroundColor, okn.color].join(' / ') : '', head: ((document.querySelector('#chat .chathead') || {}).textContent || '').replace(/\s+/g, ' ').trim() }; }));
 }, ctx, DESK);
@@ -1912,8 +1912,8 @@ await RUN('Soon (phone)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
   await SAY('#viewer .vact.soon >> nth=0', 'vreport'); await SAY('#viewer .vact.soon >> nth=1', 'vshow'); await SAY('#viewer .vact.soon >> nth=2', 'vsend');
 });
 await RUN('Soon (computer)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
-  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!window.Perch.state.pv); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph'); await pg.waitForSelector('#chat .status'); o.over = { client: await pg.evaluate(TAGOVER) };
-  await SAY('.dacts .soon >> nth=0', 'dtext'); await SAY('.dacts .soon >> nth=1', 'dsend'); await SAY('#chat .soon >> nth=0', 'dreport');
+  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!window.Perch.state.pv); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph'); await pg.waitForSelector('#dinfo2 .status'); o.over = { client: await pg.evaluate(TAGOVER) };
+  await SAY('.dacts .soon >> nth=0', 'dtext'); await SAY('.dacts .soon >> nth=1', 'dsend'); await SAY('#dinfo2 .soon >> nth=0', 'dreport');
   await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.over.viewer = await pg.evaluate(TAGOVER); await SAY('#viewer .soon >> nth=0', 'dvreport');
 }, ctx, DESK);
 { const o = LD['Soon (phone)'] || {}, d = LD['Soon (computer)'] || {};
@@ -2002,7 +2002,7 @@ await RUN('drop while showing', {}, [SEED13], async (pg, o) => {
   const DRAG = () => { const b = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'roof.gif', { type: 'image/gif' }));
     document.body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); const shown = !!document.getElementById('dropz'), eff = dt.dropEffect;
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return { shown, eff }; };
-  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#chat #showBtn'); await pg.click('#chat #showBtn'); await pg.waitForSelector('#pick .scrow');
+  await pg.goto(P14); await pg.waitForSelector('#side .mrow'); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#dinfo2 #showBtn'); await pg.click('#dinfo2 #showBtn'); await pg.waitForSelector('#pick .scrow');
   o.open = await pg.evaluate(DRAG); await pg.waitForTimeout(700);
   o.openIns = await pg.evaluate(() => window.__calls.inserts.filter(i => i.table === 'project_photos').length); o.still = await pg.evaluate(() => !!document.querySelector('#pick.scs'));
   await pg.click('#scX'); await pg.waitForFunction(() => !document.getElementById('pick'));
@@ -2272,14 +2272,14 @@ await STRIPRUN15('the strip on a 3440 monitor', { vp: WIDE }, true, false);
 for (const [k, desk] of [['the strip on a phone', false], ['the strip on an iPad', false], ['the strip at a computer', true], ['the strip on a 3440 monitor', true]]) {
   const o = LD[k] || {}, one = o.one || {}, two = o.two || {}, f = o.floor || {}, ct = o.contrast || {}, cv = o.cover || {}, tk = o.took || {};
   const NET = /^No signal\. You’re still signed in\. Photos will send when it’s back\./;
-  const at = desk ? Math.abs(two.bottom - two.vh) <= 1 && two.left === 340 && two.right === two.vw - 400 : Math.abs(two.bottom - two.tbTop) <= 1 && two.left === 0 && two.right === two.vw;
+  const at = desk ? Math.abs(two.bottom - two.vh) <= 1 && two.left === 340 && two.right === two.vw : Math.abs(two.bottom - two.tbTop) <= 1 && two.left === 0 && two.right === two.vw;
   /* after the review: on a phone the strip is one row (56px at most): the short no-signal line alone, then "No signal ·
      1 photo waiting" and "No signal · 2 photos waiting · Retry all"; wider screens keep the whole line above the row */
   const words = k === 'the strip on a phone'
     ? !!o.net0 && o.net0.text === 'No signal. You’re still signed in.' && o.net0.h <= 56 && one.text === 'No signal · 1 photo waiting' && one.h <= 56 && two.text === 'No signal · 2 photos waiting · Retry all' && two.h <= 56 && tk.text === two.text && tk.h <= 56
     : !!o.net0 && NET.test(o.net0.text || '') && NET.test(one.text || '') && /1 photo waiting$/.test(one.text || '') && NET.test(two.text || '') && /2 photos waiting\s*·\s*Retry all$/.test(two.text || '') && (desk || /2 photos waiting/.test(tk.text || ''));
   ok(words && (two.btns || []).join('|') === 'Retry all' && at && (desk || Math.abs(tk.bottom - tk.tbTop) <= 1) && o.sent,
-    'perch 15 (4): ' + k.replace('the strip ', '') + ', with no signal the strip says so, then "1 photo waiting", then "2 photos waiting · Retry all", ' + (desk ? 'at the foot of the page between the side menu and the chat' : 'just above the bottom bar, on To OK too') + (k === 'the strip on a phone' ? '; after the review, on a phone in one row of 56px at most ("No signal · 2 photos waiting · Retry all")' : '') + '; back online both send and it goes', { net0: o.net0, one, two, took: desk ? undefined : tk, sent: o.sent });
+    'perch 15 (4): ' + k.replace('the strip ', '') + ', with no signal the strip says so, then "1 photo waiting", then "2 photos waiting · Retry all", ' + (desk ? 'at the foot of the page from the side menu to the right edge (perch 26b: no docked chat)' : 'just above the bottom bar, on To OK too') + (k === 'the strip on a phone' ? '; after the review, on a phone in one row of 56px at most ("No signal · 2 photos waiting · Retry all")' : '') + '; back online both send and it goes', { net0: o.net0, one, two, took: desk ? undefined : tk, sent: o.sent });
   ok(Array.isArray(f.bad) && f.bad.length === 0 && Array.isArray(f.tiny) && f.tiny.length === 0 && Array.isArray(ct.low) && ct.low.length === 0 && ct.n >= 2 && cv.earlierBottom != null && cv.earlierBottom <= cv.stripTop + 1,
     'perch 15 (4): ' + k.replace('the strip ', '') + ', the strip\'s buttons are 44px, its text 11px or more and 4.5:1 or more, and the end of the page (Show earlier) scrolls clear of it', { floor: f, contrast: ct.low ? { n: ct.n, low: ct.low } : ct, cover: cv });
 }
@@ -3710,14 +3710,14 @@ for (const w of [1440, 1720, 2560, 3440]) {
   ok(bad.length === 0, 'perch 18 (3): at 1440, 1720, 2560 and 3440 the middle column (Home and a client) is at most about 1400px wide and centred in the space beside the menu', Object.fromEntries(Object.keys(M).map(w => [w, { home: M[w].home, client: M[w].client }])));
   ok(M[3440].thumb > 0 && M[3440].thumb >= M[1440].thumb && M[3440].nthumb > 0 && M[3440].nthumb >= M[1440].nthumb, 'perch 18 (3): photo tiles at 3440 are never smaller than at 1440 (a client\'s photos and Newest photos)', { gal: [M[1440].thumb, M[3440].thumb], newest: [M[1440].nthumb, M[3440].nthumb] });
   const ch = [1440, 1720, 2560, 3440].map(w => (M[w].chat || {}));
-  ok(!ch[0].dock && ch[0].info && ch[1].dock && !ch[1].info && ch[2].dock && ch[3].dock, 'perch 18 (3): the Team chat docks on the right only from 1600px wide with a mouse; at 1440 the status and the job details sit above the photos and the chat is a page', ch); }
+  ok(ch.every(x => !x.dock && x.info), 'perch 18 (3) / perch 26b: at 1440, 1720, 2560 and 3440 the Team chat never docks on the right; the status and the job details sit above the photos', ch); }
 await RUN15('p18 chat page 1440', {}, [], async (pg, o) => {
   await pg.goto(P18); await HOME18(pg); await DESKOPEN16(pg, 'a1').catch(() => {}); await WAITF(pg, () => document.querySelectorAll('#gal .ph').length > 3, null, 6000);
-  o.go = await CLK15(pg, '#chatBtn'); await WAITF(pg, () => window.Perch.state.view === 'chat', null, 3000); await pg.waitForTimeout(300);
-  o.a = await EV15(pg, () => ({ view: window.Perch.state.view, foot: !!document.querySelector('.chatfoot #chatmsg'), dock: document.body.classList.contains('has-chat'), side: !!document.getElementById('side') }));
+  o.go = await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.getElementById('chat'), null, 3000); await pg.waitForTimeout(300);
+  o.a = await EV15(pg, () => ({ view: window.Perch.state.view, foot: !!document.querySelector('#chat .chatfoot #chatmsg'), dock: document.body.classList.contains('has-chat'), side: !!document.getElementById('side') }));
 }, { vp: { width: 1440, height: 900 } });
 { const o = LD['p18 chat page 1440'] || {}, a = o.a || {};
-  ok(o.go && a.view === 'chat' && a.foot && !a.dock && a.side, 'perch 18 (3): at 1440 Team chat opens the chat as its own page, with its message box, beside the menu', o); }
+  ok(o.go && a.view === 'profile' && a.foot && !a.dock && a.side, 'perch 18 (3) / perch 26b: at 1440 Team chat opens the chat as a pop-up over the client page (a page of its own before), with its message box', o); }
 await RUN15('p18 sheet centred', {}, [], async (pg, o) => {
   await pg.goto(P18); await HOME18(pg); await DESKOPEN16(pg, 'a1').catch(() => {}); await WAITF(pg, () => !!document.querySelector('#showBtn'), null, 6000);
   await CLK15(pg, '#showBtn'); await WAITF(pg, () => !!document.getElementById('pick'), null, 3000); await pg.waitForTimeout(400);
@@ -3808,7 +3808,7 @@ await RUN15('p18 desk bar', { __a1s19: true }, [], async (pg, o) => {
   o.top = await EV15(pg, BAR18);
   await pg.evaluate(() => scrollTo(0, 2000)).catch(() => {}); await pg.waitForTimeout(500);
   o.down = await EV15(pg, BAR18);
-  o.det = await EV15(pg, () => ({ rows: document.querySelectorAll('#chat .ddet .jrow').length, done: ((document.querySelector('#chat .ddet .sdone') || {}).innerText || '').replace(/\s+/g, ' ').trim(), dl: document.querySelectorAll('#chat .ddet dl').length }));
+  o.det = await EV15(pg, () => ({ rows: document.querySelectorAll('#dinfo2 .ddet .jrow').length, done: ((document.querySelector('#dinfo2 .ddet .sdone') || {}).innerText || '').replace(/\s+/g, ' ').trim(), dl: document.querySelectorAll('#dinfo2 .ddet dl').length }));
 }, { vp: DESK });
 { const o = LD['p18 desk bar'] || {}, t = o.top || {}, d = o.down || {}, j = o.det || {};
   ok(t.bar && t.back && t.name === 'Test Alder' && t.call && t.chat && d.y >= 1500 && Math.abs(d.top) <= 1 && d.ftop != null && Math.abs(d.fgap) <= 2, 'perch 18 (5): at a computer the client\'s bar (Back, the name, Call, Team chat) stays at the top after scrolling 2000px, with the photo filters pinned right under it', { top: t, down: d });
@@ -3986,20 +3986,15 @@ await RUN15('p18 todo denied', { __todo: true, __deny: { todo: 1 } }, [], async 
 /* Team chat: what is being typed survives the window crossing 1600px (both ways) and leaving the client */
 await RUN15('p18 chat draft', {}, [], async (pg, o) => {
   const V = () => { const t = document.getElementById('chatmsg'); return { v: t ? t.value : null, focus: !!t && document.activeElement === t, dock: !!document.querySelector('#chat #chatmsg'), n: document.querySelectorAll('#chatmsg').length, view: window.Perch.state.view, pid: window.Perch.state.pid }; };
-  await pg.goto(P18); await HOME18(pg); await DESKOPEN16(pg, 'a1').catch(() => {}); await WAITF(pg, () => !!document.querySelector('#chat #chatmsg'), null, 6000);
-  await CLK15(pg, '#chat #chatmsg'); await pg.keyboard.type('First draft', { delay: 15 });
+  await pg.goto(P18); await HOME18(pg); await DESKOPEN16(pg, 'a1').catch(() => {}); await WAITF(pg, () => !!document.getElementById('chatBtn'), null, 6000);
+  await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.querySelector('#chat #chatmsg'), null, 4000); await pg.keyboard.type('First draft', { delay: 15 });
   await pg.setViewportSize({ width: 1500, height: 1000 }); await pg.waitForTimeout(500); o.mid = await EV15(pg, V);
   await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.waitForTimeout(500); o.back = await EV15(pg, V);
-  await DESKOPEN16(pg, 'c3').catch(() => {}); await WAITF(pg, () => !!document.querySelector('#chat') && document.querySelector('#chat').dataset.pid === 'c3', null, 4000); await pg.waitForTimeout(200); o.other = await EV15(pg, V);
-  await DESKOPEN16(pg, 'a1').catch(() => {}); await WAITF(pg, () => !!document.querySelector('#chat') && document.querySelector('#chat').dataset.pid === 'a1', null, 4000); await pg.waitForTimeout(200); o.again = await EV15(pg, V);
-  await pg.setViewportSize({ width: 1500, height: 1000 }); await pg.waitForTimeout(500);
-  await CLK15(pg, '#chatBtn'); await WAITF(pg, () => window.Perch.state.view === 'chat', null, 3000); await pg.waitForTimeout(200);
-  await CLK15(pg, '#chatmsg'); await pg.keyboard.press('End'); await pg.keyboard.type(' plus more', { delay: 15 }); o.page = await EV15(pg, V);
-  await pg.setViewportSize({ width: 1720, height: 1000 }); await pg.waitForTimeout(600); o.wide = await EV15(pg, V);
+  await DESKOPEN16(pg, 'c3').catch(() => {}); await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.querySelector('#chat') && document.querySelector('#chat').dataset.pid === 'c3', null, 4000); await pg.waitForTimeout(200); o.other = await EV15(pg, V);
+  await DESKOPEN16(pg, 'a1').catch(() => {}); await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.querySelector('#chat') && document.querySelector('#chat').dataset.pid === 'a1', null, 4000); await pg.waitForTimeout(200); o.again = await EV15(pg, V);
 }, { vp: DESK });
-{ const o = LD['p18 chat draft'] || {}, m = o.mid || {}, b = o.back || {}, t = o.other || {}, g = o.again || {}, p = o.page || {}, w = o.wide || {};
-  ok(m.dock === false && b.v === 'First draft' && b.dock && t.v === '' && g.v === 'First draft', 'perch 18 (3, after the review): a message typed in the docked Team chat survives the window going under 1600px and back, and leaving the client and coming back', { mid: m, back: b, other: t, again: g });
-  ok(p.view === 'chat' && p.v === 'First draft plus more' && w.v === 'First draft plus more' && w.dock && w.n === 1 && w.focus, 'perch 18 (3, after the review): the chat page at 1500 widened past 1600: one message box, docked, the text kept and still in focus', { page: p, wide: w }); }
+{ const o = LD['p18 chat draft'] || {}, m = o.mid || {}, b = o.back || {}, t = o.other || {}, g = o.again || {};
+  ok(m.v === 'First draft' && m.dock && m.focus && b.v === 'First draft' && b.dock && b.n === 1 && t.v === '' && g.v === 'First draft', 'perch 18 (3, after the review) / perch 26b: a message typed in the Team chat pop-up survives the window going to 1500 and back (still in focus), and leaving the client and coming back', { mid: m, back: b, other: t, again: g }); }
 /* Newest photos: two people with the same initials get different badge colours, each photo names its person on hover */
 await RUN15('p18 same initials', { __staff: true, __staffRS: true, __img17: true }, [], async (pg, o, c) => {
   await c.route('https://img17.test/**', IMG17);
@@ -4055,7 +4050,7 @@ const SB18 = '#dinfo2 #showBtn, #chat #showBtn';
 const SCOPEN18 = async (pg) => { await CLK15(pg, SB18); return WAITF(pg, () => !!document.querySelector('#pick .scrow'), null, 4000); };
 await RUN15('p18 show a customer 1400', {}, [SEED13], async (pg, o) => {
   await pg.goto(P18); await HOME18(pg); await DESKOPEN16(pg, 'a1').catch(() => {}); await WAITF(pg, s => !!document.querySelector(s), SB18, 6000);
-  o.where = await EV15(pg, () => document.querySelector('#dinfo2 #showBtn') ? 'above the photos' : document.querySelector('#chat #showBtn') ? 'chat column' : 'none');
+  o.where = await EV15(pg, () => document.querySelector('#dinfo2 #showBtn') ? 'above the photos' : document.querySelector('#dinfo2 #showBtn') ? 'chat column' : 'none');
   o.taps = []; o.open = await SCOPEN18(pg);
   for (const pt of [[700, 30], [150, 450], [1300, 450], [700, 885]]) {
     const hit = await EV15(pg, HIT, pt); await pg.mouse.click(pt[0], pt[1]); await pg.waitForTimeout(150);
@@ -4109,6 +4104,7 @@ const NAV19 = async (pg, where) => {
   const k = await CLK15(pg, '#drawer [data-go="' + where + '"]'); if (!k) { await pg.keyboard.press('Escape').catch(() => {}); await pg.waitForTimeout(250); } return k; };
 const OPEN19 = async (pg, pid, q) => { await pg.goto(P19 + '?' + (q ? q + '&' : '') + 'p=' + pid); await READY19(pg); return WAITF(pg, (id) => window.Perch.state.pid === id && !!document.querySelector('#cbar, .dhead'), pid, 6000); };
 const CHATOPEN19 = async (pg) => { if ((await EV15(pg, () => !document.getElementById('chatlist') && !!document.querySelector('.chatrow'))) === true) await CLK15(pg, '.chatrow');
+  else if ((await EV15(pg, () => !document.getElementById('chatlist') && !!document.getElementById('chatBtn'))) === true) await CLK15(pg, '#chatBtn');   /* perch 26b: the pop-up */
   return WAITF(pg, () => { const l = document.getElementById('chatlist'); return !!l && (l.querySelectorAll('.cmsg').length > 0 || !!l.querySelector('.cwarn, .lfail') || /not switched on/.test(l.innerText)); }, null, 5000); };
 /* the floors on a screen: every text 4.5:1 on its background (and every Preview tag), every tap 44px, no text under 11px */
 /* need: a selector that is only there when the screen being swept is the perch 19 one (else the sweep proves nothing) */
@@ -4301,7 +4297,8 @@ for (const [sz, o19] of SIZES19) {
       if (touch) { await CLK15(pg, '.top [data-go="profile"]'); await WAITF(pg, () => !!document.querySelector('.chatrow'), null, 3000); await CLK15(pg, '[data-back]');
         await WAITF(pg, (i) => !!document.querySelector('#app .card.client[data-card="' + i + '"]'), id, 3000); await CLK15(pg, '#app .card.client[data-card="' + id + '"] .open');
         await WAITF(pg, () => !!document.querySelector('.chatrow'), null, 4000); await CLK15(pg, '.chatrow'); }
-      else { await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, (i) => !!document.querySelector('.ctable button[data-pid="' + i + '"]'), id, 3000); await CLK15(pg, '.ctable button[data-pid="' + id + '"]'); }
+      else { await CLK15(pg, '#side [data-go="list"]'); await WAITF(pg, (i) => !!document.querySelector('.ctable button[data-pid="' + i + '"]'), id, 3000); await CLK15(pg, '.ctable button[data-pid="' + id + '"]');
+        await WAITF(pg, (i) => !!window.Perch && window.Perch.state.pid === i && !!document.getElementById('chatBtn'), id, 4000); await CLK15(pg, '#chatBtn'); }   /* perch 26b: the pop-up */
       return WAITF(pg, (i) => !!window.Perch && window.Perch.state.pid === i && !!document.getElementById('chatmsg'), id, 4000); };
     o.typed = await pg.fill('#chatmsg', 'Draft for Alder').then(() => true, () => false);
     o.toC3 = await toClient('c3'); o.c3box = await VAL19(pg);
@@ -4461,7 +4458,7 @@ for (const [sz, o19] of [SIZES19[0], SIZES19[1], ['1440x900', DESK1440]]) {
     o.open = await OPEN19(pg, 'a1'); await WAITF(pg, HAS, null, 5000); await pg.waitForTimeout(300);
     o.before = await EV15(pg, B);
     o.toChat = await CLK15(pg, touch ? '.chatrow' : '#chatBtn'); await WAITF(pg, () => document.querySelectorAll('#chatlist .cmsg').length > 0, null, 4000); await pg.waitForTimeout(300);
-    o.back = await CLK15(pg, '.top [data-go="profile"]'); await WAITF(pg, HAS, null, 4000); await pg.waitForTimeout(300);
+    o.back = await CLK15(pg, touch ? '.top [data-go="profile"]' : '#chat #chatClose'); await WAITF(pg, HAS, null, 4000); await pg.waitForTimeout(300);   /* perch 26b */
     o.after = await EV15(pg, B);
   }, o19);
   { const o = LD[key] || {}, b = Array.isArray(o.before) ? o.before : [], a = Array.isArray(o.after) ? o.after : [], RED = / rgb\(207, 17, 36\) rgb\(255, 255, 255\)$/, GREY = / rgb\(235, 239, 245\) rgb\(77, 90, 104\)$/;
@@ -4529,11 +4526,11 @@ for (const [sz, o19] of [SIZES19[0], SIZES19[1]]) {
 for (const [sz, o19] of [SIZES19[0], SIZES19[2]]) {
   const touch = !!o19.touch, key = 'p19 chat hang ' + sz, key2 = 'p19 chat online ' + sz;
   await RUN19(key, { __hang: { chat: 60000 }, PERCH_LOAD_MS: 1500, PERCH_CHAT_RT: 1 }, [], async (pg, o) => {
-    o.open = await OPEN19(pg, 'a1'); if (touch) await CLK15(pg, '.chatrow');
+    o.open = await OPEN19(pg, 'a1'); await CLK15(pg, touch ? '.chatrow' : '#chatBtn');   /* perch 26b */
     const t0 = Date.now(); o.back = await WAITF(pg, () => document.querySelectorAll('#chatlist .cmsg').length === 2 && !document.querySelector('#chatlist .cwarn'), null, 9000); o.ms = Date.now() - t0;
   }, o19);
   await RUN19(key2, { __fail: { chat: 9 }, PERCH_CHAT_RT: 20 }, [], async (pg, o) => {
-    o.open = await OPEN19(pg, 'a1'); if (touch) await CLK15(pg, '.chatrow');
+    o.open = await OPEN19(pg, 'a1'); await CLK15(pg, touch ? '.chatrow' : '#chatBtn');   /* perch 26b */
     o.warn = await WAITF(pg, () => !!document.querySelector('#chatlist .cwarn'), null, 5000); await pg.waitForTimeout(500);
     await EV15(pg, () => { window.__fail.chat = 0; window.dispatchEvent(new Event('online')); });
     const t0 = Date.now(); o.back = await WAITF(pg, () => document.querySelectorAll('#chatlist .cmsg').length === 2 && !document.querySelector('#chatlist .cwarn'), null, 4000); o.ms = Date.now() - t0;
@@ -5573,7 +5570,6 @@ for (const [nm, vp, want] of [['2200', { width: 2200, height: 1200 }, 440], ['34
     await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('ask'), null, 3000);
     o.home = await LAY21(pg); o.homeAsk = await EV15(pg, ASKST21);
     await NAV19(pg, 'recents'); await pg.waitForTimeout(400); o.rec = await LAY21(pg);
-    await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask'));
     await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(500); o.cli = await LAY21(pg); o.cliAsk = await EV15(pg, ASKST21);
     o.info = await EV15(pg, () => !!document.querySelector('#app #dinfo2 #showBtn, #app #dinfo2'));
     /* the photo viewer (and its Fix panel) covers Ask */
@@ -5616,25 +5612,8 @@ await RUN21('the drawer, 1440', F21, [ASKF21], async (pg, o) => {
   ok(o.d === 'adrawer' && o.dback.ask === false && o.dback.pid === 'a1' && o.dback.view === 'profile' && o.d2 === 'adrawer' && o.narrow === 'none',
     'perch 21 (2, review): at 1440 Back with the Ask drawer open closes the drawer only (the client stays open); widening past 2200px (perch 26) and back does not reopen the drawer', { d: o.d, dback: o.dback, d2: o.d2, narrow: o.narrow });
 }, { vp: { width: 1440, height: 900 } });
-const CHAT26 = () => { try { if (!sessionStorage.getItem('p26chat')) { localStorage.setItem('perch-ask-side', 'chat'); sessionStorage.setItem('p26chat', '1'); } } catch (e) {} };   /* perch 26: the Team chat picked before */
-await RUN21('the Team chat side, 3440', F21, [ASKF21, CHAT26], async (pg, o) => {
-  /* the Team chat picked (Ask is the default from perch 26): it holds the shared column; the middle still fills to it and the photos add columns */
-  await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(500);
-  const GEO = () => { const m = document.querySelector('#app main'), ch = document.getElementById('chat'); if (!m || !ch) return null;
-    const kids = [...m.children].filter(e => e.getBoundingClientRect().width > 0), L = Math.min(...kids.map(e => e.getBoundingClientRect().left)), R = Math.max(...kids.map(e => e.getBoundingClientRect().right));
-    const ph = [...document.querySelectorAll('#gal .ph')].filter(e => e.getBoundingClientRect().width > 0), t0 = ph[0] ? ph[0].getBoundingClientRect() : null;
-    return { vw: innerWidth, chatL: Math.round(ch.getBoundingClientRect().left), gapL: Math.round(L - 340), gapR: Math.round(ch.getBoundingClientRect().left - R), ph: t0 ? Math.round(t0.width) : null,
-      cols: t0 && ph[0].closest('.grid') ? getComputedStyle(ph[0].closest('.grid')).gridTemplateColumns.split(' ').length : 0, ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch'), over: document.documentElement.scrollWidth > innerWidth }; };
-  o.w = await EV15(pg, GEO);
-  await pg.setViewportSize({ width: 2560, height: 1440 }); await pg.waitForTimeout(400); o.m = await EV15(pg, GEO);
-  await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(400);
-  o.small = await EV15(pg, () => { const p = [...document.querySelectorAll('#gal .ph')].find(e => e.getBoundingClientRect().width > 0); return p ? Math.round(p.getBoundingClientRect().width) : null; });
-  const G = (g) => !!g && g.sw && !g.ask && g.gapL < 120 && g.gapR < 120 && g.ph >= 200 && g.ph <= 300 && g.cols > 4 && !g.over;
-  ok(G(o.w) && G(o.m) && !!o.small && o.w.ph >= o.small - 2,
-    'perch 21 (11, review): at 3440 and 2560 with the Team chat in the shared column (picked), the middle fills between the menu and the chat (gutters under 120px) and the photos add columns, never smaller than at 1440', o);
-}, { vp: WIDE });
 await RUN21('the small fixes, 3440', F21, [ASKF21], async (pg, o, c) => {
-  await OPEN19(pg, 'a1', 'wide'); await CLK15(pg, '#chat [data-askside="ask"]'); o.on = await WAITF(pg, () => !!document.getElementById('askq'), null, 4000);
+  await OPEN19(pg, 'a1', 'wide'); o.on = await WAITF(pg, () => !!document.getElementById('askq'), null, 4000);
   /* the selection bar stops at Ask: the box and Send can still be reached */
   await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph]'); await WAITF(pg, () => !!document.getElementById('selbar'), null, 3000);
   o.sel = await EV15(pg, () => ['askq', 'askSend'].map(id => { const r = document.getElementById(id).getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest('#ask'); }));
@@ -5668,18 +5647,6 @@ await RUN21('the small fixes, 3440', F21, [ASKF21], async (pg, o, c) => {
     'perch 21 (5, review): an answer whose photo list holds a null or a bad entry draws the good photos and leaves the panel ready; after a reload a new question still answers', { nul: o.nul, after: o.after });
   ok(!!o.list && o.list.rowsR <= o.list.askL + 1 && o.list.ox === 'auto' && o.list.under === false, 'perch 21 (2, review): at 2200 the Clients table scrolls inside the middle and never runs under Ask', o.list);
 }, { vp: WIDE });
-await RUN21('one right column, 3440', F21, [ASKF21, CHAT26], async (pg, o) => {
-  await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(400);
-  o.a = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch') }));
-  await CLK15(pg, '#chat [data-askside="ask"]'); await pg.waitForTimeout(300);
-  o.b = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), ai: document.body.classList.contains('has-ai'), info: !!document.getElementById('dinfo2'), side: localStorage.getItem('perch-ask-side') }));
-  await CLK15(pg, '#ask [data-askside="chat"]'); await pg.waitForTimeout(300);
-  o.c = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), info: !!document.getElementById('dinfo2'), side: localStorage.getItem('perch-ask-side') }));
-  await pg.fill('#chatmsg', 'Sample note from the gate'); await CLK15(pg, '#chatgo');
-  o.sent = await WAITF(pg, () => window.__calls.inserts.some(x => x.table === 'job_messages' && /Sample note from the gate/.test(JSON.stringify(x.row))), null, 4000);
-  ok(o.a.chat && !o.a.ask && o.a.sw && !o.b.chat && o.b.ask && o.b.ai && o.b.info && o.b.side === 'ask' && o.c.chat && !o.c.ask && !o.c.info && o.c.side === 'chat' && o.sent,
-    'perch 21 (2): on a client page one right-hand column: the Ask | Team chat switch moves it both ways (kept on the device), and the chat still sends', o);
-}, { vp: WIDE });
 for (const [nm, o0] of [['375', { vp: { width: 375, height: 812 }, touch: true }], ['390', PHONE19], ['430', { vp: { width: 430, height: 932 }, touch: true }], ['iPad', IPAD17]]) {
   await RUN21('phone and iPad, ' + nm, F21, [ASKF21], async (pg, o) => {
     await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
@@ -5701,11 +5668,10 @@ for (const [nm, o0] of [['375', { vp: { width: 375, height: 812 }, touch: true }
   }, o0);
 }
 await RUN21('the answer', F21, [ASKF21], async (pg, o) => {
-  await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask'));
   await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
   o.empty = await EV15(pg, () => document.getElementById('ask').innerText);
   await ASKSEND21(pg, 'Who took photos this week?'); await ANS21(pg);
-  await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask')); await DESKOPEN16(pg, 'a1'); await WAITF(pg, () => window.Perch.state.pid === 'a1' && !!document.getElementById('askq'), null, 4000);
+  await DESKOPEN16(pg, 'a1'); await WAITF(pg, () => window.Perch.state.pid === 'a1' && !!document.getElementById('askq'), null, 4000);
   o.chip = await EV15(pg, () => (document.getElementById('askChip') || {}).innerText);
   await ASKSEND21(pg, 'Show the oldest photos on this job.'); await WAITF(pg, () => document.querySelectorAll('#ask .aans').length > 1, null, 5000);
   await pg.waitForTimeout(500);
@@ -5763,7 +5729,6 @@ await RUN21('who sees it', F21, [ASKF21], async (pg, o, c) => {
   const p2 = await PG14(c, Object.assign({ __auth: 1 }, F21), [ASKF21, () => { try { localStorage.setItem('cr-perch-auth', JSON.stringify({ user: { email: 'nick@cardinalrenovations.net' } })); } catch (e) {} }], 'p21 nick');
   await p2.goto(P21); await READY19(p2); await p2.waitForTimeout(300);
   o.nick = await EV15(p2, () => ({ ask: !!document.getElementById('ask'), tab: !!document.getElementById('askTab'), ai: document.body.classList.contains('has-ai') }));
-  await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask'));
   await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(300); o.before = await EV15(pg, ASKST21);
   await CLK15(pg, '#showBtn'); await WAITF(pg, () => document.body.classList.contains('scs-on'), null, 3000); await pg.waitForTimeout(200);
   o.during = await EV15(pg, ASKST21);
@@ -5823,14 +5788,6 @@ await RUN22('upload cut off', { __upHang: 1, PERCH_UP_MS: 700, PERCH_Q_SCALE: 0.
 { const o = LD['upload cut off'] || {}, u = o.u || {}, up = u.up || [], ab = u.ab || [];
   ok(o.open && o.done && up.length >= 2 && up[0].sig === true && ab.length === 1 && ab[0].p === up[0].p && up[1].p === up[0].p && up[1].t >= ab[0].t,
     'perch 22 (6): an original that does not finish in time is aborted (its request carries a signal) before the same file is sent again, so two uploads of one file never run at once; then it lands', { done: o.done, up: up.slice(0, 4), ab }); }
-/* 7: the selection bar and the docked Team chat at 1600+ */
-await RUN22('select beside the Team chat', IMG20, [], async (pg, o) => {
-  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await pg.waitForTimeout(300);
-  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph] >> nth=0'); await pg.waitForTimeout(250);
-  o.r = await EV15(pg, () => { const s = document.getElementById('selbar'), c = document.getElementById('chat'); if (!s || !c) return { s: !!s, c: !!c }; const a = s.getBoundingClientRect(), b = c.getBoundingClientRect(); return { s: true, c: true, dock: document.body.classList.contains('has-chat'), selR: Math.round(a.right), chatL: Math.round(b.left), btns: [...s.querySelectorAll('button')].every(x => { const r = x.getBoundingClientRect(); return r.right <= b.left + 1; }) }; });
-}, { vp: DESK });
-{ const o = LD['select beside the Team chat'] || {}, r = o.r || {};
-  ok(o.open && r.s && r.c && r.dock && r.selR <= r.chatL + 1 && r.btns, 'perch 22 (7): at 1720 with the Team chat docked, the selection bar ends where the chat begins and none of its buttons is under the chat', r); }
 /* 8: the Team chat reads out a new note from someone else, never the whole thread */
 await RUN22('Team chat read out', {}, [], async (pg, o) => {
   o.open = await OPEN19(pg, 'a1'); await CHATOPEN19(pg); await pg.waitForTimeout(300);
@@ -5960,44 +5917,54 @@ await RUN25('CompanyCam viewer fresh rows', { __cc20: true }, [CCF22], async (pg
 { const o = LD['CompanyCam viewer fresh rows'] || {}, r = o.r || {};
   ok(o.open && o.t && o.v && o.ok && r.n === 2 && r.viewer && r.kind === 'cc' && (r.rows || []).length === 2 && r.rows.every(Boolean), 'perch 25 (2): with the CompanyCam viewer open, a picture whose link ended reads the section again once and the open viewer takes the fresh rows (the same photo shows its new link; the arrows move through new links)', { open: o.open, t: o.t, v: o.v, ok: o.ok, r }); }
 
-/* ==== perch 26 (6 Dec 2026): Ask open on an ultrawide, a button on a normal computer ==== */
-const SHOT26 = async (pg, nm) => { if (process.env.PERCH_SHOTS) await pg.screenshot({ path: path.join(process.env.PERCH_SHOTS, nm) }).catch(() => {}); };
-await RUN21('perch 26 ultrawide 3440', F21, [ASKF21], async (pg, o) => {
-  await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('ask'), null, 3000);
-  o.home = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', top: !!document.getElementById('askTop'), side: localStorage.getItem('perch-ask-side') }));
-  await OPEN19(pg, 'a1', 'wide'); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000); await pg.waitForTimeout(400);
-  o.cli = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', chat: !!document.getElementById('chat'), sw: !!document.querySelector('#ask .aswitch'), ai: document.body.classList.contains('has-ai') }));
-  await SHOT26(pg, 'p26-3440-client.png');
-  await CLK15(pg, '#ask [data-askside="chat"]'); await pg.waitForTimeout(300);
-  o.chat = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch') }));
-  await pg.reload(); await READY19(pg); await WAITF(pg, () => !!document.getElementById('chat'), null, 3000); await pg.waitForTimeout(300);
-  o.kept = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask') }));
-  await CLK15(pg, '#chat [data-askside="ask"]'); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
-  o.back = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', chat: !!document.getElementById('chat') }));
+/* ==== perch 26b (6 Dec 2026): the Team chat is a pop-up on a computer (Theo: "Team chat should just open a pop up ?") ==== */
+const SHOT26B = async (pg, nm) => { if (process.env.PERCH_SHOTS) await pg.screenshot({ path: path.join(process.env.PERCH_SHOTS, nm) }).catch(() => {}); };
+const POP26B = () => { const c = document.getElementById('chat'), b = document.body, r = c ? c.getBoundingClientRect() : null, e = r ? document.elementFromPoint(r.left + r.width / 2, r.top + 80) : null;
+  return { chat: !!c, l: r ? Math.round(r.left) : null, w: r ? Math.round(r.width) : null, h: r ? Math.round(r.height) : null, vw: innerWidth, vh: innerHeight, pos: c ? getComputedStyle(c).position : '', top: !!e && !!e.closest('#chat'),
+    focus: document.activeElement ? document.activeElement.id : '', v: (document.getElementById('chatmsg') || {}).value, exp: (document.getElementById('chatBtn') || {}).getAttribute ? document.getElementById('chatBtn').getAttribute('aria-expanded') : null,
+    hasChat: b.classList.contains('has-chat') || b.classList.contains('has-askcol'), pr: getComputedStyle(b).paddingRight, sw: !!document.querySelector('.aswitch, [data-askside]'), close: !!document.querySelector('#chat #chatClose'),
+    ask: (document.getElementById('ask') || {}).className || '', info: !!document.querySelector('#app #dinfo2 .ddet'), n: document.querySelectorAll('#chat .cmsg').length,
+    badge: ((document.querySelector('#chatBtn .chatn') || {}).className || '') }; };
+await RUN21('perch 26b 3440', F21, [ASKF21], async (pg, o) => {
+  await OPEN19(pg, 'a1', 'wide'); await WAITF(pg, () => !!document.getElementById('askq'), null, 4000); await pg.waitForTimeout(400);
+  o.cli = await EV15(pg, POP26B); await SHOT26B(pg, 'p26b-3440-client.png');
+  o.open = await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.querySelector('#chat .cmsg'), null, 4000); await pg.waitForTimeout(250);
+  o.pop = await EV15(pg, POP26B);
+  await pg.keyboard.type('Sample draft 26b', { delay: 10 }); await SHOT26B(pg, 'p26b-3440-chat-open.png');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); o.esc = await EV15(pg, POP26B);
+  await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.getElementById('chatmsg'), null, 3000); o.again = await EV15(pg, POP26B);
+  await pg.press('#chatmsg', 'Enter').catch(() => {});
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(x => x.table === 'job_messages' && /Sample draft 26b/.test(JSON.stringify(x.row))), null, 4000);
+  await CLK15(pg, '.dname h1'); await pg.waitForTimeout(250); o.out = await EV15(pg, POP26B);
 }, { vp: WIDE });
-{ const o = LD['perch 26 ultrawide 3440'] || {}, hm = o.home || {}, cl = o.cli || {}, ch = o.chat || {}, kp = o.kept || {}, bk = o.back || {};
-  ok(hm.cls === 'acol' && !hm.top && hm.side === null && cl.cls === 'acol' && !cl.chat && cl.sw && cl.ai,
-    'perch 26: at 3440x1440 with a mouse Ask is open as the right-hand column by default, on Home and on a client page (Ask is the default side there, the Ask | Team chat switch on it; no Ask button)', { home: hm, cli: cl });
-  ok(cl.cls === 'acol' && ch.chat && !ch.ask && ch.sw && kp.chat && !kp.ask && bk.cls === 'acol' && !bk.chat,
-    'perch 26: at 3440 on a client page the switch still moves the column from Ask to the Team chat (kept after a reload) and back to Ask', { cli: cl.cls, chat: ch, kept: kp, back: bk }); }
-await RUN21('perch 26 normal computer 1920', F21, [ASKF21], async (pg, o) => {
-  await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(400);
-  o.home = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), top: !!document.getElementById('askTop'), tab: !!document.getElementById('askTab'), ai: document.body.classList.contains('has-ai') }));
-  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.open = await EV15(pg, () => (document.getElementById('ask') || {}).className || '');
-  await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+{ const o = LD['perch 26b 3440'] || {}, cl = o.cli || {}, p = o.pop || {}, e = o.esc || {}, a = o.again || {}, ou = o.out || {};
+  ok(cl.ask === 'acol' && !cl.chat && !cl.hasChat && !cl.sw && cl.info,
+    'perch 26b: at 3440x1440 with a mouse Ask alone owns the right-hand column on a client page: no docked Team chat, no Ask | Team chat switch, the job details in the middle', cl);
+  ok(o.open && p.chat && p.pos === 'fixed' && p.w === 400 && p.l + p.w === p.vw && p.h === p.vh && p.top && p.close && p.focus === 'chatmsg' && p.exp === 'true' && p.n > 0 && p.ask === 'acol' && !p.hasChat,
+    'perch 26b: at 3440 the Team chat button opens the chat as a pop-up over the right of the page (on top of Ask, a Close button, the box in focus)', p);
+  ok(!e.chat && e.focus === 'chatBtn' && e.exp === 'false' && a.chat && a.v === 'Sample draft 26b' && o.sent && !ou.chat,
+    'perch 26b: at 3440 Esc closes the pop-up (focus back on the button), the typed draft is kept when it opens again, Enter sends, and a click outside closes it', { esc: e, again: a, sent: o.sent, out: ou }); }
+await RUN21('perch 26b 1920', F21, [ASKF21], async (pg, o) => {
   await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(400);
-  o.cli = await EV15(pg, () => { const t = document.getElementById('askTop'), c = document.getElementById('chat'), r = t ? t.getBoundingClientRect() : null;
-    return { ask: !!document.getElementById('ask'), chat: !!c, sw: !!document.querySelector('.aswitch'), top: r ? Math.round(r.right) : null, chatL: c ? Math.round(c.getBoundingClientRect().left) : null }; });
-  await SHOT26(pg, 'p26-1920-client.png');
-  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250);
-  o.copen = await EV15(pg, () => ({ cls: (document.getElementById('ask') || {}).className || '', text: (document.getElementById('askChip') || {}).innerText || '' }));
-  await SHOT26(pg, 'p26-1920-client-ask-open.png');
+  o.cli = await EV15(pg, POP26B); o.top = await EV15(pg, () => !!document.getElementById('askTop')); await SHOT26B(pg, 'p26b-1920-client.png');
+  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.ask1 = await EV15(pg, POP26B);
+  o.open = await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.querySelector('#chat .cmsg'), null, 4000); await pg.waitForTimeout(250);
+  o.pop = await EV15(pg, POP26B);
+  await pg.keyboard.type('Draft at 1920', { delay: 10 }); await SHOT26B(pg, 'p26b-1920-chat-open.png');
+  await CLK15(pg, '#chat #chatClose'); await pg.waitForTimeout(200); o.x = await EV15(pg, POP26B);
+  await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.getElementById('chatmsg'), null, 3000); o.again = await EV15(pg, POP26B);
+  await CLK15(pg, '.dname h1'); await pg.waitForTimeout(150); await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.ask2 = await EV15(pg, POP26B); await SHOT26B(pg, 'p26b-1920-ask-open.png');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+  await CLK15(pg, '#chatBtn'); await WAITF(pg, () => !!document.getElementById('chatmsg'), null, 3000); await pg.waitForTimeout(150);
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); o.esc = await EV15(pg, POP26B);
 }, { vp: { width: 1920, height: 1080 } });
-{ const o = LD['perch 26 normal computer 1920'] || {}, hm = o.home || {}, cl = o.cli || {}, cp = o.copen || {};
-  ok(!hm.ask && hm.top && !hm.tab && !hm.ai && o.open === 'adrawer',
-    'perch 26: at 1920x1080 with a mouse there is no Ask column; the Ask button at the top opens Ask as the drawer', { home: hm, open: o.open });
-  ok(!cl.ask && cl.chat && !cl.sw && cl.top !== null && cl.chatL !== null && cl.top <= cl.chatL && cp.cls === 'adrawer' && /Looking at: Test Alder/.test(cp.text),
-    'perch 26: at 1920 on a client page the Team chat still docks on the right (no Ask | Team chat switch), the Ask button sits clear of it and opens Ask about that client', { cli: cl, copen: cp }); }
+{ const o = LD['perch 26b 1920'] || {}, cl = o.cli || {}, p = o.pop || {}, x = o.x || {}, a = o.again || {}, a2 = o.ask2 || {}, e = o.esc || {};
+  ok(!cl.chat && !cl.hasChat && cl.pr === '0px' && !cl.sw && cl.info && o.top === true && cl.ask === '',
+    'perch 26b: at 1920x1080 with a mouse a client page has no docked Team chat (the page keeps its full width, the job details in the middle) and the Ask button at the top', cl);
+  ok((o.ask1 || {}).ask === 'adrawer' && o.open && p.chat && p.w === 400 && p.l + p.w === p.vw && p.top && p.focus === 'chatmsg' && p.ask === '' && p.n > 0,
+    'perch 26b: at 1920 the Team chat button opens the pop-up, and closes the Ask drawer that was open (never both at once)', { ask1: o.ask1 && o.ask1.ask, pop: p });
+  ok(!x.chat && x.focus === 'chatBtn' && a.chat && a.v === 'Draft at 1920' && a2.ask === 'adrawer' && !a2.chat && !e.chat && e.focus === 'chatBtn',
+    'perch 26b: at 1920 Close shuts the pop-up, the draft is kept when it opens again, a click outside shuts it so Ask opens alone, and Esc shuts it', { x, again: a, ask2: a2, esc: e }); }
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
