@@ -6,15 +6,15 @@
 python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 ```
 
-`134` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
+`136` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
 
 ## Read this before trusting the order
 
 **The `shipped at` column is the ordering signal, not the git date.** It is the lowest build number in `cardinal_build_log.md` that names the file. Git cannot answer this: PRs on this repo are **squash-merged**, so a file written across five builds lands in one commit, and dozens of early migrations share a single commit date that has nothing to do with when they ran.
 
-⚠️ **31 file(s) are named by no build-log heading**, so their order is unknown and they are listed last. That is not a grep artifact — checked, only one of them appears anywhere in the log's text. Most are documented in `CLAUDE.md` or `FEATURES.md` instead; the `documented in` column says where. **A file marked `NOTHING` is named by no doc at all** — read it before running it.
+⚠️ **33 file(s) are named by no build-log heading**, so their order is unknown and they are listed last. That is not a grep artifact — checked, only one of them appears anywhere in the log's text. Most are documented in `CLAUDE.md` or `FEATURES.md` instead; the `documented in` column says where. **A file marked `NOTHING` is named by no doc at all** — read it before running it.
 
-⚠️ **19 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
+⚠️ **21 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
 
 `replayable` means every statement in the file guards itself (`if not exists` / `if exists` / `or replace` / `on conflict`). A file that is **not** replayable errors on a second run rather than corrupting anything — that is the safe failure, and it is not the same as DESTRUCTIVE.
 
@@ -146,16 +146,18 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 122 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
 | 123 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
 | 124 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
-| 125 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
-| 126 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
-| 127 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
-| 128 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
-| 129 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
-| 130 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
-| 131 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
-| 132 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
-| 133 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
-| 134 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
+| 125 | — | `photo_describe.dryrun.sql` | 181 | ✅ | **⚠ YES** | FEATURES.md |
+| 126 | — | `photo_describe.sql` | 186 | ✅ | **⚠ YES** | FEATURES.md |
+| 127 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
+| 128 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
+| 129 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
+| 130 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
+| 131 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
+| 132 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
+| 133 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
+| 134 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
+| 135 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
+| 136 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
 
 ## Rebuilding from empty
 

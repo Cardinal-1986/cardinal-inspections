@@ -1,0 +1,17 @@
+{
+  "name": "haiku-describe-tests",
+  "private": true,
+  "type": "module",
+  "description": "Gate for api/photo-describe.js (Claude Haiku photo descriptions): a stand-in Postgres, a fake Anthropic and fake data only. Sends nothing anywhere.",
+  "scripts": {
+    "gen": "node sql/gen.mjs",
+    "test": "node --test --test-reporter=spec --test-concurrency=1 tests/choices.test.mjs tests/strip.test.mjs tests/drift.test.mjs tests/sql.test.mjs tests/engine.test.mjs tests/round2.test.mjs tests/round3.test.mjs tests/round4.test.mjs tests/round5.test.mjs tests/round6.test.mjs tests/round8.test.mjs tests/round9.test.mjs tests/round10.test.mjs tests/round11.test.mjs tests/round12.test.mjs tests/round13.test.mjs tests/round14.test.mjs tests/round15.test.mjs tests/round16.test.mjs tests/round17.test.mjs tests/round18.test.mjs tests/round19.test.mjs tests/round20.test.mjs tests/round21.test.mjs tests/cli.test.mjs tests/route.test.mjs",
+    "gate:pg17": "node tests/pg17_gate.mjs"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "0.117.1",
+    "@electric-sql/pglite": "^0.6.1",
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "8.23.1"
+  }
+}
