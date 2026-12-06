@@ -54,6 +54,9 @@ const FAKE = () => {
   /* perch 19 (8): a lead (b2), a job sold and not scheduled (f6) and a lost job (e5), each with a trade */
   if (window.__trades19) ['b2', 'f6', 'e5'].forEach(id => { const p = projects.find(x => x.id === id); let c = {}; try { c = JSON.parse(p.checklist || '{}') || {}; } catch (e) {} c.trades = ['Roofing']; p.checklist = JSON.stringify(c); });
   /* perch 19 (7): Home opens on Today; the older checks keep the Home they were written for (Nearby) unless one asks */
+  /* perch 21: the checks written before Ask see it folded (a slim tab) unless they ask for it */
+  if (!window.__ask21) { try { if (localStorage.getItem('perch-ask-open') == null) localStorage.setItem('perch-ask-open', '0'); } catch (e) {} }
+  if (window.__ask21) projects.push({ id: 'aaaaaaaa-0000-4000-8000-000000000021', name: 'Test Hazel', address: '21 Hazel Ct, Dayton, OH', street: '21 Hazel Ct', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
   if (!window.__fresh19) { try { if (localStorage.getItem('perch.homeview') == null) localStorage.setItem('perch.homeview', 'nearby'); } catch (e) {} }
   /* perch 14, after the review: a job lost after it was scheduled, one put on hold after it was approved (the CRM keeps a
      t_<Stage> time for each stage a job enters), and N more clients with a saved map point */
@@ -248,7 +251,8 @@ const FAKE = () => {
        fails with no signal (no session, a retryable error, the kept sign-in left alone), or never answers when the
        server does not (__unreach) */
     auth: {
-      getSession: () => { if (!window.__auth) return Promise.resolve({ data: { session: window.__signedOut ? null : Object.assign({ user: { email: who() } }, window.__cc20 || window.__ccTok ? { access_token: 'test-token' } : {}) } });
+      getSession: () => { if (!window.__auth && window.__sessSlow) { const d = window.__sessSlow; return new Promise(r => setTimeout(r, d)).then(() => ({ data: { session: Object.assign({ user: { email: who() } }, window.__ask21 ? { access_token: 'test-token' } : {}) } })); }
+        if (!window.__auth) return Promise.resolve({ data: { session: window.__signedOut ? null : Object.assign({ user: { email: who() } }, window.__cc20 || window.__ccTok || window.__ask21 ? { access_token: 'test-token' } : {}) } });
         if (window.__expired && navigator.onLine && window.__unreach) return new Promise(() => {});
         if (window.__expired && !navigator.onLine) return Promise.resolve({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch', status: 0 } });
         let v = null; try { v = JSON.parse(localStorage.getItem('cr-perch-auth') || 'null'); } catch (e) {} return Promise.resolve({ data: { session: v && v.user ? { user: v.user } : null }, error: null }); },
@@ -260,7 +264,7 @@ const FAKE = () => {
     from: table,
     rpc: (fn) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); if (window.__unreach) return new Promise(() => {}); calls.rpcs.push(fn); return Promise.resolve({ data: fn === 'is_perch_admin' ? who() === 'theo@cardinalrenovations.net' : null, error: null }); },
     storage: { from: () => ({
-      createSignedUrls: (paths) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); const ps = (paths || []).filter(p => /^past-installs\//.test(p) || (window.__img17 && /^projects\//.test(p)) || (window.__orig20 && /\/orig\//.test(p))); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => window.__orig20 && /\/orig\//.test(p) ? { path: p, signedUrl: window.__jpg20 } : window.__img17 && /^projects\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
+      createSignedUrls: (paths) => { if (!navigator.onLine) return Promise.resolve({ data: null, error: NOSIG.error }); const ps = (paths || []).filter(p => /^past-installs\//.test(p) || (window.__ask21 && (/^projects\//.test(p) || (/^cc\//.test(p) && (who() === 'theo@cardinalrenovations.net' || who() === 'joan@cardinalrenovations.net')))) || (window.__img17 && /^projects\//.test(p)) || (window.__orig20 && /\/orig\//.test(p))); calls.signed.push(...ps); if (window.__signFail) return Promise.resolve({ data: null, error: { message: 'offline' } }); return (window.__slowSign ? new Promise(r => setTimeout(r, window.__slowSign)) : Promise.resolve()).then(() => ({ data: ps.map(p => window.__ask21 && /^(cc|projects)\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : window.__orig20 && /\/orig\//.test(p) ? { path: p, signedUrl: window.__jpg20 } : window.__img17 && /^projects\//.test(p) ? { path: p, signedUrl: 'https://img17.test/' + p } : /-t\.jpg$/.test(p) && !window.__thumbs ? { path: p, error: 'Object not found', signedUrl: null } : { path: p, signedUrl: (window.__badFull === p ? 'data:image/gif;base64,AAAA#' : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#') + p }), error: null })); },
       upload: (p, f) => { if (!navigator.onLine) return Promise.resolve({ error: NOSIG.error }); calls.uploads.push({ path: p, size: f.size, type: f.type, t: Date.now(), as: window.__auth ? who() : undefined });
         if (window.__upFailN > 0) { window.__upFailN--; return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } }); }
         if (window.__upFail) return Promise.resolve({ error: { message: 'Internal error', statusCode: '500' } });
@@ -788,7 +792,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 20 · handling photos · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 21 · ask · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -5020,7 +5024,7 @@ const ROUTE20 = {};
     finally { Object.keys(c0).forEach(k => { console[k] = c0[k]; }); globalThis.fetch = f0; e0.forEach(([k, v]) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; }); }
     ROUTE20.logs = logs; ROUTE20.leak = JSON.stringify(['ok', 'notMine', 'noTok', 'outsider', 'get'].map(k => ROUTE20[k] && { b: ROUTE20[k].body, h: ROUTE20[k].headers })).includes(SKEY); } }
 { const R = ROUTE20, s = R.src || {}, a = R.ok || {}, b = a.body || {}, ph = (b.photos || [])[0] || {}, sg = (a.asks || []).find(x => x.u === '/storage/v1/object/sign/photos') || {}, pj = (a.asks || []).find(x => x.u.startsWith('/rest/v1/projects?')) || {};
-  ok(s.has && s.esm && !s.cjs && !s.logs && s.name && s.lf && src.includes("'/api/perch-cc'") && !/['"]cc\//.test(src), 'perch 20 (4): Perch reads CompanyCam history through its own route, api/perch-cc.js (an ES module with export default, no module.exports, no console output, no space in the name); Perch itself never names the cc/ copies', s);
+  ok(s.has && s.esm && !s.cjs && !s.logs && s.name && s.lf && src.includes("'/api/perch-cc'") && !/['"]cc\//.test(src.replace(/async function askSignAll[\s\S]*?\n}\n/, '')), 'perch 20 (4): Perch reads CompanyCam history through its own route, api/perch-cc.js (an ES module with export default, no module.exports, no console output, no space in the name); Perch names the cc/ copies only where Ask signs them (perch 21)', s);
   ok(!R.err && a.code === 200 && b.ok === true && b.linked === true && b.expires_in === 600 && (b.photos || []).length === 1 && Object.keys(ph).sort().join() === 'at,by,caption,full,id,thumb' && ph.id === 'ccA' && ph.thumb === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA-t.jpg?token=sample' && ph.full === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA.jpg?token=sample' && JSON.stringify(b.missing) === '[{"id":"ccB","at":"2025-04-02T15:00:00Z","caption":"","by":"Sample Person"}]' && a.headers['cache-control'] === 'no-store' && (sg.body || {}).expiresIn === 600 && ((sg.body || {}).paths || []).join() === 'cc/ccA-t.jpg,cc/ccA.jpg,cc/ccB-t.jpg,cc/ccB.jpg' && pj.auth === 'Bearer tok-rep' && pj.apikey === 'made-up-anon-key',
     'perch 20 (4): the route reads the client as the caller (their own sign-in, so the database decides), maps it to its CompanyCam job, and answers ten-minute signed links to cc/<id>-t.jpg and cc/<id>.jpg; a photo with no copy is listed as missing; no location; not cached', { err: R.err, code: a.code, body: b, sign: sg.body, pj: { u: pj.u, auth: pj.auth } });
   ok((R.notMine || {}).code === 404 && !(R.notMine.asks || []).some(x => /companycam_|\/sign\//.test(x.u)) && (R.noTok || {}).code === 401 && !(R.noTok.asks || []).length && (R.outsider || {}).code === 403 && !(R.outsider.asks || []).some(x => /\/rest\/v1\//.test(x.u)) && (R.get || {}).code === 405 && !(R.logs || ['x']).length && R.leak === false,
@@ -5324,6 +5328,398 @@ for (const [sz, o20] of SIZES19) {
   }, o20);
   ok(SWOK19(LD[key] || {}), 'perch 20 at ' + sz + ': every new screen keeps the floors (text 4.5:1 on its background, every tap 44px, no text under 11px): the selection bar, the fix menu, caption, move list and confirm, tags, CompanyCam and its photo, the shot list with Can\'t take it?, its sheet and Other, the Bin page, Map | Satellite, the nearest addresses and the address suggestions', (LD[key] || {}).sw);
 }
+/* ==================================================================================================================
+   perch 21, Ask: each check below is red on perch 20 for the reason its line names. The server half runs the Cardinal
+   app's api/assistant.js (ASSIST_JS, else ../api/assistant.js next to the Perch file) against a stub model and a fake
+   database; the page half talks to a made-up /api/assistant inside the page. Made-up people, jobs and photos only ---- */
+const { fileURLToPath: FU21 } = await import('url');
+const OS21 = await import('os');
+const API21 = path.resolve(process.env.ASSIST_JS || path.join(path.dirname(file), '..', 'api', 'assistant.js'));
+const APIDIR21 = process.env.API21_DIR || (fs.existsSync(path.join(path.dirname(API21), 'companycam-job.js')) ? path.dirname(API21) : path.resolve(path.dirname(FU21(import.meta.url)), '..', '..', '..', '..', 'api'));
+await T('perch 21: the server half (Ask in Perch mode)', async () => {
+  const S = {};
+  const tmp = fs.mkdtempSync(path.join(OS21.tmpdir(), 'perch21-'));
+  const api = path.join(tmp, 'api'); fs.mkdirSync(api, { recursive: true });
+  fs.copyFileSync(API21, path.join(api, 'assistant.js'));
+  ['companycam-job.js', '_staff.js'].forEach(f => { const p = path.join(APIDIR21, f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(api, f)); });
+  fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+  const sdk = path.join(tmp, 'node_modules', '@anthropic-ai', 'sdk'); fs.mkdirSync(sdk, { recursive: true });
+  fs.writeFileSync(path.join(sdk, 'package.json'), '{"name":"@anthropic-ai/sdk","type":"module","main":"index.js"}');
+  fs.writeFileSync(path.join(sdk, 'index.js'), "function stream(p){ (globalThis.__REQS__ = globalThis.__REQS__ || []).push(JSON.parse(JSON.stringify(p))); const r = (globalThis.__SCRIPT__ || []).shift(); return { finalMessage: async () => { if (!r) throw new Error('script ran out'); return r; } }; }\nexport default class Anthropic { constructor(){ this.messages = { stream }; this.beta = { messages: { stream } }; } }\n");
+  /* the perch 20 file, for "a request without Perch mode is answered exactly as before" */
+  const prev = path.join(tmp, 'api', 'assistant_prev.js'); let prevSrc = '';
+  try { prevSrc = execFileSync('git', ['show', 'ac2c868:api/assistant.js'], { cwd: path.dirname(APIDIR21), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { prevSrc = ''; }
+  if (prevSrc) fs.writeFileSync(prev, prevSrc);
+  process.env.ANTHROPIC_API_KEY = 'test-key-not-real';
+  const SRC = fs.readFileSync(API21, 'utf8');
+  const M = await import(pathToFileURL(path.join(api, 'assistant.js')).href);
+  const MP = prevSrc ? await import(pathToFileURL(prev).href) : null;
+  const JOB = '11111111-2222-4333-8444-555555555555', JOB2 = '22222222-3333-4444-8555-666666666666';
+  const EMAIL = { 'tok-theo': 'theo@cardinalrenovations.net', 'tok-joan': 'joan@cardinalrenovations.net', 'tok-jerry': 'jwamsley@cardinalrenovations.net', 'tok-alt': 'alt@cardinal.test' };
+  const DB = { cc: [], pp: [] };
+  const seen = []; const f0 = globalThis.fetch;
+  const R = (st, o, total) => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: st, headers: Object.assign({ 'content-type': 'application/json' }, total != null ? { 'content-range': '0-0/' + total } : {}) });
+  globalThis.fetch = async (u, o) => { const url = String(u), auth = ((o && o.headers) || {}).Authorization || '';
+    seen.push({ url: decodeURIComponent(url), auth });
+    if (/\/auth\/v1\/user$/.test(url)) { const e = EMAIL[auth.slice(7)]; return e ? R(200, { email: e }) : R(401, {}); }
+    const q = decodeURIComponent(url.split('/rest/v1/')[1] || '');
+    if (q.startsWith('team_profiles?email=eq.')) return R(200, auth === 'Bearer tok-alt' ? [] : [{ email: 'x' }]);
+    if (q.startsWith('team_profiles?')) return R(200, [{ email: 'rep@cardinal.test', name: 'Robin Sample' }]);
+    if (q.startsWith('projects?id=eq.' + JOB)) return R(200, [{ id: JOB, name: 'Test Alder', address: '1 Alder Way, Dayton, OH', checklist: { cc_project_id: 'LINK1' } }]);
+    if (q.startsWith('projects?id=eq.' + JOB2)) return R(200, [{ id: JOB2, name: 'Test Birch', address: '7 Sample Rd, Dayton, OH 45400', checklist: {} }]);
+    if (q.startsWith('projects?')) return R(200, []);
+    if (q.startsWith('companycam_projects?id=eq.')) return R(200, [{ id: 'LINK1', name: 'Alder job', address: '1 Alder Way, Dayton, OH' }]);
+    if (q.startsWith('companycam_projects?')) return R(200, [{ id: 'ccA', name: 'Birch one', address: '7 Sample Rd, Dayton, OH 45400' }, { id: 'ccB', name: 'Birch two', address: '7 Sample Rd, Dayton, OH 45401' }, { id: 'ccC', name: 'Other', address: '7 Other St, Dayton, OH 45400' }]);
+    if (q.startsWith('companycam_photos?')) { const cnt = /\bselect=id&/.test(q) || /select=id$/.test(q.split('&')[0]); return R(200, cnt ? [] : DB.cc, cnt ? 7 : DB.cc.length + 10); }
+    if (q.startsWith('project_photos?')) { const cnt = /^project_photos\?select=id&/.test(q); return R(200, cnt ? [] : DB.pp, cnt ? 3 : DB.pp.length); }
+    return R(404, {}); };
+  const call = async (tok, body) => { let st = 0, js = null; const res = { status(c) { st = c; return this; }, json(o) { js = o; return this; } };
+    await M.default({ method: 'POST', headers: { authorization: 'Bearer ' + tok }, body }, res); return { st, js }; };
+  const callP = async (tok, body) => { let st = 0, js = null; const res = { status(c) { st = c; return this; }, json(o) { js = o; return this; } };
+    await MP.default({ method: 'POST', headers: { authorization: 'Bearer ' + tok }, body }, res); return { st, js }; };
+  const say = (t) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: { input_tokens: 1, output_tokens: 1 } });
+  const use = (name, input) => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tu' + Math.random().toString(36).slice(2, 7), name, input }], usage: { input_tokens: 1, output_tokens: 1 } });
+  const reset = (script) => { globalThis.__REQS__ = []; globalThis.__SCRIPT__ = script.slice(); seen.length = 0; };
+  const quiet = console.log; console.log = () => {};
+  try {
+    /* (1) the Cardinal app's requests: the same tools, rules and model request as perch 20 */
+    const theo = Object.assign({ email: 'theo@cardinalrenovations.net' }, M.PEOPLE['theo@cardinalrenovations.net']);
+    S.same = !!MP && JSON.stringify(M.toolsFor(theo)) === JSON.stringify(MP.toolsFor(theo)) && M.RULES === MP.RULES && JSON.stringify(M.SCHEMA) === JSON.stringify(MP.SCHEMA);
+    reset([say('Hello there.')]); const a1 = await call('tok-theo', { question: 'newest job?', history: [] }); const r1 = JSON.stringify(globalThis.__REQS__);
+    let r0 = ''; if (MP) { reset([say('Hello there.')]); await callP('tok-theo', { question: 'newest job?', history: [] }); r0 = JSON.stringify(globalThis.__REQS__); }
+    S.crm = { st: a1.st, reply: a1.js && a1.js.reply, sameReq: !!r0 && r0.replace(/Today is [^.]*\./, '') === r1.replace(/Today is [^.]*\./, '') };
+    /* (2) Perch mode's tools */
+    const pt = typeof M.perchTools === 'function' ? M.perchTools(theo) : M.toolsFor(theo, 'perch');
+    const jerry = Object.assign({ email: 'jwamsley@cardinalrenovations.net' }, M.PEOPLE['jwamsley@cardinalrenovations.net']);
+    const rt = typeof M.perchTools === 'function' ? M.perchTools(jerry) : M.toolsFor(jerry, 'perch');
+    const en = (ts) => ((ts.find(t => t.name === 'db_select') || {}).input_schema || { properties: { table: { enum: [] } } }).properties.table.enum || [];
+    const sents = String(M.PERCH_RULES || '').split(/(?<=\.)\s+|\n/).filter(s => /insurance|retail/i.test(s));
+    S.tools = { names: pt.map(t => t.name).join(','), bad: en(pt).filter(t => /^(insurance_|claim_|estimates|contracts|collections|commissions|draws|crew|owner_)/.test(t)), repCC: en(rt).includes('companycam_photos'), rules2: sents.length, rulesHas: !!M.PERCH_RULES };
+    /* (4) not on the team list; a bad job id */
+    /* a test login the route serves (added here, not in the file) that has no team_profiles row */
+    M.PEOPLE['alt@cardinal.test'] = { name: 'Alt', owner: false };
+    reset([say('should not be called')]); const nt = await call('tok-alt', { question: 'photos?', history: [], context: { app: 'perch', project_id: null } });
+    delete M.PEOPLE['alt@cardinal.test'];
+    S.notStaff = { st: nt.st, reply: nt.js && nt.js.reply, model: globalThis.__REQS__.length };
+    reset([say('x')]); const bad = await call('tok-theo', { question: 'photos?', context: { app: 'perch', project_id: 'a1' } });
+    S.badId = { st: bad.st, err: bad.js && bad.js.error, model: globalThis.__REQS__.length };
+    /* (5) find_photos: dates, words, linked and same-street CompanyCam jobs, the count of photos with no text */
+    DB.cc = [{ id: 'X1', project_id: 'LINK1', captured_at: '2024-09-04T22:56:00Z', description: 'Sample brick side wall', creator_name: 'Sample Person', thumb_url: 'https://x.test/t.jpg', preview_url: 'https://x.test/p.jpg' },
+      { id: 'X2', project_id: 'LINK1', captured_at: '2026-01-15T17:05:00Z', description: 'Retail sample words', ai_description: '', creator_name: 'Sample Person' }];
+    DB.pp = [{ id: 'aaaaaaaa-1111-4111-8111-111111111111', project_id: JOB, created_at: '2024-09-05T15:00:00Z', taken_at: '2024-09-05T15:00:00Z', caption: 'Sample caption', storage_path: 'projects/x/y.jpg', created_by: 'rep@cardinal.test', lat: 39.1, lng: -84.1, data: 'data:image/gif;base64,AAAA' }];
+    reset([use('find_photos', { job_id: JOB, before: '2026-02-10', words: ['brick', 'side wall'] }), say('The first one is [photo:cc:X1] and also [photo:cc:NOTREAD1].')]);
+    const f1 = await call('tok-theo', { question: 'brick photos before Feb 10', history: [], context: { app: 'perch', project_id: JOB } });
+    const ccReqs = seen.filter(s => /\/companycam_photos\?/.test(s.url)).map(s => s.url);
+    const grp = 'or=(description.ilike."*brick*",description.ilike."*side wall*",ai_description.ilike."*brick*",ai_description.ilike."*side wall*")';
+    S.find = { feb: ccReqs.some(u => u.includes('captured_at=lt.2026-02-10T05:00:00Z')), words: ccReqs.filter(u => u.includes(grp)).length === 1 && ccReqs.every(u => (u.match(/or=\(/g) || []).length <= 1 || /and=/.test(u)),
+      linked: ccReqs.length > 0 && ccReqs.every(u => u.includes('project_id=in.("LINK1")')), undesc: ccReqs.some(u => !/ilike/.test(u) && /is\.null/.test(u)), n: ccReqs.length };
+    S.answer = { st: f1.st, refs: ((f1.js && f1.js.photos) || []).map(p => p.kind + ':' + p.id), noTok: !/\[photo:/.test((f1.js && f1.js.reply) || ''), when: ((f1.js && f1.js.photos) || [])[0] || null };
+    const sent = JSON.stringify(globalThis.__REQS__);
+    S.leak = ['storage_path', 'thumb_url', 'preview_url', '"lat"', '"lng"', 'data:', 'x.test', 'signedUrl'].filter(w => sent.includes(w));
+    S.hidden = { model: !sent.includes('Retail sample'), kinds: (sent.match(/text_kind[^,]*hidden/g) || []).length };
+    reset([use('find_photos', { job_id: JOB, before: '2026-07-10' }), say('Done.')]);
+    await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    S.july = seen.some(s => s.url.includes('captured_at=lt.2026-07-10T04:00:00Z'));
+    reset([use('find_photos', { job_id: JOB2, source: 'companycam' }), say('Done.')]);
+    await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB2 } });
+    const c2 = seen.filter(s => /\/companycam_photos\?/.test(s.url)).map(s => s.url);
+    S.street = { n: c2.length, ab: c2.length > 0 && c2.every(u => u.includes('project_id=in.("ccA","ccB")')), noC: !c2.some(u => u.includes('ccC')) };
+    /* (3) every Perch-mode request with the caller's own token */
+    S.bearer = { all: seen.filter(s => /\/rest\/v1\//.test(s.url)).every(s => s.auth === 'Bearer tok-theo'), noKey: !/SERVICE_ROLE/.test(SRC) };
+    /* a sales rep: no CompanyCam request even when asked for it */
+    reset([use('find_photos', { job_id: JOB, source: 'companycam' }), say('Done.')]);
+    await call('tok-jerry', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    S.rep = { cc: seen.filter(s => /companycam_/.test(s.url)).length, pp: seen.filter(s => /project_photos\?/.test(s.url)).length };
+    /* (6) Eastern dates and times */
+    const E = (iso) => { try { return M.eastern(iso); } catch (e) { return null; } };
+    S.et = { a: E('2024-09-04T22:56:00Z'), b: E('2026-01-15T17:05:00Z') };
+    /* (9) the two words: a rewrite once, then the fixed sentence */
+    reset([use('find_photos', { job_id: JOB }), say('That was insurance work [photo:cc:X1].'), say('That was roof work.')]);
+    const w1 = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    const w1n = globalThis.__REQS__.length;
+    reset([use('find_photos', { job_id: JOB }), say('Retail [photo:cc:X1]'), say('Still retail.')]);
+    const w2 = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    const x2 = ((f1.js && f1.js.photos) || []).length;
+    S.words = { r1: w1.js && w1.js.reply, n1: w1n, r2: w2.js && w2.js.reply, n2: globalThis.__REQS__.length, kept: ((w2.js && w2.js.photos) || []).length, x2 };
+    reset([use('find_photos', { job_id: JOB }), say('Here [photo:cc:X2].')]);
+    const hx = await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } });
+    const hp = ((hx.js && hx.js.photos) || [])[0] || {};
+    S.hidden.page = { text: hp.text, kind: hp.text_kind };
+    /* (10) Show more: no model call */
+    reset([say('should not be called')]);
+    const mo = await call('tok-theo', { question: '', history: [], context: { app: 'perch', project_id: JOB, more: { input: { job_id: JOB }, offset: 1, total: 12, cursor: { pp: 1, cc: 0 } } } });
+    S.more = { st: mo.st, model: globalThis.__REQS__.length, photos: ((mo.js && mo.js.photos) || []).length, reply: mo.js && mo.js.reply };
+  } finally { console.log = quiet; globalThis.fetch = f0; }
+  ok(S.same === true && S.crm.st === 200 && S.crm.reply === 'Hello there.' && S.crm.sameReq === true, 'perch 21 (6): a request from the Cardinal app (no Perch mode) gets the same three tools, rules and schema as perch 20, and the model is sent byte-for-byte the same request', S);
+  ok(S.tools.names === 'db_select,find_photos' && S.tools.bad.length === 0 && S.tools.repCC === false && S.tools.rules2 === 1, 'perch 21 (6, 7): Perch mode has exactly db_select and find_photos, no money or crew tables, the sales rep is not offered the CompanyCam table, and PERCH_RULES names the two words in one sentence only', S.tools);
+  ok(S.notStaff.st === 200 && /isn.t on the team list/.test(S.notStaff.reply || '') && S.notStaff.model === 0 && S.badId.st === 400 && S.badId.err === 'Bad job id' && S.badId.model === 0, 'perch 21 (6): a login with no team row gets the fixed reply and no model call; a job id that is not a UUID is 400 Bad job id', { notStaff: S.notStaff, badId: S.badId });
+  ok(S.find.feb && S.july && S.find.words && S.find.linked && S.find.undesc, 'perch 21 (7): before a February day starts at 05:00Z and a July day at 04:00Z (Eastern); the words are one or=(...) ilike group on description and ai_description; the job\'s linked CompanyCam job is used; the photos-with-no-text count ignores the words', { find: S.find, july: S.july });
+  ok(S.street.n > 0 && S.street.ab && S.street.noC, 'perch 21 (7): a job with no link uses every CompanyCam job at the same street, never one at another street', S.street);
+  ok(S.bearer.all && S.bearer.noKey && S.rep.cc === 0 && S.rep.pp > 0, 'perch 21 (6, 7): every Perch-mode read carries the caller\'s own token, the file never names the service key, and a sales rep\'s search never asks for CompanyCam photos', { bearer: S.bearer, rep: S.rep });
+  ok(!!S.et.a && S.et.a.date === 'Sep 4, 2024' && S.et.a.time === '6:56 PM' && !!S.et.b && S.et.b.time === '12:05 PM', 'perch 21 (7): times are Eastern: 22:56Z on 4 Sep 2024 is Sep 4, 2024 6:56 PM, 17:05Z on 15 Jan 2026 is 12:05 PM', S.et);
+  ok(S.answer.st === 200 && S.answer.refs.join() === 'cc:X1' && S.answer.noTok && !!S.answer.when && S.answer.when.time === '6:56 PM', 'perch 21 (8): the answer\'s photos are only refs this request read (an unread ref dropped), and no [photo:] token is left in the reply', S.answer);
+  ok(S.leak.length === 0 && S.hidden.model && S.hidden.page.text === '' && S.hidden.page.kind === 'hidden', 'perch 21 (7, 8, 9): the model is never sent a storage path, a picture link, a place or photo bytes; a stored text with one of the two words reaches neither the model nor the page', { leak: S.leak, hidden: S.hidden });
+  ok(S.words.r1 === 'That was roof work.' && S.words.n1 === 3 && /can.t word that answer for Perch/.test(S.words.r2 || '') && S.words.n2 === 3 && S.words.kept === 1, 'perch 21 (8): a reply with one of the two words is asked for once more; still there, the fixed sentence goes back and the photos are kept', S.words);
+  ok(S.more.st === 200 && S.more.model === 0 && S.more.photos > 0 && S.more.reply === '', 'perch 21 (8): Show more runs the search once with no model call', S.more);
+});
+
+const P21 = pathToFileURL(file).href;
+const RUN21 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p21 ' + key); await T('perch 21: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 21: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
+const F21 = { __ask21: 1 };
+const HAZEL21 = 'aaaaaaaa-0000-4000-8000-000000000021';
+/* the made-up /api/assistant: every ask kept (its sign-in, what it sent); the clipboard read back */
+const ASKF21 = () => { const f0 = window.fetch; window.__askQ = []; window.__clip = [];
+  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__clip.push(String(t)); return Promise.resolve(); } } }); } catch (e) {}
+  const J = (st, o) => Promise.resolve(new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json' } }));
+  const P = (kind, id, at, date, time, text, tk, extra) => Object.assign({ kind, id, project_id: kind === 'cc' ? 'ccproj1' : 'a1', job_id: 'a1', job_name: 'Test Alder', at, when: date + ' ' + time, day: at.slice(0, 10), date, time, text, text_kind: tk, by: 'Sample Person' }, extra || {});
+  window.fetch = function (u, o) { const s = String((u && u.url) || u);
+    if (!/\/api\/assistant$/.test(s)) return f0.apply(this, arguments);
+    /* as a real fetch: a signal already aborted rejects at once and nothing is sent */
+    if (o && o.signal && o.signal.aborted) return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+    const h = (o && o.headers) || {}; let body = null; try { body = JSON.parse((o && o.body) || 'null'); } catch (e) {}
+    window.__askQ.push({ auth: h.Authorization || '', ct: h['Content-Type'] || '', body });
+    const m = window.__askMode || 'ok';
+    if (m === 'hang') return new Promise((res, rej) => { const sg = o && o.signal; if (sg) sg.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))); });
+    if (m === '401') return J(401, { error: 'Invalid session' });
+    if (m === '403') return J(403, { error: 'The assistant is not turned on for this login' });
+    if (m === '502') return J(502, { error: 'Ask could not answer', retryable: true });
+    if (m === 'nulls') return J(200, { reply: 'Sample answer with a bad photo list.', order: 'oldest', more: null, photos: [null, { kind: 'pp' }, 7, P('pp', 'p3', '2024-09-05T15:00:00Z', 'Sep 5, 2024', '11:00 AM', 'Sample caption three', 'caption', { storage_path: 'projects/a1/p3.jpg' })] });
+    if (body && body.context && body.context.more) return J(200, { reply: '', photos: [P('pp', 'p7', '2024-09-06T13:00:00Z', 'Sep 6, 2024', '9:00 AM', 'Sample later caption', 'caption', { storage_path: 'projects/a1/p7.jpg' })], more: null, order: 'oldest' });
+    return J(200, { reply: 'Here are the **first photos** on [Test Hazel](job:aaaaaaaa-0000-4000-8000-000000000021). <img src=x onerror=alert(1)>', order: 'oldest', proposals: null,
+      more: { input: { job_id: null, source: 'both', words: [] }, offset: 5, total: 12, cursor: { pp: 2, cc: 3 } },
+      photos: [P('cc', 'cc902', '2024-09-04T23:10:00Z', 'Sep 4, 2024', '7:10 PM', 'Sample gutter line seen from below', 'ai'),
+        P('pp', 'p3', '2024-09-05T15:00:00Z', 'Sep 5, 2024', '11:00 AM', 'Sample caption three', 'caption', { storage_path: 'projects/a1/p3.jpg' }),
+        P('cc', 'cc901', '2024-09-04T22:56:00Z', 'Sep 4, 2024', '6:56 PM', 'Sample ridge vent before', 'caption'),
+        P('cc', 'cc903', '2024-09-05T14:05:00Z', 'Sep 5, 2024', '10:05 AM', '', 'none'),
+        P('pp', 'p5', '2024-09-05T16:30:00Z', 'Sep 5, 2024', '12:30 PM', '', 'none', { storage_path: null, by: 'Robin Sample' })] }); }; };
+const ASKST21 = () => { const a = document.getElementById('ask'); if (!a) return { there: false };
+  const r = a.getBoundingClientRect(), cs = getComputedStyle(a), m = document.querySelector('#app main'), mr = m ? m.getBoundingClientRect() : null;
+  return { there: true, shown: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0, cls: a.className, l: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight,
+    ml: mr ? Math.round(mr.left) : null, mr: mr ? Math.round(mr.right) : null, side: !!document.getElementById('side'), ai: document.body.classList.contains('has-ai'), chat: !!document.getElementById('chat'),
+    text: a.innerText, q: (document.getElementById('askq') || {}).value }; };
+const ASKSEND21 = async (pg, q) => { await pg.fill('#askq', q); await pg.press('#askq', 'Enter'); };
+const ANS21 = (pg) => WAITF(pg, () => document.querySelectorAll('#ask .aans').length > 0, null, 5000);
+const BAD21 = /insurance|retail/i;
+const LAY21 = (pg) => EV15(pg, () => { const m = document.querySelector('#app main'), a = document.getElementById('ask'), r = m.getBoundingClientRect(), ar = a ? a.getBoundingClientRect() : null;
+  const kids = [...m.children].filter(e => e.getBoundingClientRect().width > 0), L = Math.min(...kids.map(e => e.getBoundingClientRect().left)), Rr = Math.max(...kids.map(e => e.getBoundingClientRect().right));
+  const ns = document.querySelector('.nstrip > *'), jp = document.querySelector('.jump > *');
+  return { vw: innerWidth, askL: ar ? Math.round(ar.left) : null, askW: ar ? Math.round(ar.width) : null, mainR: Math.round(r.right), gapL: Math.round(L - 340), gapR: ar ? Math.round(ar.left - Rr) : Math.round(innerWidth - Rr), contentW: Math.round(Rr - L),
+    nstrip: ns ? Math.round(ns.getBoundingClientRect().width) : null, jump: jp ? Math.round(jp.getBoundingClientRect().width) : null, over: document.documentElement.scrollWidth > innerWidth }; });
+for (const [nm, vp, want] of [['1720', DESK, 380], ['3440', WIDE, 440]]) {
+  await RUN21('the column, ' + nm, F21, [ASKF21], async (pg, o) => {
+    await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('ask'), null, 3000);
+    o.home = await LAY21(pg); o.homeAsk = await EV15(pg, ASKST21);
+    await NAV19(pg, 'recents'); await pg.waitForTimeout(400); o.rec = await LAY21(pg);
+    await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask'));
+    await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(500); o.cli = await LAY21(pg); o.cliAsk = await EV15(pg, ASKST21);
+    o.info = await EV15(pg, () => !!document.querySelector('#app #dinfo2 #showBtn, #app #dinfo2'));
+    /* the photo viewer (and its Fix panel) covers Ask */
+    await CLK15(pg, '#gal .ph[data-ph]'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
+    o.cover = await EV15(pg, () => { const e = document.elementFromPoint(innerWidth - 60, innerHeight / 2); return !!e && !e.closest('#ask'); });
+    const W = (l) => !!l && l.askW === want && l.askL + l.askW === l.vw && l.mainR <= l.askL + 1 && !l.over;
+    ok(W(o.home) && W(o.rec) && W(o.cli) && o.homeAsk.cls === 'acol' && o.cliAsk.chat === false && o.info === true && o.cover === true,
+      'perch 21 (2): at ' + nm + ' with a mouse Ask is a ' + want + 'px column, flush right, on Home, Recents and a client (the middle ends where it starts; on a client the status moves into the middle); the photo viewer covers it', o);
+    if (nm === '3440') ok(o.home.gapL < 120 && o.home.gapR < 120 && o.cli.gapL < 120 && o.home.jump <= 400 && o.home.nstrip >= 150,
+      'perch 21 (11): at 3440 with Ask on, the middle fills the space between the menu and Ask (gutters under 120px), its cards adding columns instead of stretching, its thumbnails never smaller than at 1440', { home: o.home, cli: o.cli });
+  }, { vp });
+}
+await RUN21('ask off, 3440', F21, [], async (pg, o) => {
+  await EV15(pg, () => {}); await pg.addInitScript(() => { try { localStorage.setItem('perch-ask-open', '0'); } catch (e) {} });
+  await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
+  o.lay = await LAY21(pg); o.tab = await EV15(pg, () => { const t = document.getElementById('askTab'); return t ? { w: Math.round(t.getBoundingClientRect().width), r: Math.round(t.getBoundingClientRect().right) } : null; });
+  o.main = await EV15(pg, () => { const r = document.querySelector('#app main').getBoundingClientRect(); return { w: Math.round(r.width), mid: Math.round((r.left + r.right) / 2) }; });
+  await CLK15(pg, '#askTab'); await pg.waitForTimeout(200); o.back = await EV15(pg, ASKST21); o.ls = await LS19(pg, 'perch-ask-open');
+  await CLK15(pg, '#askHide'); o.hid = await EV15(pg, () => !document.getElementById('ask') && !!document.getElementById('askTab') && localStorage.getItem('perch-ask-open') === '0');
+  ok(!!o.tab && o.tab.r === 3440 && o.main.w === 1464 && Math.abs(o.main.mid - (340 + (3440 - 340 - 56) / 2)) < 2 && o.back.cls === 'acol' && o.ls === '1' && o.hid === true,
+    'perch 21 (2, 11): Hide folds Ask to a slim tab at the right edge and the middle is perch 18\'s again (centred, 1400px); the tab brings the column back; the choice is kept on the device', o);
+}, { vp: WIDE });
+await RUN21('the drawer, 1440', F21, [ASKF21], async (pg, o) => {
+  await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
+  o.before = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), top: !!document.getElementById('askTop'), ai: document.body.classList.contains('has-ai'), pr: getComputedStyle(document.body).paddingRight }));
+  o.hit = await EV15(pg, () => { const t = document.getElementById('askTop'); if (!t) return 'no button'; const r = t.getBoundingClientRect(); return [...document.querySelectorAll('#app button, #app a, #app h1')].filter(e => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(e => e.textContent.trim().slice(0, 20)); });
+  await CLK15(pg, '#askTop'); await pg.waitForTimeout(200); o.open = await EV15(pg, ASKST21);
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(150); o.esc = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), focus: document.activeElement && document.activeElement.id }));
+  await CLK15(pg, '#askTop'); await CLK15(pg, '#askClose'); o.x = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), focus: document.activeElement && document.activeElement.id }));
+  await OPEN19(pg, 'a1', 'wide'); o.cliHit = await EV15(pg, () => { const t = document.getElementById('askTop'); if (!t) return 'no button'; const r = t.getBoundingClientRect(); return [...document.querySelectorAll('#app button, #app a, #app h1')].filter(e => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(e => e.textContent.trim().slice(0, 20)); });
+  ok(o.before.ask === false && o.before.top === true && o.before.ai === false && o.before.pr === '0px' && Array.isArray(o.hit) && !o.hit.length && Array.isArray(o.cliHit) && !o.cliHit.length && o.open.cls === 'adrawer' && o.open.w === 380 && o.esc.ask === false && o.esc.focus === 'askTop' && o.x.ask === false && o.x.focus === 'askTop',
+    'perch 21 (2): at 1440 there is no column; the Ask button at the top (covering nothing) opens a 380px drawer, and Esc or its close button shut it with the focus back on the button', o);
+  /* review: Back with the drawer open closes the drawer only; crossing 1600px and back does not reopen it by itself */
+  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.d = await EV15(pg, () => (document.getElementById('ask') || {}).className || '');
+  await BACK17(pg, 700); o.dback = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), pid: window.Perch.state.pid, view: window.Perch.state.view }));
+  await CLK15(pg, '#askTop'); await pg.waitForTimeout(250); o.d2 = await EV15(pg, () => (document.getElementById('ask') || {}).className || '');
+  await pg.setViewportSize({ width: 1720, height: 900 }); await pg.waitForTimeout(400);
+  await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(400);
+  o.narrow = await EV15(pg, () => (document.getElementById('ask') || {}).className || 'none');
+  ok(o.d === 'adrawer' && o.dback.ask === false && o.dback.pid === 'a1' && o.dback.view === 'profile' && o.d2 === 'adrawer' && o.narrow === 'none',
+    'perch 21 (2, review): at 1440 Back with the Ask drawer open closes the drawer only (the client stays open); widening past 1600px and back does not reopen the drawer', { d: o.d, dback: o.dback, d2: o.d2, narrow: o.narrow });
+}, { vp: { width: 1440, height: 900 } });
+await RUN21('the Team chat side, 3440', F21, [ASKF21], async (pg, o) => {
+  /* the default: the Team chat holds the shared column; the middle still fills to it and the photos add columns */
+  await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(500);
+  const GEO = () => { const m = document.querySelector('#app main'), ch = document.getElementById('chat'); if (!m || !ch) return null;
+    const kids = [...m.children].filter(e => e.getBoundingClientRect().width > 0), L = Math.min(...kids.map(e => e.getBoundingClientRect().left)), R = Math.max(...kids.map(e => e.getBoundingClientRect().right));
+    const ph = [...document.querySelectorAll('#gal .ph')].filter(e => e.getBoundingClientRect().width > 0), t0 = ph[0] ? ph[0].getBoundingClientRect() : null;
+    return { vw: innerWidth, chatL: Math.round(ch.getBoundingClientRect().left), gapL: Math.round(L - 340), gapR: Math.round(ch.getBoundingClientRect().left - R), ph: t0 ? Math.round(t0.width) : null,
+      cols: t0 && ph[0].closest('.grid') ? getComputedStyle(ph[0].closest('.grid')).gridTemplateColumns.split(' ').length : 0, ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch'), over: document.documentElement.scrollWidth > innerWidth }; };
+  o.w = await EV15(pg, GEO);
+  await pg.setViewportSize({ width: 2560, height: 1440 }); await pg.waitForTimeout(400); o.m = await EV15(pg, GEO);
+  await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(400);
+  o.small = await EV15(pg, () => { const p = [...document.querySelectorAll('#gal .ph')].find(e => e.getBoundingClientRect().width > 0); return p ? Math.round(p.getBoundingClientRect().width) : null; });
+  const G = (g) => !!g && g.sw && !g.ask && g.gapL < 120 && g.gapR < 120 && g.ph >= 200 && g.ph <= 300 && g.cols > 4 && !g.over;
+  ok(G(o.w) && G(o.m) && !!o.small && o.w.ph >= o.small - 2,
+    'perch 21 (11, review): at 3440 and 2560 with the Team chat in the shared column (the default), the middle fills between the menu and the chat (gutters under 120px) and the photos add columns, never smaller than at 1440', o);
+}, { vp: WIDE });
+await RUN21('the small fixes, 1720', F21, [ASKF21], async (pg, o, c) => {
+  await OPEN19(pg, 'a1', 'wide'); await CLK15(pg, '#chat [data-askside="ask"]'); o.on = await WAITF(pg, () => !!document.getElementById('askq'), null, 4000);
+  /* the selection bar stops at Ask: the box and Send can still be reached */
+  await CLK15(pg, '#selBtn'); await CLK15(pg, '#gal .ph[data-ph]'); await WAITF(pg, () => !!document.getElementById('selbar'), null, 3000);
+  o.sel = await EV15(pg, () => ['askq', 'askSend'].map(id => { const r = document.getElementById(id).getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest('#ask'); }));
+  await CLK15(pg, '#selX'); await pg.waitForTimeout(150);
+  /* New chat while a question waits: the abandoned question does not come back into the box */
+  await EV15(pg, () => { window.__askMode = 'hang'; });
+  await ASKSEND21(pg, 'Sample abandoned question'); await pg.waitForTimeout(400); await CLK15(pg, '#askNew'); await pg.waitForTimeout(300);
+  o.nc = await EV15(pg, () => ({ q: document.getElementById('askq').value, aq: document.querySelectorAll('#ask .aq').length }));
+  /* a slow sign-in read: New chat, then a second question; the first one's late failure leaves the second one waiting */
+  await EV15(pg, () => { window.__sessSlow = 800; });
+  const n0 = await EV15(pg, () => window.__askQ.length);
+  await ASKSEND21(pg, 'First sample question'); await pg.waitForTimeout(150); await CLK15(pg, '#askNew'); await ASKSEND21(pg, 'Second sample question');
+  await pg.waitForTimeout(1500);
+  o.race = await EV15(pg, (k) => ({ stop: !!document.getElementById('askStop'), send: document.getElementById('askSend').disabled, q: document.getElementById('askq').value, sent: window.__askQ.slice(k).map(x => x.body && x.body.question) }), n0);
+  await CLK15(pg, '#askStop'); await pg.waitForTimeout(300); await EV15(pg, () => { window.__sessSlow = 0; window.__askMode = 'nulls'; }); await CLK15(pg, '#askNew');
+  /* an answer whose photo list holds a null: the good photo is drawn, the panel is not left Looking... */
+  await ASKSEND21(pg, 'Sample question with a bad list'); await WAITF(pg, () => !!document.querySelector('#ask .aans'), null, 4000); await pg.waitForTimeout(200);
+  o.nul = await EV15(pg, () => ({ ans: document.querySelectorAll('#ask .aans').length, tiles: document.querySelectorAll('#ask .atile').length, stop: !!document.getElementById('askStop'), send: document.getElementById('askSend').disabled }));
+  await EV15(pg, () => { window.__askMode = 'ok'; }); await pg.reload(); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 4000);
+  await ASKSEND21(pg, 'Sample question after a reload'); o.after = await WAITF(pg, () => document.querySelectorAll('#ask .aans').length === 2, null, 4000);
+  /* the Clients table never runs under Ask at 1600 */
+  await pg.setViewportSize({ width: 1600, height: 900 }); await NAV19(pg, 'list'); await pg.waitForTimeout(400);
+  o.list = await EV15(pg, () => { const a = document.getElementById('ask'), rw = document.getElementById('rows'), t = document.querySelector('.ctable'); if (!a || !rw || !t) return null;
+    const vis = [...t.querySelectorAll('th')].pop().getBoundingClientRect(), e = document.elementFromPoint(Math.min(vis.left + 4, a.getBoundingClientRect().left - 2), vis.top + vis.height / 2);
+    return { rowsR: Math.round(rw.getBoundingClientRect().right), askL: Math.round(a.getBoundingClientRect().left), ox: getComputedStyle(rw).overflowX, under: !!e && !!e.closest('#ask') }; });
+  ok(o.on === true && o.sel[0] === true && o.sel[1] === true, 'perch 21 (review): in selection mode the selection bar stops at the Ask column, so its box and Send can still be reached', o.sel);
+  ok(o.nc.q === '' && o.nc.aq === 0, 'perch 21 (5, review): New chat while a question waits does not put the abandoned question back into the box', o.nc);
+  ok(o.race.stop === true && o.race.send === true && o.race.q === '' && o.race.sent.join('|') === 'Second sample question',
+    'perch 21 (5, review): a question dropped by New chat while the sign-in is still read never clears the next question\'s wait (Looking... and Stop stay, Send stays off, nothing goes twice) and is never sent', o.race);
+  ok(o.nul.ans === 1 && o.nul.tiles === 1 && o.nul.stop === false && o.nul.send === false && o.after === true,
+    'perch 21 (5, review): an answer whose photo list holds a null or a bad entry draws the good photos and leaves the panel ready; after a reload a new question still answers', { nul: o.nul, after: o.after });
+  ok(!!o.list && o.list.rowsR <= o.list.askL + 1 && o.list.ox === 'auto' && o.list.under === false, 'perch 21 (2, review): at 1600 the Clients table scrolls inside the middle and never runs under Ask', o.list);
+}, { vp: DESK });
+await RUN21('one right column, 1720', F21, [ASKF21], async (pg, o) => {
+  await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(400);
+  o.a = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), sw: !!document.querySelector('#chat .aswitch') }));
+  await CLK15(pg, '#chat [data-askside="ask"]'); await pg.waitForTimeout(300);
+  o.b = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), ai: document.body.classList.contains('has-ai'), info: !!document.getElementById('dinfo2'), side: localStorage.getItem('perch-ask-side') }));
+  await CLK15(pg, '#ask [data-askside="chat"]'); await pg.waitForTimeout(300);
+  o.c = await EV15(pg, () => ({ chat: !!document.getElementById('chat'), ask: !!document.getElementById('ask'), info: !!document.getElementById('dinfo2'), side: localStorage.getItem('perch-ask-side') }));
+  await pg.fill('#chatmsg', 'Sample note from the gate'); await CLK15(pg, '#chatgo');
+  o.sent = await WAITF(pg, () => window.__calls.inserts.some(x => x.table === 'job_messages' && /Sample note from the gate/.test(JSON.stringify(x.row))), null, 4000);
+  ok(o.a.chat && !o.a.ask && o.a.sw && !o.b.chat && o.b.ask && o.b.ai && o.b.info && o.b.side === 'ask' && o.c.chat && !o.c.ask && !o.c.info && o.c.side === 'chat' && o.sent,
+    'perch 21 (2): on a client page one right-hand column: the Ask | Team chat switch moves it both ways (kept on the device), and the chat still sends', o);
+}, { vp: DESK });
+for (const [nm, o0] of [['375', { vp: { width: 375, height: 812 }, touch: true }], ['390', PHONE19], ['430', { vp: { width: 430, height: 932 }, touch: true }], ['iPad', IPAD17]]) {
+  await RUN21('phone and iPad, ' + nm, F21, [ASKF21], async (pg, o) => {
+    await pg.goto(P21 + '?wide'); await READY19(pg); await pg.waitForTimeout(300);
+    if (!(await CLK15(pg, '#menuBtn'))) await CLK15(pg, '[data-menu]'); await WAITF(pg, () => !!document.getElementById('drawer'), null, 2500);
+    o.rows = await EV15(pg, () => [...document.querySelectorAll('#drawer .mrow')].map(r => r.textContent.replace(/\d+/g, '').trim()).slice(0, 5).join('|'));
+    await CLK15(pg, '#drawer [data-ask]'); await pg.waitForTimeout(250); o.sheet = await EV15(pg, ASKST21);
+    o.font = await EV15(pg, () => parseFloat(getComputedStyle(document.getElementById('askq')).fontSize));
+    o.fl = await EV15(pg, FLOOR, '#ask'); o.side = await EV15(pg, () => document.documentElement.scrollWidth <= innerWidth && document.getElementById('ask').scrollWidth <= document.getElementById('ask').clientWidth);
+    await CLK15(pg, '#askClose'); o.closed = await EV15(pg, () => !document.getElementById('ask'));
+    await OPEN19(pg, 'a1', 'wide'); await EV15(pg, () => window.scrollTo(0, 600)); await pg.waitForTimeout(400);
+    o.bar = await CLK15(pg, '#askBar'); await pg.waitForTimeout(250); o.sheet2 = await EV15(pg, ASKST21);
+    /* Back with the sheet open closes the sheet (perch 17's layers) and leaves the client page under it as it was */
+    await BACK17(pg, 700); o.back = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), pid: window.Perch.state.pid, view: window.Perch.state.view }));
+    await BACK17(pg, 700); o.back2 = await EV15(pg, () => ({ pid: window.Perch.state.pid, view: window.Perch.state.view }));
+    ok(!!o.sheet2 && o.sheet2.cls === 'asheet' && o.back.ask === false && o.back.pid === 'a1' && o.back.view === 'profile' && o.back2.view === 'home',
+      'perch 21 (2, review): ' + nm + ': Back with the Ask sheet open closes the sheet only (the client stays open under it, its Looking at kept); the next Back goes Home', { sheet2: o.sheet2 && o.sheet2.cls, back: o.back, back2: o.back2 });
+    ok(/^Home\|Clients\|Messages\|Ask\|/.test(o.rows || '') && o.sheet.cls === 'asheet' && o.sheet.w === o.sheet.vw && o.sheet.h === o.sheet.vh && o.font >= 16 && !!o.fl && !o.fl.bad.length && !o.fl.tiny.length && o.side === true && o.closed && o.bar && o.sheet2.cls === 'asheet' && /Looking at: Test Alder/.test(o.sheet2.text || ''),
+      'perch 21 (2): ' + nm + ' (touch): Ask is in the menu after Messages and on a client\'s top bar; it opens full screen (16px box, 44px taps, nothing under 11px, no sideways scroll) about the client open', o);
+  }, o0);
+}
+await RUN21('the answer', F21, [ASKF21], async (pg, o) => {
+  await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask'));
+  await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
+  o.empty = await EV15(pg, () => document.getElementById('ask').innerText);
+  await ASKSEND21(pg, 'Who took photos this week?'); await ANS21(pg);
+  await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask')); await DESKOPEN16(pg, 'a1'); await WAITF(pg, () => window.Perch.state.pid === 'a1' && !!document.getElementById('askq'), null, 4000);
+  o.chip = await EV15(pg, () => (document.getElementById('askChip') || {}).innerText);
+  await ASKSEND21(pg, 'Show the oldest photos on this job.'); await WAITF(pg, () => document.querySelectorAll('#ask .aans').length > 1, null, 5000);
+  await pg.waitForTimeout(500);
+  o.req = await EV15(pg, () => window.__askQ.map(x => ({ auth: x.auth, ct: x.ct, app: x.body && x.body.context && x.body.context.app, pid: x.body && x.body.context ? x.body.context.project_id : 'none', hist: x.body && x.body.history, keys: Object.keys(x.body || {}).sort().join() })));
+  const last = '#ask .aturn:last-child ';
+  o.ans = await EV15(pg, (L) => { const t = document.querySelector(L); if (!t) return null;
+    return { tiles: t.querySelectorAll('.atile').length, days: [...t.querySelectorAll('.aday')].map(e => e.textContent), lines: [...t.querySelectorAll('.aline')].map(e => e.innerText.replace(/\s+/g, ' ')), tags: [...new Set([...t.querySelectorAll('.atag')].map(e => e.textContent))].sort().join('|'),
+      imgs: [...t.querySelectorAll('.atile img')].map(i => i.getAttribute('src') || ''), xss: !!t.querySelector('.alead img'), raw: /<img src=x onerror=alert\(1\)>/.test(t.querySelector('.alead').textContent), bold: (t.querySelector('.alead b') || {}).textContent }; }, last);
+  o.signed = await EV15(pg, () => window.__calls.signed.filter(p => /^(cc|projects)\//.test(p)));
+  o.byId = await EV15(pg, () => window.__calls.selects.some(s => s.table === 'project_photos' && s.cols === 'id,data'));
+  await CLK15(pg, last + '.atile:nth-child(2)'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
+  o.v1 = await EV15(pg, () => { const v = document.getElementById('viewer'); return v ? { ph: v.dataset.ph, text: v.innerText.replace(/\s+/g, ' ').slice(0, 200) } : null; });
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+  await CLK15(pg, last + '.aline[data-askph$="pp:p3"]'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
+  o.v2 = await EV15(pg, () => { const v = document.getElementById('viewer'); return v ? v.dataset.ph : null; }); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+  o.sizes = await EV15(pg, () => { const s = new Set(); let min = 99; document.querySelectorAll('#ask *').forEach(e => { if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return; const f = parseFloat(getComputedStyle(e).fontSize); s.add(f); min = Math.min(min, f); }); return { n: s.size, min, list: [...s].sort() }; });
+  o.radius = await EV15(pg, () => [...document.querySelectorAll('#ask .abtn, #ask .aq, #ask .atile')].every(e => getComputedStyle(e).borderTopLeftRadius === '8px'));
+  o.text = await EV15(pg, () => document.getElementById('ask').innerText);
+  await CLK15(pg, last + '[data-askcopy]'); await pg.waitForTimeout(200); o.clip = await EV15(pg, () => window.__clip.slice(-1)[0] || '');
+  const nq = await EV15(pg, () => document.querySelectorAll('#ask .aq').length);
+  await CLK15(pg, last + '[data-askmore]'); await WAITF(pg, () => document.querySelectorAll('#ask .aturn:last-child .atile').length === 6, null, 4000);
+  o.more = await EV15(pg, (n0) => { const q = window.__askQ.slice(-1)[0]; return { more: q && q.body && q.body.context && q.body.context.more, question: q && q.body && q.body.question, tiles: document.querySelectorAll('#ask .aturn:last-child .atile').length, aq: document.querySelectorAll('#ask .aq').length === n0, btn: !!document.querySelector('#ask .aturn:last-child [data-askmore]') }; }, nq);
+  await CLK15(pg, last + '.ai-job'); o.job = await WAITF(pg, (id) => window.Perch.state.pid === id, HAZEL21, 4000);
+  const R0 = o.req[0] || {}, R1 = o.req[1] || {};
+  ok(R0.auth === 'Bearer test-token' && R0.ct === 'application/json' && R0.app === 'perch' && R0.pid === null && Array.isArray(R0.hist) && R0.hist.length === 0 && R1.pid === 'a1' && Array.isArray(R1.hist) && R1.hist.length === 2 && R1.hist.every(h => Object.keys(h).sort().join() === 'role,text') && R1.hist[0].role === 'user' && R1.hist[1].role === 'ai' && R0.keys === 'context,history,question' && /Looking at: Test Alder/.test(o.chip || ''),
+    'perch 21 (5): each question goes with this sign-in\'s token, Perch mode, the open client\'s id (none on Home) and the conversation as plain text', { req: o.req, chip: o.chip });
+  const A = o.ans || {};
+  ok(A.tiles === 5 && (A.days || []).join('|') === 'Sep 4, 2024|Sep 5, 2024' && /^6:56 PM — Sample ridge vent before/.test((A.lines || [])[0] || '') && /^7:10 PM — Sample gutter line seen from below/.test((A.lines || [])[1] || '') && /Taken by Robin Sample/.test((A.lines || []).join()) && A.tags === 'AI description|Caption|No description yet',
+    'perch 21 (4): an answer draws its 5 photos as tiles, then by day (oldest first) with each time, the stored text word for word and where it came from', A);
+  ok((A.imgs || []).filter(s => /^https:\/\/img17\.test\/cc\//.test(s)).length === 3 && (o.signed || []).includes('cc/cc901-t.jpg') && (o.signed || []).includes('projects/a1/p3.jpg') && o.byId === true && (A.imgs || []).some(s => /^data:image\/gif/.test(s)),
+    'perch 21 (5): CompanyCam tiles are signed from Cardinal\'s own copies (cc/<id>-t.jpg), Perch photos by their storage path, and one with no path is read by its id', { imgs: A.imgs, signed: o.signed, byId: o.byId });
+  ok(!!o.v1 && o.v1.ph === 'cc:cc902' && /CompanyCam/.test(o.v1.text) && o.v2 === 'pp:p3', 'perch 21 (4): a tile or a line opens that photo in the viewer (a CompanyCam one says so)', { v1: o.v1, v2: o.v2 });
+  ok(A.xss === false && A.raw === true && A.bold === 'first photos' && o.job === true, 'perch 21 (5): the answer\'s words are escaped first (an <img> stays text), **bold** is bold and a [client](job:id) opens that client', { xss: A.xss, raw: A.raw, bold: A.bold, job: o.job });
+  ok(!!o.more.more && o.more.more.total === 12 && o.more.question === '' && o.more.tiles === 6 && o.more.aq === true && o.more.btn === false && /Sep 4, 2024\n6:56 PM — Sample ridge vent before \(Caption\)/.test(o.clip),
+    'perch 21 (4): Show more asks for the next page with no new question and adds it to the same answer; Copy puts the dated list on the clipboard', { more: o.more, clip: o.clip });
+  ok(o.sizes && o.sizes.n <= 6 && o.sizes.min >= 11 && o.radius === true && !BAD21.test(o.text + o.empty) && /Ask about the photos and jobs you can see\./.test(o.empty) && /Who took photos this week\?/.test(o.empty),
+    'perch 21 (4): the panel uses at most 6 text sizes, none under 11px, 8px corners, the empty state\'s words and starters, and never either of the two words', { sizes: o.sizes, radius: o.radius });
+}, { vp: DESK });
+for (const [mode, want, retry, flags] of [['401', 'Please sign in again.', false, {}], ['403', 'Ask isn’t turned on for your login.', false, {}], ['502', 'Ask couldn’t answer just now.', true, {}], ['hang', 'That took too long. Ask about one job or a shorter date range.', false, { PERCH_ASK_MS: 1200 }], ['stop', 'Stopped.', false, {}], ['offline', 'No signal. Ask needs a connection.', false, {}]]) {
+  await RUN21('error ' + mode, Object.assign({}, F21, flags, { __askMode: mode === 'stop' ? 'hang' : mode === 'offline' ? 'ok' : mode }), [ASKF21], async (pg, o, c) => {
+    await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
+    if (mode === 'offline') await c.setOffline(true);
+    await ASKSEND21(pg, 'Photos taken before 2025-01-01');
+    if (mode === 'stop') { await WAITF(pg, () => !!document.getElementById('askStop'), null, 3000); await CLK15(pg, '#askStop'); }
+    await WAITF(pg, () => !!document.querySelector('#ask .aerr'), null, 4000);
+    o.st = await EV15(pg, () => ({ err: (document.querySelector('#ask .aerr') || {}).innerText, retry: !!document.querySelector('#ask [data-askretry]'), q: document.getElementById('askq').value, asked: window.__askQ.length, text: document.getElementById('ask').innerText }));
+    if (mode === '502') { await EV15(pg, () => { window.__askMode = 'ok'; }); await CLK15(pg, '#ask [data-askretry]'); o.again = await ANS21(pg); }
+    ok(!!o.st.err && o.st.err.indexOf(want) === 0 && o.st.retry === retry && o.st.q === 'Photos taken before 2025-01-01' && (mode !== 'offline' || o.st.asked === 0) && (mode !== '502' || o.again === true) && !BAD21.test(o.st.text),
+      'perch 21 (5): ' + mode + ' says "' + want + '"' + (retry ? ' with Try again (which asks again)' : '') + ', and the question typed is kept in the box', o);
+  }, { vp: DESK });
+}
+await RUN21('who sees it', F21, [ASKF21], async (pg, o, c) => {
+  await pg.goto(P21 + '?prod'); await READY19(pg); await pg.waitForTimeout(300);
+  o.curtis = await EV15(pg, () => ({ ask: !!document.getElementById('ask'), tab: !!document.getElementById('askTab'), ai: document.body.classList.contains('has-ai') }));
+  const p2 = await PG14(c, Object.assign({ __auth: 1 }, F21), [ASKF21, () => { try { localStorage.setItem('cr-perch-auth', JSON.stringify({ user: { email: 'nick@cardinalrenovations.net' } })); } catch (e) {} }], 'p21 nick');
+  await p2.goto(P21); await READY19(p2); await p2.waitForTimeout(300);
+  o.nick = await EV15(p2, () => ({ ask: !!document.getElementById('ask'), tab: !!document.getElementById('askTab'), ai: document.body.classList.contains('has-ai') }));
+  await EV15(pg, () => localStorage.setItem('perch-ask-side', 'ask'));
+  await OPEN19(pg, 'a1', 'wide'); await pg.waitForTimeout(300); o.before = await EV15(pg, ASKST21);
+  await CLK15(pg, '#showBtn'); await WAITF(pg, () => document.body.classList.contains('scs-on'), null, 3000); await pg.waitForTimeout(200);
+  o.during = await EV15(pg, ASKST21);
+  await pg.keyboard.press('Escape'); await WAITF(pg, () => !document.body.classList.contains('scs-on'), null, 3000); await pg.waitForTimeout(200);
+  o.after = await EV15(pg, ASKST21);
+  ok(!o.curtis.ask && !o.curtis.tab && !o.curtis.ai && !o.nick.ask && !o.nick.tab && !o.nick.ai && o.before.shown && o.during.shown === false && o.after.shown,
+    'perch 21 (3): Ask is not there for people it is not on for; Show a customer hides it and closing it brings it back', o);
+}, { vp: DESK });
+await RUN21('kept for the tab', F21, [ASKF21], async (pg, o) => {
+  await pg.goto(P21 + '?wide'); await READY19(pg); await WAITF(pg, () => !!document.getElementById('askq'), null, 3000);
+  await EV15(pg, () => { const t = []; for (let i = 0; i < 15; i++) t.push({ q: 'Sample question ' + i, a: { reply: 'Sample answer ' + i, photos: [], more: null } }); sessionStorage.setItem('perch-ask', JSON.stringify({ who: 'theo@cardinalrenovations.net', turns: t })); });
+  await pg.reload(); await READY19(pg); await WAITF(pg, () => document.querySelectorAll('#ask .aq').length === 15, null, 4000);
+  o.kept = await EV15(pg, () => document.querySelectorAll('#ask .aq').length);
+  await ASKSEND21(pg, 'One more sample question'); await WAITF(pg, () => document.querySelectorAll('#ask .aans').length === 16, null, 4000);
+  o.hist = await EV15(pg, () => { const h = window.__askQ.slice(-1)[0].body.history; return { n: h.length, last: h[h.length - 1] }; });
+  await CLK15(pg, '#askNew'); o.cleared = await EV15(pg, () => ({ aq: document.querySelectorAll('#ask .aq').length, ss: sessionStorage.getItem('perch-ask') }));
+  ok(o.kept === 15 && o.hist.n === 20 && o.hist.last && o.hist.last.text === 'Sample answer 14' && o.cleared.aq === 0 && o.cleared.ss === null,
+    'perch 21 (5): the conversation is kept for the tab across a reload, at most 20 turns go with a question, and New chat clears it', o);
+}, { vp: DESK });
+
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(`\n${n - fails}/${n} passed`);

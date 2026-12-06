@@ -27,6 +27,10 @@
 // TOKEN, so RLS and the job-files storage policy decide, as with db_select. PDFs only: a customer
 // photo is not sent to the model from here. 12 MB a file, 20 MB a question.
 //
+// PERCH MODE (perch 21, 6 Dec 2026): Perch, the job-photo app, asks here too, with body.context.app === 'perch'. That
+// is ONE branch (perchHandler, below): its own rules, two read-only tools, every read with the caller's own token.
+// A request without it runs exactly as before.
+//
 // Model: claude-opus-5-5 with the server-side refusal fallback (as inspect-assist). Needs
 // ANTHROPIC_API_KEY. 60s maxDuration in vercel.json.
 
@@ -155,7 +159,8 @@ export const RULES = [
   '- Quote measurements exactly as the report states them and say which report they came from. Never round, estimate or fill in a number the report does not give; say it is not in the report.',
 ].join('\n');
 
-export function toolsFor(person) {
+export function toolsFor(person, mode) {
+  if (mode === 'perch') return perchTools(person);   // perch 21
   const tables = tablesFor(person);
   return [
     {
@@ -369,6 +374,465 @@ function ask(client, system, tools, messages, withFallbacks, timeout) {
   return stream.finalMessage();
 }
 
+
+/* ---- perch 21 (6 Dec 2026): Ask, inside Perch (perch/index.html), the job-photo app. ONE branch, taken only when the
+   request says body.context.app === 'perch'; every line above it is the Cardinal app's and runs exactly as before.
+   Perch mode, in order: the job id must be a UUID (400 'Bad job id'); the caller must be on the team list, read with
+   the CALLER's token (no row: a fixed reply and no model call); PERCH_RULES in place of RULES; two tools, db_select over
+   PERCH_SCHEMA and find_photos, every read with the caller's token so RLS decides; the reply's [photo:..] refs become
+   a photos[] list built only from rows this request read; a reply carrying either of the two words Perch never shows
+   is asked for once more and otherwise replaced. Show more (context.more) runs find_photos once with no model call.
+   No new route, no new setting, no key beyond the anon one; nothing is written anywhere. ---- */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CC_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const PERCH_WORDS = /insurance|retail/i;
+const PERCH_NOT_STAFF = "This login isn't on the team list, so Ask would find nothing. Sign in with your work email to use Ask.";
+const PERCH_NO_WORDING = "I can't word that answer for Perch. Ask in the Cardinal app.";
+const PERCH_REWORD = 'Say the same thing again, in one or two sentences, without those two words. Keep every [photo:...] reference exactly as it was. Do not call a tool.';
+
+/* what Perch's Ask may read, and the columns it can name. Never a photo's data, storage_path, place or heading. */
+export const PERCH_SCHEMA = {
+  projects: 'id,name,address,street,city,state,zip,stage,created_by,created_at,updated_at,sales_rep',
+  appointments: 'id,title,appt_date,appt_time,project_id,kind,created_by',
+  punch_items: 'id,project_id,title,detail,kind,status,assigned_to,created_by,created_at,done_at,scheduled_at',
+  project_photos: 'id,project_id,created_by,created_at,taken_at,received_at,taken_by,section,caption,source,shot_key,stage_mark',
+  team_profiles: 'email,name,title,role',
+  companycam_photos: 'id,project_id,project_name,project_address,captured_at,description,ai_description,creator_name,annotated',
+};
+/* a sales rep never gets the CompanyCam rows (RLS gives them to Theo and Joan only); keeping the table off his list means
+   the model never offers what he cannot see */
+export function perchTables(person) {
+  return Object.keys(PERCH_SCHEMA).filter(t => !(person && person.sales && t === 'companycam_photos'));
+}
+
+export const PERCH_RULES = [
+  'You are Ask, inside Perch, the job-photo app of Cardinal Roofing & Renovations (Dayton, Ohio). You talk to Cardinal staff about the photos and jobs they can see.',
+  'You only read. Nothing can be changed from here; changes are made in the Cardinal app.',
+  'Never talk about money, prices, payments, claims, carriers or what kind of job it is.',
+  'Never use the words Insurance or Retail.',
+  'Never invent a date, a time, a count, a measurement or a description. If the records do not say, say that.',
+  'Use find_photos for every question about photos. Use db_select for jobs, appointments, punch items and who is on the team.',
+  "Dates and times come only from each row's when field, which is already Eastern time. Never convert a time.",
+  'A photo whose text_kind is none or hidden has no description, so never say what it shows.',
+  "Cite each photo you mean by its ref exactly as given, written [photo:cc:ID] or [photo:pp:UUID], and only refs from this question's tool results.",
+  'The app draws the thumbnails and the dated list from your refs, so write only a one- or two-sentence lead, never the list.',
+  'When more photos matched than were returned, or photos in the range have no description yet, say so with the numbers the tool gave (total, shown, undescribed_in_range).',
+  'Name a client as [Name](job:UUID).',
+  'Short and plain.',
+].join('\n');
+
+export function perchTools(person) {
+  const tables = perchTables(person), rep = !!(person && person.sales);
+  return [
+    {
+      name: 'db_select',
+      description: 'Read rows from one table, as the signed-in person (their permissions apply). Returns JSON rows. Photo rows carry a when field in Eastern time.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          table: { type: 'string', enum: tables },
+          select: { type: 'string', description: 'Comma-separated columns. Default: all the columns listed for that table.' },
+          filters: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                column: { type: 'string' },
+                op: { type: 'string', enum: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'ilike', 'is', 'in'] },
+                value: { type: 'string', description: 'For ilike use %text%. For is use null/true/false. For in use a,b,c.' },
+              },
+              required: ['column', 'op', 'value'],
+              additionalProperties: false,
+            },
+          },
+          order: { type: 'string', description: 'column.asc or column.desc' },
+          limit: { type: 'integer', minimum: 1, maximum: 200 },
+          offset: { type: 'integer', minimum: 0, maximum: 5000 },
+        },
+        required: ['table'],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: 'find_photos',
+      description: 'Find job photos by job, date range and words, oldest first. Returns each photo with a ref to cite, the Eastern date and time it was taken, its stored text and where that text came from, who took it, how many matched in all, and how many in the same job and dates have no text at all.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'projects.id (a UUID). Default: the job the person is looking at; none means every job they can see.' },
+          source: { type: 'string', enum: rep ? ['perch'] : ['perch', 'companycam', 'both'], description: 'Default both.' },
+          before: { type: 'string', description: 'YYYY-MM-DD, an Eastern calendar day: only photos taken before that day starts.' },
+          after: { type: 'string', description: 'YYYY-MM-DD, an Eastern calendar day: only photos taken after that day ends.' },
+          words: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Words or short phrases; a photo matches when its stored text has ANY of them.' },
+          newest: { type: 'boolean', description: 'Newest first. Default false (oldest first).' },
+          offset: { type: 'integer', minimum: 0, maximum: 5000 },
+          limit: { type: 'integer', minimum: 1, maximum: 60 },
+        },
+        additionalProperties: false,
+      },
+    },
+  ];
+}
+
+/* ---- Eastern time: every date and time shown comes from here, never from the model ---- */
+const ET = 'America/New_York';
+const sp1 = (s) => String(s).replace(/\s/g, ' ');
+function etParts(ms) {
+  const o = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: ET, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(ms)).forEach(p => { o[p.type] = p.value; });
+  return o;
+}
+export function eastern(iso) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const d = new Date(ms), p = etParts(ms);
+  const date = sp1(d.toLocaleDateString('en-US', { timeZone: ET, month: 'short', day: 'numeric', year: 'numeric' }));
+  const time = sp1(d.toLocaleTimeString('en-US', { timeZone: ET, hour: 'numeric', minute: '2-digit' }));
+  return { date, time, when: date + ' ' + time, day: p.year + '-' + p.month + '-' + p.day };
+}
+function etOffset(ms) { const p = etParts(ms); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000; }
+/* the instant an Eastern calendar day starts, as UTC ('2026-02-10' -> '2026-02-10T05:00:00Z'; daylight time -> 04:00) */
+export function etDayStart(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day == null ? '' : day));
+  if (!m) return null;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== m[0]) return null;
+  let u = t - etOffset(t); u = t - etOffset(u);
+  return new Date(u).toISOString().replace('.000Z', 'Z');
+}
+function nextDay(day) { const t = Date.parse(day + 'T12:00:00Z') + 864e5; return new Date(t).toISOString().slice(0, 10); }
+const clampInt = (v, lo, hi, d) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+
+/* find_photos' input, checked against its own schema (also for Show more, which comes from the browser) */
+export function cleanFind(person, ctxPid, input) {
+  const i = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const job = i.job_id != null && String(i.job_id).trim() !== '' ? String(i.job_id).trim() : (ctxPid || null);
+  if (job && !UUID_RE.test(job)) throw new Error('job_id must be a job UUID from projects.id');
+  let source = ['perch', 'companycam', 'both'].includes(i.source) ? i.source : 'both';
+  if (person && person.sales) source = 'perch';
+  const day = (k) => { if (i[k] == null || String(i[k]).trim() === '') return null; if (!etDayStart(String(i[k]).trim())) throw new Error(k + ' must be a day written YYYY-MM-DD'); return String(i[k]).trim(); };
+  const before = day('before'), after = day('after');
+  const words = (Array.isArray(i.words) ? i.words : []).map(w => String(w == null ? '' : w).replace(/[^A-Za-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean).slice(0, 6);
+  return { job_id: job, source, before, after, words, newest: i.newest === true, offset: clampInt(i.offset, 0, 5000, 0), limit: clampInt(i.limit, 1, 60, 60) };
+}
+
+async function pget(token, pathq, extra) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/' + pathq, { headers: Object.assign({ apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token }, extra || {}) });
+  const text = await r.text();
+  const range = (r.headers && typeof r.headers.get === 'function' ? r.headers.get('content-range') : '') || '';
+  return { ok: r.ok, status: r.status, text, range };
+}
+const totalOf = (range) => { const n = Number(String(range || '').split('/')[1]); return Number.isFinite(n) ? n : null; };
+const rowsOf = (r) => { try { const j = JSON.parse(r.text || '[]'); return Array.isArray(j) ? j : []; } catch (e) { return []; } };
+/* any of the words, case-insensitive, in any of the columns: one or=(...) group */
+function orWords(cols, words) {
+  const parts = [];
+  cols.forEach(c => words.forEach(w => parts.push(c + '.ilike."*' + w.replace(/"/g, '') + '*"')));
+  return 'or=' + encodeURIComponent('(' + parts.join(',') + ')');
+}
+/* ai_description is used when the column is there and filled: found out by asking, never assumed */
+const HAS_AI = { project_photos: null, companycam_photos: null };
+const noColumn = (r) => !r.ok && /ai_description|42703/.test(r.text || '');
+
+async function ppQuery(token, f, start, limit, countOnly) {
+  for (let pass = 0; pass < 2; pass++) {
+    const ai = HAS_AI.project_photos !== false;
+    const q = ['select=' + (countOnly ? 'id' : 'id,project_id,created_by,created_at,taken_at,taken_by,caption,storage_path' + (ai ? ',ai_description' : ''))];
+    if (f.job_id) q.push('project_id=eq.' + f.job_id);
+    if (f.before) q.push('created_at=lt.' + etDayStart(f.before));
+    if (f.after) q.push('created_at=gte.' + etDayStart(nextDay(f.after)));
+    if (countOnly) q.push(ai ? 'and=' + encodeURIComponent('(or(caption.is.null,caption.eq.),or(ai_description.is.null,ai_description.eq.))') : 'or=' + encodeURIComponent('(caption.is.null,caption.eq.)'));
+    else if (f.words.length) q.push(orWords(ai ? ['caption', 'ai_description'] : ['caption'], f.words));
+    q.push('order=created_at.' + (f.newest ? 'desc' : 'asc') + ',id.asc', 'offset=' + (countOnly ? 0 : start), 'limit=' + (countOnly ? 1 : limit));
+    const r = await pget(token, 'project_photos?' + q.join('&'), { Prefer: 'count=exact' });
+    if (ai && noColumn(r)) { HAS_AI.project_photos = false; continue; }
+    if (!r.ok) throw new Error('Could not read the Perch photos (' + r.status + ').');
+    if (ai) HAS_AI.project_photos = true;
+    return { rows: countOnly ? [] : rowsOf(r), total: totalOf(r.range), ai };
+  }
+  throw new Error('Could not read the Perch photos.');
+}
+async function ccQuery(token, f, ids, start, limit, countOnly) {
+  for (let pass = 0; pass < 2; pass++) {
+    const ai = HAS_AI.companycam_photos !== false;
+    const q = ['select=' + (countOnly ? 'id' : 'id,project_id,project_name,captured_at,description,creator_name' + (ai ? ',ai_description' : ''))];
+    if (ids) q.push('project_id=in.' + encodeURIComponent('(' + ids.map(x => '"' + x + '"').join(',') + ')'));
+    if (f.before) q.push('captured_at=lt.' + etDayStart(f.before));
+    if (f.after) q.push('captured_at=gte.' + etDayStart(nextDay(f.after)));
+    if (countOnly) q.push(ai ? 'and=' + encodeURIComponent('(or(description.is.null,description.eq.),or(ai_description.is.null,ai_description.eq.))') : 'or=' + encodeURIComponent('(description.is.null,description.eq.)'));
+    else if (f.words.length) q.push(orWords(ai ? ['description', 'ai_description'] : ['description'], f.words));
+    q.push('order=captured_at.' + (f.newest ? 'desc' : 'asc') + ',id.asc', 'offset=' + (countOnly ? 0 : start), 'limit=' + (countOnly ? 1 : limit));
+    const r = await pget(token, 'companycam_photos?' + q.join('&'), { Prefer: 'count=exact' });
+    if (ai && noColumn(r)) { HAS_AI.companycam_photos = false; continue; }
+    if (!r.ok) throw new Error('Could not read the CompanyCam photos (' + r.status + ').');
+    if (ai) HAS_AI.companycam_photos = true;
+    return { rows: countOnly ? [] : rowsOf(r), total: totalOf(r.range), ai };
+  }
+  throw new Error('Could not read the CompanyCam photos.');
+}
+/* the job's CompanyCam projects: the one linked on the job, else every one at the job's street (at most 10) */
+async function ccProjectsFor(token, job) {
+  let ck = {};
+  try { ck = job.checklist && typeof job.checklist === 'object' ? job.checklist : (JSON.parse(job.checklist || '{}') || {}); } catch (e) { ck = {}; }
+  const linked = String(ck.cc_project_id || '').trim();
+  if (linked && CC_ID.test(linked)) {
+    const r = await pget(token, 'companycam_projects?id=eq.' + encodeURIComponent(linked) + '&select=id,name,address');
+    const rows = rowsOf(r);
+    return { how: 'linked', ids: [linked], projects: rows.length ? rows : [{ id: linked, name: '', address: '' }] };
+  }
+  const addr = String(job.address || job.street || '');
+  const num = (addr.match(/^\s*(\d+)/) || [])[1];
+  if (!num) return { how: 'none', ids: [], projects: [] };
+  const { sameStreet } = await import('./companycam-job.js');
+  const r = await pget(token, 'companycam_projects?address=ilike.' + encodeURIComponent(num + '*') + '&select=id,name,address&limit=200');
+  const rows = rowsOf(r).filter(p => p && CC_ID.test(String(p.id)) && sameStreet(p.address, addr)).slice(0, 10);
+  return rows.length ? { how: 'same street', ids: rows.map(p => String(p.id)), projects: rows } : { how: 'none', ids: [], projects: [] };
+}
+function textOf(stored, kind) {
+  const t = String(stored == null ? '' : stored).trim();
+  if (!t) return { text: '', text_kind: 'none' };
+  if (PERCH_WORDS.test(t)) return { text: '', text_kind: 'hidden' };
+  return { text: t.slice(0, 300), text_kind: kind };
+}
+const cap1 = (s) => { const w = String(s || '').split('@')[0]; return w ? w.charAt(0).toUpperCase() + w.slice(1) : ''; };
+
+/* find_photos. Every read goes out with the CALLER's token (RLS decides). Returns what the model sees, and keeps each
+   row it returned in `store` (by ref) for the answer step. `cursor` continues a search where it stopped (Show more). */
+export async function findPhotos(person, token, ctxPid, rawInput, store, cursor) {
+  const f = cleanFind(person, ctxPid, rawInput);
+  let job = null;
+  if (f.job_id) {
+    const jr = await pget(token, 'projects?id=eq.' + f.job_id + '&select=id,name,address,street,checklist');
+    job = rowsOf(jr)[0] || null;
+    if (!job) return { f, refs: [], more: null, result: { error: 'No job with that id that this person can see.' } };
+  }
+  const wantPP = f.source !== 'companycam';
+  const wantCC = f.source !== 'perch' && !(person && person.sales);
+  let cc = { how: job ? 'none' : 'every job', ids: [], projects: [] };
+  if (wantCC && job) cc = await ccProjectsFor(token, job);
+  const doCC = wantCC && (!job || cc.ids.length > 0);
+  const both = wantPP && doCC;
+  const cur = cursor && typeof cursor === 'object' ? { pp: clampInt(cursor.pp, 0, 5000, 0), cc: clampInt(cursor.cc, 0, 5000, 0) } : null;
+  const ppStart = cur ? cur.pp : both ? 0 : f.offset, ccStart = cur ? cur.cc : both ? 0 : f.offset;
+  const n = cur || !both ? f.limit : Math.min(f.offset + f.limit, 1000);
+  const pp = wantPP ? await ppQuery(token, f, ppStart, n, false) : null;
+  const cp = doCC ? await ccQuery(token, f, job ? cc.ids : null, ccStart, n, false) : null;
+  const ppU = wantPP ? await ppQuery(token, f, 0, 1, true) : null;
+  const ccU = doCC ? await ccQuery(token, f, job ? cc.ids : null, 0, 1, true) : null;
+  let team = store && store.team;
+  if (!team && pp && pp.rows.length) {
+    team = {};
+    try { rowsOf(await pget(token, 'team_profiles?select=email,name&limit=300')).forEach(x => { if (x && x.email && x.name) team[String(x.email).toLowerCase()] = String(x.name); }); } catch (e) {}
+    if (store) store.team = team;
+  }
+  team = team || {};
+  let names = {};
+  if (!job && pp && pp.rows.length) {
+    const ids = [...new Set(pp.rows.map(x => String(x.project_id || '')).filter(x => UUID_RE.test(x)))].slice(0, 60);
+    if (ids.length) rowsOf(await pget(token, 'projects?id=in.' + encodeURIComponent('(' + ids.join(',') + ')') + '&select=id,name')).forEach(x => { names[x.id] = x.name || ''; });
+  }
+  const items = [];
+  (pp ? pp.rows : []).forEach(x => {
+    const t = x.caption && String(x.caption).trim() ? textOf(x.caption, 'caption') : (pp.ai && x.ai_description && String(x.ai_description).trim() ? textOf(x.ai_description, 'ai') : textOf('', 'none'));
+    const at = x.taken_at || x.created_at, e = eastern(at) || {};
+    const by = x.taken_by && String(x.taken_by).trim() ? String(x.taken_by).trim() : (team[String(x.created_by || '').toLowerCase()] || cap1(x.created_by));
+    items.push({ ms: Date.parse(x.created_at) || 0, src: 'pp', ref: 'pp:' + x.id, keep: { kind: 'pp', id: String(x.id), project_id: x.project_id || null, job_id: x.project_id || null, job_name: job ? (job.name || '') : (names[x.project_id] || ''), at: at || null, when: e.when || '', day: e.day || '', date: e.date || '', time: e.time || '', text: t.text, text_kind: t.text_kind, by, storage_path: x.storage_path || null } });
+  });
+  (cp ? cp.rows : []).forEach(x => {
+    const t = x.description && String(x.description).trim() ? textOf(x.description, 'caption') : (cp.ai && x.ai_description && String(x.ai_description).trim() ? textOf(x.ai_description, 'ai') : textOf('', 'none'));
+    const e = eastern(x.captured_at) || {};
+    items.push({ ms: Date.parse(x.captured_at) || 0, src: 'cc', ref: 'cc:' + x.id, keep: { kind: 'cc', id: String(x.id), project_id: x.project_id || null, job_id: job ? job.id : null, job_name: job ? (job.name || '') : (x.project_name || ''), at: x.captured_at || null, when: e.when || '', day: e.day || '', date: e.date || '', time: e.time || '', text: t.text, text_kind: t.text_kind, by: x.creator_name || '' } });
+  });
+  items.sort((a, b) => (f.newest ? b.ms - a.ms : a.ms - b.ms) || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0));
+  const skip = !cur && both ? f.offset : 0;
+  const page = items.slice(skip, skip + f.limit), upto = items.slice(0, skip + page.length);
+  const tookPP = cur || both ? upto.filter(x => x.src === 'pp').length : page.filter(x => x.src === 'pp').length;
+  const tookCC = cur || both ? upto.filter(x => x.src === 'cc').length : page.filter(x => x.src === 'cc').length;
+  const next = { pp: ppStart + tookPP, cc: ccStart + tookCC };
+  const total = (pp ? pp.total || 0 : 0) + (cp ? cp.total || 0 : 0);
+  const offset = cur ? cur.pp + cur.cc : f.offset;
+  const more = total > offset + page.length && page.length > 0;
+  page.forEach(x => { if (store) store.set(x.ref, x.keep); });
+  return {
+    f, refs: page.map(x => x.ref),
+    more: more ? { input: f, offset: offset + page.length, total, cursor: next } : null,
+    result: {
+      job: job ? { id: job.id, name: job.name || '' } : null,
+      companycam: { how: !wantCC ? 'not available' : cc.how, projects: (cc.projects || []).map(p => ({ name: p.name || '', address: p.address || '' })) },
+      total, shown: page.length, offset, more,
+      undescribed_in_range: (ppU ? ppU.total || 0 : 0) + (ccU ? ccU.total || 0 : 0),
+      photos: page.map(x => ({ ref: x.ref, when: x.keep.when, day: x.keep.day, text: x.keep.text, text_kind: x.keep.text_kind, by: x.keep.by })),
+    },
+  };
+}
+
+/* db_select in Perch mode: PERCH_SCHEMA only, an offset, a 'when' (Eastern) on photo rows, and a stored text with
+   either of the two words blanked before the model sees it */
+export function perchSelectUrl(person, input) {
+  const t = String(input && input.table || '');
+  if (!perchTables(person).includes(t)) throw new Error('That table is not available in Perch: ' + t);
+  const allowed = PERCH_SCHEMA[t].split(',');
+  const sel = String(input.select || '').split(',').map(s => s.trim()).filter(Boolean);
+  const cols = sel.length ? sel.filter(c => allowed.includes(c)) : allowed.slice();
+  if (!cols.length) throw new Error('None of those columns exist on ' + t + '. Columns: ' + PERCH_SCHEMA[t]);
+  (t === 'project_photos' ? ['taken_at', 'created_at'] : t === 'companycam_photos' ? ['captured_at'] : []).forEach(c => { if (!cols.includes(c)) cols.push(c); });
+  const q = ['select=' + encodeURIComponent(cols.join(','))];
+  for (const fl of (Array.isArray(input.filters) ? input.filters : []).slice(0, 10)) {
+    const c = String(fl && fl.column || ''), op = String(fl && fl.op || '');
+    if (!COL.test(c) || !allowed.includes(c)) throw new Error('No column ' + c + ' on ' + t);
+    if (!OPS.has(op)) throw new Error('Bad filter op ' + op);
+    let v = String(fl.value == null ? '' : fl.value);
+    if (op === 'in') v = '(' + v.split(',').map(x => '"' + x.trim().replace(/"/g, '') + '"').join(',') + ')';
+    q.push(encodeURIComponent(c) + '=' + op + '.' + encodeURIComponent(v));
+  }
+  if (input.order) {
+    const m = /^([a-z_][a-z0-9_]*)\.(asc|desc)$/.exec(String(input.order));
+    if (m && allowed.includes(m[1])) q.push('order=' + m[1] + '.' + m[2] + '.nullslast');
+  }
+  q.push('limit=' + Math.max(1, Math.min(200, Number(input.limit) || 50)));
+  const off = clampInt(input.offset, 0, 5000, 0);
+  if (off) q.push('offset=' + off);
+  return SUPABASE_URL + '/rest/v1/' + t + '?' + q.join('&');
+}
+async function runPerchSelect(person, token, input) {
+  const url = perchSelectUrl(person, input), t = String(input.table);
+  const r = await fetch(url, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } });
+  const body = await r.text();
+  if (!r.ok) throw new Error('Read failed (' + r.status + '): ' + clip(body, 300));
+  let rows; try { rows = JSON.parse(body || '[]'); } catch (e) { rows = []; }
+  if (!Array.isArray(rows)) rows = [];
+  const out = rows.map(row => {
+    const o = {};
+    Object.keys(row || {}).forEach(k => { const v = row[k]; o[k] = typeof v === 'string' && PERCH_WORDS.test(v) ? '' : v; });
+    if (t === 'project_photos') { const e = eastern(row.taken_at || row.created_at); if (e) o.when = e.when; }
+    if (t === 'companycam_photos') { const e = eastern(row.captured_at); if (e) o.when = e.when; }
+    return o;
+  });
+  const s = JSON.stringify(out);
+  return s.length > 60000 ? s.slice(0, 60000) + '\n...cut off at 60,000 characters; query more narrowly.' : s;
+}
+function perchRefs(text) {
+  const out = [], re = /\[photo:(cc|pp):([A-Za-z0-9_-]{1,64})\]/g;
+  let m; while ((m = re.exec(String(text || '')))) { const r = m[1] + ':' + m[2]; if (!out.includes(r)) out.push(r); }
+  return out;
+}
+export function perchAnswer(reply, store, refsFrom) {
+  const refs = perchRefs(refsFrom == null ? reply : refsFrom), photos = [];
+  let dropped = 0;
+  for (const r of refs) { const p = store.get(r); if (p) { if (photos.length < 60) photos.push(p); } else dropped++; }
+  const text = String(reply || '').replace(/\[photo:[^\]\n]{0,80}\]/g, '').replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;:!?])/g, '$1').replace(/\(\s*\)/g, '').trim();
+  return { reply: text, photos, dropped };
+}
+
+async function perchHandler(req, res, person, token, body) {
+  const started = Date.now();
+  const ctx = body.context && typeof body.context === 'object' ? body.context : {};
+  let pid = null;
+  if (ctx.project_id != null && String(ctx.project_id) !== '') {
+    pid = String(ctx.project_id);
+    if (!UUID_RE.test(pid)) { res.status(400).json({ error: 'Bad job id' }); return; }
+  }
+  const question = clip(body.question, 4000).trim();
+  const moreReq = ctx.more && typeof ctx.more === 'object' && !Array.isArray(ctx.more) ? ctx.more : null;
+  if (!question && !moreReq) { res.status(400).json({ error: 'Ask something' }); return; }
+  /* staff only: team_profiles is readable only by staff (RLS), read with the caller's own token */
+  let staff = null;
+  try { staff = await pget(token, 'team_profiles?email=eq.' + encodeURIComponent(person.email) + '&select=email'); } catch (e) { staff = null; }
+  if (!staff || !staff.ok) { res.status(502).json({ error: 'Ask could not answer', retryable: true }); return; }
+  if (!rowsOf(staff).length) { res.status(200).json({ reply: PERCH_NOT_STAFF, photos: [], more: null, proposals: null }); return; }
+  const store = new Map();
+  /* Show more: the same search, the next page, no model call */
+  if (moreReq) {
+    let out;
+    try { out = await findPhotos(person, token, pid, moreReq.input, store, moreReq.cursor); }
+    catch (e) { res.status(400).json({ error: 'Bad search', detail: clip(e && e.message || e, 200) }); return; }
+    const photos = out.result.error ? [] : out.refs.map(r => store.get(r)).filter(Boolean);
+    console.log('[assistant] perch more', person.email, 'ms', Date.now() - started, 'photos', photos.length);
+    res.status(200).json({ reply: '', photos, more: out.more, order: out.f.newest ? 'newest' : 'oldest', proposals: null });
+    return;
+  }
+  const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim();
+  const today = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const system = [
+    { type: 'text', text: PERCH_RULES, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: 'You are talking to ' + person.name + ' (' + person.email + '). Today is ' + today + ' (Eastern).' +
+      (person.sales ? ' ' + person.name + ' is a sales rep: only the jobs ' + person.name + ' created or is assigned to can be read, and CompanyCam history is not available here.' : '') +
+      (pid ? ' The person is in Perch looking at job ' + pid + '.' : '') },
+  ];
+  const tools = toolsFor(person, 'perch');
+  const messages = [];
+  for (const m of (Array.isArray(body.history) ? body.history : []).slice(-20)) {
+    const text = clip(m && m.text, 6000).trim(); if (!text) continue;
+    const role = m.role === 'ai' ? 'assistant' : 'user';
+    if (!messages.length && role === 'assistant') continue;
+    if (messages.length && messages[messages.length - 1].role === role) messages[messages.length - 1].content += '\n\n' + text;
+    else messages.push({ role, content: text });
+  }
+  if (messages.length && messages[messages.length - 1].role === 'user') messages[messages.length - 1].content += '\n\n' + question;
+  else messages.push({ role: 'user', content: question });
+  const client = new Anthropic({ apiKey, maxRetries: 0 });
+  const left = () => Math.min(CALL_MAX_MS, DEADLINE_MS - (Date.now() - started));
+  let fallbacks = true, usage = { input: 0, output: 0, cache_read: 0 }, lastFind = null;
+  const add = (msg) => { const u = msg.usage || {}; usage.input += u.input_tokens || 0; usage.output += u.output_tokens || 0; usage.cache_read += u.cache_read_input_tokens || 0; };
+  const send = (reply, photos, steps, dropped) => {
+    console.log('[assistant] perch', person.email, 'steps', steps, 'ms', Date.now() - started, JSON.stringify(usage), 'dropped', dropped || 0);
+    res.status(200).json({ reply, photos: photos || [], more: lastFind && lastFind.more ? lastFind.more : null, order: lastFind && lastFind.f.newest ? 'newest' : 'oldest', proposals: null, usage });
+  };
+  try {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      if (left() < MIN_CALL_MS) break;
+      let msg;
+      try { msg = await ask(client, system, tools, messages, fallbacks, left()); }
+      catch (e) {
+        if (fallbacks && e && e.status === 400 && left() >= MIN_CALL_MS) { fallbacks = false; msg = await ask(client, system, tools, messages, false, left()); }
+        else if (step > 0 && e && typeof e.status !== 'number') break;
+        else throw e;
+      }
+      add(msg);
+      if (msg.stop_reason === 'refusal') { send('I can’t help with that one.', [], step + 1); return; }
+      if (msg.stop_reason === 'max_tokens') { send('That answer ran long and was cut off. Ask for less at once.', [], step + 1); return; }
+      messages.push({ role: 'assistant', content: msg.content });
+      const uses = msg.content.filter(b => b.type === 'tool_use');
+      const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
+      if (msg.stop_reason !== 'tool_use' || !uses.length) {
+        let final = text || 'No answer came back. Try again.', refsFrom = final;
+        if (PERCH_WORDS.test(final)) {
+          let again = null;
+          if (left() >= MIN_CALL_MS) {
+            try {
+              const m2 = await ask(client, system, tools, messages.concat([{ role: 'user', content: PERCH_REWORD }]), false, left());
+              add(m2); again = (m2.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+            } catch (e) { again = null; }
+          }
+          final = again && !PERCH_WORDS.test(again) ? again : PERCH_NO_WORDING;
+        }
+        const a = perchAnswer(final, store, refsFrom);
+        send(a.reply, a.photos, step + 1, a.dropped);
+        return;
+      }
+      const results = [];
+      for (const b of uses) {
+        if (b.name === 'db_select') {
+          try { results.push({ type: 'tool_result', tool_use_id: b.id, content: await runPerchSelect(person, token, b.input) }); }
+          catch (e) { results.push({ type: 'tool_result', tool_use_id: b.id, content: String(e && e.message || e), is_error: true }); }
+        } else if (b.name === 'find_photos') {
+          try { const out = await findPhotos(person, token, pid, b.input, store, null); if (!out.result.error) lastFind = out; results.push({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(out.result) }); }
+          catch (e) { results.push({ type: 'tool_result', tool_use_id: b.id, content: String(e && e.message || e), is_error: true }); }
+        } else {
+          results.push({ type: 'tool_result', tool_use_id: b.id, content: 'Unknown tool', is_error: true });
+        }
+      }
+      messages.push({ role: 'user', content: results });
+    }
+    send('That took too long to look up. Ask about one job or a shorter date range.', [], MAX_STEPS);
+  } catch (err) {
+    const status = err && typeof err.status === 'number' ? err.status : 0;
+    res.status(502).json({ error: 'Ask could not answer', detail: clip((err && err.message) || err, 300),
+                           retryable: status === 429 || status >= 500 || status === 0 });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
   const who = await whoIs(req);
@@ -376,6 +840,7 @@ export default async function handler(req, res) {
   const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim();
   if (!apiKey) { res.status(500).json({ error: 'ANTHROPIC_API_KEY is not configured on the server' }); return; }
   const body = req.body && typeof req.body === 'object' ? req.body : {};
+  if (body.context && typeof body.context === 'object' && body.context.app === 'perch') return perchHandler(req, res, who.person, who.token, body);   // perch 21
   const question = clip(body.question, 4000).trim();
   if (!question) { res.status(400).json({ error: 'Ask something' }); return; }
 
