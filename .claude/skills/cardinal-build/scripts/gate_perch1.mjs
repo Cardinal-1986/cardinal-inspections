@@ -258,6 +258,7 @@ const FAKE = () => {
         let v = null; try { v = JSON.parse(localStorage.getItem('cr-perch-auth') || 'null'); } catch (e) {} return Promise.resolve({ data: { session: v && v.user ? { user: v.user } : null }, error: null }); },
       signInWithPassword: (a) => { if (!window.__auth) return Promise.resolve({ error: { message: 'no' } }); if (!navigator.onLine) return Promise.resolve({ data: {}, error: { message: 'Failed to fetch' } });
         localStorage.setItem('cr-perch-auth', JSON.stringify({ user: { email: String((a && a.email) || '').toLowerCase() } })); return Promise.resolve({ data: {}, error: null }); },
+      onAuthStateChange: (cb) => { (window.__authCbs = window.__authCbs || []).push(cb); return { data: { subscription: { unsubscribe() {} } } }; },   /* perch 23: a test fires SIGNED_OUT */
       signOut: (o) => { if (!window.__auth) { window.__signedOut = true; return Promise.resolve({}); } if (!navigator.onLine && !(o && o.scope === 'local')) return Promise.resolve({ error: { message: 'Failed to fetch' } });
         localStorage.removeItem('cr-perch-auth'); return Promise.resolve({ error: null }); }
     },
@@ -793,7 +794,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 22 · panel fixes · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 23 · session fixes · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -936,7 +937,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   await pg.goto(P13); await pg.waitForSelector('#home .pcard');
   await pg.click('.tabbar [data-go="took"]'); await pg.waitForSelector('.took'); await pg.waitForSelector('#okPast');
   const o0 = await pg.evaluate(() => ({ rows: [...document.querySelectorAll('.okrow b')].map(b => b.textContent).join('|'), cnt: (document.querySelector('.okh span') || {}).textContent, cur: document.querySelector('.tabbar [data-go="took"]').getAttribute('aria-current'), later: /Coming soon: spoken notes and AI guesses to OK\./.test(document.body.innerText), sec2: document.getElementById('okPast').textContent, exp: document.getElementById('okPast').getAttribute('aria-expanded'), listed: document.querySelectorAll('.took .prow').length, btns: [...document.querySelectorAll('.okrow button')].map(b => b.textContent.trim()).join('|'), line: (document.querySelector('.okrow small') || {}).textContent }));
-  ok(o0.rows === 'Test Hazel' && o0.cnt === '1' && o0.cur === 'page' && o0.btns === 'Ask crew|Add from library' && /8 Hazel Ct, Dayton/.test(o0.line), 'perch 13: To OK lists the jobs finished since 4 Dec with no After photo (not one finished before, not one that has one), each with Ask crew and Add from library', o0);
+  ok(o0.rows === 'Test Hazel' && o0.cnt === '1' && o0.cur === 'page' && o0.btns === 'Request photo|Add from library' && /8 Hazel Ct, Dayton/.test(o0.line), 'perch 13: To OK lists the jobs finished since 4 Dec with no After photo (not one finished before, not one that has one), each with Request photo (perch 23) and Add from library', o0);
   ok(/Past jobs without a finished photo · 3/.test(o0.sec2) && o0.exp === 'false' && o0.listed === 0 && !o0.later, 'the past jobs without a finished photo are counted in a closed section (perch 19 (6), after the review: the line saying spoken notes and AI guesses come later is a Preview for Theo and Joan, not shown to a rep)', o0);
   const fl4 = await pg.evaluate(FLOOR, '#app');
   ok(fl4.bad.length === 0 && fl4.tiny.length === 0, 'on To OK every control is at least 44px and no text is under 11px', fl4);
@@ -945,9 +946,9 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
   await pg.click('.took .prow[data-past="pi8"]'); await pg.waitForSelector('.pfact'); const o2 = await pg.evaluate(() => ({ h1: document.querySelector('.pjob h1').textContent, fact: document.querySelector('.pfact').innerText }));
   await pg.click('.pjob .top [data-go]'); await pg.waitForSelector('.took');
   ok(o1.ids === 'pi8,pi9,pi6' && o1.exp === 'true' && o2.h1 === '5 Demo Dr' && /Gutters\s+140 ft/.test(o2.fact) && /Downspouts\s+60 ft/.test(o2.fact) && await pg.evaluate(() => window.Perch.state.view) === 'took', 'opened, its rows open the past job (with the trade facts), and Back returns to To OK', { o1, o2 });
-  await pg.click('[data-askcrew="h8"]'); await pg.waitForFunction(() => window.__calls.inserts.some(i => i.table === 'job_messages')); await pg.waitForSelector('[data-askcrew="h8"][disabled]');
-  const o3 = await pg.evaluate(() => ({ ins: window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row), btn: document.querySelector('[data-askcrew="h8"]').textContent.trim() }));
-  ok(o3.ins.length === 1 && o3.ins[0].project_id === 'h8' && o3.ins[0].body === 'Needs a finished photo' && Object.keys(o3.ins[0]).length === 2 && /Asked/.test(o3.btn), 'Ask crew posts "Needs a finished photo" to that job\'s chat once (the database stamps who)', o3);
+  await pg.click('[data-reqphoto="h8"]'); await pg.waitForFunction(() => window.__calls.inserts.some(i => i.table === 'job_messages')); await pg.waitForSelector('[data-reqphoto="h8"][disabled]');
+  const o3 = await pg.evaluate(() => ({ ins: window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row), btn: document.querySelector('[data-reqphoto="h8"]').textContent.trim() }));
+  ok(o3.ins.length === 1 && o3.ins[0].project_id === 'h8' && o3.ins[0].body === 'Needs a finished photo' && Object.keys(o3.ins[0]).length === 2 && /Requested/.test(o3.btn), 'Request photo (Ask crew before perch 23) posts "Needs a finished photo" to that job\'s chat once (the database stamps who)', o3);
   await pg.click('[data-addlib="h8"]'); await pg.waitForSelector('.status');
   const o4 = await pg.evaluate(() => ({ clicked: window.__clicked.slice(), pid: window.Perch.state.pid, filt: window.Perch.state.filt, mark: (document.getElementById('marking') || {}).textContent || '', on: (document.querySelector('[data-filt][aria-pressed="true"]') || {}).textContent }));
   await pg.setInputFiles('#libIn', { name: 'done.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
@@ -1734,7 +1735,7 @@ await RUN('the colours (phone)', {}, [], async (pg, k) => {
 });
 const K1 = LD['the colours (phone)'] || {}, SI = LD['the sign-in screen'] || {};
 const MAN = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'manifest.json'), 'utf8')); } catch (e) { return { err: String(e).slice(0, 80) }; } })();
-ok(!!K1.pal && K1.pal.navy === '#192D43' && K1.pal.ink === '#142334' && K1.pal.page === '#F5F7FA' && K1.pal.fill === '#EBEFF5' && K1.pal.primary === '#0967D2' && K1.pal.muted === '#4D5A68' && K1.pal.red === '#EF4E4E' && K1.pal.yellow === '#FFD000' && K1.pal.body === 'rgb(20, 35, 52)' && K1.pal.bodyBg === 'rgb(245, 247, 250)' && K1.pal.radius === '8px' && /Figtree/.test(K1.pal.font), 'perch 14 (1): the page runs on CompanyCam\'s palette (navy, ink text, a light page and fill, blue, muted grey, the brand yellow and red), with 8px corners and the same fonts', K1.pal);
+ok(!!K1.pal && K1.pal.navy === '#192D43' && K1.pal.ink === '#142334' && K1.pal.page === '#F5F7FA' && K1.pal.fill === '#EBEFF5' && K1.pal.primary === '#0967D2' && K1.pal.muted === '#4D5A68' && K1.pal.red === '#EF4E4E' && K1.pal.yellow === '#FFD000' && K1.pal.body === 'rgb(20, 35, 52)' && K1.pal.bodyBg === 'rgb(245, 247, 250)' && K1.pal.radius === '8px' && /Figtree/.test(K1.pal.font), 'perch 14 (1): the page runs on Perch\'s palette, Theo\'s pick (navy, ink text, a light page and fill, blue, muted grey, a yellow and red), with 8px corners and the Figtree font', K1.pal);
 ok(!!K1.pal && K1.pal.meta === '#192D43' && MAN.theme_color === '#192D43' && MAN.background_color === '#F5F7FA' && Array.isArray(MAN.icons) && MAN.icons.length > 0, 'perch 14 (1): the theme colour (the phone\'s status bar) is the navy and the app manifest matches (navy theme, light background, the icons unchanged)', { meta: K1.pal && K1.pal.meta, theme: MAN.theme_color, bg: MAN.background_color, icons: (MAN.icons || []).length });
 ok(!!K1.pal && K1.pal.shoot === PRI && K1.cardcam === PRI && K1.send === PRI && SI.btn === PRI && K1.pal.all === 'rgb(9, 103, 210)' && K1.pal.tab === 'rgb(9, 103, 210)' && SI.msg === 'rgb(207, 17, 36)', 'perch 14 (1): the main buttons (Take photo on the bar and on each client card, Send in the chat, Sign in) are blue with white text; links and the tab you are on are blue; an error line is the dark red', { k: K1, si: SI });
 ok(!!K1.pal && K1.pal.chip === 'rgb(235, 239, 245) / rgb(25, 45, 67) / rgb(9, 103, 210)', 'perch 14 (1): a pressed chip is the light fill with navy text and a blue edge', K1.pal && K1.pal.chip);
@@ -5368,6 +5369,8 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     if (q.startsWith('team_profiles?')) return R(200, [{ email: 'rep@cardinal.test', name: 'Robin Sample' }]);
     if (q.startsWith('projects?id=eq.' + JOB)) return R(200, [{ id: JOB, name: 'Test Alder', address: '1 Alder Way, Dayton, OH', checklist: { cc_project_id: 'LINK1' } }]);
     if (q.startsWith('projects?id=eq.' + JOB2)) return R(200, [{ id: JOB2, name: 'Test Birch', address: '7 Sample Rd, Dayton, OH 45400', checklist: {} }]);
+    if (q.startsWith('projects?id=eq.33333333-4444-4555-8666-777777777777')) return R(200, [{ id: '33333333-4444-4555-8666-777777777777', name: 'Test Birch town', address: '7 Sample Rd', street: '7 Sample Rd', city: 'Dayton', state: 'OH', zip: '45400', checklist: {} }]);   /* perch 23 */
+    if (q.startsWith('projects?id=eq.44444444-5555-4666-8777-888888888888')) return R(200, [{ id: '44444444-5555-4666-8777-888888888888', name: 'Test Birch no town', address: '7 Sample Rd', street: '7 Sample Rd', city: null, state: null, zip: null, checklist: {} }]);
     if (q.startsWith('projects?')) return R(200, []);
     if (q.startsWith('companycam_projects?id=eq.')) return R(200, [{ id: 'LINK1', name: 'Alder job', address: '1 Alder Way, Dayton, OH' }]);
     if (q.startsWith('companycam_projects?')) return R(200, [{ id: 'ccA', name: 'Birch one', address: '7 Sample Rd, Dayton, OH 45400' }, { id: 'ccB', name: 'Birch two', address: '7 Sample Rd, Dayton, OH 45401' }, { id: 'ccC', name: 'Other', address: '7 Other St, Dayton, OH 45400' }]);
@@ -5484,12 +5487,27 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: null } });
     const ob = lastRes(); S.p22bin.oldSel = !!ob && !ob.is_error && /"total":1/.test(String(ob.content));
     DB.noBin = false;
+    /* perch 23 (3): a job whose address line has no town takes it from its own city / zip columns; with none at all, the street alone */
+    const J3 = '33333333-4444-4555-8666-777777777777', J4 = '44444444-5555-4666-8777-888888888888';
+    reset([use('find_photos', { job_id: J3, source: 'companycam' }), say('Done.')]);
+    await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: J3 } });
+    const c3 = seen.filter(s => /\/companycam_photos\?/.test(s.url)).map(s => s.url), j3 = seen.find(s => s.url.includes('projects?id=eq.' + J3));
+    reset([use('find_photos', { job_id: J4, source: 'companycam' }), say('Done.')]);
+    await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: J4 } });
+    const c4 = seen.filter(s => /\/companycam_photos\?/.test(s.url)).map(s => s.url);
+    S.p23town = { cols: !!j3 && /select=[^&]*city/.test(j3.url) && /select=[^&]*zip/.test(j3.url), n3: c3.length, a3: c3.length > 0 && c3.every(u => u.includes('project_id=in.("ccA")')), n4: c4.length, a4: c4.length > 0 && c4.every(u => u.includes('project_id=in.("ccA","ccB")')), noC: !c3.concat(c4).some(u => u.includes('ccC')) };
+    /* perch 23: "no binned_at" is asked again 10 minutes on */
+    const DN23 = Date.now;
+    try { Date.now = () => DN23() + 11 * 60000; reset([use('find_photos', { job_id: JOB, source: 'perch' }), say('Done.')]); await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } }); } finally { Date.now = DN23; }
+    S.p23bin = seen.filter(s => /\/project_photos\?/.test(s.url)).some(s => s.url.includes('binned_at=is.null'));
   } finally { console.log = quiet; globalThis.fetch = f0; }
   ok(S.same === true && S.crm.st === 200 && S.crm.reply === 'Hello there.' && S.crm.sameReq === true, 'perch 21 (6): a request from the Cardinal app (no Perch mode) gets the same three tools, rules and schema as perch 20, and the model is sent byte-for-byte the same request', S);
   ok(S.tools.names === 'db_select,find_photos' && S.tools.bad.length === 0 && S.tools.repCC === false && S.tools.rules2 === 1, 'perch 21 (6, 7): Perch mode has exactly db_select and find_photos, no money or crew tables, the sales rep is not offered the CompanyCam table, and PERCH_RULES names the two words in one sentence only', S.tools);
   ok(S.notStaff.st === 200 && /isn.t on the team list/.test(S.notStaff.reply || '') && S.notStaff.model === 0 && S.badId.st === 400 && S.badId.err === 'Bad job id' && S.badId.model === 0, 'perch 21 (6): a login with no team row gets the fixed reply and no model call; a job id that is not a UUID is 400 Bad job id', { notStaff: S.notStaff, badId: S.badId });
   ok(S.find.feb && S.july && S.find.words && S.find.linked && S.find.undesc, 'perch 21 (7): before a February day starts at 05:00Z and a July day at 04:00Z (Eastern); the words are one or=(...) ilike group on description and ai_description; the job\'s linked CompanyCam job is used; the photos-with-no-text count ignores the words', { find: S.find, july: S.july });
   ok(S.street.n > 0 && S.street.ab && S.street.noC, 'perch 21 (7), perch 22: a job with no link uses every CompanyCam job at the same street and town (zip), never one at another street or the same street in another town', S.street);
+  ok(!!S.p23town && S.p23town.cols && S.p23town.a3 && S.p23town.a4 && S.p23town.noC, 'perch 23 (3): Ask\'s CompanyCam match reads the town and zip from the job\'s own city and zip columns when its address line has none (the same street in another zip is not matched); a job with no town anywhere is matched on the street alone, never another street', S.p23town);
+  ok(S.p23bin === true, 'perch 23: 10 minutes after finding no binned_at column, Ask asks for it again, so binned photos are left out soon after the bin\'s SQL runs, without a restart', { bin: S.p23bin });
   ok(S.bearer.all && S.bearer.noKey && S.rep.cc === 0 && S.rep.pp > 0, 'perch 21 (6, 7): every Perch-mode read carries the caller\'s own token, the file never names the service key, and a sales rep\'s search never asks for CompanyCam photos', { bearer: S.bearer, rep: S.rep });
   ok(!!S.et.a && S.et.a.date === 'Sep 4, 2024' && S.et.a.time === '6:56 PM' && !!S.et.b && S.et.b.time === '12:05 PM', 'perch 21 (7): times are Eastern: 22:56Z on 4 Sep 2024 is Sep 4, 2024 6:56 PM, 17:05Z on 15 Jan 2026 is 12:05 PM', S.et);
   ok(S.answer.st === 200 && S.answer.refs.join() === 'cc:X1' && S.answer.noTok && !!S.answer.when && S.answer.when.time === '6:56 PM', 'perch 21 (8): the answer\'s photos are only refs this request read (an unread ref dropped), and no [photo:] token is left in the reply', S.answer);
@@ -5862,6 +5880,58 @@ await RUN22('CompanyCam after 5 Jan, counted', { __cc20: true, __ccMiss: true, P
     'perch 22 (3): before 5 Jan 2027 a photo with no Cardinal copy falls back to the companycam-job route for a client with no link too (the one job at its street and town), and shows', fs);
   ok(af.open && as.asks === 1 && as.tiles === 1 && /1 CompanyCam photo has no Cardinal copy, so it is not shown\./.test(as.text || '') && /Only the newest 2 of 3 CompanyCam photos are read here\./.test(as.text || ''),
     'perch 22 (3): from 5 Jan 2027 a photo with no Cardinal copy is counted on screen instead of dropped silently, and a job with more photos than were read says so', as); }
+
+/* ---- perch 23 (6 Dec 2026): the verifiers' three regressions in perch 22, and Theo's Request photo */
+const P23 = pathToFileURL(file).href;
+const RUN23 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p23 ' + key); await T('perch 23: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 23: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
+/* 1: a sign-in that ends elsewhere wipes what Sign out wipes, and closes Show a customer */
+await RUN23('sign-in ended elsewhere', { __auth: 1 }, [], async (pg, o) => {
+  await pg.goto(P23); o.inA = await SIGNIN17(pg, 'rep@cardinal.test');
+  await EV15(pg, () => go('recents')); o.rec = await WAITF(pg, () => window.Perch.state.recents != null, null, 6000);
+  await EV15(pg, () => go('home')); await pg.waitForTimeout(300);
+  o.cl = await CLK15(pg, '.pcard[data-pid="a1"]'); await WAITF(pg, () => !!document.getElementById('showBtn'), null, 5000);
+  await EV15(pg, () => draftSet('a1', 'A note being typed'));
+  o.sc = await CLK15(pg, '#showBtn'); await WAITF(pg, () => !!document.querySelector('#pick.scs'), null, 5000);
+  o.pre = await EV15(pg, () => ({ rec: window.Perch.state.recents != null, cli: window.Perch.state.clients.length, draft: localStorage.getItem('perch.drafts.rep@cardinal.test'), pick: !!document.querySelector('#pick.scs'), subs: (window.__authCbs || []).length }));
+  await EV15(pg, () => { localStorage.removeItem('cr-perch-auth'); (window.__authCbs || []).forEach(f => f('SIGNED_OUT', null)); });
+  await WAITF(pg, () => !!document.getElementById('si'), null, 4000); await pg.waitForTimeout(400);
+  o.post = await EV15(pg, () => { const S = window.Perch.state; return { si: !!document.getElementById('si'), msg: ((document.getElementById('siMsg') || {}).textContent || ''), pick: !!document.getElementById('pick'), scs: document.body.classList.contains('scs-on'), user: S.user, rec: S.recents, cli: S.clients.length, ev: Object.keys(S.evidence || {}).length, cov: Object.keys(S.covers || {}).length, meta: Object.keys(S.meta || {}).length, chat: (S.chat || []).length, cd: Object.keys(S.chatDraft || {}).length, draft: localStorage.getItem('perch.drafts.rep@cardinal.test'), cc: typeof CC === 'object' ? CC.pid + '|' + CC.st : 'none', ask: typeof ASK === 'object' ? ASK.turns : 'none', past: S.past }; });
+  o.inB = await SIGNIN17(pg, 'crew@cardinal.test');
+});
+{ const o = LD['sign-in ended elsewhere'] || {}, a = o.pre || {}, b = o.post || {};
+  ok(o.inA && o.rec && a.rec && a.cli > 0 && !!a.draft && a.pick && a.subs > 0 && b.si && /Your sign-in ended/.test(b.msg || '') && !b.pick && !b.scs && b.user === null && b.rec === null && b.cli === 0 && b.ev === 0 && b.cov === 0 && b.meta === 0 && b.chat === 0 && b.cd === 0 && b.draft === null && b.cc === '|' && b.ask === null && b.past === null && o.inB,
+    'perch 23 (1): a sign-in that ends elsewhere (SIGNED_OUT) wipes everything Sign out wipes (clients, Recents, covers, the CompanyCam state, the chat and its drafts, Ask, the past jobs) and closes every sheet, Show a customer included, so the next person signs in to nothing of the last one\'s', { pre: a, post: b, inB: o.inB }); }
+/* 2: CompanyCam links are renewed only on the client page, with the tab in view */
+await RUN23('CompanyCam renewal off the page', { __cc20: true, PERCH_CC_RENEW_MS: 1500, PERCH_SWEEP_MS: 400 }, [CCF22], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg);
+  o.on = await WAITF(pg, () => window.__ccAsk.filter(x => x.url === '/api/perch-cc').length >= 3, null, 9000);
+  await EV15(pg, () => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+  await pg.waitForTimeout(600); o.h0 = await EV15(pg, CCN22); await pg.waitForTimeout(3200); o.h1 = await EV15(pg, CCN22);
+  await EV15(pg, () => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
+  o.back = await WAITF(pg, (k) => window.__ccAsk.filter(x => x.url === '/api/perch-cc').length > k, o.h1, 5000);
+  await EV15(pg, () => go('home')); await WAITF(pg, () => !document.getElementById('ccsec'), null, 3000);
+  await pg.waitForTimeout(600); o.f0 = await EV15(pg, CCN22); await pg.waitForTimeout(3200); o.f1 = await EV15(pg, CCN22);
+}, PHONE19);
+{ const o = LD['CompanyCam renewal off the page'] || {};
+  ok(o.open && o.on && typeof o.h0 === 'number' && o.h0 === o.h1 && o.back && typeof o.f0 === 'number' && o.f0 === o.f1,
+    'perch 23 (2): the CompanyCam links are renewed only while that client\'s CompanyCam photos are on screen: never while the tab is hidden (it starts again when the tab comes back) and never after leaving the client page', { on: o.on, hidden: [o.h0, o.h1], back: o.back, off: [o.f0, o.f1] }); }
+/* Theo, 6 Dec: To OK's Request photo, on a phone and on a 3440 monitor (screenshots when SHOTS23 names a folder) */
+for (const [k, o2, q] of [['390', PHONE19, ''], ['3440', { vp: WIDE }, '?wide']]) {
+  await RUN23('Request photo ' + k, { __more: true }, [], async (pg, o) => {
+    await pg.goto(P23 + q); await READY19(pg); await pg.waitForTimeout(300);
+    await EV15(pg, () => go('took'));
+    o.ready = await WAITF(pg, () => !!document.querySelector('[data-reqphoto="h8"]'), null, 5000); await pg.waitForTimeout(300);
+    o.b0 = await EV15(pg, () => { const b = document.querySelector('.okask'); return b ? { t: b.textContent.trim(), a: b.getAttribute('data-reqphoto'), old: document.querySelectorAll('[data-askcrew]').length } : null; });
+    if (process.env.SHOTS23) await pg.screenshot({ path: path.join(process.env.SHOTS23, 'took_' + k + '.png') }).catch(() => {});
+    await CLK15(pg, '[data-reqphoto="h8"]');
+    o.done = await WAITF(pg, () => { const b = document.querySelector('[data-reqphoto="h8"]'); return !!b && b.disabled && /Requested/.test(b.textContent); }, null, 4000);
+    o.b1 = await EV15(pg, () => ({ t: ((document.querySelector('[data-reqphoto="h8"]') || {}).textContent || '').trim(), toast: ((document.getElementById('toast') || {}).textContent || ''), ins: window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row) }));
+    if (process.env.SHOTS23) await pg.screenshot({ path: path.join(process.env.SHOTS23, 'took_' + k + '_requested.png') }).catch(() => {});
+  }, o2);
+  const o = LD['Request photo ' + k] || {}, b0 = o.b0 || {}, b1 = o.b1 || {};
+  ok(o.ready && b0.t === 'Request photo' && b0.a === 'h8' && b0.old === 0 && o.done && b1.t === 'Requested' && b1.toast === 'Requested in the Team chat: Needs a finished photo.' && (b1.ins || []).length === 1 && b1.ins[0].body === 'Needs a finished photo',
+    'perch 23 (Theo, 6 Dec), ' + k + ': To OK\'s button reads Request photo (data-reqphoto); a tap posts the one note, the button then reads Requested, and the toast says Requested in the Team chat', { b0, done: o.done, b1 });
+}
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();

@@ -537,14 +537,18 @@ const HAS_AI = { project_photos: null, companycam_photos: null };
 const noColumn = (r) => !r.ok && /ai_description|42703/.test(r.text || '');
 /* perch 22: a photo moved to the bin is never found (binned_at is null), as the app hides it. Until the bin's SQL has run
    there is no binned_at: found out by asking, and then asked without it */
-const HAS_BIN = { project_photos: null };
+const HAS_BIN = { project_photos: null, at: 0 };
 const noBin = (r) => !r.ok && /binned_at/.test(r.text || '');
+/* perch 23: "no binned_at" is asked again 10 minutes on, so a warm server starts leaving binned photos out soon after
+   the bin's SQL runs, without a restart */
+const BIN_RECHECK_MS = 10 * 60000;
+const binOn = () => HAS_BIN.project_photos !== false || Date.now() - HAS_BIN.at > BIN_RECHECK_MS;
 const pq = (v) => '"' + String(v) + '"';
 function wordParts(cols, words) { const parts = []; cols.forEach(c => words.forEach(w => parts.push(c + '.ilike."*' + w.replace(/"/g, '') + '*"'))); return parts; }
 
 async function ppQuery(token, f, start, limit, countOnly) {
   for (let pass = 0; pass < 3; pass++) {
-    const ai = HAS_AI.project_photos !== false, bin = HAS_BIN.project_photos !== false;
+    const ai = HAS_AI.project_photos !== false, bin = binOn();
     const q = ['select=' + (countOnly ? 'id' : 'id,project_id,created_by,created_at,taken_at,taken_by,caption,storage_path' + (ai ? ',ai_description' : ''))];
     if (f.job_id) q.push('project_id=eq.' + f.job_id);
     if (bin) q.push('binned_at=is.null');
@@ -558,7 +562,7 @@ async function ppQuery(token, f, start, limit, countOnly) {
     if (and.length) q.push('and=' + encodeURIComponent('(' + and.join(',') + ')'));
     q.push('order=created_at.' + (f.newest ? 'desc' : 'asc') + ',id.asc', 'offset=' + (countOnly ? 0 : start), 'limit=' + (countOnly ? 1 : limit));
     const r = await pget(token, 'project_photos?' + q.join('&'), { Prefer: 'count=exact' });
-    if (bin && noBin(r)) { HAS_BIN.project_photos = false; continue; }
+    if (bin && noBin(r)) { HAS_BIN.project_photos = false; HAS_BIN.at = Date.now(); continue; }
     if (ai && noColumn(r)) { HAS_AI.project_photos = false; continue; }
     if (!r.ok) throw new Error('Could not read the Perch photos (' + r.status + ').');
     if (ai) HAS_AI.project_photos = true;
@@ -596,12 +600,19 @@ async function ccProjectsFor(token, job) {
     const rows = rowsOf(r);
     return { how: 'linked', ids: [linked], projects: rows.length ? rows : [{ id: linked, name: '', address: '' }] };
   }
-  const addr = String(job.address || job.street || '');
+  const { sameStreet, sameTown } = await import('./companycam-job.js');
+  /* perch 23: the town comes from the job's own city / state / zip columns when its address line has none; only a job
+     with no town anywhere is matched on the street alone (never the same street in a town the job is known not to be in) */
+  let addr = String(job.address || job.street || '');
+  if (!sameTown(addr, addr)) {
+    const town = [String(job.city || '').trim(), [job.state, job.zip].map(x => String(x || '').trim()).filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    if (town) addr = (addr.split(',')[0].trim() || String(job.street || '').trim()) + ', ' + town;
+  }
+  const known = sameTown(addr, addr);
   const num = (addr.match(/^\s*(\d+)/) || [])[1];
   if (!num) return { how: 'none', ids: [], projects: [] };
-  const { sameStreet, sameTown } = await import('./companycam-job.js');
   const r = await pget(token, 'companycam_projects?address=ilike.' + encodeURIComponent(num + '*') + '&select=id,name,address&limit=200');
-  const rows = rowsOf(r).filter(p => p && CC_ID.test(String(p.id)) && sameStreet(p.address, addr) && sameTown(p.address, addr)).slice(0, 10);
+  const rows = rowsOf(r).filter(p => p && CC_ID.test(String(p.id)) && sameStreet(p.address, addr) && (!known || sameTown(p.address, addr))).slice(0, 10);
   return rows.length ? { how: 'same street', ids: rows.map(p => String(p.id)), projects: rows } : { how: 'none', ids: [], projects: [] };
 }
 function textOf(stored, kind) {
@@ -618,7 +629,7 @@ export async function findPhotos(person, token, ctxPid, rawInput, store, cursor)
   const f = cleanFind(person, ctxPid, rawInput);
   let job = null;
   if (f.job_id) {
-    const jr = await pget(token, 'projects?id=eq.' + f.job_id + '&select=id,name,address,street,checklist');
+    const jr = await pget(token, 'projects?id=eq.' + f.job_id + '&select=id,name,address,street,city,state,zip,checklist');
     job = rowsOf(jr)[0] || null;
     if (!job) return { f, refs: [], more: null, result: { error: 'No job with that id that this person can see.' } };
   }
@@ -662,10 +673,7 @@ export async function findPhotos(person, token, ctxPid, rawInput, store, cursor)
   items.forEach(x => { if (PERCH_WORDS.test(x.keep.job_name || '')) x.keep.job_name = ''; });   /* perch 22: never the two words */
   items.sort((a, b) => (f.newest ? b.ms - a.ms : a.ms - b.ms) || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0));
   const skip = !cur && both ? f.offset : 0;
-  const page = items.slice(skip, skip + f.limit), upto = items.slice(0, skip + page.length);
-  const tookPP = cur || both ? upto.filter(x => x.src === 'pp').length : page.filter(x => x.src === 'pp').length;
-  const tookCC = cur || both ? upto.filter(x => x.src === 'cc').length : page.filter(x => x.src === 'cc').length;
-  const next = { pp: ppStart + tookPP, cc: ccStart + tookCC };
+  const page = items.slice(skip, skip + f.limit);
   const total = (pp ? pp.total || 0 : 0) + (cp ? cp.total || 0 : 0);
   const offset = cur ? cur.pp + cur.cc : f.offset;
   const more = total > offset + page.length && page.length > 0;
@@ -676,7 +684,6 @@ export async function findPhotos(person, token, ctxPid, rawInput, store, cursor)
     const nx = { pp: ppStart + up.filter(x => x.src === 'pp').length, cc: ccStart + up.filter(x => x.src === 'cc').length };
     return k > 0 && total > offset + k ? { input: f, offset: offset + k, total, cursor: nx } : null;
   };
-  void next;
   page.forEach(x => { if (store) store.set(x.ref, x.keep); });
   return {
     f, refs: page.map(x => x.ref), moreAt,
@@ -724,10 +731,10 @@ export function perchSelectUrl(person, input, opts) {
 async function runPerchSelect(person, token, input) {
   const t = String(input && input.table || '');
   const h = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token, Prefer: 'count=exact' };
-  let r = await fetch(perchSelectUrl(person, input, { noBin: HAS_BIN.project_photos === false }), { headers: h });
+  let r = await fetch(perchSelectUrl(person, input, { noBin: !binOn() }), { headers: h });
   let body = await r.text();
   if (!r.ok && t === 'project_photos' && /binned_at/.test(body)) {
-    HAS_BIN.project_photos = false;
+    HAS_BIN.project_photos = false; HAS_BIN.at = Date.now();
     r = await fetch(perchSelectUrl(person, input, { noBin: true }), { headers: h }); body = await r.text();
   }
   if (!r.ok) throw new Error('Read failed (' + r.status + '): ' + clip(body, 300));

@@ -1055,19 +1055,13 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 22 · panel fixes · 2026-12-06';
+var PERCH_BUILD = 'perch 23 · session fixes · 2026-12-06';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
 /* perch 15: when the database library could not load (no signal and not kept yet) a stand-in answers "no signal" to
    every read until it loads (sbLoad), so Perch still opens on the list kept from last time */
-/* perch 22: the photo being sent can be cut off. The upload in progress carries QUPCTL's signal, so when Perch stops
-   waiting for it the request itself ends before the next try starts: two uploads of one file never run at once */
-var QUPCTL = null;
-function perchFetch(u, o){ var c = QUPCTL, s = String((u && u.url) || u || '');
-  if(c && /\/storage\/v1\/object\/photos\//.test(s) && !(o && o.signal)) o = Object.assign({}, o || {}, { signal: c.signal });
-  return fetch(u, o); }
-var sb = window.PERCH_TEST_CLIENT || (window.supabase && window.supabase.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' }, global: { fetch: perchFetch } }) : sbOff());
+var sb = window.PERCH_TEST_CLIENT || (window.supabase && window.supabase.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } }) : sbOff());
 
 var PAGE = 50;                       /* photos per load, the same as the Cardinal album (build 1509) */
 var DISP = { max: 1600, q: 0.82 };   /* the display copy, the Cardinal app's own numbers */
@@ -1431,7 +1425,7 @@ function closeOver(keepShot){ acHide(); var sc = !!document.querySelector('#pick
   if(!keepShot || keepShot === SCX) S.shot = null; ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on');
   if(sc){ scUnguard(); if(SHHOLD) setTimeout(shareHeld, 0); }   /* perch 20: photos got ready while it was open are offered now */
   var fr = SHEETFROM; SHEETFROM = null;
-  if(fr) setTimeout(function(){ var a = document.activeElement; if((!a || a === document.body) && document.body.contains(fr)) try{ fr.focus({ preventScroll: true }); }catch(e){} }, 0);   /* perch 22 */
+  if(fr) setTimeout(function(){ var a = document.activeElement; if((!a || a === document.body) && !document.querySelector('#scrim,#pick,#drawer,#viewer') && document.body.contains(fr)) try{ fr.focus({ preventScroll: true }); }catch(e){} }, 0);   /* perch 22 */
   return true; }
 /* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
    The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
@@ -3053,9 +3047,13 @@ async function qUp(path, blob, type, size){
   /* perch 22: the time allowed grows with the file (20 KB a second, three minutes at least); when it runs out the upload
      is aborted before anything is tried again */
   var r, ctl = typeof AbortController === 'function' ? new AbortController() : null, ms = +window.PERCH_UP_MS || Math.max(180000, Math.round((blob && blob.size || 0) / 20));
-  QUPCTL = ctl;
-  try{ r = await withTimeout(sb.storage.from('photos').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false, signal: ctl ? ctl.signal : undefined }), ms); }catch(e){ r = { error: e }; }
-  finally{ if(QUPCTL === ctl) QUPCTL = null; if(ctl) try{ ctl.abort(); }catch(e0){} }
+  /* perch 23: this upload's own signal, bound here to the one request it makes (the storage call's own fetch, for this
+     call only), never read from a shared variable when the request starts: a late start after the time ran out goes out
+     already aborted, and never carries the next try's signal */
+  var api = sb.storage.from('photos');
+  if(ctl && api && typeof api.fetch === 'function'){ var f0 = api.fetch; api.fetch = function(u, o){ return f0.call(api, u, Object.assign({}, o || {}, { signal: ctl.signal })); }; }
+  try{ r = await withTimeout(api.upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false, signal: ctl ? ctl.signal : undefined }), ms); }catch(e){ r = { error: e }; }
+  finally{ if(ctl) try{ ctl.abort(); }catch(e0){} }
   if(!r || !r.error) return;
   var e = r.error, txt = qErrText(e) + ' ' + String(e.statusCode || e.status || '');
   if(/409|already exists|duplicate/i.test(txt) && await qListed(path, size)) return;   /* sent before, its answer lost */
@@ -3362,7 +3360,7 @@ function sbLoad(){
   var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
   /* after the review: when it comes, the page stays where it is (a client page, a camera that is open) and the data
      comes back the way it does when the signal returns; only a sign-in page or a list that never loaded starts over */
-  s.onload = function(){ SBLOADING = false; if(window.supabase && window.supabase.createClient && sb.off){ sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' }, global: { fetch: perchFetch } }); sbWatch();
+  s.onload = function(){ SBLOADING = false; if(window.supabase && window.supabase.createClient && sb.off){ sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'cr-perch-auth' } }); sbWatch();
     if(S.user && S.offline && !S.lerr.clients) qOnline(); else boot(); } };
   s.onerror = function(){ SBLOADING = false; s.remove(); };
   document.head.appendChild(s);
@@ -3806,7 +3804,18 @@ function openPick(){
 /* the client noted at the press counts only when the page has moved off it meanwhile (otherwise the page is the same) */
 function qPicked(){ var pk = QPICK; QPICK = null; return pk && pk.pid && (pk.pid !== S.pid || pk.chat) ? pk : null; }
 document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; addPhotos(f, 'camera', pk); });
-document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; if(f.length > PAGE) toast('Adding all ' + f.length + ' photos. They send one at a time.'); addPhotos(f, 'library', pk);   /* perch 22: none left out */ });
+document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; if(f.length > PAGE){ toast('Adding all ' + f.length + ' photos, ' + PAGE + ' at a time. They send one at a time.'); libChunks(f, pk); } else addPhotos(f, 'library', pk);   /* perch 22: none left out */ });
+/* perch 23: a big pick is read and stored 50 at a time, so the phone never holds hundreds of originals in memory at
+   once; when the phone's storage has no room for the next 50, the rest are left out and the toast says how many */
+async function libChunks(f, pk){
+  pk = pk && pk.pid ? pk : { pid: S.pid, mark: MARKS[S.filt] ? S.filt : null, shot: S.shot };
+  for(var i = 0; i < f.length; i += PAGE){
+    var part = f.slice(i, i + PAGE), need = part.reduce(function(n, x){ return n + (x.size || 0); }, 0), est = null;
+    if(i > 0 && navigator.storage && navigator.storage.estimate) try{ est = await navigator.storage.estimate(); }catch(e){}
+    if(est && est.quota && est.quota - (est.usage || 0) < need * 1.2){ toast((f.length - i) + ' of the ' + f.length + ' photos were not added: the phone’s storage is full. Add them again once these have sent.'); return; }
+    await addPhotos(part, 'library', pk);
+  }
+}
 ['camIn', 'libIn'].forEach(function(k){ document.getElementById(k).addEventListener('cancel', function(){ QPICK = null; }); });
 
 /* ---- wiring -------------------------------------------------------------------------------- */
@@ -3866,19 +3875,12 @@ async function go(where, what){
     /* perch 15: with no signal the sign-out still happens on this phone, and the list kept for offline goes with it.
        After the review: a photo being sent stops before its next step (QEPOCH), and the sign-out waits for it a moment,
        so nothing goes up under the next person's sign-in or under none */
-    var lk = lastKey(), dk = draftKey(), sk = csendKey(), so = null; QOUT = true; QEPOCH++;
+    var lk = lastKey(), so = null; QOUT = true; QEPOCH++;
     try{ if(QRUN) await withTimeout(QRUN, 3000); }catch(e0){}
     try{ so = navigator.onLine === false || sb.off ? null : await withTimeout(sb.auth.signOut(), 4000); }catch(e){}
     if(!so || so.error){ try{ await withTimeout(sb.auth.signOut({ scope: 'local' }), 2000); }catch(e2){} try{ localStorage.removeItem('cr-perch-auth'); }catch(e3){} }
     try{ localStorage.removeItem(lk); }catch(e4){}
-    try{ localStorage.removeItem(dk); localStorage.removeItem(sk); }catch(e5){}   /* perch 19 (1) */
-    S.user = null; S.offline = false; QOUT = false;
-    askForget();   /* perch 21: the Ask conversation goes with the sign-in */
-    PASTGEN++; PASTP = null; PADING = ''; PSIGN = {}; PSEL = null; S.past = null; S.pastErr = ''; S.padmin = false; S.plist = false; S.ppriv = {}; S.pastUrl = {}; S.asked = {};   /* perch 13 */
-    /* perch 17, after the review: the clients, their photos, Recents and the chat go too (a client page still opening
-       stops), and the person's screens leave the history, so Back never draws them again with nobody signed in */
-    OPENSEQ++; NAVSEQ++; LSEQ.recents = (LSEQ.recents || 0) + 1; RECP = null; VSET = null;
-    S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {}; S.pv = false; chatReset(); selEnd(); ccReset(); BINROWS = null; SHHOLD = null; pgeoSweep(true); TDAY = { day: '', at: 0, p: null }; S.apptsDay = ''; delete S.lerr.appts;   /* perch 19 */
+    sessionWipe(); QOUT = false;   /* perch 23: the same wipe as a sign-in that ended elsewhere */
     renderSignIn(); qPaint(); hOut(); }
 }
 function nearby(){
@@ -4641,7 +4643,7 @@ function okRowHtml(p){
   var asked = !!S.asked[p.id], d = doneIso(p), w = d ? fmtDay(d) : '';
   if(w === 'Today' || w === 'Yesterday') w = w.toLowerCase();
   return '<div class="card okrow"><b>' + esc(p.name || 'No name') + '</b><small>' + esc([place(p) || 'No address yet', w ? 'Done ' + w : ''].filter(Boolean).join(' · ')) + '</small>' +
-    '<div class="okbtns"><button class="okask" data-askcrew="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Asked' : 'Ask crew') + '</button>' +
+    '<div class="okbtns"><button class="okask" data-reqphoto="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Requested' : 'Request photo') + '</button>' +
     '<button class="okadd" data-addlib="' + esc(p.id) + '">' + ICON.img + 'Add from library</button></div></div>';
 }
 function okPastRows(){ return (S.past || []).filter(function(r){ return !pastAfter(r); }); }
@@ -4664,18 +4666,19 @@ function renderToOk(){
   var later = pv() ? '<p class="oklater soon">' + esc(soonSay('Spoken notes and AI guesses to OK')) + '</p>' : '';   /* perch 19 (6, after the review) */
   app.innerHTML = '<main class="wrap took"><div class="top"><h1>To OK</h1></div>' + (isDesk() ? '<div class="okgrid"><div>' + s1 + '</div><div>' + s2 + later + '</div></div>' : s1 + s2 + later) + '</main>' + tabbar();
 }
-/* Ask crew: one note in the job's chat, through the same insert as Send (the database stamps who) */
-async function askCrew(pid, btn){
+/* Request photo (Ask crew before perch 23, Theo 6 Dec): one note in the job's chat, through the same insert as Send
+   (the database stamps who) */
+async function reqPhoto(pid, btn){
   if(S.asked[pid]) return;
   if(btn) btn.disabled = true;
   var r; try{ r = await sb.from('job_messages').insert({ project_id: pid, body: 'Needs a finished photo' }); }catch(e){ r = { error: e }; }
   if(r && r.error){ if(btn) btn.disabled = false; toast('Could not post to the Team chat. Try again.'); return; }
-  S.asked[pid] = 1; toast('Asked in the Team chat: Needs a finished photo.');
+  S.asked[pid] = 1; toast('Requested in the Team chat: Needs a finished photo.');
   if(S.view === 'took'){ var y = window.scrollY; renderToOk(); window.scrollTo(0, y); }
 }
 /* perch 13's taps, wherever they are: the page, a sheet, or the computer's right-hand panel */
 document.addEventListener('click', function(e){
-  var t = e.target && e.target.closest ? e.target.closest('[data-past],[data-pclient],[data-cmp],[data-askcrew],[data-addlib],[data-ptrade],#pcolChip,#mapColChip,#showBtn,#padBtn,#okPast') : null;
+  var t = e.target && e.target.closest ? e.target.closest('[data-past],[data-pclient],[data-cmp],[data-reqphoto],[data-addlib],[data-ptrade],#pcolChip,#mapColChip,#showBtn,#padBtn,#okPast') : null;
   if(!t || !S.user) return;
   if(t.dataset.past){
     /* back to the job this client was opened from: that job keeps its own Back, so the two never loop */
@@ -4698,7 +4701,7 @@ document.addEventListener('click', function(e){
       if(!pastSrc(pr.b.path) || !pastSrc(pr.a.path)) return toast('Could not load these photos. Check the connection and try again.');
       openCompare(pr.b, pr.a, t, r, t.dataset.cust === '1'); });
     return; }
-  if(t.dataset.askcrew) return askCrew(t.dataset.askcrew, t);
+  if(t.dataset.reqphoto) return reqPhoto(t.dataset.reqphoto, t);
   /* the file picker opens inside the tap (a phone refuses it later); the client opens beneath it with After on */
   if(t.dataset.addlib){ S.from = 'took'; openClient(t.dataset.addlib, false, 'after'); libOpen(); return; }
   if(t.dataset.ptrade){ S.ptrade = t.dataset.ptrade; return renderPast(); }
@@ -5697,7 +5700,7 @@ function cantOpen(key){
 /* ---- 4. CompanyCam history, read-only, on a tap. The source is one function: Perch's own route first (Cardinal's own copies,
    ten-minute links), the old route only for photos with no copy and only before 5 Jan 2027 ---- */
 var CC_END = Date.parse('2027-01-05T00:00:00-05:00'), CC = { pid: '', st: '', rows: [], seq: 0, several: 0 };
-function ccReset(){ CC.pid = ''; CC.st = ''; CC.rows = []; CC.several = 0; CC.total = 0; CC.nocopy = 0; CC.at = 0; CC.seq++; }
+function ccReset(){ CC.pid = ''; CC.st = ''; CC.rows = []; CC.several = 0; CC.total = 0; CC.nocopy = 0; CC.at = 0; CC.fb = 0; CC.seq++; }
 function ccLinked(p){ return !!p && /^[A-Za-z0-9_-]{1,40}$/.test(String(ck(p).cc_project_id || '').trim()); }
 /* after the review: few clients are linked to their CompanyCam job, so a client with a house number is offered it too;
    the route then looks for the one CompanyCam job at the same street and town (never more than one, never elsewhere) */
@@ -5750,11 +5753,16 @@ async function ccLoad(pid){
    when a picture fails to load (at most every 20 s; after that the tile falls back to its other copy). The tiles and
    the open viewer take the new links in place, nothing is redrawn */
 function ccImgErr(im){ if(Date.now() - (CC.rn || 0) > 20000 && CC.st === 'ok'){ ccRenew(); return; } if(im.dataset.full && im.src !== im.dataset.full) im.src = im.dataset.full; }
-function ccDue(){ return CC.st === 'ok' && CC.at > 0 && Date.now() - CC.at > (+window.PERCH_CC_RENEW_MS || Math.max(60, (CC.ttl || 600) - 90) * 1000); }
+/* perch 23: renewed only while this client's CompanyCam photos are on screen (the section, or one open in the viewer)
+   and the tab is in view: leaving the client page stops it, and coming back to the tab starts it again (the
+   visibilitychange sweep). A renewal that fails waits two minutes before the next try */
+function ccOnPage(){ return !document.hidden && !!CC.pid && CC.pid === S.pid && (!!document.getElementById('ccsec') || (!!VSET && VSET.kind === 'cc' && !!document.getElementById('viewer'))); }
+function ccDue(){ return CC.st === 'ok' && CC.at > 0 && ccOnPage() && Date.now() - (CC.fb || 0) > (+window.PERCH_CC_BACKOFF_MS || 120000) && Date.now() - CC.at > (+window.PERCH_CC_RENEW_MS || Math.max(60, (CC.ttl || 600) - 90) * 1000); }
 function ccRenew(){
   if(CC.rp || CC.st !== 'ok' || !CC.pid) return CC.rp; var pid = CC.pid, seq = CC.seq; CC.rn = Date.now();
   var p = CC.rp = withTimeout(ccSource(pid), 30000).then(function(a){
-    if(seq !== CC.seq || CC.pid !== pid || !a || !a.linked) return;
+    if(seq !== CC.seq || CC.pid !== pid) return;
+    if(!a || !a.linked){ CC.fb = Date.now(); return; } CC.fb = 0;   /* perch 23 */
     var by = {}; a.rows.forEach(function(x){ by[x.id] = x; });
     CC.rows.forEach(function(x){ var n = by[x.id]; if(n){ x._src = n._src; x._thumb = n._thumb; } }); CC.at = a.at; CC.ttl = a.ttl;
     [].forEach.call(document.querySelectorAll('#ccsec [data-ccph]'), function(b){ var n = by[b.getAttribute('data-ccph')], im = b.querySelector('img'); if(n && im){ im.setAttribute('data-full', n._src); if(im.getAttribute('src') !== n._thumb) im.src = n._thumb; } });
@@ -5762,7 +5770,7 @@ function ccRenew(){
       VSET.rows.forEach(function(x){ var n = by[x.id]; if(n){ x._src = n._src; x._thumb = n._thumb; } });
       var v = document.getElementById('viewer'), n2 = v && by[v.dataset.ph], vi = v && v.querySelector('.pic img');
       if(n2 && vi){ vi.setAttribute('data-full', n2._thumb); if(vi.getAttribute('src') !== n2._src) vi.src = n2._src; } }
-  }, function(){}).then(function(){ if(CC.rp === p) CC.rp = null; });
+  }, function(){ if(seq === CC.seq) CC.fb = Date.now(); }).then(function(){ if(CC.rp === p) CC.rp = null; });   /* perch 23: a failure backs off */
   return p;
 }
 /* perch 22: Recents, Today and the cover photos are signed for an hour: they are signed again after 50 minutes (the old
@@ -5771,6 +5779,7 @@ function linkMs(){ return +window.PERCH_LINK_MS || 50 * 60000; }
 function linkSweep(){
   if(!S.user) return; var now = Date.now();
   if(ccDue()) ccRenew();
+  askSweep(now);   /* perch 23: the Ask tiles too */
   if(S.rat && now - S.rat > linkMs() && S.recents != null && !RECP){ S.rat = now; var rp = RECP = track('recents', loadRecents(), recentsPaint).then(function(){ if(RECP === rp) RECP = null; }); }
   if(S.covAt && now - S.covAt > linkMs()){ S.covAt = now; ensureCovers(true); }
 }
@@ -5882,7 +5891,7 @@ document.addEventListener('keydown', function(e){
     if(e.key === 'Enter' && AC.idx >= 0){ e.preventDefault(); acPick(AC.idx); return; }
     if(e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); acHide(); return; }
   }
-  if(e.key === 'Escape' && SEL.on && !topLayer() && !(ASK.shown && /^(drawer|sheet)$/.test(askMode() || ''))){ e.preventDefault(); e.stopImmediatePropagation(); selEnd(); }   /* perch 22: one layer per Esc */
+  if(e.key === 'Escape' && SEL.on && !topLayer() && !(ASK.shown && /^(drawer|sheet)$/.test(askMode() || '')) && !(e.target && e.target.closest && e.target.closest('#askq,#chatmsg'))){ e.preventDefault(); e.stopImmediatePropagation(); selEnd(); }   /* perch 22: one layer per Esc */
 }, true);
 /* "New job here": the nearest addresses to pick from; a pick fills the field, and the phone's fix stays the pin */
 function njPicksPaint(l){
@@ -5915,12 +5924,27 @@ document.addEventListener('click', function(e){
     [].forEach.call(document.querySelectorAll('[data-mtype]'), function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-mtype') === S.mapType)); });
     if(PMAP) try{ PMAP.setMapTypeId(S.mapType === 'sat' ? 'hybrid' : 'roadmap'); }catch(_t){} }
 });
+/* perch 23: everything of the person's that goes when a sign-in ends: Perch's Sign out, and a sign-in that ended
+   elsewhere (sbWatch). One list for both, so whoever signs in next never sees the last person's clients, photos,
+   Recents, covers, CompanyCam, chat drafts, Ask, or a sheet left open (Show a customer included) */
+function sessionWipe(){
+  try{ localStorage.removeItem(draftKey()); localStorage.removeItem(csendKey()); }catch(e5){}   /* perch 19 (1) */
+  closeOver(SCX); var vw = document.getElementById('viewer'); if(vw) vw.remove(); VCUR = null; FIXDIRTY = false;
+  S.user = null; S.offline = false;
+  askForget();   /* perch 21: the Ask conversation goes with the sign-in */
+  PASTGEN++; PASTP = null; PADING = ''; PSIGN = {}; PSEL = null; S.past = null; S.pastErr = ''; S.padmin = false; S.plist = false; S.ppriv = {}; S.pastUrl = {}; S.asked = {};   /* perch 13 */
+  /* perch 17, after the review: the clients, their photos, Recents and the chat go too (a client page still opening
+     stops), and the person's screens leave the history, so Back never draws them again with nobody signed in */
+  OPENSEQ++; NAVSEQ++; LSEQ.recents = (LSEQ.recents || 0) + 1; RECP = null; VSET = null;
+  S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {}; S.pv = false; chatReset(); selEnd(); ccReset(); BINROWS = null; SHHOLD = null; pgeoSweep(true); TDAY = { day: '', at: 0, p: null }; S.apptsDay = ''; delete S.lerr.appts;   /* perch 19 */
+  S.rat = 0; S.covAt = 0;
+}
 /* perch 22: the sign-in ended while Perch was open (signed out on another device, or it could not be renewed): the
    sign-in screen says so, instead of empty lists and photos that "Tell the office". Perch's own Sign out is not this */
 function sbWatch(){
   try{ if(!sb || sb.__watch || !sb.auth || typeof sb.auth.onAuthStateChange !== 'function') return; sb.__watch = 1;
     sb.auth.onAuthStateChange(function(ev){ if(ev !== 'SIGNED_OUT') return; setTimeout(function(){ if(QOUT || !S.user) return;
-      S.user = null; QEPOCH++; askForget(); forgetLast(); renderSignIn('Your sign-in ended. Please sign in again.'); qPaint(); }, 0); }); }catch(e){}
+      QEPOCH++; sessionWipe(); forgetLast(); renderSignIn('Your sign-in ended. Please sign in again.'); qPaint(); hOut(); }, 0); }); }catch(e){}   /* perch 23: Sign out's own wipe */
 }
 async function boot(){
   sbWatch();
@@ -6085,7 +6109,7 @@ function askAnsHtml(a, i){
   ph.forEach(function(p){ jobs[p.job_name || ''] = 1; }); var many = Object.keys(jobs).length > 1;
   if(ph.length) h += '<div class="astripw">' + (isDesk() ? '<button type="button" class="asarr l" data-askscroll="-1" aria-label="Earlier photos">' + ICON.back + '</button>' : '') +
     '<div class="astrip">' + ph.map(function(p){ var r = askRef(p), u = ASK.urls[r];
-      return '<button type="button" class="atile" data-askph="' + i + '|' + esc(r) + '" aria-label="' + esc((p.kind === 'cc' ? 'CompanyCam photo' : 'Photo') + ', ' + (p.when || '')) + '"><img alt="" data-askimg="' + esc(r) + '"' + (u && u.t ? ' src="' + esc(u.t) + '"' : '') + '>' + (p.kind === 'cc' ? '<span class="acc">CompanyCam</span>' : '') + '</button>'; }).join('') +
+      return '<button type="button" class="atile" data-askph="' + i + '|' + esc(r) + '" aria-label="' + esc((p.kind === 'cc' ? 'CompanyCam photo' : 'Photo') + ', ' + (p.when || '')) + '"><img alt="" data-askimg="' + esc(r) + '" onerror="askImgErr(this)"' + (u && u.t ? ' src="' + esc(u.t) + '"' : '') + '>' + (p.kind === 'cc' ? '<span class="acc">CompanyCam</span>' : '') + '</button>'; }).join('') +
     '</div>' + (isDesk() ? '<button type="button" class="asarr r" data-askscroll="1" aria-label="Later photos">' + ICON.chev + '</button>' : '') + '</div>';
   if(a.reply) h += '<div class="alead">' + askFmt(a.reply) + '</div>';
   var day = null;
@@ -6188,9 +6212,9 @@ async function askCopy(i){
    a CompanyCam photo from Cardinal's own copy (cc/<id>-t.jpg, cc/<id>.jpg), else through perch 20's route */
 async function askSignAll(){
   var need = [];
-  (ASK.turns || []).forEach(function(t){ ((t.a && t.a.photos) || []).forEach(function(p){ var r = askRef(p); if(!ASK.urls[r]){ ASK.urls[r] = { t: '', f: '', busy: 1 }; need.push(p); } }); });
+  (ASK.turns || []).forEach(function(t){ ((t.a && t.a.photos) || []).forEach(function(p){ var r = askRef(p), u = ASK.urls[r]; if(!u || (u.old && !u.busy)){ ASK.urls[r] = { t: u ? u.t : '', f: u ? u.f : '', busy: 1 }; need.push(p); } }); });   /* perch 23: new, or due again */
   if(!need.length) return;
-  var put = function(p, t, f){ ASK.urls[askRef(p)] = { t: t || f || '', f: f || t || '' }; };
+  var put = function(p, t, f){ ASK.urls[askRef(p)] = { t: t || f || '', f: f || t || '', at: Date.now() }; };
   var pp = need.filter(function(p){ return p.kind === 'pp' && p.storage_path; }), bare = need.filter(function(p){ return p.kind === 'pp' && !p.storage_path; }), cc = need.filter(function(p){ return p.kind === 'cc'; });
   try{ if(pp.length){ var rows = await sign(pp.map(function(p){ return { storage_path: p.storage_path }; })); rows.forEach(function(x, k){ put(pp[k], x._thumb, x._src); }); } }catch(e){}
   try{ if(bare.length){ var q = await withTimeout(sb.from('project_photos').select('id,data').in('id', bare.map(function(p){ return p.id; }))), by = {};
@@ -6207,9 +6231,16 @@ async function askSignAll(){
         ((j && j.photos) || []).forEach(function(x){ if(x && x.id != null) m[String(x.id)] = x; });
         jobs[jid].forEach(function(p){ var x = m[String(p.id)]; if(x && (x.thumb || x.full)) put(p, x.thumb, x.full); }); }catch(e){} }
   }
-  need.forEach(function(p){ var r = askRef(p), u = ASK.urls[r]; if(u){ delete u.busy; if(!u.t && !u.f) delete ASK.urls[r]; } });   /* perch 22: one that failed is asked for again */
+  need.forEach(function(p){ var u = ASK.urls[askRef(p)]; if(u && (u.busy || (!u.t && !u.f))){ delete u.busy; delete u.at; u.fail = Date.now(); } });   /* perch 23: a failure is remembered (a redraw does not ask again) */
   [].forEach.call(document.querySelectorAll('#ask img[data-askimg]'), function(im){ var u = ASK.urls[im.getAttribute('data-askimg')]; if(u && u.t && im.getAttribute('src') !== u.t) im.src = u.t; });
 }
+/* perch 23: a picture that does not load asks again for the ones due (it, and any that failed), at most every 20 s;
+   the sweep (linkSweep) asks again for links an hour old, and for failures an hour on, while the tab is in view */
+function askImgErr(im){ var now = Date.now(); if(now - (ASK.rn || 0) < (+window.PERCH_ASK_RETRY_MS || 20000)) return; ASK.rn = now;
+  var r = im.getAttribute('data-askimg'), n = 0; Object.keys(ASK.urls || {}).forEach(function(k){ var u = ASK.urls[k]; if(u && !u.busy && (k === r || u.fail)){ u.old = 1; n++; } }); if(n) askSignAll(); }
+function askSweep(now){ if(!ASK.turns) return; var n = 0;
+  Object.keys(ASK.urls || {}).forEach(function(k){ var u = ASK.urls[k]; if(!u || u.busy) return; if(!u.old && now - (u.at || u.fail || now) > linkMs()) u.old = 1; if(u.old) n++; });
+  if(n && !document.hidden) askSignAll(); }
 /* a tile or a line: the photo in Perch's viewer, read-only, with the others of that answer */
 function askView(t){
   var v = String(t.getAttribute('data-askph') || ''), k = v.indexOf('|'), i = +v.slice(0, k), ref = v.slice(k + 1), turn = (ASK.turns || [])[i]; if(!turn || !turn.a) return;
