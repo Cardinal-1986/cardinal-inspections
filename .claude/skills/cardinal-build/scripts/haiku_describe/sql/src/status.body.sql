@@ -4,7 +4,8 @@
 -- descriptions picked at random. Each is built by code from the model's closed choices with fixed words only (the
 -- model writes no text), so what to look for is whether the CHOICES fit the photo (RUNBOOK step 9).
 -- How often each answer came back: the 'could not tell' answers (view/subject other, where/weather not clear).
-select public.photo_ai_state('{}'::jsonb) - 'dry_run_report' - 'pilot_report' - 'tick_token' as state;
+-- fresh: the described and given-up counts counted now (a pass shows them as counted within the hour)
+select public.photo_ai_state('{"fresh": true}'::jsonb) - 'dry_run_report' - 'pilot_report' - 'tick_token' as state;
 select dry_run_report, pilot_report from public.photo_ai_state where id = 1;
 select id, kind, status, n, round(reserved_usd, 4) as reserved_usd, round(cost_usd, 4) as cost_usd,
        counts, created_at, collected_at, deleted_at is not null as deleted_at_anthropic, note

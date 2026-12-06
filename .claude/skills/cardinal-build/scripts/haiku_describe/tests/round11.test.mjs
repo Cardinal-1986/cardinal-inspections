@@ -192,7 +192,8 @@ test('T2. a 429 that says the spend limit is reached pauses at once, saying so (
   say('POST:', JSON.stringify(a.run), '|', S.reason);
   assert.equal(a.run.spend_limit, true);
   assert.deepEqual([S.mode, S.resume_mode], ['paused', 'run']);
-  assert.match(S.reason, /^Anthropic says the spend limit is reached \(HTTP 429 to the batch POST, enforced_spend_limit_reached\)\. Nothing new is sent/);
+  // round 13: the same words as a 400 that says so (round13 S1)
+  assert.match(S.reason, /^the Anthropic account's spending limit is reached \(HTTP 429 to the batch POST, enforced_spend_limit_reached\): .*Nothing new is sent/);
   assert.equal(await triesUsed(w), 0);
 
   const w2 = await world({ seed: { cc: 6, pp: 0 } });
@@ -203,7 +204,7 @@ test('T2. a 429 that says the spend limit is reached pauses at once, saying so (
   say('test call:', JSON.stringify(b.run), '|', S2.reason);
   assert.equal(b.run.probe, 'too many requests');
   assert.deepEqual([S2.mode, S2.resume_mode], ['paused', 'run']);
-  assert.match(S2.reason, /^Anthropic says the spend limit is reached \(HTTP 429 to the test call, enforced_spend_limit_reached\)/);
+  assert.match(S2.reason, /^the Anthropic account's spending limit is reached \(HTTP 429 to the test call, enforced_spend_limit_reached\)/);
   assert.equal(w2.anthropic.posts.length, 0);
 });
 

@@ -32,7 +32,8 @@ export async function world(opts = {}) {
   const w = {
     db, ids, cdn, storage, anthropic, fetch, outputs, netlog, setupNotices, E,
     async sql(q, p) { return (await db.query(q, p || [])).rows; },
-    async state() { return rpcAs(db, 'service_role', 'photo_ai_state', {}); },
+    // fresh (round 13): the described and given-up counts counted now (a pass's own look counts them at most hourly)
+    async state() { return rpcAs(db, 'service_role', 'photo_ai_state', { fresh: true }); },
     async set(patch) { return rpcAs(db, 'service_role', 'photo_ai_state_set', patch); },
     async tick(extra) {
       const ctx = { fetch, env: Object.assign({}, ENV, opts.env || {}) };

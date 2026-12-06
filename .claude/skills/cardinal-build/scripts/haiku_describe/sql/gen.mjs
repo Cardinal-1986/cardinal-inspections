@@ -5,7 +5,8 @@
 //   <pkg>/sql/photo_describe_setup.sql          (BEGIN ... COMMIT, then BEGIN VALIDATE ... COMMIT) - runs only on Theo's yes
 //   <pkg>/sql/photo_describe_setup.dryrun.sql   (BEGIN ... ROLLBACK) - the dry run Theo sees first
 //   <pkg>/sql/photo_describe_<op>.sql + .dryrun.sql for pause, resume, go_full, stop_after_checks, off,
-//     abandon_unseen, retry_no_source, retry_image_unreadable, undo_descriptions, undo_remove, validate
+//     abandon_unseen, retry_no_source, retry_image_unreadable, retry_soft_failures, undo_descriptions, undo_remove,
+//     validate
 //   <pkg>/sql/photo_describe_status.sql         (read only, ends ROLLBACK)
 //   <repo>/photo_describe.sql                   (the repo copy of the setup, with the undo steps as comments)
 //   <repo>/photo_describe.dryrun.sql            (the same text, byte for byte, except its final lines: where the real
@@ -194,7 +195,7 @@ function put(file, text) {
 }
 
 const OPS = ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'abandon_unseen', 'retry_no_source',
-             'retry_image_unreadable', 'undo_descriptions', 'undo_remove', 'validate'];
+             'retry_image_unreadable', 'retry_soft_failures', 'undo_descriptions', 'undo_remove', 'validate'];
 put(path.join(OUT, 'photo_describe_setup.sql'), wrap(setup, 'photo_describe_setup', 'commit', VALIDATE_TAIL));
 put(path.join(OUT, 'photo_describe_setup.dryrun.sql'), wrap(setup, 'photo_describe_setup', 'dry', VALIDATE_TAIL));
 for (const op of OPS) {

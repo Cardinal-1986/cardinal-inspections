@@ -8,7 +8,8 @@
 //   K3  a whole batch of photos described between the read before the lock and the lock is read and rebuilt before
 //       the lock (2b-catch-up): fewer than 20 rows are left for under it
 //   A1  an empty results download for an ended batch is a failed download: nothing booked, no try used, the batch kept
-//       at Anthropic (and its reservation held), three in a row pause; collected in full once downloads work again
+//       at Anthropic (and its reservation held), three in a row (across two batches) pause; round 13: each batch is set
+//       aside at its own third failure (booked, its photos kept with it); collected in full once downloads work again
 //   A2  a short results download (3 of 10 lines, no error): the same, then collected in full
 //   A3  Anthropic's own file lacks a line: the same short file three times in a row settles the batch; the missing
 //       request uses a try and is booked at its reserved worst case, never $0
@@ -28,7 +29,9 @@ const say = (...a) => console.log('   ', ...a);
 const run = (w, f) => D.execNotices(w.db, D.sqlFile(f));
 const n = async (w, q, p) => (await w.sql(q, p))[0].n;
 const skipWaits = w => w.sql(`update public.photo_ai_queue set not_before = now() - interval '1 second' where not_before > now()`);
-const expireLeases = w => w.sql(`update public.photo_ai_batches set lease_until = now() - interval '1 second' where status = 'collecting'`);
+// round 13: a batch set aside (abandoned_at, status failed) waits an hour between reads: its lease runs out too
+const expireLeases = w => w.sql(`update public.photo_ai_batches set lease_until = now() - interval '1 second'
+                                  where status = 'collecting' or (abandoned_at is not null and status = 'failed' and deleted_at is null)`);
 const described = w => n(w, `select ((select count(*) from public.companycam_photos where ai_model is not null)
                                    + (select count(*) from public.project_photos where ai_model is not null))::int n`);
 const triesUsed = w => n(w, `select coalesce(sum(attempts), 0)::int n from public.photo_ai_queue`);
@@ -204,7 +207,10 @@ test('A1. an empty results download for an ended batch is a failed download: not
   assert.equal(await described(w), 10);
   assert.equal(await triesUsed(w), 0, 'no try used for a download that came back empty');
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where last_rule = 'no result'`), 0);
-  const held = await n(w, `select count(*)::int n from public.photo_ai_batches where kind = 'run' and status in ('submitted', 'collecting')`);
+  // round 13: a batch whose results failed three times is set aside (status failed, abandoned_at): it still holds its
+  // photos and stays at Anthropic, its reserved amount booked as spent
+  const held = await n(w, `select count(*)::int n from public.photo_ai_batches where kind = 'run'
+                             and (status in ('submitted', 'collecting') or (abandoned_at is not null and deleted_at is null))`);
   assert.ok(held >= 2, held + ' batches open');
   assert.equal(w.anthropic.batches.size, held, 'the batches stay at Anthropic');
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where ledger_id is not null`), held * 10, 'their photos stay with them');

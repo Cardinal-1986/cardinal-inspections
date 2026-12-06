@@ -1,11 +1,11 @@
 -- photo_describe.sql / photo_describe.dryrun.sql - Claude Haiku photo descriptions (api/photo-describe.js). See the
 -- build log entry "haiku describe (5 Dec 2026)" and its round 7.
--- These two files are the same text, byte for byte, in lines 1-2640 (to the end of the checks, section 10),
+-- These two files are the same text, byte for byte, in lines 1-2845 (to the end of the checks, section 10),
 -- and they differ only in the lines that follow, before the undo steps (the same comments in both):
---   photo_describe.dryrun.sql  - lines 2641-2644, 4 lines: an error that says DRY RUN, then ROLLBACK:
+--   photo_describe.dryrun.sql  - lines 2846-2849, 4 lines: an error that says DRY RUN, then ROLLBACK:
 --                                nothing it did can be kept. Run it FIRST: every check must print "passed" and
 --                                the only ERROR must be that DRY RUN one. It never runs section 11.
---   photo_describe.sql         - lines 2641-2665, 25 lines: COMMIT, then section 11 as its own
+--   photo_describe.sql         - lines 2846-2870, 25 lines: COMMIT, then section 11 as its own
 --                                transaction (BEGIN; VALIDATE of both CHECKs over every row, under a SHARE UPDATE
 --                                EXCLUSIVE lock only; a check; COMMIT). Only after the dry run came back clean and
 --                                Theo said yes in chat.
@@ -50,7 +50,8 @@ begin;
 --      photo_ai_batches (the ledger of every Anthropic batch and its measured cost), photo_ai_queue
 --      (which photo is in which batch, attempts, why an answer was not stored, soft failures and the
 --      wait before the next try).
---   7. View photo_ai_work: the photos still waiting for a description.
+--   7. Views photo_ai_work_pp and photo_ai_work_cc (one per photo table) and photo_ai_work (the two together): the
+--      photos still waiting for a description.
 --   8. Functions photo_ai_*: the only way the job reads and writes any of this. EXECUTE for service_role
 --      only - not anon, not authenticated, not public. The list helpers and the sentence builder are pure
 --      (immutable) functions the CHECKs call.
@@ -908,7 +909,8 @@ begin
     begin
       foreach v_rel in array array['public.project_photos', 'public.companycam_photos', 'public.photo_ai_state',
                                    'public.photo_ai_batches', 'public.photo_ai_queue', 'public.photo_ai_gemini_backup',
-                                   'public.photo_ai_vocab', 'public.photo_ai_work'] loop
+                                   'public.photo_ai_vocab', 'public.photo_ai_work', 'public.photo_ai_work_pp',
+                                   'public.photo_ai_work_cc'] loop
         if to_regclass(v_rel) is not null then
           execute format('lock table %s in access exclusive mode nowait', v_rel);
         end if;
@@ -1321,6 +1323,14 @@ create table if not exists public.photo_ai_state (
   post_429_in_row integer not null default 0 check (post_429_in_row between 0 and 1000), -- "too many requests" (HTTP
                                                   -- 429) to the batch POST or the test call, in a row (photo_ai_too_many)
   post_hold_until timestamptz,                    -- no new batch and no test call before this (after a 429)
+  dl_run         bigint[] not null default '{}',  -- round 13: the ledger id of each failed result download in the
+                                                  -- current run (one entry per failure, the last 50; a download that
+                                                  -- works empties it; a batch set aside leaves it). dl_fails_in_row is
+                                                  -- its length
+  dl_abandoned_in_row integer not null default 0 check (dl_abandoned_in_row >= 0), -- batches set aside (their results
+                                                  -- never came down) with no download that worked in between
+  counts         jsonb,                           -- round 13: the counts photo_ai_state only shows (described, given
+  counts_at      timestamptz,                     -- up), refreshed at most hourly: no pass reads a whole photo table
   reason         text,                            -- why it paused, in plain words
   tick_until     timestamptz,                     -- one pass at a time: the running pass's lease
   tick_token     text,
@@ -1334,7 +1344,11 @@ alter table public.photo_ai_state
   add column if not exists dl_fails_in_row integer not null default 0 check (dl_fails_in_row >= 0),
   add column if not exists pilot_after_id bigint check (pilot_after_id >= 0),
   add column if not exists post_429_in_row integer not null default 0 check (post_429_in_row between 0 and 1000),
-  add column if not exists post_hold_until timestamptz;
+  add column if not exists post_hold_until timestamptz,
+  add column if not exists dl_run bigint[] not null default '{}',
+  add column if not exists dl_abandoned_in_row integer not null default 0 check (dl_abandoned_in_row >= 0),
+  add column if not exists counts jsonb,
+  add column if not exists counts_at timestamptz;
 -- the one-hour cache is the default since round 9 (the batch docs advise it); a value set by hand is kept
 alter table public.photo_ai_state alter column cache_ttl set default '1h';
 
@@ -1363,13 +1377,20 @@ create table if not exists public.photo_ai_batches (
   dl_fails     smallint not null default 0 check (dl_fails between 0 and 10000), -- its results failed to download
   dl_sig       text check (dl_sig ~ '^[0-9a-f]{16}$'), -- round 12: the last download that came down whole but SHORT
                                                    -- (lines missing): a fingerprint of the lines it held
-  dl_same      smallint not null default 0 check (dl_same between 0 and 10000) -- that same short download, in a row
+  dl_same      smallint not null default 0 check (dl_same between 0 and 10000), -- that same short download, in a row
+  abandoned_at timestamptz,                        -- round 13: set aside after its results failed to download 3 times
+                                                   -- (photo_ai_batch_abandon): its reserved amount booked as spent, its
+                                                   -- photos held 26 hours from then, then back with no try used
+  not_posted   boolean not null default false      -- round 13: true from photo_ai_batch_open until photo_ai_batch_posting,
+                                                   -- right before the POST: a pending row still true was never sent
 );
 alter table public.photo_ai_batches add column if not exists key_tag text check (key_tag ~ '^[0-9a-f]{8}$');
 alter table public.photo_ai_batches add column if not exists dl_fails smallint not null default 0 check (dl_fails between 0 and 10000);
 alter table public.photo_ai_batches
   add column if not exists dl_sig text check (dl_sig ~ '^[0-9a-f]{16}$'),
-  add column if not exists dl_same smallint not null default 0 check (dl_same between 0 and 10000);
+  add column if not exists dl_same smallint not null default 0 check (dl_same between 0 and 10000),
+  add column if not exists abandoned_at timestamptz,
+  add column if not exists not_posted boolean not null default false;
 
 create table if not exists public.photo_ai_queue (
   source      text not null check (source in ('cc', 'pp')),
@@ -1387,7 +1408,20 @@ create table if not exists public.photo_ai_queue (
   primary key (source, photo_id)
 );
 create index if not exists photo_ai_queue_ledger on public.photo_ai_queue (ledger_id) where ledger_id is not null;
-create index if not exists companycam_photos_ai_todo on public.companycam_photos (captured_at desc) where ai_model is null;
+-- round 13: the photos waiting out a soft failure (photo_ai_state's backing_off), without reading the done rows
+create index if not exists photo_ai_queue_waits on public.photo_ai_queue (not_before) where status in ('waiting', 'failed');
+-- the photos still to describe, in the claim's own order: CompanyCam newest first with no date last (round 13: the
+-- index made before had the default NULLS FIRST, so the claim's ORDER BY ... DESC NULLS LAST could not walk it and
+-- sorted instead), Perch newest first (created_at is never null). photo_ai_state counts the waiting photos through them.
+do $todo$
+begin
+  if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'companycam_photos_ai_todo'
+                and indexdef not like '%captured_at DESC NULLS LAST%') then
+    drop index public.companycam_photos_ai_todo;
+  end if;
+end
+$todo$;
+create index if not exists companycam_photos_ai_todo on public.companycam_photos (captured_at desc nulls last) where ai_model is null;
 create index if not exists project_photos_ai_todo on public.project_photos (created_at desc) where ai_model is null;
 
 alter table public.photo_ai_state   enable row level security;
@@ -1406,6 +1440,9 @@ revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authent
 --    marked: put back after a batch with many 'invalid request' results of one kind, after a test call that
 --    refused every photo it tried for its image, or after a refusal wave (round 12; soft_rule 'request error',
 --    'image unreadable' or 'refused'): photo_ai_claim takes at most one such photo per batch
+--    Round 13: a batch set aside because its results never came down (abandoned_at, photo_ai_batch_abandon) holds its
+--    photos for 26 hours from then, whatever its status meanwhile (failed, or collecting while a pass reads it again),
+--    and never after: then they are back with no try used.
 create or replace function public.photo_ai_open_ledger(p_ledger bigint)
 returns boolean
 language sql
@@ -1415,12 +1452,18 @@ as $fn$
   select p_ledger is not null and exists (
     select 1 from public.photo_ai_batches b
      where b.id = p_ledger
-       and (b.status in ('pending', 'submitted', 'collecting')
-            or (b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
-                and b.created_at > now() - interval '26 hours')))
+       and case when b.abandoned_at is not null
+                then b.status in ('collecting', 'failed') and b.abandoned_at > now() - interval '26 hours'
+                else b.status in ('pending', 'submitted', 'collecting')
+                     or (b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
+                         and b.created_at > now() - interval '26 hours') end)
 $fn$;
 
-create or replace view public.photo_ai_work with (security_invoker = true) as
+--    Round 13: one view per source (photo_ai_work_pp, photo_ai_work_cc) and photo_ai_work the two together. The claim
+--    reads each source's own view: a plain join the planner sees through, so the rows come out of that table's _ai_todo
+--    index already in the claim's order (newest first) and a claim reads only the rows it takes - read through the
+--    UNION ALL, every waiting row was read and sorted on every pass.
+create or replace view public.photo_ai_work_pp with (security_invoker = true) as
   select 'pp'::text as source, p.id::text as photo_id, p.project_id::text as project_key,
          p.created_at as arrived_at, p.created_at as order_at,
          coalesce(q.attempts, 0)::int as attempts, q.last_rule,
@@ -1432,10 +1475,11 @@ create or replace view public.photo_ai_work with (security_invoker = true) as
      and (q.photo_id is null or (q.status <> 'gave_up' and q.attempts < 2
           and (q.not_before is null or q.not_before <= now())
           and not (q.status in ('claimed', 'sending', 'submitted') and q.lease_until > now())
-          and not public.photo_ai_open_ledger(q.ledger_id)))
-  union all
-  select 'cc'::text, c.id, c.project_id, c.synced_at, c.captured_at,
-         coalesce(q.attempts, 0)::int, q.last_rule, coalesce(q.soft_rule in ('request error', 'image unreadable', 'refused'), false)
+          and not public.photo_ai_open_ledger(q.ledger_id)));
+create or replace view public.photo_ai_work_cc with (security_invoker = true) as
+  select 'cc'::text as source, c.id as photo_id, c.project_id as project_key, c.synced_at as arrived_at,
+         c.captured_at as order_at, coalesce(q.attempts, 0)::int as attempts, q.last_rule,
+         coalesce(q.soft_rule in ('request error', 'image unreadable', 'refused'), false) as marked
     from public.companycam_photos c
     left join public.photo_ai_queue q on q.source = 'cc' and q.photo_id = c.id
    where c.ai_model is null
@@ -1443,10 +1487,20 @@ create or replace view public.photo_ai_work with (security_invoker = true) as
           and (q.not_before is null or q.not_before <= now())
           and not (q.status in ('claimed', 'sending', 'submitted') and q.lease_until > now())
           and not public.photo_ai_open_ledger(q.ledger_id)));
-revoke all on public.photo_ai_work from public, anon, authenticated;
+create or replace view public.photo_ai_work with (security_invoker = true) as
+  select * from public.photo_ai_work_pp
+  union all
+  select * from public.photo_ai_work_cc;
+revoke all on public.photo_ai_work, public.photo_ai_work_pp, public.photo_ai_work_cc from public, anon, authenticated;
 
 -- 8. functions. Each RPC takes one jsonb argument (p) and returns jsonb.
 
+-- state: the state row and the counts. Round 13: the counts that are only shown - photos described (a read of every
+-- described row) and given up - come from the state row (counts, counts_at), counted again at most once an hour, or now
+-- when fresh is true (the admin page's status, photo_describe_status.sql); a read-only call (status.sql) counts them
+-- without storing. The counts each pass decides by - waiting (photo_ai_work_pp and photo_ai_work_cc, read through the
+-- two _ai_todo indexes: only the rows with no description) and backing off (photo_ai_queue_waits) - are always counted
+-- now. So once the backlog is described no pass reads a whole photo table.
 create or replace function public.photo_ai_state(p jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -1455,10 +1509,28 @@ set search_path = public, pg_temp
 as $fn$
 declare
   s public.photo_ai_state;
+  v_c jsonb;
 begin
   select * into s from public.photo_ai_state where id = 1;
   if not found then return jsonb_build_object('ok', false, 'error', 'no state row'); end if;
-  return to_jsonb(s) || jsonb_build_object(
+  v_c := s.counts;
+  if v_c is null or s.counts_at is null or s.counts_at < now() - interval '1 hour'
+     or coalesce((p->>'fresh')::boolean, false) then
+    v_c := jsonb_build_object(
+      'described_pp', (select count(*) from public.project_photos where ai_model is not null),
+      'described_cc', (select count(*) from public.companycam_photos where ai_model is not null),
+      'gave_up', (select count(*) from public.photo_ai_queue where status = 'gave_up'),
+      'counted_at', now());
+    -- stored for the next hour; never waiting on the row (a pass or a person holding it: the next call counts again),
+    -- never in a read-only transaction, and updated_at left alone
+    if current_setting('transaction_read_only') = 'off' then
+      perform 1 from public.photo_ai_state where id = 1 for update skip locked;
+      if found then
+        update public.photo_ai_state set counts = v_c, counts_at = now() where id = 1;
+      end if;
+    end if;
+  end if;
+  return (to_jsonb(s) - 'counts' - 'dl_run') || v_c || jsonb_build_object(
     'ok', true,
     'now', now(),
     -- spent: every measured cost, and the reserved amount of a batch that was gone at Anthropic (status 'failed',
@@ -1471,7 +1543,7 @@ begin
     -- still to delete at Anthropic (collected, or closed as gone - see photo_ai_batch_list), and the rows given up
     -- as lost whose batch is still looked for (26 hours): undo_remove waits until all three are 0
     'to_delete', (select count(*) from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as x
-                   where x->>'status' in ('collected', 'failed')),
+                   where x->>'status' in ('collected', 'failed') or x->>'abandoned_at' is not null),
     'watching', jsonb_array_length(public.photo_ai_batch_list('{}'::jsonb)->'watch'),
     'batch_cost_usd', coalesce((select sum(cost_usd) from public.photo_ai_batches
                                  where status = 'collected' and kind <> 'probe'), 0),
@@ -1480,13 +1552,13 @@ begin
     'retried', coalesce((select sum((counts->>'not_stored')::int) from public.photo_ai_batches
                           where status = 'collected' and kind <> 'probe'), 0),
     'sent', coalesce((select sum(n) from public.photo_ai_batches where status = 'collected' and kind <> 'probe'), 0),
-    'waiting_pp', (select count(*) from public.photo_ai_work where source = 'pp'),
-    'waiting_cc', (select count(*) from public.photo_ai_work where source = 'cc'),
-    'described_pp', (select count(*) from public.project_photos where ai_model is not null),
-    'described_cc', (select count(*) from public.companycam_photos where ai_model is not null),
-    'gave_up', (select count(*) from public.photo_ai_queue where status = 'gave_up'),
+    'waiting_pp', (select count(*) from public.photo_ai_work_pp),
+    'waiting_cc', (select count(*) from public.photo_ai_work_cc),
     'backing_off', (select count(*) from public.photo_ai_queue
                      where status in ('waiting', 'failed') and attempts < 2 and not_before > now()),
+    -- the job-wide run of failed result downloads: how many different batches it holds (api/_describe.js pauses
+    -- only on a run across batches; one batch that never downloads is set aside instead)
+    'dl_run_batches', (select count(distinct x) from unnest(s.dl_run) as x),
     -- the job's pilot: the newest pilot row sent since the last undo (pilot_after_id). Null = no pilot yet: the route
     -- then sends one (pilotMode), and never judges one from before an undo again
     'pilot', (select jsonb_build_object('ledger_id', id, 'status', status, 'n', n, 'cost_usd', cost_usd, 'counts', counts,
@@ -1555,12 +1627,25 @@ begin
     pilot_n        = case when p ? 'pilot_n'        then (p->>'pilot_n')::int       else pilot_n end,
     cap_usd        = case when p ? 'cap_usd'        then least((p->>'cap_usd')::numeric, cap_usd) else cap_usd end,
     auto_continue  = case when p ? 'auto_continue'  then (p->>'auto_continue')::boolean else auto_continue end,
-    -- clear_hold (round 11: the admin page's resume): a run of 429s ends, the hold with it
+    -- clear_hold (round 11: the admin page's resume): a run of 429s ends, the hold with it; round 13: so does the run of
+    -- failed result downloads and of batches set aside (a resume starts both counts again, as photo_describe_resume.sql)
     post_429_in_row = case when coalesce((p->>'clear_hold')::boolean, false) then 0 else post_429_in_row end,
     post_hold_until = case when coalesce((p->>'clear_hold')::boolean, false) then null else post_hold_until end,
+    dl_run          = case when coalesce((p->>'clear_hold')::boolean, false) then '{}' else dl_run end,
+    dl_fails_in_row = case when coalesce((p->>'clear_hold')::boolean, false) then 0 else dl_fails_in_row end,
+    dl_abandoned_in_row = case when coalesce((p->>'clear_hold')::boolean, false) then 0 else dl_abandoned_in_row end,
     updated_at     = now(),
     updated_by     = coalesce(left(p->>'updated_by', 40), 'describer')
   where id = 1;
+  -- round 13: a resume (clear_hold) also ends the hourly wait of the batches set aside, so the next pass reads them at
+  -- once; a row a pass holds right now is skipped, never waited for
+  if coalesce((p->>'clear_hold')::boolean, false) then
+    update public.photo_ai_batches set lease_until = null
+     where id in (select id from public.photo_ai_batches
+                   where abandoned_at > now() - interval '26 hours' and status = 'failed' and deleted_at is null
+                     and lease_until is not null
+                   for update skip locked);
+  end if;
   return public.photo_ai_state('{}'::jsonb);
 end
 $fn$;
@@ -1626,23 +1711,23 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.attempts, y.h), '[]'::jsonb) into v_pp
       from (select z.* from (select distinct on (w.project_key) w.*, md5(w.photo_id) as h
-                               from public.photo_ai_work w where w.source = 'pp' and not w.marked
+                               from public.photo_ai_work_pp w where not w.marked
                               order by w.project_key, w.attempts, md5(w.photo_id)) z
              order by z.attempts, z.h limit least(30, v_room)) y;
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.attempts, y.h), '[]'::jsonb) into v_cc
       from (select z.* from (select distinct on (w.project_key) w.*, md5(w.photo_id) as h
-                               from public.photo_ai_work w where w.source = 'cc' and not w.marked
+                               from public.photo_ai_work_cc w where not w.marked
                               order by w.project_key, w.attempts, md5(w.photo_id)) z
              order by z.attempts, z.h limit greatest(v_room - jsonb_array_length(v_pp), 0)) y;
   else
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.order_at desc), '[]'::jsonb) into v_pp
-      from (select w.* from public.photo_ai_work w where w.source = 'pp' and not w.marked
+      from (select w.* from public.photo_ai_work_pp w where not w.marked
              order by w.order_at desc limit v_room) y;
     select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                     'last_rule', y.last_rule) order by y.order_at desc nulls last), '[]'::jsonb) into v_cc
-      from (select w.* from public.photo_ai_work w where w.source = 'cc' and not w.marked
+      from (select w.* from public.photo_ai_work_cc w where not w.marked
              order by w.order_at desc nulls last limit greatest(v_room - jsonb_array_length(v_pp), 0)) y;
   end if;
   v_pick := v_pp || v_cc || v_one;
@@ -1908,9 +1993,12 @@ begin
   if p->>'model' is null or not (p->>'model' = any(public.photo_ai_models())) then
     return jsonb_build_object('ok', false, 'error', 'bad model');
   end if;
-  insert into public.photo_ai_batches (kind, status, n, items, model, reserved_usd, key_tag)
+  -- not_posted (round 13): true until photo_ai_batch_posting, which the route calls right before the POST and must see
+  -- succeed first. A pending row still marked so was never sent (this function's reply was lost, or the pass ended
+  -- before the POST): the collector puts its photos back after a short look, never the 26-hour watch.
+  insert into public.photo_ai_batches (kind, status, n, items, model, reserved_usd, key_tag, not_posted)
   values (p->>'kind', 'pending', v_n, '[]'::jsonb, p->>'model', v_res,
-          case when p->>'key_tag' ~ '^[0-9a-f]{8}$' then p->>'key_tag' end)
+          case when p->>'key_tag' ~ '^[0-9a-f]{8}$' then p->>'key_tag' end, true)
   returning id into v_id;
   -- r: true marks a photo put back as marked (its soft_rule 'request error', 'image unreadable' or 'refused'): if it
   -- is refused again (as invalid, or by the model), that is its own problem (final for it), not a reason to pause again
@@ -1937,6 +2025,23 @@ begin
 end
 $fn$;
 
+-- batch_posting (round 13): called right before the POST; the route POSTs only when this returns ok. It ends the row's
+-- not_posted mark, so from here on the row is treated as possibly sent (found by marker, or given up as lost and
+-- watched 26 hours). A row the collector has already put back (no longer pending) refuses: nothing is sent.
+create or replace function public.photo_ai_batch_posting(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  update public.photo_ai_batches set not_posted = false
+   where id = (p->>'ledger_id')::bigint and status = 'pending' and not_posted;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not pending'); end if;
+  return jsonb_build_object('ok', true);
+end
+$fn$;
+
 -- batch_sent: the POST returned a batch id, or the collector found this row's batch at Anthropic by the ledger
 -- id in its custom_ids. With adopt, a row that was already given up as lost ('failed', no batch id) also takes the
 -- batch, so it is collected for its cost and deleted. Its photos stay attached to it while it is watched (26 hours,
@@ -1957,7 +2062,7 @@ begin
   end if;
   select status into v_st from public.photo_ai_batches where id = v_id and batch_id is null for update;
   if v_st = 'pending' then
-    update public.photo_ai_batches set status = 'submitted', batch_id = v_bid, submitted_at = now() where id = v_id;
+    update public.photo_ai_batches set status = 'submitted', batch_id = v_bid, submitted_at = now(), not_posted = false where id = v_id;
     update public.photo_ai_queue set status = 'submitted', updated_at = now() where ledger_id = v_id and status = 'sending';
     -- a batch POST Anthropic accepted ends a run of 429s (photo_ai_too_many); updated_at is left alone
     if not v_adopt then
@@ -2071,6 +2176,10 @@ $fn$;
 -- collector deletes it too (a 404 to the delete settles it).
 -- 'watch': rows given up as lost (note 'lost: ...') in the last 26 hours. The collector keeps looking for their
 -- batches by marker, so one that shows up late at Anthropic is still collected for its cost and deleted.
+-- Round 13: 'watch' also holds the batches set aside in the last 26 hours because their results never came down
+-- (abandoned_at; these have a batch_id): the collector reads each again at most once an hour (its lease), and collects
+-- it if its results come down. Past the 26 hours such a batch is in 'open', only to be deleted at Anthropic; its
+-- photos are back by then (photo_ai_open_ledger). A pending row carries not_posted (photo_ai_batch_posting).
 create or replace function public.photo_ai_batch_list(p jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -2081,23 +2190,35 @@ begin
   return jsonb_build_object('ok', true,
     'open', coalesce((select jsonb_agg(jsonb_build_object('ledger_id', b.id, 'batch_id', b.batch_id, 'kind', b.kind,
                        'status', b.status, 'n', b.n, 'created_at', b.created_at, 'submitted_at', b.submitted_at,
-                       'lease_until', b.lease_until, 'key_tag', b.key_tag,
+                       'lease_until', b.lease_until, 'key_tag', b.key_tag, 'not_posted', b.not_posted,
+                       'abandoned_at', b.abandoned_at,
                        'age_s', extract(epoch from now() - b.created_at)::int) order by b.id)
                         from public.photo_ai_batches b
-                       where (b.status in ('pending', 'submitted', 'collecting') and b.kind <> 'probe')
+                       where (b.status in ('pending', 'submitted', 'collecting') and b.kind <> 'probe' and b.abandoned_at is null)
                           or (b.status = 'collected' and b.batch_id is not null and b.deleted_at is null)
                           or (b.status = 'failed' and b.batch_id is not null and b.deleted_at is null
-                              and b.note like 'gone: not found%' and b.created_at > now() - interval '30 days')), '[]'::jsonb),
-    'watch', coalesce((select jsonb_agg(jsonb_build_object('ledger_id', b.id, 'n', b.n, 'created_at', b.created_at) order by b.id)
+                              and b.note like 'gone: not found%' and b.created_at > now() - interval '30 days')
+                          or (b.abandoned_at is not null and b.abandoned_at <= now() - interval '26 hours'
+                              and b.status in ('collecting', 'failed') and b.batch_id is not null and b.deleted_at is null
+                              and b.created_at > now() - interval '30 days')), '[]'::jsonb),
+    'watch', coalesce((select jsonb_agg(jsonb_build_object('ledger_id', b.id, 'n', b.n, 'created_at', b.created_at,
+                         'batch_id', b.batch_id, 'kind', b.kind, 'status', b.status, 'lease_until', b.lease_until,
+                         'key_tag', b.key_tag, 'abandoned_at', b.abandoned_at,
+                         'age_s', extract(epoch from now() - b.created_at)::int) order by b.id)
                          from public.photo_ai_batches b
-                        where b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
-                          and b.created_at > now() - interval '26 hours'), '[]'::jsonb),
+                        where (b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
+                               and b.created_at > now() - interval '26 hours')
+                           or (b.abandoned_at > now() - interval '26 hours' and b.status in ('collecting', 'failed')
+                               and b.deleted_at is null)), '[]'::jsonb),
     'known_ids', coalesce((select jsonb_agg(b.batch_id) from public.photo_ai_batches b
                             where b.batch_id is not null and b.created_at > now() - interval '3 days'), '[]'::jsonb));
 end
 $fn$;
 
 -- batch_take: one collector at a time per batch (a lease; a collector that died lets go after it runs out)
+-- Round 13: abandoned true takes a batch set aside (photo_ai_batch_abandon) to read it once more, only while it is
+-- watched (26 hours from abandoned_at) and its lease has run out: it is 'collecting' again, its reserved amount held
+-- (no longer booked as spent) until photo_ai_batch_collect measures it, or photo_ai_batch_abandon books it again.
 create or replace function public.photo_ai_batch_take(p jsonb)
 returns jsonb
 language plpgsql
@@ -2109,9 +2230,17 @@ declare
   v_lease int := least(greatest(coalesce((p->>'lease_minutes')::int, 10), 1), 60);
   b public.photo_ai_batches;
 begin
-  update public.photo_ai_batches set status = 'collecting', lease_until = now() + make_interval(mins => v_lease)
-   where id = v_id and (status = 'submitted' or (status = 'collecting' and lease_until < now()))
-  returning * into b;
+  if coalesce((p->>'abandoned')::boolean, false) then
+    update public.photo_ai_batches
+       set status = 'collecting', cost_usd = null, lease_until = now() + make_interval(mins => v_lease)
+     where id = v_id and abandoned_at > now() - interval '26 hours' and deleted_at is null and batch_id is not null
+       and status in ('failed', 'collecting') and coalesce(lease_until, '-infinity'::timestamptz) < now()
+    returning * into b;
+  else
+    update public.photo_ai_batches set status = 'collecting', lease_until = now() + make_interval(mins => v_lease)
+     where id = v_id and abandoned_at is null and (status = 'submitted' or (status = 'collecting' and lease_until < now()))
+    returning * into b;
+  end if;
   if not found then return jsonb_build_object('ok', false); end if;
   return jsonb_build_object('ok', true, 'ledger_id', b.id, 'batch_id', b.batch_id, 'kind', b.kind, 'n', b.n,
                             'model', b.model, 'items', b.items);
@@ -2277,9 +2406,16 @@ begin
                     'no_result', v_lost, 'no_result_usd', v_lost_usd, 'released', v_rel, 'not_stored', v_failed + v_gave_up + v_lost,
                     'database_rules', v_dbrules, 'first_answered', v_first_answered, 'first_stored', v_first_stored)
    where id = v_id;
-  -- a download that worked ends a run of failed ones (photo_ai_batch_dl_failed); updated_at is left alone (it marks
-  -- the job's last change of state, which recent_runs counts from)
-  update public.photo_ai_state set dl_fails_in_row = 0 where id = 1 and dl_fails_in_row <> 0;
+  -- a batch set aside and read after all (round 13): say so on its row
+  if b.abandoned_at is not null then
+    update public.photo_ai_batches
+       set note = left(coalesce(note, '') || '; its results came down later and it was collected', 300)
+     where id = v_id;
+  end if;
+  -- a download that worked ends a run of failed ones (photo_ai_batch_dl_failed) and of batches set aside; updated_at is
+  -- left alone (it marks the job's last change of state, which recent_runs counts from)
+  update public.photo_ai_state set dl_fails_in_row = 0, dl_run = '{}', dl_abandoned_in_row = 0
+   where id = 1 and (dl_fails_in_row <> 0 or cardinality(dl_run) <> 0 or dl_abandoned_in_row <> 0);
   return jsonb_build_object('ok', true, 'written', v_written, 'already', v_already, 'retry_later', v_failed,
                             'gave_up', v_gave_up, 'database_refused', v_db, 'not_in_batch', v_skip, 'no_result', v_lost,
                             'no_result_usd', v_lost_usd, 'released', v_rel);
@@ -2292,17 +2428,28 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
+-- Round 13: a batch set aside (abandoned_at) is deleted at Anthropic only once its 26 hours are over (photo_ai_batch_list
+-- lists it in 'open' then); it is closed as failed with its reserved amount booked, as when it was set aside.
 begin
-  update public.photo_ai_batches set deleted_at = now()
+  update public.photo_ai_batches
+     set deleted_at = now(),
+         status      = case when abandoned_at is not null and status <> 'collected' then 'failed' else status end,
+         cost_usd    = case when abandoned_at is not null and status <> 'collected' then coalesce(cost_usd, reserved_usd) else cost_usd end,
+         lease_until = case when abandoned_at is not null and status <> 'collected' then null else lease_until end
    where id = (p->>'ledger_id')::bigint and deleted_at is null
-     and (status = 'collected' or (status = 'failed' and note like 'gone:%'));
+     and (status = 'collected' or (status = 'failed' and note like 'gone:%')
+          or (abandoned_at is not null and abandoned_at <= now() - interval '26 hours' and status in ('failed', 'collecting')));
   return jsonb_build_object('ok', found);
 end
 $fn$;
 
 -- batch_dl_failed: a batch's results could not be downloaded (it has ended and this key sees it). Counts the failure
--- on the batch (dl_fails) and for the job (dl_fails_in_row: any batch, one after another; photo_ai_batch_collect puts
--- it back to 0). The route pauses the job at the third (api/_describe.js downloadsFailing). updated_at is left alone.
+-- on the batch (dl_fails) and for the job: dl_run (round 13) holds the ledger id of each failure since the last
+-- download that worked (photo_ai_batch_collect empties it; the last 50 are kept), dl_fails_in_row its length. Returns
+-- batch_fails, job_in_row, job_batches (how many different batches the run holds), same, abandoned_in_row. The route
+-- (api/_describe.js downloadsFailing) sets a batch aside at its third failure (photo_ai_batch_abandon), and pauses the
+-- job only on a run across different batches. A batch already set aside is not counted here (not open). updated_at is
+-- left alone.
 -- Round 12: sig (16 hex characters, optional) is the fingerprint of a download that came down whole but short (an
 -- empty file, or lines missing). The same sig again counts on (dl_same); anything else starts it again (no sig: 0).
 -- The route settles such a batch only when the very same short file came down 3 times in a row (Anthropic's own file
@@ -2313,18 +2460,74 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
-declare v_id bigint := (p->>'ledger_id')::bigint; v_sig text := p->>'sig'; v_b int; v_j int; v_s int;
+declare v_id bigint := (p->>'ledger_id')::bigint; v_sig text := p->>'sig'; v_b int; v_s int; v_run bigint[]; v_ab int;
 begin
   if v_sig is not null and v_sig !~ '^[0-9a-f]{16}$' then return jsonb_build_object('ok', false, 'error', 'bad sig'); end if;
   update public.photo_ai_batches
      set dl_fails = least(dl_fails + 1, 10000),
          dl_same = case when v_sig is null then 0 when dl_sig is not distinct from v_sig then least(dl_same + 1, 10000) else 1 end,
          dl_sig = v_sig
-   where id = v_id and status in ('submitted', 'collecting') and kind <> 'probe'
+   where id = v_id and status in ('submitted', 'collecting') and kind <> 'probe' and abandoned_at is null
   returning dl_fails, dl_same into v_b, v_s;
   if not found then return jsonb_build_object('ok', false, 'error', 'not open'); end if;
-  update public.photo_ai_state set dl_fails_in_row = dl_fails_in_row + 1 where id = 1 returning dl_fails_in_row into v_j;
-  return jsonb_build_object('ok', true, 'batch_fails', v_b, 'job_in_row', v_j, 'same', v_s);
+  update public.photo_ai_state
+     set dl_run = (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):],
+         dl_fails_in_row = least(cardinality(dl_run) + 1, 50)
+   where id = 1
+  returning dl_run, dl_abandoned_in_row into v_run, v_ab;
+  return jsonb_build_object('ok', true, 'batch_fails', v_b, 'job_in_row', cardinality(v_run),
+                            'job_batches', (select count(distinct x) from unnest(v_run) as x), 'same', v_s,
+                            'abandoned_in_row', v_ab);
+end
+$fn$;
+
+-- batch_abandon (round 13): a batch whose results failed to download 3 times (the route's dlFailStop) is set aside, so
+-- one batch whose file never comes down can neither hold the job nor pause it again after each resume. Its row is
+-- closed as 'failed' with its reserved amount booked as spent (it was made, and may have been billed; nothing could be
+-- measured), abandoned_at = now, and a lease of lease_minutes (default 60): the collector reads it again at most that
+-- often while it is watched, 26 hours from abandoned_at, and collects it for its measured cost if it comes down. Its
+-- photos stay with it meanwhile (photo_ai_open_ledger), then come back with no try used; it is then deleted at
+-- Anthropic. The first time, its failures leave the job's run (dl_run) and dl_abandoned_in_row counts on; the note says
+-- so. Called again for a batch already set aside (it was read once more and failed again), only its booking and lease
+-- are put back: no count changes. Returns {ok, first, job_in_row, job_batches, abandoned_in_row}.
+create or replace function public.photo_ai_batch_abandon(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_id bigint := (p->>'ledger_id')::bigint;
+  v_lease int := least(greatest(coalesce((p->>'lease_minutes')::int, 60), 1), 600);
+  b public.photo_ai_batches; v_first boolean; v_run bigint[]; v_ab int;
+begin
+  select * into b from public.photo_ai_batches where id = v_id for update;
+  if not found or b.kind = 'probe' or b.batch_id is null or b.deleted_at is not null
+     or b.status not in ('submitted', 'collecting') then
+    return jsonb_build_object('ok', false, 'error', 'not open');
+  end if;
+  v_first := b.abandoned_at is null;
+  update public.photo_ai_batches
+     set status = 'failed', cost_usd = reserved_usd, lease_until = now() + make_interval(mins => v_lease),
+         abandoned_at = coalesce(abandoned_at, now()),
+         note = case when v_first then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
+                                            '; its photos wait with it for 26 hours, then go back with no try used', 300)
+                     else note end
+   where id = v_id;
+  if v_first then
+    -- reason (optional): said once in the state reason, only while the job is working (a paused job keeps the reason it
+    -- paused for); updated_at is left alone
+    update public.photo_ai_state
+       set dl_run = array_remove(dl_run, v_id), dl_fails_in_row = cardinality(array_remove(dl_run, v_id)),
+           dl_abandoned_in_row = dl_abandoned_in_row + 1,
+           reason = case when p ? 'reason' and mode in ('dry_run', 'pilot', 'run') then left(p->>'reason', 400) else reason end
+     where id = 1
+    returning dl_run, dl_abandoned_in_row into v_run, v_ab;
+  else
+    select dl_run, dl_abandoned_in_row into v_run, v_ab from public.photo_ai_state where id = 1;
+  end if;
+  return jsonb_build_object('ok', true, 'first', v_first, 'job_in_row', cardinality(v_run),
+                            'job_batches', (select count(distinct x) from unnest(v_run) as x), 'abandoned_in_row', v_ab);
 end
 $fn$;
 
@@ -2420,7 +2623,8 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
-    'photo_ai_too_many(jsonb)', 'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
+    'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)',
+    'project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     if f not in ('project_photos_ai_guard()', 'photo_ai_soft_fail(text, text, text)') then
@@ -2601,7 +2805,7 @@ begin
     'photo_ai_batch_abort(jsonb)', 'photo_ai_batch_list(jsonb)', 'photo_ai_batch_take(jsonb)', 'photo_ai_batch_collect(jsonb)',
     'photo_ai_batch_deleted(jsonb)', 'photo_ai_probe_log(jsonb)', 'photo_ai_tick(jsonb)',
     'photo_ai_batch_gone(jsonb)', 'photo_ai_control(jsonb)', 'photo_ai_open_ledger(bigint)', 'photo_ai_batch_dl_failed(jsonb)',
-    'photo_ai_too_many(jsonb)']
+    'photo_ai_too_many(jsonb)', 'photo_ai_batch_abandon(jsonb)', 'photo_ai_batch_posting(jsonb)']
   loop
     if has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% is callable by an app session', f;
@@ -2623,7 +2827,8 @@ begin
 
   -- (the sentence builder was checked before the lock, right after 2a)
 
-  foreach t in array array['photo_ai_state', 'photo_ai_batches', 'photo_ai_queue', 'photo_ai_gemini_backup', 'photo_ai_work'] loop
+  foreach t in array array['photo_ai_state', 'photo_ai_batches', 'photo_ai_queue', 'photo_ai_gemini_backup', 'photo_ai_work',
+                           'photo_ai_work_pp', 'photo_ai_work_cc'] loop
     if has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select')
        or has_table_privilege('authenticated', 'public.' || t, 'update') then
       raise exception '% is reachable from an app session', t;
@@ -2657,8 +2862,12 @@ rollback;
 -- -- full run on a build no pilot has tried; had it failed, it would pause again with the old reason.
 -- -- The order is held here, not only in the RUNBOOK (steps 16-18): this file refuses while any batch may still bring
 -- -- answers back - sent and not collected, collected and not deleted at Anthropic yet, pending (the POST's reply was
--- -- lost), or a lost one still watched (26 hours) - exactly the guard of photo_describe_undo_remove.sql. Otherwise a
--- -- batch collected after the undo would write descriptions again, and its queue rows (deleted here) would be gone.
+-- -- lost), a lost one still watched (26 hours), or one set aside because its results did not come down (watched 26
+-- -- hours, round 13) - exactly the guard of photo_describe_undo_remove.sql. Otherwise a batch collected after the undo
+-- -- would write descriptions again, and its queue rows (deleted here) would be gone.
+-- -- Its last check compares every photo row, outside the description columns, with the row as it was when this file
+-- -- began: an ordinary edit by the app or the CompanyCam mirror during the undo makes it refuse (round 13: it says so),
+-- -- and then nothing is kept - run it again in a quiet minute.
 -- set local lock_timeout = '5s';
 -- do $pre$
 -- declare v_open text;
@@ -2673,18 +2882,22 @@ rollback;
 --             from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as o
 --           union all
 --           select (o->>'ledger_id')::bigint,
---                  'a lost batch still looked for (ledger ' || (o->>'ledger_id') || ', given up ' ||
---                  to_char(((o->>'created_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)'
+--                  case when o->>'abandoned_at' is not null
+--                       then 'a batch set aside, its results not read yet (ledger ' || (o->>'ledger_id') || ', set aside ' ||
+--                            to_char(((o->>'abandoned_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)'
+--                       else 'a lost batch still looked for (ledger ' || (o->>'ledger_id') || ', given up ' ||
+--                            to_char(((o->>'created_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)' end
 --             from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'watch') as o) x;
 --   if v_open is not null then
 --     raise exception using message = 'batches still at Anthropic, not deleted there yet: ' || v_open ||
 --       '. Nothing was changed. Run photo_describe_pause.sql, wait for the passes to collect, find and delete them ' ||
---       '(photo_describe_status.sql: in_flight, to_delete and watching all 0; a lost row is watched for 26 hours), then ' ||
+--       '(photo_describe_status.sql: in_flight, to_delete and watching all 0; a lost or set-aside row is watched for 26 hours), then ' ||
 --       'this file again';
 --   end if;
 --   update public.photo_ai_state
 --      set mode = 'paused', resume_mode = 'dry_run', probe_ok = false, pilot_report = null, dry_run_report = null,
---          dl_fails_in_row = 0,
+--          dl_fails_in_row = 0, dl_run = '{}', dl_abandoned_in_row = 0,
+--          counts_at = null,          -- round 13: the shown counts are counted again at the next look
 --          -- read under the state row's lock: no batch can be opened meanwhile (photo_ai_batch_open locks it first)
 --          pilot_after_id = (select coalesce(max(id), 0) from public.photo_ai_batches),
 --          reason = 'undone: descriptions removed (photo_describe_undo_descriptions.sql). Resume starts again with a dry run',
@@ -2710,12 +2923,19 @@ rollback;
 -- do $chk$
 -- declare v_n int;
 -- begin
+--   -- round 13: this file writes only the description columns, so a row changed anywhere else was changed by someone else
+--   -- while it ran - most likely an ordinary edit by the app (a Perch photo moved or renamed) or the CompanyCam mirror's
+--   -- sync. The undo then stops whole, so nothing of it is kept and that edit is never mixed up with it.
 --   select count(*) into v_n from public.project_photos p join _pd_u_pp b on b.id = p.id
 --    where b.h <> md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text);
---   if v_n <> 0 then raise exception '% project_photos rows changed outside the description columns', v_n; end if;
+--   if v_n <> 0 then
+--     raise exception '% project_photos rows changed outside the description columns while this ran: most likely an ordinary edit by the app during the undo, not the undo itself. Nothing was changed (the whole undo was rolled back): run this file again in a quiet minute', v_n;
+--   end if;
 --   select count(*) into v_n from public.companycam_photos c join _pd_u_cc b on b.id = c.id
 --    where b.h <> md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text);
---   if v_n <> 0 then raise exception '% companycam_photos rows changed outside the description columns', v_n; end if;
+--   if v_n <> 0 then
+--     raise exception '% companycam_photos rows changed outside the description columns while this ran: most likely an ordinary edit by the app or the CompanyCam mirror during the undo, not the undo itself. Nothing was changed (the whole undo was rolled back): run this file again in a quiet minute (never near 03:00 UTC, the mirror cron)', v_n;
+--   end if;
 --   if exists (select 1 from public.companycam_photos where ai_model is not null)
 --      or exists (select 1 from public.project_photos where ai_model is not null) then
 --     raise exception 'a Haiku description is still stored';
@@ -2745,7 +2965,30 @@ rollback;
 -- -- undo level 2: remove everything photo_describe.sql added. Run undo_descriptions first (this file refuses
 -- -- while any Haiku description is still stored). companycam_photos keeps the two columns it had before
 -- -- (ai_description, ai_captioned_at) with the Gemini captions in them.
--- set local lock_timeout = '5s';
+-- -- Locks (round 13), the same way as the setup's section 0. Three parts, and only the middle one blocks the app:
+-- --   1. the checks, before any lock that blocks anyone (plain reads: the app, Perch and the CompanyCam mirror go on);
+-- --   2. the lock: EVERY lock the rest of this file needs, in one statement, all at once or none - ACCESS EXCLUSIVE on
+-- --      project_photos, companycam_photos, the job's tables (photo_ai_state, photo_ai_batches, photo_ai_queue) and
+-- --      views (photo_ai_work, photo_ai_work_pp, photo_ai_work_cc, photo_ai_vocab), each that exists. Each try asks
+-- --      for each lock with NOWAIT: a try that cannot have them all at once holds none of them and leaves no request
+-- --      waiting, so no read or write of a photo ever queues behind this file; it tries again 0.1-0.2 s later, for at
+-- --      most 3 s, then the whole file fails and nothing changes. After it no statement asks for a lock it does not hold (dropping a function locks only that
+-- --      function, which no caller holds; an index or a sequence goes with its table, held already);
+-- --   3. held to COMMIT (to ROLLBACK in the dry run, which takes the same locks for the same time): the same checks once
+-- --      more (nothing can change under the lock), then the drops - catalog changes only, no row is read or rewritten
+-- --      except by the checks. Each statement may run at most 30 s (statement_timeout).
+-- --   Measured (round 13) on a stand-in the size of live (66,576 CompanyCam rows, 487 Perch rows, tests/lockwin.mjs'
+-- --   data) on PostgreSQL 17 with app sessions reading and writing both photo tables meanwhile: the lock HELD about
+-- --   0.1 s (the checks under it read companycam_photos once, warm), the app's reads and writes waiting at most that
+-- --   long; with a read open on companycam_photos for 1.5 s, the file took the lock at its next try after that read
+-- --   ended and no app read waited behind its tries; with a read open for 6 s it gave up after 3 s and changed nothing.
+-- --   On the PGlite stand-in of the same size, scaled to live by the whole-table hash (tests/lockwin_undo.mjs): held
+-- --   about 0.3-0.4 s, the dry run and the real file alike.
+-- --   Run it in the quiet window all the same (06:00-09:00 UTC; never near 03:00 UTC, the CompanyCam mirror cron).
+-- set local lock_timeout = '3s';
+-- set local statement_timeout = '5min';   -- the checks before the lock only; 30 s once the lock is taken (2)
+--
+-- -- 1. the checks (they are made again under the lock, in 3)
 -- do $pre$
 -- declare v_open text; v_mode text;
 -- begin
@@ -2753,11 +2996,11 @@ rollback;
 --   -- has to look at (photo_ai_batch_list): 'open' - sent and not collected, collected and not deleted there yet, or
 --   -- PENDING (the POST's reply was lost: a batch may exist with no id written down yet; only the collector's search
 --   -- by marker finds it) - and 'watch' - a row given up as lost in the last 26 hours, whose batch is still looked
---   -- for. Pause (a paused job still collects, searches and deletes), wait until photo_describe_status.sql shows
---   -- in_flight, to_delete and watching all 0, then undo_descriptions (it holds the same guard, and leaves the job
---   -- paused) and this file. The state row is locked first, so no pass can open a batch or a test call meanwhile, and
---   -- the job must be paused or off: a job that was resumed after undo_descriptions may be sending again.
---   select mode into v_mode from public.photo_ai_state where id = 1 for update;
+--   -- for, or a batch set aside in the last 26 hours because its results did not come down (round 13). Pause (a
+--   -- paused job still collects, searches and deletes), wait until photo_describe_status.sql shows in_flight,
+--   -- to_delete and watching all 0, then undo_descriptions (it holds the same guard, and leaves the job paused) and
+--   -- this file. The job must be paused or off: a job that was resumed after undo_descriptions may be sending again.
+--   select mode into v_mode from public.photo_ai_state where id = 1;
 --   if v_mode is not null and v_mode not in ('paused', 'off') then
 --     raise exception 'the job is in %: run photo_describe_pause.sql, wait for the passes to collect and delete its batches, then photo_describe_undo_descriptions.sql and this file', v_mode;
 --   end if;
@@ -2767,13 +3010,16 @@ rollback;
 --             from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as o
 --           union all
 --           select (o->>'ledger_id')::bigint,
---                  'a lost batch still looked for (ledger ' || (o->>'ledger_id') || ', given up ' ||
---                  to_char(((o->>'created_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)'
+--                  case when o->>'abandoned_at' is not null
+--                       then 'a batch set aside, its results not read yet (ledger ' || (o->>'ledger_id') || ', set aside ' ||
+--                            to_char(((o->>'abandoned_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)'
+--                       else 'a lost batch still looked for (ledger ' || (o->>'ledger_id') || ', given up ' ||
+--                            to_char(((o->>'created_at')::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC, watched 26 hours)' end
 --             from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'watch') as o) x;
 --   if v_open is not null then
 --     raise exception using message = 'batches still at Anthropic, not deleted there yet: ' || v_open ||
 --       '. Run photo_describe_pause.sql, wait for the passes to collect, find and delete them (photo_describe_status.sql: ' ||
---       'in_flight, to_delete and watching all 0; a lost row is watched for 26 hours), then ' ||
+--       'in_flight, to_delete and watching all 0; a lost or set-aside row is watched for 26 hours), then ' ||
 --       'photo_describe_undo_descriptions.sql again and this file';
 --   end if;
 --   if exists (select 1 from public.companycam_photos where ai_model is not null)
@@ -2782,6 +3028,59 @@ rollback;
 --   end if;
 -- end
 -- $pre$;
+--
+-- -- 2. the lock
+-- set local statement_timeout = '30s';
+-- do $lock$
+-- declare v_t0 timestamptz := clock_timestamp(); v_tries int := 0; v_rel text;
+-- begin
+--   loop
+--     v_tries := v_tries + 1;
+--     begin
+--       foreach v_rel in array array['public.project_photos', 'public.companycam_photos', 'public.photo_ai_state',
+--                                    'public.photo_ai_batches', 'public.photo_ai_queue', 'public.photo_ai_work',
+--                                    'public.photo_ai_work_pp', 'public.photo_ai_work_cc', 'public.photo_ai_vocab'] loop
+--         if to_regclass(v_rel) is not null then
+--           execute format('lock table %s in access exclusive mode nowait', v_rel);
+--         end if;
+--       end loop;
+--       exit;
+--     exception when lock_not_available then
+--       -- this try's locks are let go with its subtransaction: nothing is held, nothing waits
+--       if clock_timestamp() - v_t0 >= interval '2.8 seconds' then
+--         raise exception 'undo_remove: the photo tables were busy for 3 s (% tries: the app, the CompanyCam mirror or a pass of the job held them). Nothing was changed: run it again in a quiet minute', v_tries;
+--       end if;
+--       perform pg_sleep(0.1 + random() * 0.1);
+--     end;
+--   end loop;
+-- end
+-- $lock$;
+--
+-- -- 3. under the lock: the same checks again, then the drops
+-- do $pre2$
+-- declare v_open text; v_mode text;
+-- begin
+--   select mode into v_mode from public.photo_ai_state where id = 1;
+--   if v_mode is not null and v_mode not in ('paused', 'off') then
+--     raise exception 'the job is in %: run photo_describe_pause.sql, wait for the passes to collect and delete its batches, then photo_describe_undo_descriptions.sql and this file', v_mode;
+--   end if;
+--   select string_agg(x.what, ', ' order by x.id) into v_open
+--     from (select (o->>'ledger_id')::bigint as id, coalesce(o->>'batch_id', 'no batch id yet') || ' (ledger ' || (o->>'ledger_id') || ')' as what
+--             from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'open') as o
+--           union all
+--           select (o->>'ledger_id')::bigint, 'ledger ' || (o->>'ledger_id') || ' (watched)'
+--             from jsonb_array_elements(public.photo_ai_batch_list('{}'::jsonb)->'watch') as o) x;
+--   if v_open is not null then
+--     raise exception using message = 'batches still at Anthropic, not deleted there yet: ' || v_open ||
+--       ' (one came in after the checks above). Nothing was changed: wait for the passes to collect and delete it, then ' ||
+--       'photo_describe_undo_descriptions.sql again and this file';
+--   end if;
+--   if exists (select 1 from public.companycam_photos where ai_model is not null)
+--      or exists (select 1 from public.project_photos where ai_model is not null or ai_description is not null) then
+--     raise exception 'descriptions are still stored: run undo_descriptions first';
+--   end if;
+-- end
+-- $pre2$;
 -- -- the CHECKs first: they call the list functions and read the columns
 -- alter table public.project_photos drop constraint if exists project_photos_ai_rules;
 -- alter table public.companycam_photos drop constraint if exists companycam_photos_ai_rules;
@@ -2791,8 +3090,10 @@ rollback;
 --   public.photo_ai_batch_collect(jsonb), public.photo_ai_batch_deleted(jsonb), public.photo_ai_probe_log(jsonb),
 --   public.photo_ai_tick(jsonb), public.photo_ai_may_send(jsonb), public.photo_ai_soft_fail(text, text, text),
 --   public.photo_ai_batch_gone(jsonb), public.photo_ai_control(jsonb), public.photo_ai_probe_open(jsonb),
---   public.photo_ai_batch_dl_failed(jsonb), public.photo_ai_too_many(jsonb);
+--   public.photo_ai_batch_dl_failed(jsonb), public.photo_ai_too_many(jsonb), public.photo_ai_batch_abandon(jsonb),
+--   public.photo_ai_batch_posting(jsonb);
 -- drop view if exists public.photo_ai_work;
+-- drop view if exists public.photo_ai_work_pp, public.photo_ai_work_cc;
 -- drop function if exists public.photo_ai_open_ledger(bigint);
 -- drop table if exists public.photo_ai_queue, public.photo_ai_batches, public.photo_ai_state;
 -- drop trigger if exists project_photos_ai_guard on public.project_photos;

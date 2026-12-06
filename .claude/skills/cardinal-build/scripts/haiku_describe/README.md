@@ -74,6 +74,13 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   3 s, or 10 s while an app write waits on a row the run rebuilt, and never queued), and put the figures in the RUNBOOK (step 5), the setup's header and the repo header in
   `sql/gen.mjs` (`tests/drift.test.mjs` checks them). `tests/round12.test.mjs` K1 fails if a statement after section 0
   asks for a lock section 0 did not take.
+- After a change to `sql/src/undo_remove.body.sql`, measure its lock the same way: `node --import
+  ./tests/lib/register.mjs tests/lockwin_undo.mjs .` (round 13: every lock at once with NOWAIT, tried for at most 3 s,
+  never queued; held about 0.3-0.4 s for the dry run and the real file alike, scaled to live, and 0.07-0.1 s on a real
+  PostgreSQL 17 with app sessions working meanwhile), and put the figures in its header and RUNBOOK step 18.
+  `tests/round13.test.mjs` L1 fails if a statement after its lock asks for a lock it did not take.
+- The ops files (`sql/photo_describe_*.sql`, each with its `.dryrun.sql`) are listed in RUNBOOK section G; round 13
+  added `photo_describe_retry_soft_failures.sql`.
 
 ## The local dry run
 

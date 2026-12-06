@@ -146,8 +146,8 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 122 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
 | 123 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
 | 124 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
-| 125 | — | `photo_describe.dryrun.sql` | 155 | ✅ | **⚠ YES** | FEATURES.md |
-| 126 | — | `photo_describe.sql` | 157 | ✅ | **⚠ YES** | FEATURES.md |
+| 125 | — | `photo_describe.dryrun.sql` | 169 | ✅ | **⚠ YES** | FEATURES.md |
+| 126 | — | `photo_describe.sql` | 171 | ✅ | **⚠ YES** | FEATURES.md |
 | 127 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
 | 128 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
 | 129 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |

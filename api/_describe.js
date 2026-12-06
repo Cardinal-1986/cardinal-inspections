@@ -186,8 +186,15 @@ export const CFG = {
   refusalWaveMin: 3,         // describe the photo), and at least this many, is systemic: those photos go back with no
                              // try used, marked, and the job pauses. A single refusal (or a few) stays final for its
                              // photo, and so does a marked photo refused again (round 12: only fresh refusals count)
-  shortReadSettle: 3         // round 12: a results file that comes down short (lines missing) is a failed download; only
+  shortReadSettle: 3,        // round 12: a results file that comes down short (lines missing) is a failed download; only
                              // the very same short file this many times in a row settles the batch (readCheck)
+  abandonLeaseMinutes: 60,   // round 13: a batch set aside (its results failed to download dlFailStop times) is read
+  watchHours: 26,            // again at most this often while it is watched (this long from when it was set aside;
+                             // photo_ai_batch_abandon, photo_ai_open_ledger): its photos wait with it, then come back
+                             // with no try used, and it is deleted at Anthropic
+  probeSlackMs: 2000,        // round 13: before the test call (probe_ok false) the images are loaded only until
+  fetchStartMinMs: 2000      // probeMinMs + this before the time kept for the POST, and no fetch runs past that: one
+                             // starts only with at least fetchStartMinMs left and waits at most what is left
 };
 
 /// ---------------------------------------------------------------- the answer ------------------------
@@ -767,7 +774,11 @@ async function loadOne(ctx, s, opts) {
 // Loads images with a few in parallel until the window closes. Returns {ready, failed, unreached}.
 // A host outage (at least transientStopMin soft failures, and more than half of the fetches done) ends the
 // fetching for this pass; a few photos that always fail never do - they go back with a growing wait instead.
-export async function loadAll(ctx, items, until) {
+// opts.hardStop (round 13; the pass that makes the test call first): no fetch runs past until - one starts only with at
+// least CFG.fetchStartMinMs left and waits at most what is left (a fetch cut off is a soft failure, no try used) - so
+// slow images can never eat the time kept for the test call.
+export async function loadAll(ctx, items, until, opts) {
+  const hard = !!(opts && opts.hardStop);
   const ready = [], failed = [], unreached = [];
   let next = 0, transient = 0, done = 0;
   const conc = Math.max(1, Math.min(CFG.fetchConcurrency, items.length));
@@ -775,10 +786,12 @@ export async function loadAll(ctx, items, until) {
   async function worker() {
     for (;;) {
       if (ctx.now() >= until || outage()) return;
+      const left = until - ctx.now();
+      if (hard && left < CFG.fetchStartMinMs) return;
       const i = next++;
       if (i >= items.length) return;
       const it = items[i];
-      const img = await loadImage(ctx, it);
+      const img = await loadImage(ctx, it, hard ? { timeoutMs: Math.min(CFG.fetchTimeoutMs, left) } : undefined);
       done++;
       if (img.ok) ready.push({ item: it, img, host: img.host || null, via: img.via || null });
       else {
@@ -1004,6 +1017,21 @@ export function spendLimit429(f) {
   return !!f && f.status === 429 && (/spend_limit|spend_cap|usage_limit/.test(String(f.errCode || '')) ||
                                      /spend(ing)? limit|usage limit|spend cap/i.test(String(f.errMsg || '')));
 }
+// Round 13: a spend limit set on the account (the workspace's or the organisation's) also comes back as a 400
+// invalid_request_error ("You have reached your specified workspace API usage limits ..."), not only as a 429. It does
+// not clear by waiting and it is not the request's fault: the job pauses at once and says what it is.
+export function spendLimitReached(f) {
+  if (!f) return false;
+  if (spendLimit429(f)) return true;
+  return f.status === 400 && (/spend_limit|spend_cap|usage_limit/.test(String(f.errCode || '')) ||
+                              /usage limits?|spend(ing)? limits?|spend cap/i.test(String(f.errMsg || '')));
+}
+export function spendReason(f, what) {
+  return 'the Anthropic account\'s spending limit is reached (HTTP ' + f.status + ' to ' + what +
+    (f.errCode ? ', ' + f.errCode : '') + '): a limit set on its workspace or its organisation. Nothing new is sent ' +
+    'while it lasts; batches already sent are still collected. Raise the limit in the Anthropic Console (Settings, ' +
+    'Limits) or wait for it to reset, then resume';
+}
 export async function api(ctx, call) {
   try { return { ok: true, data: await call(anthropicClient(ctx)) }; } catch (e) { return apiFail(e, ctx); }
 }
@@ -1166,9 +1194,14 @@ export async function batchMarker(ctx, batchId, deadline) {
 // way stays on the database's watch list for 26 hours, and a batch that turns up for it is still collected for its
 // cost (its answers are not used) and deleted. (A batch is only looked for while some row is pending or watched;
 // the normal pass never lists Anthropic's batches.)
+// Round 13: a pending row still marked not_posted was never sent (photo_ai_batch_posting comes right before the POST;
+// photo_ai_batch_open's reply was lost, or the pass ended before the POST). After the same short look - the list read,
+// no batch there carrying its marker - its photos go back at once with no try used ('never sent'), never on the
+// 26-hour watch. Rows set aside with a batch id (abandoned) are on the watch list too, but they are collectAll's: they
+// are never looked for by marker here.
 async function recoverPending(ctx, open, watch, known, done, deadline) {
   const pend = open.filter(r => r.status === 'pending' && Number(r.age_s) >= CFG.adoptAfterS);
-  const lookFor = pend.concat(watch || []);
+  const lookFor = pend.concat((watch || []).filter(r => !r.batch_id));
   if (!lookFor.length) return;
   const created = r => Date.parse(r.created_at);
   const seen = await batchesSince(ctx, Math.min(...lookFor.map(created)) - 120000);
@@ -1199,7 +1232,14 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
     }
   }
   for (const r of pend) {
-    if (adopted.has(String(r.ledger_id)) || Number(r.age_s) <= CFG.giveUpPendingAfterS) continue;
+    if (adopted.has(String(r.ledger_id))) continue;
+    if (r.not_posted === true) {
+      const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id,
+        note: 'never sent: the POST was never made (the row was still marked not posted) and no batch at Anthropic carries this ledger id (list read); its photos went back, no try used' });
+      if (a.ok) done.push({ ledger_id: r.ledger_id, never_sent: true, released: a.released || 0 });
+      continue;
+    }
+    if (Number(r.age_s) <= CFG.giveUpPendingAfterS) continue;
     const t = created(r);
     const maybe = unexplained.some(b => batchTotal(b) === Number(r.n) &&
       Date.parse(b.created_at) >= t - 120000 && Date.parse(b.created_at) <= t + 600000);
@@ -1295,24 +1335,70 @@ export function refusalWave(outcomes, n, items) {
 }
 
 // Results that cannot be downloaded (the batch has ended and this key sees it, but its answers do not come down):
-// photo_ai_batch_dl_failed counts the failures of this batch (dl_fails) and of the job in a row (dl_fails_in_row: any
-// batch, back to 0 at the next download that works). This batch's CFG.dlFailStop-th failure, or the job's
-// CFG.dlFailStop-th in a row, pauses the job: no new batch is opened (and paid for) while answers cannot be read. The
-// batches stay at Anthropic with their photos (no try used) and every pass, paused or not, tries them again. (A single
-// batch pauses once, at its third failure, so one batch whose file never comes down cannot hold the job for good;
-// the job's own count pauses again while every download keeps failing.)
-async function downloadsFailing(ctx, state, row, f, why, flags) {
-  if (!f || !f.ok || flags.paused || !['dry_run', 'pilot', 'run'].includes(state.mode)) return;
-  const mine = Number(f.batch_fails || 0), inRow = Number(f.job_in_row || 0);
-  if (mine !== CFG.dlFailStop && inRow < CFG.dlFailStop) return;
+// photo_ai_batch_dl_failed counts the failures of this batch (dl_fails) and the job's run (dl_run: the batch of each
+// failure since the last download that worked). Round 13:
+//   - a batch whose results failed CFG.dlFailStop times is SET ASIDE (photo_ai_batch_abandon): its reserved amount is
+//     booked as spent, its photos wait with it for CFG.watchHours (then come back with no try used), it is read again
+//     at most every CFG.abandonLeaseMinutes meanwhile and collected if it comes down, and its failures leave the job's
+//     run - so one batch whose file never comes down can neither hold the job nor pause it again after each resume. The
+//     first time, the state reason says so once (only while the job works; a paused job keeps its own reason). A short
+//     read that may still settle (the same short file again, readCheck) gets up to CFG.shortReadSettle more reads first;
+//   - the job pauses only on a run across DIFFERENT batches: CFG.dlFailStop failures in a row from at least two batches,
+//     or a second batch set aside with no download that worked in between. Then nothing new is sent while answers cannot
+//     be read; every pass, paused or not, tries them again. A resume starts both counts again.
+async function downloadsFailing(ctx, state, row, f, why, flags, done) {
+  if (!f || !f.ok) return;
+  const mine = Number(f.batch_fails || 0);
+  const settling = Number(f.same || 0) >= 1 && mine < CFG.dlFailStop + CFG.shortReadSettle;
+  const last = /^[0-9]{3}$/.test(String(why)) ? 'HTTP ' + why : String(why);
+  let inRow = Number(f.job_in_row || 0), batches = Number(f.job_batches || 0), abandoned = Number(f.abandoned_in_row || 0);
+  if (mine >= CFG.dlFailStop && !settling) {
+    const working = ['dry_run', 'pilot', 'run'].includes(state.mode) && !flags.paused;
+    const a = await rpc(ctx, 'photo_ai_batch_abandon', { ledger_id: row.ledger_id, lease_minutes: CFG.abandonLeaseMinutes,
+      why: 'its results failed to download ' + mine + ' times (last: ' + last + ')',
+      reason: working ? 'results: the results of one batch (ledger ' + row.ledger_id + ') failed to download ' + mine +
+        ' times (last: ' + last + '). It is set aside: its reserved amount is booked, its photos wait with it for ' +
+        CFG.watchHours + ' hours (it is read again hourly meanwhile), then go back with no try used. The job carries on' : undefined });
+    if (a && a.ok) {
+      inRow = Number(a.job_in_row || 0); batches = Number(a.job_batches || 0); abandoned = Number(a.abandoned_in_row || 0);
+      if (done) done.push({ ledger_id: row.ledger_id, set_aside: true });
+    }
+  }
+  if (flags.paused || !['dry_run', 'pilot', 'run'].includes(state.mode)) return;
+  const acrossRun = inRow >= CFG.dlFailStop && batches >= 2;
+  if (!acrossRun && abandoned < 2) return;
   flags.paused = true;
-  const what = inRow >= CFG.dlFailStop
+  const what = acrossRun
     ? inRow + ' result downloads in a row failed'
-    : 'the results of one batch (ledger ' + row.ledger_id + ') failed to download ' + mine + ' times';
+    : 'the results of ' + abandoned + ' batches in a row failed to download ' + CFG.dlFailStop + ' times each';
   await setState(ctx, { expect_mode: state.mode, mode: 'paused', resume_mode: state.mode,
-    reason: 'results: ' + what + ' (last: ' + (/^[0-9]{3}$/.test(String(why)) ? 'HTTP ' + why : String(why)) + '). ' +
+    reason: 'results: ' + what + ' (last: ' + last + '). ' +
             'Nothing new is sent while answers cannot be read; the batches stay at Anthropic with their photos (no try ' +
             'used) and every pass tries them again. Check Anthropic\'s status, then resume' });
+}
+
+// Round 13: a batch set aside (on the watch list with its batch id). While it is watched and its lease has run out, it
+// is taken again (photo_ai_batch_take abandoned) and read: whole, it is collected like any other batch (for its measured
+// cost); not, it is set aside again (booked, a new lease) and counts toward nothing. Returns the take, with the lines,
+// or null when it was not read this pass.
+async function readSetAside(ctx, state, row, deadline, done) {
+  if (row.lease_until && Date.parse(row.lease_until) > ctx.now()) return null;
+  const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, abandoned: true, lease_minutes: CFG.takeLeaseMinutes });
+  if (!take.ok) return null;
+  const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
+  const rr = await readResults(ctx, row.batch_id, deadline);
+  let parsed = null, chk = { complete: false, why: String(rr.status || rr.errType || 'error') };
+  if (rr.ok) {
+    parsed = parseResults(rr.lines, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
+    chk = readCheck(rr.lines, parsed, take.items, null);
+  }
+  if (!chk.complete) {
+    // not whole again: set aside again (booked, a new lease); no count of the job changes
+    await rpc(ctx, 'photo_ai_batch_abandon', { ledger_id: row.ledger_id, lease_minutes: CFG.abandonLeaseMinutes });
+    done.push({ ledger_id: row.ledger_id, set_aside_read_failed: chk.why });
+    return null;
+  }
+  return { take, parsed, model };
 }
 
 // Round 12: is a results file whole? Every request of the batch must have its line. An ended batch's file that is
@@ -1359,8 +1445,9 @@ export async function collectAll(ctx, state, deadline) {
     if (ctx.now() > deadline - CFG.collectReserveMs) break;
     if (row.status === 'pending') continue;          // recoverPending's job
     // only a delete at Anthropic is left: a collected batch, or one closed as gone (a 404 to the key that sent it) -
-    // if that 404 was a passing fault, the batch is still deleted there; a 404 to the delete settles it as well
-    if (row.status === 'collected' || row.status === 'failed') {
+    // if that 404 was a passing fault, the batch is still deleted there; a 404 to the delete settles it as well - or
+    // (round 13) a batch set aside whose 26 hours are over (its photos are back; photo_ai_batch_deleted closes it booked)
+    if (row.status === 'collected' || row.status === 'failed' || row.abandoned_at) {
       if (await deleteAtAnthropic(ctx, row)) done.push({ ledger_id: row.ledger_id, deleted: true });
       continue;
     }
@@ -1387,7 +1474,7 @@ export async function collectAll(ctx, state, deadline) {
       else {
         const why = rr.status || rr.errType || 'error';
         done.push({ ledger_id: row.ledger_id, download_failed: why });
-        await downloadsFailing(ctx, state, row, await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id }), why, flags);
+        await downloadsFailing(ctx, state, row, await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id }), why, flags, done);
       }
       continue;
     }
@@ -1400,69 +1487,84 @@ export async function collectAll(ctx, state, deadline) {
       const f = await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id, sig: chk.sig });
       if (!(chk.sig && f && f.ok && Number(f.same || 0) >= CFG.shortReadSettle)) {
         done.push({ ledger_id: row.ledger_id, download_failed: chk.why });
-        await downloadsFailing(ctx, state, row, f, chk.why, flags);
+        await downloadsFailing(ctx, state, row, f, chk.why, flags, done);
         continue;
       }
       // the very same short file, CFG.shortReadSettle times in a row: Anthropic's own file lacks those lines. Settled:
       // each missing request uses a try ('no result') and is booked at its reserved worst case (photo_ai_batch_collect)
       c.missing_settled = chk.missing;
     }
-    const sys = requestErrorVerdict(parsed.outcomes, take.items, c.n);
-    c.request_errors_again = sys.by['request error'].again;
-    c.image_unreadable_again = sys.by['image unreadable'].again;
-    if (sys.systemic) c.invalid_put_back = sys.rules.slice();
-    const systemic = sys.systemic;
-    const wave = refusalWave(parsed.outcomes, c.n, take.items);
-    if (wave.wave) c.refusal_wave = true;
-    c.refused_again = wave.wave ? 0 : wave.again;   // marked photos refused again, given up as their own (no wave)
-    const col = await rpc(ctx, 'photo_ai_batch_collect', {
-      ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
-      usage: parsed.usage, counts: c, samples: parsed.samples, outcomes: parsed.outcomes
-    });
-    if (!col.ok) continue;
-    const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
-                    released: col.released || 0, gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
-    entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
-    // a run batch that went badly pauses the job (the pilot has its own gate). "Badly": many invalid requests of one
-    // kind (requestErrorVerdict: they went back with no try used), or more than half of the requests not completed by
-    // Anthropic (an error on its side, expired, canceled: they went back with no try used too). An invalid request
-    // that is one photo's own (a single image Anthropic cannot process, a single request error) was final for that
-    // photo and never counts toward a pause. The reason says what photo_ai_batch_collect actually did (col).
-    const invalid = c.request_errors + c.image_unreadable;
-    const notDone = c.errored - invalid + c.expired + c.canceled;
-    if (wave.wave && (take.kind === 'run' || take.kind === 'pilot') && state.mode === take.kind) {
-      // round 11: a refusal wave pauses a pilot as well as a run. A pilot paused so is marked judged (pilot_report), so
-      // a resume sends a NEW pilot instead of judging this one again (and pausing again on the same refusals)
-      const patch = { expect_mode: take.kind, mode: 'paused', resume_mode: take.kind,
-        reason: (take.kind === 'pilot' ? 'pilot' : 'run') + ' batch: the model declined to describe ' + wave.refused + ' of ' +
-                c.n + ' photos (refusals). So many at once is not about each photo (a prompt, model or image-step change?): ' +
-                'the refused photos go back with no try used (' + batchFate(col) + '). Look at the samples and the build, ' +
-                'then resume: a refusal now and then stays final for its photo' };
-      if (take.kind === 'pilot') {
-        patch.pilot_report = { ledger_id: row.ledger_id, photos: c.n, answered: c.succeeded, refused: wave.refused,
-                               refusal_wave: true, passed: false };
-      }
-      await setState(ctx, patch);
-      entry.paused = true;
-      entry.refusal_wave = wave.refused;
-    } else if (take.kind === 'run' && (systemic || (c.n >= CFG.runErrorMinN && notDone / c.n > CFG.runErrorMax))) {
-      const kinds = [c.request_errors ? c.request_errors + ' request error' : null,
-                     c.image_unreadable ? c.image_unreadable + ' image unreadable' : null].filter(Boolean).join(', ');
-      const types = Object.keys(c.error_types).filter(t => !/invalid_request/.test(t))
-        .concat(c.expired ? ['expired'] : [], c.canceled ? ['canceled'] : []).join(', ');
-      await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
-        reason: systemic
-          ? 'run batch: ' + invalid + ' of ' + c.n + ' requests were refused as invalid (' + kinds + '). So many at once ' +
-            'points at the request (the way the images or the format are sent), not at each photo: ' + batchFate(col) +
-            '. Check the build, then resume: each comes back in a later batch on its own and is given up if it is ' +
-            'refused again'
-          : 'run batch: ' + notDone + ' of ' + c.n + ' requests errored, expired or were canceled (' + (types || 'error') + '); ' +
-            batchFate(col) });
-      entry.paused = true;
-    }
-    done.push(entry);
+    await finishCollect(ctx, state, row, take, parsed, model, done);
+  }
+  // round 13: the batches set aside (their results failed to download dlFailStop times), read again at most every
+  // CFG.abandonLeaseMinutes while they are watched: one that comes down whole is collected like any other
+  for (const row of (list.watch || [])) {
+    if (!row.batch_id || !row.abandoned_at) continue;   // a lost row: recoverPending looks for it by marker
+    if (ctx.now() > deadline - CFG.collectReserveMs) break;
+    const got = await readSetAside(ctx, state, row, deadline, done);
+    if (got) await finishCollect(ctx, state, row, got.take, got.parsed, got.model, done);
   }
   return done;
+}
+
+// One batch read whole: photo_ai_batch_collect books it, it is deleted at Anthropic, and a run (or pilot) batch that
+// went badly pauses the job. (Split out of collectAll in round 13, so a batch set aside and read later goes the same way.)
+async function finishCollect(ctx, state, row, take, parsed, model, done) {
+  const c = parsed.counts;
+  const sys = requestErrorVerdict(parsed.outcomes, take.items, c.n);
+  c.request_errors_again = sys.by['request error'].again;
+  c.image_unreadable_again = sys.by['image unreadable'].again;
+  if (sys.systemic) c.invalid_put_back = sys.rules.slice();
+  const systemic = sys.systemic;
+  const wave = refusalWave(parsed.outcomes, c.n, take.items);
+  if (wave.wave) c.refusal_wave = true;
+  c.refused_again = wave.wave ? 0 : wave.again;   // marked photos refused again, given up as their own (no wave)
+  const col = await rpc(ctx, 'photo_ai_batch_collect', {
+    ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
+    usage: parsed.usage, counts: c, samples: parsed.samples, outcomes: parsed.outcomes
+  });
+  if (!col.ok) return;
+  const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
+                  released: col.released || 0, gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
+  entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
+  // a run batch that went badly pauses the job (the pilot has its own gate). "Badly": many invalid requests of one
+  // kind (requestErrorVerdict: they went back with no try used), or more than half of the requests not completed by
+  // Anthropic (an error on its side, expired, canceled: they went back with no try used too). An invalid request
+  // that is one photo's own (a single image Anthropic cannot process, a single request error) was final for that
+  // photo and never counts toward a pause. The reason says what photo_ai_batch_collect actually did (col).
+  const invalid = c.request_errors + c.image_unreadable;
+  const notDone = c.errored - invalid + c.expired + c.canceled;
+  if (wave.wave && (take.kind === 'run' || take.kind === 'pilot') && state.mode === take.kind) {
+    // round 11: a refusal wave pauses a pilot as well as a run. A pilot paused so is marked judged (pilot_report), so
+    // a resume sends a NEW pilot instead of judging this one again (and pausing again on the same refusals)
+    const patch = { expect_mode: take.kind, mode: 'paused', resume_mode: take.kind,
+      reason: (take.kind === 'pilot' ? 'pilot' : 'run') + ' batch: the model declined to describe ' + wave.refused + ' of ' +
+              c.n + ' photos (refusals). So many at once is not about each photo (a prompt, model or image-step change?): ' +
+              'the refused photos go back with no try used (' + batchFate(col) + '). Look at the samples and the build, ' +
+              'then resume: a refusal now and then stays final for its photo' };
+    if (take.kind === 'pilot') {
+      patch.pilot_report = { ledger_id: row.ledger_id, photos: c.n, answered: c.succeeded, refused: wave.refused,
+                             refusal_wave: true, passed: false };
+    }
+    await setState(ctx, patch);
+    entry.paused = true;
+    entry.refusal_wave = wave.refused;
+  } else if (take.kind === 'run' && (systemic || (c.n >= CFG.runErrorMinN && notDone / c.n > CFG.runErrorMax))) {
+    const kinds = [c.request_errors ? c.request_errors + ' request error' : null,
+                   c.image_unreadable ? c.image_unreadable + ' image unreadable' : null].filter(Boolean).join(', ');
+    const types = Object.keys(c.error_types).filter(t => !/invalid_request/.test(t))
+      .concat(c.expired ? ['expired'] : [], c.canceled ? ['canceled'] : []).join(', ');
+    await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
+      reason: systemic
+        ? 'run batch: ' + invalid + ' of ' + c.n + ' requests were refused as invalid (' + kinds + '). So many at once ' +
+          'points at the request (the way the images or the format are sent), not at each photo: ' + batchFate(col) +
+          '. Check the build, then resume: each comes back in a later batch on its own and is given up if it is ' +
+          'refused again'
+        : 'run batch: ' + notDone + ' of ' + c.n + ' requests errored, expired or were canceled (' + (types || 'error') + '); ' +
+          batchFate(col) });
+    entry.paused = true;
+  }
+  done.push(entry);
 }
 
 // ---------------------------------------------------------------- dry run --------------------------
@@ -1545,6 +1647,9 @@ async function probe(ctx, state, ready, need, deadline) {
   // round 11: a 429 is "too many requests" (or a spend limit reached): submit counts it (tooMany), never a plain retry
   if (r.status === 429) return { ok: false, tooMany: true, fail: { status: r.status, errType: r.errType, errCode: r.errCode, errMsg: r.errMsg } };
   if (r.status === 0 || r.status >= 500) return { ok: false, transient: true };
+  // round 13: a 400 that says the account's spend limit is reached is neither the photo's nor the request's: the job
+  // pauses saying so (the photo goes back with no try used, unmarked)
+  if (spendLimitReached(r)) return { ok: false, fatal: true, spendLimit: true, reason: spendReason(r, 'the test call') };
   if (r.status === 400 && r.errType === 'invalid_request_error' && imageRefusal(r.errMsg)) {
     return { ok: false, imageRefused: true };
   }
@@ -1628,13 +1733,19 @@ async function tooMany(ctx, S, f, what) {
   if (!spend && inRow < 2) return { too_many: inRow, hold_until: (t && t.hold_until) || null };
   await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
     reason: spend
-      ? 'Anthropic says the spend limit is reached (HTTP 429 to ' + what + (f && f.errCode ? ', ' + f.errCode : '') + '). ' +
-        'Nothing new is sent while it lasts; batches already sent are still collected. Raise the limit in the Anthropic ' +
-        'Console (Settings, Limits) or wait for it to reset, then resume'
+      ? spendReason(f, what)   // round 13: the same words as a 400 that says so
       : 'Anthropic answered "too many requests" (HTTP 429) to ' + what + ' ' + inRow + ' times in a row, at least ' +
         CFG.tooManyHoldMinutes + ' minutes apart. Nothing new is sent; batches already sent are still collected. Check ' +
         'the rate limits and usage in the Anthropic Console, then resume' });
   return { too_many: inRow, paused: true, spend_limit: spend };
+}
+
+// The end of the image loading in a pass: fetchWindowMs from now, and never into the time kept for the POST. Round 13:
+// a pass that must make the test call first (probe_ok false) also keeps probeMinMs + probeSlackMs for it, and loads
+// with hardStop (no fetch runs past this), so slow images can never leave the test call too little time pass after pass.
+export function fetchUntilFor(S, now, deadline) {
+  const keep = CFG.submitReserveMs + (S && S.probe_ok ? 0 : CFG.probeMinMs + CFG.probeSlackMs);
+  return Math.min(now + CFG.fetchWindowMs, deadline - keep);
 }
 
 async function submit(ctx, S, deadline, spec) {
@@ -1642,11 +1753,16 @@ async function submit(ctx, S, deadline, spec) {
   if (S.post_hold_until && Date.parse(S.post_hold_until) > Date.parse(S.now || new Date(ctx.now()).toISOString())) {
     return { held_until: S.post_hold_until, why: 'too many requests: no new batch or test call before then' };
   }
-  const fetchUntil = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - CFG.submitReserveMs);
+  const fetchUntil = fetchUntilFor(S, ctx.now(), deadline);
+  // round 13: a pass that must make the test call first, with too little time left to fetch even one image before the
+  // time kept for the test call and the POST, claims nothing: the photos wait for the next pass, no try used
+  if (!S.probe_ok && fetchUntil - ctx.now() < CFG.fetchStartMinMs) {
+    return { probe: 'not enough time left in this pass; next pass' };
+  }
   const claim = await rpc(ctx, 'photo_ai_claim', Object.assign({ studio_min_side: CFG.studioMinSide }, spec.claim));
   const items = dropDeadCdn(S, claim.items || [], ctx.now());
   if (!items.length) return { idle: true, held: !!claim.held };
-  const loaded = await loadAll(ctx, items, fetchUntil);
+  const loaded = await loadAll(ctx, items, fetchUntil, { hardStop: !S.probe_ok });
   const down = [];
   for (const h of hostsDown(loaded)) if (await hostStillDown(ctx, h.host)) down.push(h);
   const downHosts = new Set(down.map(h => h.host));
@@ -1807,6 +1923,13 @@ async function submit(ctx, S, deadline, spec) {
     return { custom_id: c, params: buildParams(S, r.img) };
   });
   out.request_mb = Number((postBytes / 1048576).toFixed(2));
+  // round 13: the row's not_posted mark ends right before the POST, and nothing is sent unless that worked: a pending row
+  // still marked was never sent, so the collector can put its photos back after a short look instead of 26 hours
+  const posting = await rpc(ctx, 'photo_ai_batch_posting', { ledger_id: op.ledger_id });
+  if (!posting || !posting.ok) {
+    await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: op.ledger_id, note: 'never sent: the row could not be marked as being sent' });
+    return Object.assign(out, { error: 'ledger: not marked as being sent; nothing sent' });
+  }
   const post = await api(ctx, c => c.messages.batches.create({ requests: reqs },
     { timeout: Math.max(5000, deadline - ctx.now() - 1500) }));
   if (post.ok && post.data && post.data.id) {
@@ -1823,9 +1946,12 @@ async function submit(ctx, S, deadline, spec) {
   await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: op.ledger_id, note: 'POST refused: HTTP ' + post.status + ' ' + (post.errType || '') });
   // round 11: a 429 holds new batches for a while (the first) or pauses (a spend limit; the second in a row): tooMany
   if (post.status === 429) return Object.assign(out, { refused: post.status }, await tooMany(ctx, S, post, 'the batch POST'));
+  // round 13: a 400 that says the account's spend limit is reached pauses saying so, not "refused the batch"
+  const spend = spendLimitReached(post);
   await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
-    reason: 'Anthropic refused the batch (HTTP ' + post.status + ', ' + (post.errType || 'error') + ')' });
-  return Object.assign(out, { refused: post.status });
+    reason: spend ? spendReason(post, 'the batch POST')
+                  : 'Anthropic refused the batch (HTTP ' + post.status + ', ' + (post.errType || 'error') + ')' });
+  return Object.assign(out, { refused: post.status }, spend ? { spend_limit: true } : {});
 }
 
 // ---------------------------------------------------------------- modes ----------------------------
@@ -2157,6 +2283,11 @@ export function summarize(S) {
     projected_usd: proj == null ? null : Number(proj.toFixed(2)),
     waiting: { companycam: S.waiting_cc, perch: S.waiting_pp }, backing_off: S.backing_off,
     described: { companycam: S.described_cc, perch: S.described_pp }, gave_up: S.gave_up,
+    // round 13: described and gave_up are counted at most hourly by the passes (the admin status asks for them fresh)
+    counted_at: S.counted_at || null,
+    downloads_failing: { in_row: Number(S.dl_fails_in_row || 0), batches: Number(S.dl_run_batches || 0),
+                         set_aside_in_row: Number(S.dl_abandoned_in_row || 0) },
+    watching: S.watching, to_delete: S.to_delete,
     pilot: S.pilot || null, pilot_report: S.pilot_report || null, dry_run_report: S.dry_run_report || null,
     updated_at: S.updated_at
   };
