@@ -292,7 +292,7 @@ test('6. crash and resume: a lost POST reply, a batch never created, a crash mid
 
   // (b) the POST never reached Anthropic: after 30 minutes the row is given up as lost, its photos with no try used.
   //     Round 7: they stay with the lost row while it is watched (26 hours: its batch may still turn up), so they are
-  //     not sent again before then; after that they are claimed again
+  //     not sent again before then; round 21: after that they stay held until a person resumes (the set-aside rule)
   w.anthropic.opts.postMode = ['networkNoCreate'];
   const b = await w.tick();
   assert.ok(b.run.pending);
@@ -306,8 +306,13 @@ test('6. crash and resume: a lost POST reply, a batch never created, a crash mid
   const inWork = (await w.sql(`select count(*)::int n from public.photo_ai_work where photo_id = any($1)`, [held.map(h => h.photo_id)]))[0].n;
   assert.equal(inWork, 0, 'the photos of a watched lost row are not in the work list');
   await w.sql(`update public.photo_ai_batches set created_at = now() - interval '27 hours' where id = $1`, [b.run.pending]);
+  const still = (await w.sql(`select count(*)::int n from public.photo_ai_work where photo_id = any($1)`, [held.map(h => h.photo_id)]))[0].n;
+  assert.equal(still, 0, 'after the 26-hour watch they are still held (round 21)');
+  assert.deepEqual((await w.state()).held.ledger_ids.map(Number), [Number(b.run.pending)], 'listed as held');
+  await w.set({ expect_mode: 'run', mode: 'paused', resume_mode: 'run', reason: 'held' });
+  await w.set({ expect_mode: 'paused', mode: 'run', resume_mode: null, reason: null, clear_hold: true, updated_by: 'admin' });
   const back = (await w.sql(`select count(*)::int n from public.photo_ai_work where photo_id = any($1)`, [held.map(h => h.photo_id)]))[0].n;
-  assert.equal(back, 6, 'after the 26-hour watch they are in the work list again');
+  assert.equal(back, 6, 'after a resume they are in the work list again');
 
   // (c) the collector dies after taking a batch: the lease runs out and the next collector finishes it once
   await w.tick();

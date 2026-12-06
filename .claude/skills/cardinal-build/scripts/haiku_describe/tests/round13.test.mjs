@@ -208,7 +208,7 @@ test('A1. one batch whose results never come down, after the backlog drained: no
   for (let i = 0; i < 2; i++) await step();
   S = await w.state();
   assert.equal(S.mode, 'paused', 'paused on the held photos');
-  assert.match(S.reason, new RegExp('^held: 10 photos from batches that could not be downloaded are held \\(1 batch set aside more than 26 hours ago, ledger ' + B1 + ';'));
+  assert.match(S.reason, new RegExp('^held: 10 photos from batches that could not be downloaded are held \\(1 batch set aside or lost, 26-hour watch over, ledger ' + B1 + ';'));
   assert.equal(await described(w), 15, 'not sent again without a resume');
   assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where ledger_id = $1`, [B1]), 10, 'still held');
   assert.ok(!w.anthropic.batches.has(t1.run.batch_id), 'deleted at Anthropic while held');

@@ -118,6 +118,13 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   rule replaces the timing rules that let an endless outage send photos twice (round 18's late-adopted shortcut is
   gone; `photo_ai_batch_abandon` is round 17's again). `tests/round20.test.mjs` H1-H4 fail if any photo is sent twice
   without a resume. A test clock that moves time back must move `released_at` too.
+- Round 21: **the same rule for rows given up as lost.** A ledger row whose upload got no reply and whose batch was
+  never found or read (note `lost: ...`) holds its photos exactly like a set-aside row: while it is watched (26 hours
+  from when it was made) and after, until a resume sets `released_at`. `photo_ai_held` is the one list of held rows
+  (both kinds), `photo_ai_open_ledger` holds a lost row's photos while `released_at` is null, and the two resumes
+  (`photo_ai_state_set` clear_hold, `photo_describe_resume.sql`) release exactly the rows `photo_ai_held` lists. The
+  designed 404-gone path (`photo_ai_batch_gone`) is unchanged. `tests/round21.test.mjs` L1-L2 fail if any photo is
+  sent twice without a resume.
 
 ## The local dry run
 

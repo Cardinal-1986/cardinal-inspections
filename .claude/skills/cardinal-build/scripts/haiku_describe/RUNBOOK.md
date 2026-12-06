@@ -426,8 +426,9 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
 
     That is about 1,800 photos an hour, so **about 37 hours** for the backlog.
     - A photo whose ledger row is still open (its batch is sent and not yet collected, its upload got no clear
-      answer, or a lost batch is still looked for, up to 26 hours) is never sent again meanwhile. So no photo is
-      ever paid for twice.
+      answer, or its batch was set aside or given up as lost and no person has resumed since) is never sent again
+      meanwhile. So no photo is paid for twice without a person seeing it first (the one designed exception: a batch
+      Anthropic answers 404 to the key that sent it is gone, and its photos go back).
     - Photos whose copies are all missing or can't be read use one of their two tries (a project deleted at
       CompanyCam, a file removed). A photo with no copy to try at all is given up at once as `no source`.
     - **Unless the image host is the problem.** Only Cardinal photo storage is ever judged so (the CompanyCam CDN
@@ -514,6 +515,19 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         twice, before any pause in several shapes: results 500 with batches ending minutes apart, a status check
         (retrieve) that fails for good with batches made close together, results 429 for ever (a 429 still never
         counts toward the outage pause above; it now simply ends in this held pause), a pending row adopted late.
+        Round 21: **the same rule for a row given up as lost** (its upload got no reply and its batch was never found,
+        or two ended batches of its size could not be read; step 12). Its photos stay with it while it is watched (26
+        hours from when it was made) and after: then it is in `held` too, the job pauses with the same reason, and
+        only a resume lets them go. Before, they went back by themselves at 26 hours, and a batch that had been made
+        and billed but never read (a key changed while the reply was lost, an outside batch of the same size in the
+        workspace) was paid for again with no resume.
+        **Before resuming a held pause, check that result downloads work again** (the Anthropic status page, the
+        Vercel log of the last pass: a results download that worked). A resume during an outage that still goes on
+        sends the held photos once more into the same outage, and they are set aside, held, and paid for again.
+        **Check `held` even when the pause reason is something else.** Only one reason is kept: a job already paused
+        for another reason (a `cap:` pause, a person's pause, an outage pause) keeps that reason, and the held photos
+        show only in `photo_describe_status.sql` (`held`: batches, photos, ledger ids). Any resume lets them go, so
+        before resuming any pause, read `held` and, if it is not 0, check downloads first as above.
     - **A results file that is empty or short is a failed download too** (round 12). An ended batch's file must hold
       one line for each of its requests. An empty file, one that answers none of them, or one with fewer lines than
       requests (a cut-off read) is counted as above (`last: an empty results file` / `a short results file (X of Y
@@ -553,15 +567,17 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       used, never held for 26 hours. A row whose upload was started keeps the long path below.
     - After 30 minutes with no batch found (the list could be read, and no batch that might be this one, same size
       and made near the same time, is still running), the row is closed as lost. Its photos **stay with it** while
-      the job keeps looking for it, 26 hours: a batch that turns up later is adopted, its answers are used and it is
-      deleted. After 26 hours the photos go back with no try used.
+      the job keeps looking for it, 26 hours from when it was made: a batch that turns up later is adopted, its
+      answers are used and it is deleted. Round 21: after 26 hours the photos stay held (the "Held photos pause"
+      rule): the job pauses, and a resume lets them go with no try used.
     - Round 14: a batch of the same size made near the same time that has **ended but whose results cannot be read**
       (or come down empty) keeps such a row waiting, but at most 26 hours from the upload (Anthropic ends every batch
       within 24 hours, so waiting longer tells nothing more). Then, if it is the only one, it is **adopted by size and
       time** (note `adopted by size and time: ...`; the workspace is the job's own, step 4) and goes the way of any batch
       whose results do not come down: read again, set aside, deleted at Anthropic after 26 more hours, its photos held
-      until a resume (round 20: the job pauses then), its reserved amount booked. If there are two or more, none can be told apart: the row is given
-      up as lost **with its reserved amount booked**. A row that waited on such a batch and is given up later is
+      until a resume (round 20: the job pauses then), its reserved amount booked. If there are two or more, none can be told apart: they are deleted at Anthropic and the row is given
+      up as lost **with its reserved amount booked**; round 21: its photos are held at once (its 26 hours are
+      already over) and the job pauses on them for a resume. A row that waited on such a batch and is given up later is
       booked the same way, never at $0.
     - A collector that died lets go after 10 minutes.
     - A results download that fails right after Anthropic showed the batch as ended (a 404 or 5xx on the results
@@ -580,8 +596,8 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       be at Anthropic): the row stays on the to-delete list (`delete_unseen_at` set) and the job pauses with
       `Anthropic cannot see a batch this job sent (HTTP 404) ...` (see the pause table).
 13. **[PC]** When "waiting", "backing off" and "watching" all reach 0, tell Theo (a few photos backing off can take
-    some hours to finish or give up; the photos of a lost batch are not counted as waiting while it is watched, up to
-    26 hours):
+    some hours to finish or give up; the photos of a lost or set-aside batch are not counted as waiting until a
+    resume lets them go, and `held` should be 0):
     - the total spent;
     - how many photos were described, and how many gave up (with the rule counts, `no source` apart).
 
@@ -613,7 +629,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | What | File | Effect |
 |---|---|---|
 | Pause | `photo_describe_pause.sql` | No new batch. Batches already at Anthropic are still collected and stored (cents), then deleted there. Works from off as well. |
-| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. After an undo (step 17): the dry run, then a **new pilot**. It also ends a run of "too many requests" answers and their hold (round 11), so the next pass may send at once, and (round 13) a run of failed results downloads: batches set aside are read again on the next pass. Round 20: it also lets go the photos held by set-aside batches whose 26-hour watch is over (`released_at`): they go back with no try used and are sent again. |
+| Resume | `photo_describe_resume.sql` | Back to what it was doing (dry run, pilot or run). After a failed pilot that is a **new pilot**, never the full run. After an undo (step 17): the dry run, then a **new pilot**. It also ends a run of "too many requests" answers and their hold (round 11), so the next pass may send at once, and (round 13) a run of failed results downloads: batches set aside are read again on the next pass. Round 20: it also lets go the photos held by set-aside batches whose 26-hour watch is over (`released_at`): they go back with no try used and are sent again. Round 21: exactly the rows `held` lists, lost rows included. With `held` above 0, check that result downloads work again first, whatever the pause reason (see "Held photos pause"). |
 | Go | `photo_describe_go_full.sql` | Full run now (after a pilot that waited for "go"). |
 | Stop after checks | `photo_describe_stop_after_checks.sql` | Pause after the dry run and after the pilot, for a look. |
 | Off | `photo_describe_off.sql` | Sends and collects nothing. It still deletes at Anthropic each batch whose answers are already stored (free). Batches in flight are not read: to have them collected and deleted, pause instead. Their photos stay with them, so they are never sent twice. |
@@ -656,7 +672,8 @@ step 17 is done.
     `in_flight`, `to_delete` and `watching` all 0 (a paused job still collects, looks for lost batches and deletes;
     what it collects meanwhile is stored, and step 17 takes it back). In flight and to delete clear in one or two
     passes. `watching` counts batches given up as lost (their upload got no reply and none was found): the job keeps
-    looking for each for 26 hours, so one that turns up late is still collected and deleted; wait those hours out.
+    looking for each for 26 hours, so one that turns up late is still collected and deleted; wait those hours out
+    (round 21: then its photos are in `held` until a resume, as a set-aside batch's are).
     It counts batches set aside too (round 13: their results did not come down 3 times): a paused job reads each
     again about once an hour, and after 26 hours deletes it at Anthropic (round 20: its photos stay held until a
     resume; `watching` and `to_delete` no longer count it). Round 14: a `pending` row whose only
@@ -781,11 +798,11 @@ step 17 is done.
 | `run: in each of the last 2 batches more than 35% of the stored answers could not tell what the photo is (...)` | The model has stopped seeing the photos: dark, tiny or broken images from one source, or a broken image step. The answers are stored. | [PC] status.sql: the samples and the copy counts; tell Theo; fix (new build) if needed, resume. |
 | `results: 3 result downloads in a row failed (last: ...)` / `results: the results of N batches in a row failed to download 3 times each` | Anthropic's results files cannot be read for more than one batch (an outage, a change), or come back empty or short (`last: an empty results file` / `a short results file (X of Y answers ...)`). Nothing new was sent and nothing was booked; the batches stay at Anthropic with their photos and their reserved amount. Round 14: a short file that may still settle never counts toward this; a short file counts only once its batch went 6 reads without settling. | [PC] check the Anthropic status page and the Vercel log; resume when it is over (the batches set aside are read on the next pass). A paused job keeps trying to read them. |
 | `results: the results of one batch (ledger N) failed to download 3 times ... It is set aside ... The job carries on` | **Not a pause** (round 13): the job's mode is unchanged and this reason is only a note, given once. One batch's results would not come down; it is read again hourly for 26 hours, then deleted at Anthropic, its reserved amount booked. Round 20: its photos stay held, and the job pauses when the 26 hours end (next row). | Nothing yet. |
-| `held: N photos from batches that could not be downloaded are held (B batches set aside more than 26 hours ago, ledger ...; ...). Resume to send them again, or check the RUNBOOK` | Round 20. One or more batches were set aside because their results never came down (5xx, a status check that kept failing, 429s for over a day, empty or short files), and their 26-hour watch is over: Anthropic has finished them for certain. Their photos never go back on their own, so an outage that never ends cannot send them, and pay for them, a second time. Nothing new is sent while paused. The ledger rows are kept (`abandoned_at`, the note, the booked reserved amount). | [PC] 1. Check the Anthropic status page and the Vercel log: are results downloads working again? 2. `photo_describe_status.sql`: `held` (batches, photos, ledger ids) and those rows' notes (what failed). 3. If downloads work again (or the failure was one batch's own), **resume**: the held photos go back with no try used and are sent once more (the first sending stays booked at its reserved amount). If the outage goes on, leave it paused and resume when it is over. A resume while another set-aside batch is still in its 26 hours keeps that one's photos; the job pauses again when its watch ends, and a second resume lets them go. |
+| `held: N photos from batches that could not be downloaded are held (B batches set aside or lost, 26-hour watch over, ledger ...; ...). Resume to send them again, or check the RUNBOOK` | Round 20. One or more batches were set aside because their results never came down (5xx, a status check that kept failing, 429s for over a day, empty or short files), or (round 21) given up as lost (the upload's reply was lost and its batch was never found or read: note `lost: ...`), and their 26-hour watch is over: Anthropic has finished them for certain. Their photos never go back on their own, so an outage that never ends cannot send them, and pay for them, a second time. Nothing new is sent while paused. The ledger rows are kept (`abandoned_at`, the note, the booked reserved amount). | [PC] 1. **Check that downloads work again before resuming**: the Anthropic status page and the Vercel log (a results download that worked since). For a `lost:` row, also check that the Anthropic key in Vercel is the job's own (step 3). 2. `photo_describe_status.sql`: `held` (batches, photos, ledger ids) and those rows' notes (what failed). 3. If downloads work again (or the failure was one batch's own), **resume**: the held photos go back with no try used and are sent once more (the first sending stays booked at its reserved amount). If the outage goes on, leave it paused and resume when it is over. A resume while another set-aside batch is still in its 26 hours keeps that one's photos; the job pauses again when its watch ends, and a second resume lets them go. |
 | `run: only N of M first answers in the latest batches were stored (most often: <rule>)` | Mid-run, most first answers (retries and marked photos are not counted) were not stored: a model change, or a bug. | [PC] status.sql: which rule and the samples; tell Theo; fix (new build) if needed, resume. The count starts afresh. |
 | `images: N of M from Cardinal photo storage answered 403` (or 404, 400, `came back as unsupported image`) | Our storage refused or changed for almost every photo of a pass, and a photo described before does not load from it either (a storage policy or firewall change). Nothing was sent; the failed photos wait 15 minutes or more with no try used. (The CompanyCam CDN never pauses the job: photos it refuses become `no source`.) | [PC] check the storage bucket; when it loads again, resume. A resume reaches other photos first. |
 | `pilot: projected total $X passes the $30 cap` / `projected total ...` | It would cost more than $30. | [PC] tell Theo the measured cost per photo. |
-| `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. |
+| `cap: spent ... would pass the $30 cap` | The lifetime cap is reached. | [Theo] decides; a cap above $30 needs a reviewed SQL change. Round 21: also read `held` in `photo_describe_status.sql`; a job already paused keeps its first reason, so held photos may be waiting behind this one. A resume lets them go too: if `held` is above 0, check that result downloads work again first (see the `held:` row). |
 | `Anthropic refused the batch (HTTP 413 ...)` | A batch is too big (the job keeps each upload under 64 MB, so this should not happen). | [PC] `update photo_ai_state set batch_n = 75` (SQL, Theo's word), resume. |
 | `Anthropic refused the batch (HTTP 400 / 401 / 403 / 404 ...)` | Anthropic said no to the upload, so no batch was made; the photos went back unused. (A 429 is the two rows above: a hold, then a pause.) | [PC] read the Vercel log line (code and a short message only), fix, resume. |
 | `Anthropic cannot see a batch this job sent (HTTP 404 ...)` | The Anthropic key in Vercel is not the one that sent the batch (its `key_tag` differs): another workspace's key, or it was changed. Nothing was booked and no try was used; the photos stay with the batch. Round 14: also when only the **delete** of a batch whose answers are stored got that 404: the row stays on the to-delete list (`delete_unseen_at`), never recorded as deleted while it may still be at Anthropic. (A 404 to the same key, or past 29 days, never pauses: that batch is gone and is closed by itself.) | [Theo] put back the key that sent it (Vercel, Production, redeploy); then [PC] `photo_describe_resume.sql`. The batch is collected on the next pass. Only if that key is gone for good: [PC] `photo_describe_abandon_unseen.sql` (dry run first, Theo's word), then resume. |
@@ -897,6 +914,14 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     H5: a resume inside a batch's watch keeps its photos; past it the job pauses on them (`held: 5 photos ...`), stays
     paused with nothing sent; the admin resume lets them go with no try used, they are sent once more and described,
     and the row is kept (`released_at` set).
+  - `tests/round21.test.mjs` (round 21, the held rule for lost rows): L1 and L2 are the twelfth round's money probes
+    P1 and P2 made permanent: a lost upload reply plus a second batch of the same size made a minute later with
+    results 500 for ever (the row is given up after 26 hours, both batches deleted, booked), and a lost upload reply
+    whose batch the key in use cannot see (lost after 30 minutes). Each fails the moment any photo is sent a second
+    time with no resume, and asserts the job ends paused on `held:` and sends nothing while paused (both failed on
+    round 20, ac247b7, at 26.0 h). L3: a resume while the lost row is still watched keeps its photos; past the watch
+    the job pauses; the admin resume lets them go with no try used, they are sent once more and described, and the
+    row is kept (`released_at` set).
 - Round 15: **`npm run gate:pg17`** (`tests/pg17_gate.mjs`, permanent) starts a real PostgreSQL 17 (the
   `embedded-postgres` dev dependency, a temporary folder, port 54391 or `PG17_PORT`, `shared_buffers` 224MB), seeds a
   live-sized fake database (66,576 CompanyCam rows at live row widths, 473 Perch rows in storage, 12 old Perch rows

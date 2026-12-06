@@ -176,7 +176,7 @@ test('1b. a 529 (or 500 / 504) on the POST whose batch WAS made: kept pending, f
   assert.equal(w.anthropic.batches.size, 0);
 });
 
-test('1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no batch; its photos wait out the 26-hour watch, then go out with no try used', async () => {
+test('1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no batch; its photos wait out the 26-hour watch, are held until a resume, then go out with no try used', async () => {
   const w = await world({ seed: { cc: 3, pp: 0 } });
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   w.anthropic.opts.postMode = [500];
@@ -202,8 +202,16 @@ test('1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no
   const t4 = await w.tick();
   assert.equal(t4.run.idle, true, 'not sent again while the lost row is watched');
   await w.sql(`update public.photo_ai_batches set created_at = now() - interval '27 hours' where id = $1`, [a.run.pending]);
+  // round 21: past the watch they are held (the set-aside rule): the job pauses on them, and only a resume lets them go
+  await w.runUntilQuiet();
+  const S = await w.state();
+  assert.equal(S.mode, 'paused');
+  assert.match(String(S.reason), /^held: 3 photos /);
+  assert.deepEqual(await described(w), { cc: 0, pp: 0 }, 'not sent again with no resume');
+  await w.set({ expect_mode: 'paused', mode: 'run', resume_mode: null, reason: null, clear_hold: true, updated_by: 'admin' });
   await w.runUntilQuiet();
   assert.deepEqual(await described(w), { cc: 3, pp: 0 });
+  assert.equal(await triesUsed(w), 0);
 });
 
 test('1d. a timeout on the POST (no reply at all): kept pending, then adopted by marker', async () => {

@@ -7,11 +7,13 @@
 -- across different batches, on 3 passes over at least 30 minutes (round 17: dl_run_at), can pause the job again.
 -- Round 20: a resume also lets go the photos of the batches set aside whose 26-hour watch is over (released_at): they
 -- never go back on their own, and the job pauses ("N photos from batches that could not be downloaded are held") until
--- this runs. A batch still in its watch keeps its photos; the job pauses again when that watch ends.
+-- this runs. A batch still in its watch keeps its photos; the job pauses again when that watch ends. Round 21: the
+-- rows given up as lost (a POST whose reply was lost, its batch never found or read) the same way: exactly the rows
+-- photo_ai_held lists. Before running this, check that result downloads work again (RUNBOOK, "Held photos pause").
 -- the batches first (a row a pass holds right now is skipped, never waited for), then the state row
 update public.photo_ai_batches set released_at = now()
- where abandoned_at is not null and abandoned_at <= now() - interval '26 hours'
-   and status in ('collecting', 'failed') and released_at is null
+ where id in (select x::bigint from jsonb_array_elements_text(public.photo_ai_held()->'ledger_ids') as x)
+   and released_at is null
    and (select mode from public.photo_ai_state where id = 1) in ('paused', 'off');
 update public.photo_ai_batches set lease_until = null
  where id in (select id from public.photo_ai_batches

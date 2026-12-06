@@ -194,7 +194,8 @@ export const CFG = {
   watchHours: 26,            // again at most this often while it is watched (this long from when it was set aside;
                              // photo_ai_batch_abandon, photo_ai_open_ledger): its photos wait with it, and it is
                              // then deleted at Anthropic. Round 20: its photos never come back on their own: the job
-                             // pauses (heldPause) and a person's resume lets them go with no try used
+                             // pauses (heldPause) and a person's resume lets them go with no try used. Round 21: a
+                             // row given up as lost is watched this long from when it was made, and held the same way
   probeSlackMs: 2000,        // round 13: before the test call (probe_ok false) the images are loaded only until
   fetchStartMinMs: 2000      // probeMinMs + this before the time kept for the POST, and no fetch runs past that: one
                              // starts only with at least fetchStartMinMs left and waits at most what is left
@@ -1209,12 +1210,13 @@ export async function batchMarker(ctx, batchId, deadline) {
 }
 
 // Ledger rows still 'pending' (the POST got no clear answer, or the pass died before writing batch_sent): find
-// their batches at Anthropic by marker. A row is given up (its photos go back, no try used) only after 30 minutes,
-// and only when the list was read and no batch that could be it - same size, made near the same time - is still
-// running or could not be read. So a batch is never left uncollected, undeleted or unbilled: a row given up this
-// way stays on the database's watch list for 26 hours, and a batch that turns up for it is still collected for its
-// cost (its answers are not used) and deleted. (A batch is only looked for while some row is pending or watched;
-// the normal pass never lists Anthropic's batches.)
+// their batches at Anthropic by marker. A row is given up as lost only after 30 minutes, and only when the list was
+// read and no batch that could be it - same size, made near the same time - is still running or could not be read.
+// So a batch is never left uncollected, undeleted or unbilled: a row given up this way stays on the database's watch
+// list for 26 hours from when it was made, and a batch that turns up for it is adopted and collected. Round 21: its
+// photos never go back on their own (they may have been sent and billed): after the watch they are held, the job
+// pauses (heldPause) and only a person's resume lets them go, no try used - the set-aside rule. (A batch is only
+// looked for while some row is pending or watched; the normal pass never lists Anthropic's batches.)
 // Round 13: a pending row still marked not_posted was never sent (photo_ai_batch_posting comes right before the POST;
 // photo_ai_batch_open's reply was lost, or the pass ended before the POST). After the same short look - the list read,
 // no batch there carrying its marker - its photos go back at once with no try used ('never sent'), never on the
@@ -1287,11 +1289,12 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
     // hours), so waiting longer cannot tell more. Then exactly one such batch (the same size, made within the same
     // minutes, in the job's own "Photo describe" workspace, RUNBOOK step 4) is adopted by size and time: it becomes the
     // row's batch and goes the way of any batch whose results do not come down (read again, set aside, deleted at
-    // Anthropic after 26 hours, its photos back with no try used, its reserved amount booked) - never orphaned at
+    // Anthropic after 26 hours, its reserved amount booked, its photos held until a resume) - never orphaned at
     // Anthropic. Two or more (round 15: both nearest to this row - a second batch made for one POST, or a batch of the
     // same size from outside the job in its workspace): none can be told from the others, and no other row will take
     // them, so each is deleted at Anthropic first (it was listed to this key just now, so a 404 there means it is gone)
-    // and the row is given up as lost with its reserved amount booked (one of them may be its batch, billed). A delete
+    // and the row is given up as lost with its reserved amount booked (one of them may be its batch, billed); round 21:
+    // its watch is already over, so its photos are held at once and the next pass pauses on them (heldPause). A delete
     // that fails keeps the row waiting, tried again next pass: a batch is never left at Anthropic with no row looking
     // for it. A row sent with another key (key_tag) never had its batch in this key's list: nothing is deleted for it.
     if (ended.length && ended.length === maybe.length && Number(r.age_s) > CFG.watchHours * 3600) {
@@ -1312,7 +1315,7 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
       }
       const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id, book: true,
         note: 'lost: ' + ended.length + ' ended batch(es) of the same size made then (' + ended.map(b => b.id).join(', ').slice(0, 120) +
-              ') could not be read for ' + CFG.watchHours + ' hours; deleted at Anthropic; its reserved amount is booked; its photos wait with it while it is watched, no try used' });
+              ') could not be read for ' + CFG.watchHours + ' hours; deleted at Anthropic; its reserved amount is booked; its photos are held until a person resumes the job, no try used' });
       if (a.ok) done.push({ ledger_id: r.ledger_id, lost: true, booked: true });
       continue;
     }
@@ -1324,10 +1327,11 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
         : 'a batch of the same size has not ended yet, or its results could not be read; still waiting' });
       continue;
     }
-    // 'lost:' marks the row for photo_ai_batch_list's watch list: its batch is still looked for for 26 hours. A row that
-    // waited on an ended batch before (photo_ai_batch_waiting) is booked at its reserved amount (photo_ai_batch_abort)
+    // 'lost:' marks the row for photo_ai_batch_list's watch list: its batch is still looked for until 26 hours after it
+    // was made, then its photos are held until a resume (photo_ai_held). A row that waited on an ended batch before
+    // (photo_ai_batch_waiting) is booked at its reserved amount (photo_ai_batch_abort)
     const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id,
-      note: 'lost: no batch at Anthropic carries this ledger id (list read); its photos wait with it while it is watched, no try used' });
+      note: 'lost: no batch at Anthropic carries this ledger id (list read); its photos are held with it until a person resumes the job after its ' + CFG.watchHours + '-hour watch, no try used' });
     if (a.ok) done.push(Object.assign({ ledger_id: r.ledger_id, lost: true }, a.booked ? { booked: true } : {}));
   }
 }
@@ -1537,9 +1541,11 @@ function batchFate(col) {
 // Round 20: ONE rule for the photos of a batch set aside. They never go back to the queue on their own. When a set-aside
 // batch's CFG.watchHours watch is over (Anthropic has finished it for certain, and its results never came down), the
 // job pauses with a plain reason, and the batch row is kept as evidence; a person's resume (photo_ai_state_set
-// clear_hold, photo_describe_resume.sql) lets those photos go back with no try used and starts the job again. So no
-// outage, of any shape and however long, sends a photo a second time, and pays for it twice, without a person seeing
-// it first. (Before, the photos came back by themselves after the watch, and several endless-outage shapes sent them
+// clear_hold, photo_describe_resume.sql) lets those photos go back with no try used and starts the job again. Round 21:
+// the same rule for a row given up as lost (recoverPending: its POST's reply was lost and its batch was never found or
+// read), watched CFG.watchHours from when it was made. So no outage of these shapes, however long, sends a photo a
+// second time, and pays for it twice, without a person seeing it first (the designed exception: a batch Anthropic
+// answers 404 to the key that sent it is gone, notVisible, and its photos go back). (Before, the photos came back by themselves after the watch, and several endless-outage shapes sent them
 // again before any pause: results 500 with batches ending minutes apart, retrieve 500 with batches made close
 // together, results 429 for ever, a pending row adopted late.) A job already paused keeps its own reason (any resume
 // lets them go too); a job not working (off) is left as it is.
@@ -1551,7 +1557,7 @@ async function heldPause(ctx, state, held, flags, done) {
   const ids = (held.ledger_ids || []).slice(0, 10).join(', ') + (batches > 10 ? ', ...' : '');
   await setState(ctx, { expect_mode: state.mode, mode: 'paused', resume_mode: state.mode,
     reason: 'held: ' + photos + ' photos from batches that could not be downloaded are held (' +
-            (batches === 1 ? '1 batch' : batches + ' batches') + ' set aside more than ' + CFG.watchHours + ' hours ago, ledger ' + ids + '; Anthropic has finished ' +
+            (batches === 1 ? '1 batch' : batches + ' batches') + ' set aside or lost, ' + CFG.watchHours + '-hour watch over, ledger ' + ids + '; Anthropic has finished ' +
             'them and nothing came down). Resume to send them again, or check the RUNBOOK' });
   done.push({ held_pause: photos, held_batches: batches });
 }
@@ -2431,7 +2437,8 @@ export function summarize(S) {
     downloads_failing: { in_row: Number(S.dl_fails_in_row || 0), batches: Number(S.dl_run_batches || 0),
                          passes: Number(S.dl_run_passes || 0), minutes: Number(S.dl_run_minutes || 0),
                          set_aside_in_row: Number(S.dl_abandoned_in_row || 0) },
-    // round 20: photos of set-aside batches past their watch, held until a person resumes (the job pauses on them)
+    // round 20: photos of set-aside batches (round 21: or lost rows) past their watch, held until a person resumes
+    // (the job pauses on them)
     held: { batches: Number((S.held && S.held.batches) || 0), photos: Number((S.held && S.held.photos) || 0) },
     watching: S.watching, to_delete: S.to_delete,
     pilot: S.pilot || null, pilot_report: S.pilot_report || null, dry_run_report: S.dry_run_report || null,

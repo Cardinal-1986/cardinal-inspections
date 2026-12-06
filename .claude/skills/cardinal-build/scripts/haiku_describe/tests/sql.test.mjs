@@ -163,6 +163,7 @@ test('open ledger rows hold their photos: a photo whose batch is still open is n
   const c = await svc(db, 'photo_ai_claim', { n: 10 });
   assert.deepEqual(c.items.map(i => i.id).filter(id => held.includes(id)), [], 'never handed out while its batch is open');
   // a pending row (the POST reply was lost) holds them too; a row given up as lost holds them for its 26-hour watch
+  // and (round 21) after it, until a resume sets released_at
   await db.query(`update public.photo_ai_batches set status = 'pending', batch_id = null where id = $1`, [f.ledger]);
   assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 0);
   await svc(db, 'photo_ai_batch_abort', { ledger_id: f.ledger, note: 'lost: no batch found' });
@@ -170,6 +171,11 @@ test('open ledger rows hold their photos: a photo whose batch is still open is n
   assert.deepEqual(q.map(x => [x.status, Number(x.ledger_id), x.attempts]), Array(2).fill(['waiting', f.ledger, 0]));
   assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 0);
   await db.query(`update public.photo_ai_batches set created_at = now() - interval '27 hours' where id = $1`, [f.ledger]);
+  assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 0);
+  const h = (await db.query(`select public.photo_ai_held() h`)).rows[0].h;
+  assert.deepEqual([h.batches, h.photos, h.ledger_ids.map(Number)].map(String), ['1', '2', String(f.ledger)]);
+  const mode = (await db.query(`select mode from public.photo_ai_state where id = 1`)).rows[0].mode;
+  assert.equal((await svc(db, 'photo_ai_state_set', { expect_mode: mode, clear_hold: true })).ok, true);
   assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 2);
   // a batch that failed for good (not lost: refused at the POST) frees its photos at once
   const g = await inFlight(db, 1);

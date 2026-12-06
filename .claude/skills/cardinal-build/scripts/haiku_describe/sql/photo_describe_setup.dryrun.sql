@@ -1493,9 +1493,10 @@ create table if not exists public.photo_ai_batches (
   delete_unseen_at timestamptz,                    -- round 14: its delete at Anthropic got a 404 from a key OTHER than the
                                                    -- one that sent it (not proof it is gone): it stays to delete, the job
                                                    -- pauses; photo_describe_abandon_unseen.sql gives the delete up
-  released_at  timestamptz                         -- round 20: a set-aside batch's photos are held until a person resumes
-                                                   -- the job after its 26-hour watch; the resume sets this, and only then
-                                                   -- do they go back (no try used). The row stays as evidence.
+  released_at  timestamptz                         -- round 20: a set-aside batch's photos (round 21: or a lost row's) are
+                                                   -- held until a person resumes the job after its 26-hour watch; the
+                                                   -- resume sets this, and only then do they go back (no try used). The
+                                                   -- row stays as evidence.
 );
 alter table public.photo_ai_batches add column if not exists key_tag text check (key_tag ~ '^[0-9a-f]{8}$');
 alter table public.photo_ai_batches add column if not exists dl_fails smallint not null default 0 check (dl_fails between 0 and 10000);
@@ -1555,7 +1556,7 @@ revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authent
 -- 7. the work list: photos with no description yet that are not in flight, not waiting out a soft failure
 --    (not_before), and have not used both tries. In flight means: claimed or being sent under a lease, OR attached
 --    to a ledger row that is still open - pending (the POST's reply may have been lost), submitted, collecting, or a
---    row given up as lost that is still watched (26 hours: its batch may still turn up). The lease alone is not
+--    row given up as lost or set aside whose photos no person has let go yet (released_at). The lease alone is not
 --    enough: a batch left in flight while the job was off (more than 26 hours) would otherwise be sent again and
 --    paid twice. A CompanyCam photo is listed whatever its sources: photo_ai_claim lists them, and a photo with none
 --    left is given up as 'no source'.
@@ -1570,6 +1571,10 @@ revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authent
 --    try used. (Before, they went back by themselves after 26 hours, so an outage that never ended sent them again and
 --    paid for them twice in several shapes: results 500 with batches ending minutes apart, retrieve 500 with batches
 --    made close together, results 429 for ever, a pending row adopted late.)
+--    Round 21: a row given up as lost (note 'lost: ...', no batch id) holds its photos the same way, until released_at:
+--    while it is watched (26 hours from when it was made) and after. Before, they went back by themselves at 26 hours
+--    (or at once, for a row given up after 26 hours because two ended batches of its size could not be read), and its
+--    batch - made and billed, but never read - was paid for again with no resume.
 create or replace function public.photo_ai_open_ledger(p_ledger bigint)
 returns boolean
 language sql
@@ -1581,9 +1586,9 @@ as $fn$
      where b.id = p_ledger
        and case when b.abandoned_at is not null
                 then b.status in ('collecting', 'failed') and b.released_at is null
-                else b.status in ('pending', 'submitted', 'collecting')
-                     or (b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
-                         and b.created_at > now() - interval '26 hours') end)
+                when b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
+                then b.released_at is null
+                else b.status in ('pending', 'submitted', 'collecting') end)
 $fn$;
 
 --    Round 13: one view per source (photo_ai_work_pp, photo_ai_work_cc) and photo_ai_work the two together. The claim
@@ -1693,7 +1698,8 @@ begin
     'dl_run_batches', (select count(distinct x) from unnest(s.dl_run) as x),
     'dl_run_passes', cardinality(s.dl_run_at),
     'dl_run_minutes', coalesce((s.dl_run_at[cardinality(s.dl_run_at)] - s.dl_run_at[1]) / 60, 0),
-    -- round 20: the batches set aside whose 26-hour watch is over, and the photos they hold until a person resumes
+    -- round 20: the batches set aside (round 21: or given up as lost) whose 26-hour watch is over, and the photos they
+    -- hold until a person resumes
     'held', public.photo_ai_held(),
     -- the job's pilot: the newest pilot row sent since the last undo (pilot_after_id). Null = no pilot yet: the route
     -- then sends one (pilotMode), and never judges one from before an undo again
@@ -1778,11 +1784,12 @@ begin
   -- once; a row a pass holds right now is skipped, never waited for
   -- round 20: and it lets go the photos of the batches set aside whose 26-hour watch is over (photo_ai_held): a person
   -- has now seen the pause, so they go back with no try used. A batch still in its watch keeps them (it may still come
-  -- down); when its watch ends the job pauses again for a resume.
+  -- down); when its watch ends the job pauses again for a resume. Round 21: exactly the rows photo_ai_held lists, so
+  -- the rows given up as lost whose watch is over are let go the same way.
   if coalesce((p->>'clear_hold')::boolean, false) then
     update public.photo_ai_batches set released_at = now()
-     where abandoned_at is not null and abandoned_at <= now() - interval '26 hours'
-       and status in ('collecting', 'failed') and released_at is null;
+     where id in (select x::bigint from jsonb_array_elements_text(public.photo_ai_held()->'ledger_ids') as x)
+       and released_at is null;
     update public.photo_ai_batches set lease_until = null
      where id in (select id from public.photo_ai_batches
                    where abandoned_at > now() - interval '26 hours' and status = 'failed' and deleted_at is null
@@ -2241,9 +2248,10 @@ end
 $fn$;
 
 -- batch_abort: the POST failed (or a pending row was never matched): its photos go back, no try used. A row given up
--- as lost (note 'lost: ...') keeps its photos attached (ledger_id) for the 26 hours it is watched: photo_ai_work and
--- photo_ai_claim skip them until then, so a batch that turns up late is never paid for twice, and when it does turn
--- up its answers are used.
+-- as lost (note 'lost: ...') keeps its photos attached (ledger_id): photo_ai_work and photo_ai_claim skip them while it
+-- is watched (26 hours from when it was made), so a batch that turns up late is never paid for twice, and when it does
+-- turn up its answers are used. Round 21: after the watch they stay held, as a set-aside batch's do (photo_ai_held
+-- pauses the job), until a person resumes it.
 -- Round 14: a row given up as lost with book true, or one that waited on an ENDED batch of its size whose results
 -- could not be read (photo_ai_batch_waiting marked it 'waiting: ...'), is booked at its reserved amount: that batch may
 -- have been its own, and billed. Otherwise a lost row is booked at nothing (no batch of it was seen at Anthropic).
@@ -2362,11 +2370,15 @@ begin
 end
 $fn$;
 
--- held (round 20): the batches set aside whose 26-hour watch is over and whose photos no person has let go yet
--- (released_at null), and how many photos they hold. Anthropic has finished each of them for certain, and its results
--- never came down: the route pauses the job while any is left (api/_describe.js heldPause), and a resume lets their
--- photos go (photo_ai_state_set clear_hold, photo_describe_resume.sql). Small: a few rows of photo_ai_batches and the
--- queue rows of those batches through photo_ai_queue_ledger.
+-- held (round 20): the rows whose photos were sent and given up, whose 26-hour watch is over and whose photos no
+-- person has let go yet (released_at null), and how many photos they hold. Round 21: the same one rule for both kinds
+-- of row given up after its photos were sent - a batch set aside (abandoned_at: its results never came down; watched
+-- 26 hours from then) and a row given up as lost (note 'lost: ...': the POST's reply was lost and its batch could not be
+-- found or read; watched 26 hours from when it was made). Anthropic ends a batch within 24 hours, so by then any batch
+-- of either has ended and nothing of it came down: the route pauses the job while any is left (api/_describe.js
+-- heldPause), and only a resume lets their photos go (photo_ai_state_set clear_hold, photo_describe_resume.sql: both
+-- release exactly the ledger_ids listed here). Small: a few rows of photo_ai_batches and the queue rows of those
+-- batches through photo_ai_queue_ledger.
 create or replace function public.photo_ai_held()
 returns jsonb
 language sql
@@ -2374,17 +2386,17 @@ stable
 security definer
 set search_path = public, pg_temp
 as $fn$
+  with h as (
+    select b.id from public.photo_ai_batches b
+     where b.released_at is null
+       and ((b.abandoned_at is not null and b.abandoned_at <= now() - interval '26 hours'
+             and b.status in ('collecting', 'failed'))
+         or (b.abandoned_at is null and b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
+             and b.created_at <= now() - interval '26 hours')))
   select jsonb_build_object(
-    'batches', count(*),
-    'ledger_ids', coalesce(jsonb_agg(b.id order by b.id), '[]'::jsonb),
-    'photos', coalesce((select count(*) from public.photo_ai_queue q
-                         where q.ledger_id in (select h.id from public.photo_ai_batches h
-                                                where h.abandoned_at is not null
-                                                  and h.abandoned_at <= now() - interval '26 hours'
-                                                  and h.status in ('collecting', 'failed') and h.released_at is null)), 0))
-    from public.photo_ai_batches b
-   where b.abandoned_at is not null and b.abandoned_at <= now() - interval '26 hours'
-     and b.status in ('collecting', 'failed') and b.released_at is null
+    'batches', (select count(*) from h),
+    'ledger_ids', coalesce((select jsonb_agg(h.id order by h.id) from h), '[]'::jsonb),
+    'photos', (select count(*) from public.photo_ai_queue q where q.ledger_id in (select h.id from h)))
 $fn$;
 -- an internal helper (photo_ai_batch_list and photo_ai_state call it): callable by no role of its own
 revoke all on function public.photo_ai_held() from public, anon, authenticated;
@@ -2395,7 +2407,8 @@ revoke all on function public.photo_ai_held() from public, anon, authenticated;
 -- as gone by a 404 to the key that sent them - if that 404 was a passing fault the batch is still there, so the
 -- collector deletes it too (a 404 to the delete settles it).
 -- 'watch': rows given up as lost (note 'lost: ...') in the last 26 hours. The collector keeps looking for their
--- batches by marker, so one that shows up late at Anthropic is still collected for its cost and deleted.
+-- batches by marker, so one that shows up late at Anthropic is still collected for its cost and deleted. Round 21:
+-- past the 26 hours such a row's photos are NOT back either: it is in 'held' until a person resumes.
 -- Round 13: 'watch' also holds the batches set aside in the last 26 hours because their results never came down
 -- (abandoned_at; these have a batch_id): the collector reads each again at most once an hour (its lease), and collects
 -- it if its results come down. Past the 26 hours such a batch is in 'open', only to be deleted at Anthropic; round
