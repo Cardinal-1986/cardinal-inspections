@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1522<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1523<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -12552,7 +12552,7 @@ async function reload(){
          report_id. is_full_access RLS, so a rep reads [] — which is exactly
          who never issues one. Catches to [] like the money tables. */
       (TEAM ? sb.from('crew_work_orders')
-                .select('report_id,status,sent_at,sent_via,sent_to,completed_on')
+                .select('id,report_id,status,sent_at,sent_via,sent_to,completed_on,completed_at,crew_token,checkpoint_photos,actual_counts')   /* 1523 */
                 .neq('status', 'superseded')
                 .then(function(r){ return (!r.error && r.data) || []; })
                 .catch(function(){ return []; })
@@ -12708,6 +12708,8 @@ function docRowHtml(r){
       (r.signed_at ? '' : '<button class="chipbtn" data-act="toggle" data-id="'+r.id+'">'+toggleLabel+'</button>') +   /* P03.11: as 1392 does in the editor */
       (isWO ? '<button class="chipbtn" data-act="wodone" data-id="'+r.id+'">' +
         (wo && wo.completed_on ? 'Reopen' : 'Mark completed') + '</button>' : '') +
+      (isWO && wo && (wo.crew_token || (wo.checkpoint_photos || []).length || wo.actual_counts) ?   /* 1523 */
+        '<button class="chipbtn" data-act="wophotos" data-id="'+r.id+'">Crew photos ' + (wo.checkpoint_photos || []).length + '</button>' : '') +
       '<button class="chipbtn" data-act="download" data-id="'+r.id+'">Download</button>' +
       (_le ? '' : '<button class="chipbtn" data-act="dup" data-id="'+r.id+'">Duplicate</button>') +   /* E: an estimate duplicates in the builder */
       '<button class="chipbtn danger" data-act="del" data-id="'+r.id+'">Delete</button>' +
@@ -16070,6 +16072,7 @@ async function handleDocAction(e){
       }
       await reload(); return;
     }
+    if(act === 'wophotos'){ await woCrewPhotos(id); return; }   /* 1523 */
     if(act === 'wodone'){
       var w = woByReport[id];
       var toDone = !(w && w.completed_on);
@@ -25759,6 +25762,63 @@ async function openWorkOrderPicker(project, preset){
 /* 1521: "Text to crew" — the document goes out through the share pipeline every other document
    uses (api/share serves it read-only; a work order has no signature footer, 889), and the
    phone's Messages app opens with the link. Marking it sent is what 723's toggle does. */
+/* 1523: what the crew sent back from their phone link (1522) - each checkpoint with its photo or
+   MISSING, the counts they typed, the status and when they tapped Complete. Read-only, no money.
+   The checkpoint names come from the document itself (1521's data-wo-photos), so a list edited for
+   this job reads as it was booked. Photos are signed for an hour, like every in-app photo. */
+async function woCrewPhotos(reportId){
+  var w = woByReport[reportId];
+  var m = document.getElementById('tskModal'), body = document.getElementById('tskModalBody');
+  if(!w || !m || !body) return;
+  document.getElementById('tskModalTitle').textContent = 'Crew photos & counts';
+  body.innerHTML = '<div class="loading">Loading the crew\u2019s photos\u2026</div>';
+  m.style.display = 'flex';
+  var steps = [];
+  try{
+    var doc = await db.get(reportId);
+    var mm = /data-wo-photos="([^"]*)"/.exec(String((doc && doc.html) || ''));
+    if(mm){
+      var raw = mm[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      steps = (JSON.parse(raw) || []).filter(function(x){ return x && x.en; });
+    }
+  }catch(_){ steps = []; }
+  var shots = Array.isArray(w.checkpoint_photos) ? w.checkpoint_photos : [];
+  var byI = {};
+  shots.forEach(function(p){ if(p && p.path != null) byI[Number(p.i)] = p; });
+  var n = Math.max(steps.length, shots.reduce(function(a, p){ return Math.max(a, Number(p.i) + 1); }, 0));
+  var urls = await signedPhotoMap(shots.map(function(p){ return p.path; }), 3600);
+  var have = 0, rows = '';
+  for(var i = 0; i < n; i++){
+    var p = byI[i], name = steps[i] ? steps[i].en : 'Checkpoint ' + (i + 1), u = p && urls[p.path];
+    if(p) have++;
+    rows += '<li style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee6e0;">' +
+      (u ? '<img src="' + esc(u) + '" data-wo-full="' + esc(u) + '" data-wo-cap="' + esc(name) + '" alt="' + esc(name) +
+             '" style="width:72px;height:72px;object-fit:cover;border-radius:7px;cursor:zoom-in;flex:none;">'
+         : '<span style="width:72px;height:72px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:7px;' +
+             'border:2px dashed ' + (p ? '#9c5a00' : '#c8202e') + ';font:800 10px Segoe UI,Arial,sans-serif;color:' + (p ? '#9c5a00' : '#c8202e') + ';">' +
+             (p ? 'NOT LOADED' : 'MISSING') + '</span>') +
+      '<div style="min-width:0;"><div style="font-weight:700;">' + esc(name) + '</div>' +
+      (p && p.at ? '<div class="subnote" style="margin:0;">' + esc(fmtDay(p.at)) + '</div>' : '') + '</div></li>';
+  }
+  var st = w.status === 'completed' || w.completed_on ? 'Completed' : w.status === 'in_progress' ? 'In progress' : w.status === 'sent' ? 'Sent to the crew' : (w.status || 'Draft');
+  var when = w.completed_at ? fmtDay(w.completed_at) + ' ' + new Date(w.completed_at).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })
+           : (w.completed_on ? fmtDay(w.completed_on) : '');
+  body.innerHTML =
+    '<table class="meta" style="width:100%;margin-bottom:10px;">' +
+      '<tr><td class="k">Status</td><td><b>' + esc(st) + '</b>' + (when ? ' &middot; ' + esc(when) : '') + '</td></tr>' +
+      '<tr><td class="k">Photos</td><td><b>' + have + ' of ' + n + '</b>' + (n && have < n ? ' &middot; <span style="color:#c8202e;font-weight:700;">' + (n - have) + ' missing</span>' : '') + '</td></tr>' +
+      '<tr><td class="k">Actual counts</td><td>' + (w.actual_counts ? esc(w.actual_counts).replace(/\n/g, '<br>') : '<span class="subnote">not entered yet</span>') + '</td></tr>' +
+    '</table>' +
+    (n ? '<ol id="woCrewShots" style="list-style:none;margin:0;padding:0;">' + rows + '</ol>' : '<p class="subnote">This work order has no photo checkpoints.</p>') +
+    '<div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="chipbtn" id="woCrewClose">Close</button></div>';
+  document.getElementById('woCrewClose').addEventListener('click', function(){ m.style.display = 'none'; });
+  var list = document.getElementById('woCrewShots');
+  if(list) list.addEventListener('click', function(e){
+    var im = e.target.closest('[data-wo-full]');
+    if(im && window.CardinalResourceImages) window.CardinalResourceImages.open(im.getAttribute('data-wo-full'), im.getAttribute('data-wo-cap'));
+  });
+}
+
 async function woTextCrew(id, crew, num){
   var tel = String(crew.contact_phone || '').replace(/[^+\d]/g, '');
   var tok = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : window.crUuid4();
@@ -48171,6 +48231,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1523, d:'2026-12-06', t:'See the crew\u2019s photos and counts on the work order', s:'Once a work order has gone to the crew, its row in the job\u2019s documents has a <b>Crew photos</b> button with the number they have sent. It lists every checkpoint with the crew\u2019s photo beside it, or <b>MISSING</b> in red, the actual counts they typed, the status and the time they tapped Complete. Tap a photo to see it full screen. No money is shown, so Production sees the same as the office.' },
   { b: 1522, d:'2026-12-06', t:'The crew finishes the work order from their phone', s:'<b>Text to crew</b> now sends the crew their own link. On their phone they see the work order with a <b>Take photo</b> button beside every checkpoint (before start, tear-off edge, bare boards, ice &amp; water, flashing, finished, clean-up and the rest), a box for the actual counts, and <b>Complete</b>, which stays locked until every checkpoint has a photo. Each photo is saved with the work order as it is taken, and the first one moves the job to In progress. Found damage? The page tells them to photo it and call before fixing it. English and Spanish.' },
   { b: 1521, d:'2026-12-06', t:'Book & brief: booking a crew makes a one-page work order', s:'Booking a crew now opens a short sheet that asks only what the crew needs: squares, layers to tear off, shingle and drip edge color (from the signed contract), debris, and the job in plain words. For admins it lists that crew&#8217;s own rates with a quantity box each and a live total, and that total is what the work order records (it used to add up one of each rate). Add an aerial or diagram photo and tap tags onto it (Ridge, Valley, Steep, Chimney, Remove, Leave it, Note); the marks print on the crew&#8217;s copy. The photos the crew must take are listed and editable per job, and Spanish can sit beside the English. The crew&#8217;s copy is one page: when and where, squares, color and layers big, the job, the pay lines, materials, the roof map, the photos to take and the closeout. <b>Text to crew</b> stays off until squares, the shingle color and the crew&#8217;s phone are filled in, then texts them the link.' },
   { b: 1520, d:'2026-12-06', t:'Crew Dispatch: how long each job has waited', s:'Each job in <b>Needs a crew</b> now says how long ago it was sold, for example <b>sold 52 days ago</b> (bold once it passes 30 days). The list runs Habitat first, then the oldest sale first. Jobs brought over from AccuLynx with no real sold date say <b>sold date unknown</b> and sit at the bottom, rather than guessing a date.' },
