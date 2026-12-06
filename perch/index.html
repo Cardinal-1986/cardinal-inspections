@@ -42,7 +42,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--page);color:var(--ink);font:16px/1.4 var(--body)}
-button,input,textarea{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 /* perch 16, from perch 10a (Theo's iPhone, 5 Dec): iOS zooms the page in when a form control under 16px is tapped and
    leaves it zoomed, so every screen after it was too big and slid sideways. Every control is 16px; double-tap zoom is
    off (pinch zoom still works); html and body clip sideways overflow (clip, not hidden, so sticky still works) */
@@ -58,7 +58,7 @@ svg{flex:none}
 h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
 .top{display:flex;align-items:baseline;gap:8px;padding:calc(16px + env(safe-area-inset-top,0px)) 0 12px}
 .top.back{align-items:center;gap:2px;padding-bottom:6px}
-.top .count{color:var(--muted);font-weight:600;font-size:15px}
+.top .count{color:var(--muted);font-weight:600;font-size:16px}
 .iconbtn{min-width:44px;min-height:44px;border:0;background:transparent;border-radius:8px;display:grid;place-items:center;margin-left:-12px}
 .iconbtn svg{width:22px;height:22px}
 .search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 14px;min-height:48px}
@@ -66,42 +66,42 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .search input{border:0;outline:0;background:transparent;width:100%;min-width:0;min-height:46px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .chip svg{width:14px;height:14px}
 .chip[aria-pressed="true"]{background:var(--slate);color:#fff;border-color:var(--slate)}
-.sec{margin:6px 0 8px;font-weight:600;font-size:13.5px;color:var(--ink)}
+.sec{margin:6px 0 8px;font-weight:600;font-size:13px;color:var(--ink)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 2px rgba(20,35,52,.04)}
 .client{display:flex;gap:12px;align-items:center;padding:14px 12px 14px 14px;margin:0 0 10px;min-height:76px;position:relative}
 .client .open{position:absolute;inset:0;border:0;background:transparent;border-radius:8px}
 .av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:700 14px var(--body);color:var(--slate)}
 .client .mid{flex:1;min-width:0;pointer-events:none}
 .client .l1{display:flex;align-items:baseline;gap:8px}
-.client b{font:700 16.5px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.client b{font:700 16px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .client .sub{display:block;color:var(--ink);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .client .meta{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden}
 .client .meta svg{width:13px;height:13px}
-.stage{flex:none;display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;color:var(--ink)}
+.stage{flex:none;display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12px;color:var(--ink)}
 .stage i{width:8px;height:8px;border-radius:50%;background:var(--wait)}
 .cardcam{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--slate);color:#fff;display:grid;place-items:center;position:relative;z-index:1}
 .cardcam svg{width:20px;height:20px}
 .pill{display:inline-block;margin-top:5px;background:var(--amber-bg);color:var(--amber-ink);font-weight:700;font-size:12px;border-radius:8px;padding:2px 8px}
-.clbar{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:10px 0 0;padding:0 14px;font-weight:700;font-size:15px;text-align:left}
+.clbar{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:10px 0 0;padding:0 14px;font-weight:700;font-size:16px;text-align:left}
 .clbar svg{width:20px;height:20px}
 .clbar .pill{margin:0 0 0 auto;font-size:13px;padding:4px 10px}
 .clbar .pill.all{background:#DDEFE2;color:#14502A}
-.takeit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:1.18;border:2px dashed #9C7C00;background:#FFF8DC;color:var(--amber-ink);border-radius:8px;font-weight:700;font-size:13.5px}
+.takeit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:1.18;border:2px dashed #9C7C00;background:#FFF8DC;color:var(--amber-ink);border-radius:8px;font-weight:700;font-size:13px}
 .takeit svg{width:20px;height:20px}
 .takeit small{display:block;max-width:100%;padding:0 12px;font-weight:600;font-size:13px;line-height:1.3;color:var(--ink);text-align:center}
-.trade{margin:18px 0 0;font:800 17px var(--head)}
+.trade{margin:18px 0 0;font:800 16px var(--head)}
 .hello{display:flex;align-items:center;gap:6px;padding:calc(14px + env(safe-area-inset-top,0px)) 0 0}
-.hello h1{font-size:24px}
+.hello h1{font-size:26px}
 .hdate{margin:-4px 0 12px 38px;color:var(--muted);font-size:14px}
 .quick{display:flex;gap:8px;margin:10px 0 2px}
 .quick button{flex:1;min-height:46px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative}
 .quick svg{width:17px;height:17px}
 .hsec{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0}
 .hsec h2{font:700 16px var(--body);margin:0}
-.hsec button{min-height:44px;min-width:44px;border:0;background:transparent;font-weight:600;font-size:13.5px;padding:0 0 0 12px}
+.hsec button{min-height:44px;min-width:44px;border:0;background:transparent;font-weight:600;font-size:13px;padding:0 0 0 12px}
 /* perch 16, from perch 10a: the snap point is 16px in, where the cards start, so on load the first card lines up with
    the heading (it snapped to the screen edge, 16px left of everything else on Home) */
 .reel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none;scroll-padding:0 16px}
@@ -118,13 +118,13 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .pcard .pcap{position:absolute;left:0;right:0;bottom:0;background:#0D1B2A;padding:9px 12px 11px}
 .pcard .pcap b{display:block;font:700 16px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pcard .pcap small{display:block;font-size:13px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pcard .ini{position:absolute;inset:0 0 56px 0;display:grid;place-items:center;font:800 36px var(--head);opacity:.3}
+.pcard .ini{position:absolute;inset:0 0 56px 0;display:grid;place-items:center;font:800 26px var(--head);opacity:.3}
 .empty{padding:32px 8px;text-align:center;color:var(--muted)}
 .more{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:600}
 /* profile */
 /* perch 16, from perch 10a: a long address, crew name or detail with no spaces wraps inside its box instead of running
    off the screen */
-.addr{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px 0 0 32px;color:var(--ink);font-weight:500;font-size:14.5px;text-decoration:none;overflow-wrap:anywhere}
+.addr{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px 0 0 32px;color:var(--ink);font-weight:500;font-size:14px;text-decoration:none;overflow-wrap:anywhere}
 .addr svg{width:14px;height:14px}
 .acts{display:flex;justify-content:space-around;margin:6px 0 14px}
 .act4{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:transparent;min-width:64px;min-height:72px;font-weight:600;font-size:13px;color:var(--ink);text-decoration:none;position:relative}
@@ -133,7 +133,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .act4 svg{width:20px;height:20px}
 /* perch 14: a Soon control is not faded: its label reads at full strength and a yellow tag says Soon */
 .soon{opacity:1;color:var(--muted)}
-.soon:after{content:"Soon";position:absolute;top:-6px;right:-4px;font:700 11.5px/1.3 var(--body);background:var(--yellow);border:0;color:var(--ink);padding:1px 6px;border-radius:6px;opacity:1;pointer-events:none}
+.soon:after{content:"Soon";position:absolute;top:-6px;right:-4px;font:700 12px/1.3 var(--body);background:var(--yellow);border:0;color:var(--ink);padding:1px 6px;border-radius:4px;opacity:1;pointer-events:none}
 .status{padding:14px 14px 12px}
 .status .row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .status .row b{font:700 16px var(--body)}
@@ -141,7 +141,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 /* perch 14: six equal columns. Each dot sits above the line: a tick in a step done, a dark ring round the step now
    (the brand yellow), grey still to come. A label wraps inside its own column, so it never meets the next one */
 .bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:12px -8px 2px}
-.step{min-width:0;text-align:center;position:relative;font-size:11px;line-height:1.2;color:var(--muted);padding:24px 1px 0}
+.step{min-width:0;text-align:center;position:relative;font-size:12px;line-height:1.2;color:var(--muted);padding:24px 1px 0}
 .step:before{content:"";position:absolute;top:7px;left:-50%;right:50%;height:2px;background:var(--wait)}
 .step:first-child:before{display:none}
 .step:after{content:"";position:absolute;top:0;left:50%;margin-left:-8px;width:16px;height:16px;border-radius:50%;background:var(--wait);box-shadow:0 0 0 2px var(--card);z-index:1}
@@ -155,30 +155,30 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .bar.off .step.done:after{background-color:var(--muted2)}
 .offnote{margin:8px 0 0;font-weight:600;color:var(--muted)}
 .trio{display:flex;gap:8px;margin-top:12px}
-.trio button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-weight:600;font-size:13.5px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative}
+.trio button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative}
 .trio svg{width:16px;height:16px}
 .ghead{display:flex;justify-content:space-between;align-items:center;margin:18px 0 0}
 .ghead h2{font:700 16px var(--body);margin:0;display:flex;align-items:center;gap:8px}
-.ghead h2 span{font:600 12.5px var(--body);color:var(--muted);background:var(--bg);border-radius:8px;padding:2px 8px}
+.ghead h2 span{font:600 12px var(--body);color:var(--muted);background:var(--bg);border-radius:8px;padding:2px 8px}
 .ghead button{min-height:44px;border:0;background:transparent;font-weight:600;font-size:14px;padding:0 0 0 12px}
 .ghead .gbtns{display:flex;align-items:center;gap:10px}
 @media (min-width:1100px) and (hover:hover) and (pointer:fine){ .shoot,.cardcam,.mapcard [data-cam]{display:none} }
-.day{margin:12px 0 6px;font-weight:600;font-size:13.5px;color:var(--ink)}
+.day{margin:12px 0 6px;font-weight:600;font-size:13px;color:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
 .ph{position:relative;aspect-ratio:1.18;border:0;padding:0;border-radius:4px;overflow:hidden;background:var(--wait)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.ph em{position:absolute;left:5px;bottom:5px;font:600 11px var(--body);font-style:normal;background:rgba(20,35,52,.82);color:#fff;border-radius:6px;padding:2px 6px}
+.ph em{position:absolute;left:5px;bottom:5px;font:600 12px var(--body);font-style:normal;background:rgba(20,35,52,.82);color:#fff;border-radius:4px;padding:2px 6px}
 .seg{display:inline-flex;background:var(--bg);border-radius:8px;padding:3px}
-.seg button{min-height:44px;padding:0 14px;border:0;background:transparent;border-radius:8px;font-weight:600;font-size:13.5px;color:var(--muted);position:relative}
+.seg button{min-height:44px;padding:0 14px;border:0;background:transparent;border-radius:8px;font-weight:600;font-size:13px;color:var(--muted);position:relative}
 .seg button[aria-pressed="true"]{background:var(--card);color:var(--navy);box-shadow:inset 0 0 0 1px var(--primary)}
 .gbar{display:flex;justify-content:space-between;align-items:center;margin:6px 0 0}
-.marking{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--now);color:var(--ink);font-weight:700;font-size:14px;padding:9px 18px;border-radius:20px;z-index:6;box-shadow:0 4px 14px rgba(20,35,52,.2)}
+.marking{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--now);color:var(--ink);font-weight:700;font-size:14px;padding:9px 18px;border-radius:999px;z-index:6;box-shadow:0 4px 14px rgba(20,35,52,.2)}
 /* recents */
 .rec{padding:12px;margin:0 0 10px}
 .rec .l1{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.rec .l1 .av{width:38px;height:38px;font-size:12.5px}
+.rec .l1 .av{width:38px;height:38px;font-size:12px}
 .rec .l1 div{flex:1;min-width:0}
-.rec .l1 b{display:block;font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.rec .l1 b{display:block;font-weight:700;font-size:16px;overflow-wrap:anywhere}
 .rec .l1 small{display:block;color:var(--ink);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rec .l1 time{font-weight:600;font-size:13px;color:var(--muted)}
 .rec .grid{grid-template-columns:repeat(4,1fr)}
@@ -197,7 +197,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .drawer .who{padding:0 20px 16px}
 @media (min-width:1100px){
   body.has-side{padding-left:340px}
-  body.has-side .wrap{max-width:none;padding:64px 32px 48px}
+  /* perch 18: the middle column is at most 1400px wide (plus its 32px sides) and centred */
+  body.has-side .wrap{max-width:1464px;padding:28px 32px 48px}
   .drawer.side{width:340px;z-index:5;box-shadow:none;border-right:1px solid var(--line)}
   body.has-side .grid{grid-template-columns:repeat(auto-fill,minmax(clamp(180px,11vw,300px),1fr));gap:6px}
   body.has-side .ph{border-radius:8px}
@@ -209,21 +210,21 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 }
 /* perch 16, from perch 10b: the menu has no client list on any screen, so the styles for its rows, sort chips and stage
    picker went with it */
-.drawer .who .av{width:48px;height:48px;font-size:15px;margin-bottom:14px}
-.drawer .who b{display:block;font:800 21px var(--head)}
-.drawer .who small{color:var(--muted);font-size:13.5px}
-.drawer .lab{padding:10px 20px 4px;color:var(--muted);font-size:12.5px;font-weight:600}
+.drawer .who .av{width:48px;height:48px;font-size:16px;margin-bottom:14px}
+.drawer .who b{display:block;font:800 20px var(--head)}
+.drawer .who small{color:var(--muted);font-size:13px}
+.drawer .lab{padding:10px 20px 4px;color:var(--muted);font-size:12px;font-weight:600}
 .mrow{display:flex;align-items:center;gap:14px;width:calc(100% - 16px);margin:0 8px;min-height:50px;padding:0 12px;border:0;background:transparent;border-radius:8px;font-weight:600;font-size:16px;text-align:left;position:relative}
 .mrow svg{width:20px;height:20px}
 .mrow[aria-current="page"]{background:var(--bg)}
-.mrow .n{margin-left:auto;color:var(--muted);font-size:13.5px}
+.mrow .n{margin-left:auto;color:var(--muted);font-size:13px}
 .mrow.soon:after{top:14px;right:12px}
 .tab.soon{opacity:1;position:relative}
 .tab.soon:after{top:0;right:auto;left:calc(50% + 2px)}
 .drawer .bot{margin-top:auto}
 /* sign in */
 .signin{max-width:420px;margin:0 auto;padding:calc(64px + env(safe-area-inset-top,0px)) 20px 40px}
-.signin h1{font-size:34px}
+.signin h1{font-size:26px}
 .signin p{color:var(--muted);margin:6px 0 22px}
 #pmap{position:relative;z-index:0;isolation:isolate;height:calc(100vh - 330px);min-height:320px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
 #pmap:focus-visible{outline-offset:-3px}
@@ -232,35 +233,35 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .mapcard .mi{flex:1;min-width:0}
 /* perch 13f: a long street or town wraps rather than being cut short (a phone cut 26 of 220 real streets) */
 .mapcard .mi b{display:block;font-weight:700;overflow-wrap:anywhere}
-.mapcard .mi span{display:block;font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+.mapcard .mi span{display:block;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .mapcard button{flex:none;min-width:48px;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:700;padding:0 14px;display:grid;place-items:center}
 .mapcard button svg{width:20px;height:20px}
 .mapcard button.go{background:var(--slate);color:#fff;border-color:var(--slate)}
-.mapleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:12.5px;color:var(--muted)}
+.mapleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:12px;color:var(--muted)}
 .mapleg span{display:inline-flex;align-items:center;gap:6px}
 .mapleg i{width:10px;height:10px;border-radius:50%}
-.mapnote{margin:8px 2px 0;font-size:13.5px;color:var(--muted);min-height:20px}
+.mapnote{margin:8px 2px 0;font-size:13px;color:var(--muted);min-height:20px}
 @media (min-width:1100px){ #pmap{height:calc(100vh - 330px)} }
-.chatrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:600;font-size:15px;text-align:left}
+.chatrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:600;font-size:16px;text-align:left}
 .chatrow b{flex:1}
-.chatrow span{font:600 12.5px var(--body);color:var(--muted);background:var(--bg);border-radius:8px;padding:2px 8px}
+.chatrow span{font:600 12px var(--body);color:var(--muted);background:var(--bg);border-radius:8px;padding:2px 8px}
 .chatrow svg{width:18px;height:18px}
 .chatp{display:flex;flex-direction:column;min-height:0}
 .chathead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:14px 14px 8px}
 .chathead b{font:700 16px var(--body)}
-.chathead span{font-size:12.5px;color:var(--muted)}
+.chathead span{font-size:12px;color:var(--muted)}
 .chatlist{display:flex;flex-direction:column;gap:10px;padding:4px 14px 14px;min-height:46vh}
 .chatlist .empty{padding:24px 4px}
 .cmsg{align-self:flex-start;max-width:92%;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .cmsg.me{align-self:flex-end;background:#E6F0FC;border-color:#B9D6F7}
-.cmsg .mh{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--muted)}
-.cmsg .mh b{color:var(--ink);font-size:13.5px}
-.cmsg .mtx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;margin-top:2px}
+.cmsg .mh{display:flex;gap:8px;align-items:baseline;font-size:12px;color:var(--muted)}
+.cmsg .mh b{color:var(--ink);font-size:13px}
+.cmsg .mtx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;margin-top:2px}
 .cmsg .mph{display:block;width:132px;height:132px;margin:6px 0 4px;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--bg)}
 .cmsg .mph img{width:100%;height:100%;object-fit:cover;display:block}
 .cmsg .mold{font-size:13px;color:var(--muted);margin:4px 0}
 .cmsg .mrm{display:block;min-height:44px;margin:2px 0 -8px auto;padding:0 2px;border:0;background:transparent;color:var(--muted);font-weight:600;font-size:13px}
-.chatphoto{display:flex;align-items:center;gap:10px;padding:8px 12px 0;font-size:13.5px;font-weight:600}
+.chatphoto{display:flex;align-items:center;gap:10px;padding:8px 12px 0;font-size:13px;font-weight:600}
 .chatphoto img{width:44px;height:44px;object-fit:cover;border-radius:8px}
 .chatphoto span{flex:1}
 .chatphoto button{min-width:44px;min-height:44px;border:0;background:transparent;display:grid;place-items:center}
@@ -270,38 +271,39 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .chatsend button{min-width:68px;min-height:48px;border:0;border-radius:8px;background:var(--slate);color:#fff;font-weight:700}
 .chatsend button:disabled{opacity:.5}
 .chatfoot{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom,0px));background:var(--page);border-top:1px solid var(--line);margin:0 -16px}
-@media (min-width:1100px){
+/* perch 18: the chat docks only from 1600px wide with a mouse */
+@media (min-width:1600px) and (hover:hover) and (pointer:fine){
   body.has-chat{padding-right:400px}
   #chat{position:fixed;top:0;right:0;bottom:0;width:400px;background:var(--page);border-left:1px solid var(--line);z-index:5}
   #chat .chatlist{flex:1;overflow-y:auto;overscroll-behavior:contain}
   #chat .chatfoot{position:static;margin:0}
 }
-.field{display:block;margin:0 0 12px;font-weight:600;font-size:14.5px}
+.field{display:block;margin:0 0 12px;font-weight:600;font-size:14px}
 .field input{display:block;width:100%;min-height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .primary{width:100%;min-height:52px;border:0;border-radius:8px;background:var(--slate);color:#fff;font-weight:700}
 .msg{margin:12px 0 0;min-height:22px;color:var(--red-ink);font-weight:600}
 /* photo viewer */
 .sheet{position:fixed;inset:0;z-index:20;background:#0D1B2A;color:#fff;display:flex;flex-direction:column}
 .sheet .shead{display:flex;align-items:center;justify-content:space-between;padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px}
-.sheet .shead b{font:700 15.5px var(--body)}
+.sheet .shead b{font:700 16px var(--body)}
 .sheet .shead .iconbtn{margin:0;color:#fff}
 .sheet .pic{flex:1;min-height:0;display:grid;place-items:center;position:relative}
 .sheet .pic{overflow:hidden}
 .sheet .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.stamp{position:absolute;left:10px;bottom:10px;background:rgba(13,27,42,.84);border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.4;max-width:calc(100% - 20px)}
-.stamp b{display:flex;align-items:center;gap:6px;font-size:13.5px}
+.stamp{position:absolute;left:10px;bottom:10px;background:rgba(13,27,42,.84);border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.4;max-width:calc(100% - 20px)}
+.stamp b{display:flex;align-items:center;gap:6px;font-size:13px}
 .stamp b svg{width:12px;height:12px}
 .stamp.loose{background:rgba(92,71,0,.92)}
-.sheet .cap{padding:12px 16px 4px;font-weight:600;font-size:15px;min-height:22px}
+.sheet .cap{padding:12px 16px 4px;font-weight:600;font-size:16px;min-height:22px}
 .sheet .vacts{display:flex;justify-content:space-around;padding:6px 8px calc(10px + env(safe-area-inset-bottom,0px))}
-.vact{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:72px;min-height:56px;border:0;background:transparent;color:#fff;font-weight:600;font-size:12.5px;position:relative;justify-content:center}
+.vact{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:72px;min-height:56px;border:0;background:transparent;color:#fff;font-weight:600;font-size:12px;position:relative;justify-content:center}
 .vact svg{width:20px;height:20px}
 .vact.soon:after{top:-10px;right:0}
 .vact.soon{color:#C3C8CC}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .pick{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-radius:12px 12px 0 0;border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));box-shadow:0 -8px 30px rgba(20,35,52,.2);max-height:86vh;overflow:auto}
-.pick:before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--wait);margin:0 auto 12px}
-.pick h3{font:800 19px var(--head);margin:0 0 4px;overflow-wrap:anywhere}
+.pick:before{content:"";display:block;width:40px;height:4px;border-radius:999px;background:var(--wait);margin:0 auto 12px}
+.pick h3{font:800 20px var(--head);margin:0 0 4px;overflow-wrap:anywhere}
 .pick p{margin:0 0 12px;color:var(--muted)}
 .pick .big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:700}
 .pick .big.solid{background:var(--slate);color:#fff;border-color:var(--slate)}
@@ -309,25 +311,21 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .pick .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;border:0;border-bottom:1px solid var(--line);background:transparent;font-weight:600;text-align:left}
 .pick .opt i{width:10px;height:10px;border-radius:50%}
 .pick .opt span{margin-left:auto;color:var(--muted);font-weight:600}
-.pick dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:15px}
+.pick dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:16px}
 .pick dt{color:var(--muted)}
 .pick dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 /* ---- perch 12: the computer layout (Theo, 4 Dec 2026: "Mobile should be different than desktop") ----
    From 1100px wide: no bottom bar. The menu is the side panel, one search bar runs across the top, Home
    is columns, Clients is a table, a client page is photos on the left with the status, job details and
    chat on the right, and the photo viewer has a details panel. The phone layout is unchanged. */
-.dtop{position:fixed;top:0;left:340px;right:0;height:64px;display:flex;align-items:center;gap:16px;padding:0 32px;background:rgba(245,247,250,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);z-index:4}
-body.has-chat .dtop{right:400px}
-.dtop .dsearch{flex:1;max-width:560px;min-height:46px}
-.dtop .dsearch input{min-height:44px}
-.dtop .marking{position:static;transform:none;box-shadow:none;padding:6px 14px;font-size:13.5px;white-space:nowrap}
-.dday{margin-left:auto;color:var(--muted);font-weight:600;font-size:14px;white-space:nowrap}
+/* perch 18: the top search bar moved into the side panel; Marking as sits with the client's buttons */
+.dacts .marking{position:static;transform:none;box-shadow:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;font-size:13px;white-space:nowrap}
 .dbtn{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;position:relative;white-space:nowrap}
 .dbtn svg{width:17px;height:17px}
 .dbtn.solid{background:var(--slate);border-color:var(--slate);color:#fff}
 @media (hover:hover){ .dbtn:not(.soon):hover{border-color:#8191A2} .dbtn.solid:not(.soon):hover{background:var(--primary-dk)} #call.dbtn.solid:not(.soon):hover{background:#243D57} }
 /* Home */
-.dsub{margin:2px 0 18px;color:var(--muted);font-size:15px}
+.dsub{margin:2px 0 18px;color:var(--muted);font-size:16px}
 .dgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start}
 .dmain .hsec{margin:0 0 6px;gap:12px}
 .dmain .hsec .chips{padding:0;margin:0 auto 0 4px}
@@ -345,14 +343,14 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .trow:last-child{border-bottom:0}
 .trow i{flex:none;width:10px;height:10px;border-radius:50%}
 .trow > span{flex:1;min-width:0}
-.trow b{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trow b{display:block;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trow small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trow svg{width:16px;height:16px;color:var(--muted)}
 @media (hover:hover){ .trow:hover b{text-decoration:underline} }
 @media (max-width:1399px){ .dgrid{grid-template-columns:minmax(0,1fr) 320px} }
 @media (min-width:2200px){ .dgrid{grid-template-columns:minmax(0,1fr) 440px} }
 /* Clients as a table */
-.ctable{width:100%;max-width:1680px;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14.5px}
+.ctable{width:100%;max-width:1680px;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
 .ctable th{background:#F5F7FA;text-align:left;font-weight:600;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line);padding:2px 8px;white-space:nowrap}
 .ctable th.num{text-align:right}
 .ctable .ths{min-height:44px;border:0;background:transparent;color:inherit;font:inherit;padding:0 6px;border-radius:8px}
@@ -363,33 +361,33 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .ctable tbody tr{cursor:pointer}
 .ctable td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .ctable .mut{color:var(--muted)}
-.ctable .tname{display:flex;align-items:center;gap:10px;min-height:44px;border:0;background:transparent;padding:0;text-align:left;font-weight:700;font-size:15px;color:var(--ink)}
-.ctable .tname .av{width:34px;height:34px;font-size:12.5px}
+.ctable .tname{display:flex;align-items:center;gap:10px;min-height:44px;border:0;background:transparent;padding:0;text-align:left;font-weight:700;font-size:16px;color:var(--ink)}
+.ctable .tname .av{width:34px;height:34px;font-size:12px}
 .ctable .tname .pill{margin:0 0 0 4px}
 .dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:0 14px;max-width:1680px}
 .dcards .sec,.dcards .empty{grid-column:1/-1}
 /* a client */
-.dhead{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 20px;position:sticky;top:64px;z-index:3;background:var(--page);margin:0 -32px;padding:14px 32px 10px;border-bottom:1px solid transparent}
+.dhead{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 20px;position:sticky;top:0;z-index:3;background:var(--page);margin:0 -32px;padding:14px 32px 10px;border-bottom:1px solid transparent}
 .dhead > .iconbtn{margin:-4px -16px 0 -12px}
 .dname{flex:0 1 auto;min-width:0}
-.dname h1{font-size:28px}
+.dname h1{font-size:26px}
 .dname .addr{margin:-4px 0 -4px;min-height:44px}
 .dacts{display:flex;gap:8px;flex-wrap:wrap;padding-top:2px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));max-width:1000px;margin:6px 0 4px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .fact{padding:12px 16px;border-left:1px solid var(--line)}
 .fact:first-child{border-left:0}
 .fact span{display:block;font-size:13px;color:var(--muted);font-weight:600}
-.fact b{display:block;font:700 19px/1.25 var(--body);margin-top:2px}
+.fact b{display:block;font:700 20px/1.25 var(--body);margin-top:2px}
 .dtabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);margin:18px 0 2px}
-.dtab{min-height:48px;padding:0 14px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;font-weight:600;font-size:15px;color:var(--muted);display:inline-flex;align-items:center;gap:8px}
-.dtab span{font:600 12.5px var(--body);background:var(--bg);border-radius:8px;padding:2px 8px;color:var(--muted)}
+.dtab{min-height:48px;padding:0 14px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;font-weight:600;font-size:16px;color:var(--muted);display:inline-flex;align-items:center;gap:8px}
+.dtab span{font:600 12px var(--body);background:var(--bg);border-radius:8px;padding:2px 8px;color:var(--muted)}
 .dtab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 .dtabs .sp{flex:none;width:16px}
 .dhint{color:var(--muted);font-size:13px;margin-right:4px}
 .dtabs .dbtn{margin-bottom:6px}
 .dinfo{flex:none;max-height:54vh;overflow-y:auto;padding:14px 14px 6px;border-bottom:1px solid var(--line)}
 .dinfo .status{margin:0 0 14px}
-.ddet h2{font:700 15px var(--body);margin:0 2px 8px}
+.ddet h2{font:700 16px var(--body);margin:0 2px 8px}
 .ddet dl{margin:0 2px 10px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
 .ddet dt{color:var(--muted)}
 .ddet dd{margin:0;font-weight:600;overflow-wrap:anywhere}
@@ -424,7 +422,7 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .vside dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .vcap{margin:12px 0 0;font-weight:600}
 .vbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 6px}
-.vside h3{font:700 15px var(--body);margin:18px 0 8px}
+.vside h3{font:700 16px var(--body);margin:18px 0 8px}
 .vside .cmsg{max-width:100%;margin:0 0 8px}
 /* drop photos on a client page */
 .dropz{position:fixed;inset:0;z-index:25;display:grid;place-items:center;background:rgba(25,45,67,.2);pointer-events:none}
@@ -449,7 +447,7 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .pth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .pth svg{width:26px;height:26px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
 .pmid{flex:1;min-width:0}
-.prow b{display:block;font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow b{display:block;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prow small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcl{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden}
 .prow > svg{flex:none;width:16px;height:16px;color:var(--muted)}
@@ -460,32 +458,32 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .pgrid .pmid{padding:10px 14px 12px}
 .pgrid .prow > svg{display:none}
 @media (hover:hover){ .pgrid .prow:hover b{text-decoration:underline} }
-.pjsub{margin:-4px 0 12px 32px;color:var(--muted);font-size:14.5px}
+.pjsub{margin:-4px 0 12px 32px;color:var(--muted);font-size:14px}
 .pstrip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
 .pstrip::-webkit-scrollbar{display:none}
 .pstrip figure{flex:none;width:78%;max-width:340px;margin:0;scroll-snap-align:start}
 .pimg{display:block;position:relative;aspect-ratio:1.33;border-radius:8px;overflow:hidden;background:var(--wait)}
 .pimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.pstrip figcaption{margin:6px 2px 0;font-weight:600;font-size:13.5px;color:var(--ink)}
+.pstrip figcaption{margin:6px 2px 0;font-weight:600;font-size:13px;color:var(--ink)}
 .pnone{flex:1;display:grid;place-items:center;gap:8px;min-height:150px;border-radius:8px;color:#fff;text-align:center;padding:16px}
 .pnone svg{width:34px;height:34px;opacity:.85}
 .pnone span{background:rgba(13,27,42,.78);border-radius:8px;padding:6px 12px;font-weight:600;font-size:14px}
 .pcmp{width:100%;min-height:48px;margin:8px 0 0}
 .pfact{padding:14px 16px 16px;margin:12px 0 0}
 .pfact h2{font:700 16px var(--body);margin:0 0 10px}
-.pfact dl,.padbox dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14.5px}
+.pfact dl,.padbox dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px}
 .pfact dt,.padbox dt{color:var(--muted)}
 .pfact dd,.padbox dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .pfact dd small{display:block;margin-top:1px;font-weight:500;font-size:13px;color:var(--muted)}
 .pcn{display:inline-flex;align-items:center;gap:7px}
 .pbtns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .pbtns .dbtn{flex:1 1 150px;min-height:48px}
-.padm{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px dashed #8191A2;border-radius:8px;background:var(--bg);color:var(--ink);font-weight:700;font-size:15px;text-align:left}
+.padm{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:0 14px;border:1px dashed #8191A2;border-radius:8px;background:var(--bg);color:var(--ink);font-weight:700;font-size:16px;text-align:left}
 .padm svg{width:18px;height:18px}
 .padm small{margin-left:auto;font-weight:600;font-size:13px;color:var(--muted)}
 .padm[aria-expanded="true"]{border-style:solid}
 .padbox{margin:8px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.padbox p{margin:12px 0 0;color:var(--muted);font-size:13.5px}
+.padbox p{margin:12px 0 0;color:var(--muted);font-size:13px}
 .pjgrid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start;max-width:1680px}
 .pjgrid .pstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;overflow:visible;margin:0;padding:0;scroll-snap-type:none}
 .pjgrid .pstrip figure{width:auto;max-width:none}
@@ -495,26 +493,26 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .pcolr > span{flex:1;min-width:0}
 .pcolr small{display:block;margin-top:1px;color:var(--muted);font-weight:600;font-size:13px}
 .pcolr > svg{flex:none;width:16px;height:16px;color:var(--muted)}
-.showc{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:10px 0 0;border:0;border-radius:8px;background:var(--slate);color:#fff;font-weight:700;font-size:15px}
+.showc{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:10px 0 0;border:0;border-radius:8px;background:var(--slate);color:#fff;font-weight:700;font-size:16px}
 .showc svg{width:18px;height:18px}
 .pick .xbtn{position:absolute;right:10px;top:10px;width:44px;height:44px;border:0;border-radius:8px;background:transparent;display:grid;place-items:center;color:var(--ink)}
 .pick .xbtn svg{width:20px;height:20px}
 .scs h3{padding-right:48px}
 .scchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
-.pick .sclab{margin:12px 0 2px;font-weight:700;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pick .sclab{margin:12px 0 2px;font-weight:700;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .scrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .scth{flex:none;position:relative;width:76px;height:60px;border-radius:8px;overflow:hidden}
 /* perch 13g: a portrait photo shows its top (the roof), not its middle */
 .scth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
 .scmid{flex:1;min-width:0}
 /* perch 13g: the street wraps (two lines on a phone beside Compare and Directions) and is never cut short */
-.scmid b{display:block;font-weight:700;font-size:15.5px;line-height:1.25;overflow-wrap:anywhere}
+.scmid b{display:block;font-weight:700;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
 .scmid small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sccmp{flex:none;display:inline-flex;align-items:center;gap:5px;min-width:48px;min-height:48px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:700;font-size:13px;color:var(--ink)}
 .sccmp svg{width:18px;height:18px}
 .scdir{flex:none;width:48px;height:48px;border-radius:50%;background:var(--slate);color:#fff;display:grid;place-items:center}
 .scdir svg{width:20px;height:20px}
-.pick .scfoot{margin:14px 0 0;font-weight:600;font-size:13.5px;color:var(--ink)}
+.pick .scfoot{margin:14px 0 0;font-weight:600;font-size:13px;color:var(--ink)}
 .cmpwrap{flex:1;min-height:0;display:grid;place-items:center;padding:4px 10px}
 .cmpbox{position:relative;width:min(100%,calc((100vh - 190px) * 4 / 3));aspect-ratio:4/3;max-height:100%;border-radius:8px;overflow:hidden;background:#14273A;touch-action:none;cursor:ew-resize}
 .cmpbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none;pointer-events:none}
@@ -524,24 +522,24 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .cmpl.r{right:12px}
 .cmpctl{padding:10px 18px calc(16px + env(safe-area-inset-bottom,0px))}
 .cmpctl input{display:block;width:100%;max-width:720px;height:44px;margin:0 auto;background:transparent;-webkit-appearance:none;appearance:none}
-.cmpctl input::-webkit-slider-runnable-track{height:44px;border-radius:22px;background:rgba(255,255,255,.18)}
+.cmpctl input::-webkit-slider-runnable-track{height:44px;border-radius:999px;background:rgba(255,255,255,.18)}
 .cmpctl input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:44px;border-radius:50%;background:#fff;border:0;box-shadow:0 2px 8px rgba(0,0,0,.5)}
-.cmpctl input::-moz-range-track{height:44px;border-radius:22px;background:rgba(255,255,255,.18)}
+.cmpctl input::-moz-range-track{height:44px;border-radius:999px;background:rgba(255,255,255,.18)}
 .cmpctl input::-moz-range-thumb{width:44px;height:44px;border-radius:50%;background:#fff;border:0}
 .cmpctl input:focus-visible{outline:3px solid #7FB3F0;outline-offset:3px}
-.okh{display:flex;align-items:center;gap:8px;font:700 17px var(--body);margin:8px 0 2px}
+.okh{display:flex;align-items:center;gap:8px;font:700 16px var(--body);margin:8px 0 2px}
 .okh span{font:700 13px var(--body);background:var(--amber-bg);color:var(--amber-ink);border-radius:8px;padding:2px 9px}
 .oksub{margin:0 0 12px;color:var(--muted);font-size:14px}
 .okrow{padding:12px 12px 12px 14px;margin:0 0 10px}
 .okrow b{display:block;font-weight:700;font-size:16px}
-.okrow small{display:block;color:var(--muted);font-size:13.5px}
+.okrow small{display:block;color:var(--muted);font-size:13px}
 .okbtns{display:flex;gap:8px;margin-top:10px}
 .okbtns button{flex:1;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .okbtns svg{width:17px;height:17px}
 .okbtns .okask{background:var(--slate);border-color:var(--slate);color:#fff}
 .okbtns .okask:disabled{background:var(--bg);border-color:var(--line);color:var(--muted);cursor:default}
 .oknone{padding:14px;color:var(--muted)}
-.okmore{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:18px 0 10px;padding:0 14px;font-weight:700;font-size:15px;text-align:left;color:var(--ink)}
+.okmore{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:18px 0 10px;padding:0 14px;font-weight:700;font-size:16px;text-align:left;color:var(--ink)}
 .okmore svg{flex:none;width:18px;height:18px;margin-left:auto}
 .okmore[aria-expanded="true"] svg{transform:rotate(180deg)}
 .oklater{margin:18px 0 0;padding:14px 16px;border-radius:8px;background:var(--bg);color:var(--muted);font-size:14px}
@@ -552,16 +550,16 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 .mapcard i.cd,.mapleg i.cd{box-shadow:inset 0 0 0 1px rgba(20,35,52,.28)}
 .mapleg i.cd.none{box-sizing:border-box;box-shadow:none;border:1.5px dashed #142334}
 .pick .opt .cdot{width:16px;height:16px}
-.pcolr .cdot{width:22px;height:22px;border-radius:7px}
+.pcolr .cdot{width:22px;height:22px;border-radius:4px}
 .cmpknob{position:absolute;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#fff;color:#142334;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none}
 .cmpknob svg{width:20px;height:20px}
-.cmpcap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:0;padding:10px 18px 0;color:#fff;font-size:14.5px}
+.cmpcap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:0;padding:10px 18px 0;color:#fff;font-size:14px}
 .cmpcap .cdot{width:16px;height:16px;box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
-.cmpcap span{color:#C3C8CC;font-size:13.5px}
+.cmpcap span{color:#C3C8CC;font-size:13px}
 @media (max-width:599px){
   /* Compare on a phone: the icon with a short caption under it, so it never reads as a second Directions button */
   .sccmp{width:58px;min-height:52px;padding:4px 0 3px;flex-direction:column;justify-content:center;gap:1px;border-radius:8px}
-  .sccmp .sclabel{font-size:11px;line-height:1.15}
+  .sccmp .sclabel{font-size:12px;line-height:1.15}
 }
 /* perch 13, the reviews (4 Dec 2026) */
 body.scs-on #app,body.scs-on #side,body.scs-on #chat{visibility:hidden}
@@ -609,8 +607,8 @@ a.addr,.hsec button,.ghead .gbtns button{color:var(--primary)}
 #chatcount{background:var(--red-ink);color:#fff;font-weight:700}
 #chatcount.z{background:var(--bg);color:var(--muted)}
 .okh span{background:var(--red-ink);color:#fff}
-.mrow .n.alert{background:var(--red-ink);color:#fff;border-radius:10px;padding:1px 8px;font-weight:700}
-.staffonly{flex:none;display:inline-block;font:700 11.5px/1.3 var(--body);color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.mrow .n.alert{background:var(--red-ink);color:#fff;border-radius:999px;padding:1px 8px;font-weight:700}
+.staffonly{flex:none;display:inline-block;font:700 12px/1.3 var(--body);color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
 .chathead{align-items:center}
 .chathead b{display:inline-flex;align-items:center;gap:8px}
 .chathead b svg{width:20px;height:20px}
@@ -625,13 +623,13 @@ a.addr,.hsec button,.ghead .gbtns button{color:var(--primary)}
 .signin .msg{color:var(--red-ink)}
 .drawer .mrow .n.alert{background:var(--red-ink);color:#fff}
 /* perch 14: the map's zoom buttons are 44px */
-#pmap .leaflet-bar a{display:block;width:44px;height:44px;line-height:44px;font-size:22px;text-align:center}
+#pmap .leaflet-bar a{display:block;width:44px;height:44px;line-height:44px;font-size:20px;text-align:center}
 /* perch 14: a load that failed or is taking too long: a plain line with Retry */
 .lfail{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;color:var(--ink)}
 .retry{min-height:44px;min-width:88px;padding:0 16px;border:1px solid var(--primary);border-radius:8px;background:var(--card);color:var(--primary);font-weight:700}
 .mapnote .lfail{justify-content:flex-start;padding:4px 0}
 /* perch 14: a reload bringing Show a customer back: "Opening..." on the cover until the client is ready */
-.scopen{position:fixed;left:0;right:0;top:40%;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 20px;color:var(--muted);font-weight:600;font-size:15px}
+.scopen{position:fixed;left:0;right:0;top:40%;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 20px;color:var(--muted);font-weight:600;font-size:16px}
 .scopen .lfail{padding:0}
 .spin{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--primary);animation:perchspin .8s linear infinite}
 @keyframes perchspin{to{transform:rotate(360deg)}}
@@ -659,7 +657,7 @@ body{--qh:0px}
 .qbtn{flex:none;min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:var(--r);background:#fff;color:var(--navy);font:700 14px var(--body)}
 .qrow.bad{background:var(--red-ink)}
 .qrow.bad .qbtn{color:var(--red-ink)}
-.ph .qb{position:absolute;left:5px;top:5px;font:600 11px var(--body);background:rgba(20,35,52,.88);color:#fff;border-radius:6px;padding:2px 6px;pointer-events:none}
+.ph .qb{position:absolute;left:5px;top:5px;font:600 12px var(--body);background:rgba(20,35,52,.88);color:#fff;border-radius:4px;padding:2px 6px;pointer-events:none}
 .ph .qb.bad{background:var(--red-ink)}
 body.has-q .wrap{padding-bottom:calc(118px + var(--qh))}
 body.has-q .marking{bottom:calc(96px + var(--qh) + env(safe-area-inset-bottom,0px))}
@@ -679,18 +677,18 @@ body.scs-on #qstrip{display:none}
 .pick .njhead .iconbtn{flex:none;margin-left:-10px}
 .pick .njopt{font-weight:500;font-size:13px;color:var(--muted);margin-left:4px}
 .njwhere{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin:-4px 0 12px}
-.njwhere > span{flex:1 1 150px;min-width:0;color:var(--muted);font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.njwhere > span{flex:1 1 150px;min-width:0;color:var(--muted);font-size:13px;font-weight:600;overflow-wrap:anywhere}
 .njwhere .dbtn{flex:none}
 .njset{border:0;margin:0 0 14px;padding:0;min-width:0}
-.njset legend{padding:0;margin:0 0 8px;font-weight:600;font-size:14.5px}
+.njset legend{padding:0;margin:0 0 8px;font-weight:600;font-size:14px}
 .njchips{display:flex;flex-wrap:wrap;gap:8px}
 .njchips .chip{flex:0 1 auto;max-width:100%;white-space:normal;text-align:left}
 .njdup{margin:0 0 14px;padding:10px 12px;border-radius:8px;background:var(--amber-bg);color:var(--ink)}
 .njdup.on{box-shadow:0 0 0 2px var(--ink)}
-.njdup > b{display:block;margin:0 0 4px;font-size:15px}
+.njdup > b{display:block;margin:0 0 4px;font-size:16px}
 .njdup small{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
 .njdrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:4px 0}
-.njdrow > span{flex:1 1 160px;min-width:0;font-size:14.5px;overflow-wrap:anywhere}
+.njdrow > span{flex:1 1 160px;min-width:0;font-size:14px;overflow-wrap:anywhere}
 .njdrow .dbtn{flex:none}
 /* after the review: the form's errors are red, as .msg is everywhere else (.pick p, muted, outranked it); the line under
    the address is red only while it holds the "type the address" error */
@@ -705,7 +703,7 @@ body.scs-on #qstrip{display:none}
 .ctable .tname .jw{margin:0 0 0 4px}
 /* the new client's page: the lead source small under the name, and Add name while it has none */
 .pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:-4px 0 2px 32px}
-.pmeta .lsrc{font-size:13.5px;font-weight:600;color:var(--muted)}
+.pmeta .lsrc{font-size:13px;font-weight:600;color:var(--muted)}
 .dname .pmeta{margin:4px 0 2px}
 .addname{min-height:44px;padding:0 12px;border:1px solid var(--primary);border-radius:8px;background:var(--card);color:var(--primary);font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .addname svg{width:17px;height:17px}
@@ -739,11 +737,11 @@ body.scs-on #qstrip{display:none}
 /* perch 17, after the review: at a computer the arrows step aside while the photo is zoomed in (the keys still move) */
 #viewer.zoomed .vnav{opacity:0;pointer-events:none}
 #viewer .shead .iconbtn{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
-#viewer .vcount{display:inline-block;box-sizing:border-box;min-width:44px;min-height:44px;max-width:calc(100% - 112px);padding:12px 16px;border-radius:22px;background:rgba(0,0,0,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#fff;font:600 15px/20px var(--body);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#viewer .vcount b{font:700 15.5px/20px var(--body)}
+#viewer .vcount{display:inline-block;box-sizing:border-box;min-width:44px;min-height:44px;max-width:calc(100% - 112px);padding:12px 16px;border-radius:999px;background:rgba(0,0,0,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#fff;font:600 16px/20px var(--body);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewer .vcount b{font:700 16px/20px var(--body)}
 #viewer .vcount.two{padding:4px 16px}
 #viewer .vcount.two b,#viewer .vcount.two small{display:block;overflow:hidden;text-overflow:ellipsis}
-#viewer .vcount.two small{font:600 12.5px/16px var(--body);color:#E3E7EB}
+#viewer .vcount.two small{font:600 12px/16px var(--body);color:#E3E7EB}
 .dview .shead .vcount{max-width:none}
 /* perch 17: a Recents or Updates group's heading opens the client; its photos open the viewer */
 .rec button.l1{width:100%;min-height:44px;border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:8px}
@@ -751,6 +749,96 @@ body.scs-on #qstrip{display:none}
 .rec .l1 > svg{flex:none;width:18px;height:18px;color:var(--muted)}
 /* perch 17: a past job's photos open the viewer */
 button.pimg{width:100%;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:zoom-in}
+/* ---- perch 18 (5 Dec 2026): the desk and look pass. Theo's direction (5 Dec): a menu on the left with no list of
+   clients or addresses, the middle laid out like CompanyCam's (the layout only: Perch's own name and colours), room on
+   the right of a wide monitor for the AI box (perch 21). Type: Archivo for headings and card titles, Figtree for the
+   rest, six sizes (12, 13, 14, 16, 20, 26px); corners: 8px, with 4px, 12px, round and pill ---- */
+h1,h2,h3,.client b,.pcard .pcap b,.rec .l1 b,.trow b,.prow b,.scmid b,.okrow b,.ctable .tname > span:nth-child(2),.mapcard .mi b,.status .row b,.chathead b,.crow b,.trade,.jtrade,.sdone b,.drawer .who b{font-family:var(--head)!important}
+/* the side panel: the person, the search, the rows; Back to the Cardinal app and Sign out at the bottom */
+.drawer.side .who{display:flex;align-items:center;gap:12px;padding:0 20px 14px}
+.drawer.side .who .av{margin:0}
+.drawer .whot{min-width:0}
+.drawer .who b{overflow-wrap:anywhere}
+.drawer .psearch{margin:0 16px 8px;min-height:46px;background:var(--card);border-color:var(--card);color:var(--ink)}
+.drawer .psearch input{min-height:44px;color:var(--ink)}
+#sideRows{flex:1 0 auto;display:flex;flex-direction:column}
+.mrow .ndot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:#0CE8D6}
+/* room on the right of a wide monitor for the AI box (perch 21; body.has-ai is not set yet) */
+@media (min-width:1600px) and (hover:hover) and (pointer:fine){ body.has-side.has-ai{padding-right:380px} }
+/* Home at a computer: Jump back in, Newest photos, then Clients beside To do */
+.dhome .hello{padding-top:4px}
+.dhome .dsub{margin:4px 0 16px}
+.dhome .hsec{margin:0 0 8px;min-height:44px}
+.dhome .hsec h2{font-size:20px}
+.hblock{margin:0 0 18px}
+.jarr{display:flex;gap:8px}
+.jbtn{width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center}
+.jbtn svg{width:20px;height:20px}
+@media (hover:hover){ .jbtn:hover{border-color:var(--muted2)} }
+.jarr[hidden]{display:none}
+.jbtn[aria-disabled="true"]{opacity:.4;cursor:default}
+.jump{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 48px) / 4);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0 6px}
+.jump::-webkit-scrollbar{display:none}
+.jump .pcard{scroll-snap-align:start}
+@media (max-width:1499px){ .jump{grid-auto-columns:calc((100% - 32px) / 3)} }
+.nstrip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,calc((100% - 56px) / 8));gap:8px;overflow-x:auto;scrollbar-width:thin;padding:2px 0 6px}
+.nstrip .ph{border-radius:8px}
+.nini{position:absolute;left:6px;bottom:6px;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;font:700 12px/28px var(--body);text-align:center;box-shadow:0 0 0 2px #fff}
+.nago{position:absolute;right:6px;bottom:6px;border-radius:4px;background:rgba(20,35,52,.85);color:#fff;font:600 12px/1.4 var(--body);padding:1px 6px}
+.dgrid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:start}
+.hbox{padding:8px 16px 10px;margin:0}
+.crow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 2px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:var(--ink)}
+.crow:last-child{border-bottom:0}
+.cth{flex:none;width:58px;height:44px;border-radius:4px;overflow:hidden;background:var(--bg);display:grid;place-items:center;font:700 13px var(--body);color:var(--slate)}
+.cth img{width:100%;height:100%;object-fit:cover;display:block}
+.crow .cm{flex:1;min-width:0}
+.crow b{display:block;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow time{flex:none;color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap}
+@media (hover:hover){ .crow:hover b{text-decoration:underline} }
+.trow.tnote{cursor:default}
+/* the client page (audit 3.5): a slim bar that stays at the top, the photo filters pinned under it */
+.top.back.cbar{position:sticky;top:0;z-index:4;background:var(--page);margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:12px}
+.cbar h1{flex:1;min-width:0}
+.cbtns{flex:none;display:flex;gap:8px;margin-left:8px}
+.top.back.cbar:not(.cbon) .cbtns{visibility:hidden}
+.cbtn{position:relative;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center}
+.cbtn svg{width:20px;height:20px}
+#callBar{background:var(--navy);border-color:var(--navy);color:#fff}
+.chatn{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--red-ink);color:#fff;font:700 12px/20px var(--body);text-align:center}
+.chatn.z,.chatn.u{display:none}
+.dbtn .chatn{position:static;margin-left:2px}
+body.cscroll .top.back.cbar{padding-top:calc(6px + env(safe-area-inset-top,0px));border-bottom:1px solid var(--line)}
+body.cscroll .cbar h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main.wrap > #filts{position:sticky;top:var(--cbh,0px);z-index:3;background:var(--page);margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
+body.cscroll .dhead .pmeta,body.cscroll .dhead .addr{display:none}
+body.cscroll .dhead{padding-top:8px;padding-bottom:8px;border-bottom-color:var(--line)}
+body.cscroll .dname h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:1100px){ body.has-side main.wrap > #filts{margin-left:-32px;margin-right:-32px;padding-left:32px;padding-right:32px} body.has-side .chatfoot{bottom:0;margin:0 -32px} body.has-side.has-q .chatfoot{bottom:var(--qh)} }
+body.cscroll .dhead{align-items:center}
+.dprof .facts{max-width:none}
+.dinfo2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;margin:12px 0 4px}
+.dinfo2 .status{margin:0}
+.dinfo2 .ddet{max-height:360px;overflow-y:auto;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+/* one row style (audit 3.6) for Team chat, the Shot list, By shot and Job details */
+.lrow,.chatrow,.clbar{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);box-shadow:none;color:var(--ink);font-weight:600;font-size:16px;line-height:1.25;text-align:left}
+.lrow{margin:0 0 6px}
+.tick{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--muted)}
+.tick.on{background:var(--done);box-shadow:none;color:#fff}
+.tick svg{width:14px;height:14px;stroke-width:3}
+.lrow .stx{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.lrow .sn{color:var(--muted)}
+.miss{flex:none;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font:700 12px/1.3 var(--body);padding:3px 9px}
+.srow .sth{flex:none;display:flex;gap:4px}
+.srow .sth .ph{width:58px;height:44px;aspect-ratio:auto;border-radius:4px}
+.srow .takeit{flex:none;flex-direction:row;aspect-ratio:auto;min-width:44px;min-height:44px;padding:0 12px;gap:6px;border:0;border-radius:8px;background:var(--primary);color:#fff;font:700 14px var(--body)}
+.srow .takeit svg{width:18px;height:18px}
+.sdone{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 0 8px}
+.sdone b{font-weight:700;font-size:16px}
+.sdone span{color:var(--muted);font-weight:600;font-size:13px}
+.jtrade{margin:12px 0 6px;font-weight:800;font-size:16px}
+.jnone{margin:4px 0 10px;color:var(--muted)}
+.jdates{margin:10px 0 0;color:var(--muted);font-size:13px}
 </style>
 </head>
 <body>
@@ -760,7 +848,7 @@ button.pimg{width:100%;border:0;padding:0;margin:0;font:inherit;color:inherit;cu
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 17 · back button and photo viewer · 2026-12-05';
+var PERCH_BUILD = 'perch 18 · desk and look pass · 2026-12-05';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -805,11 +893,58 @@ var app = document.getElementById('app');
 
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 function ck(p){ try{ return JSON.parse(p.checklist || '{}') || {}; }catch(e){ return {}; } }
-function initials(n){ var w = String(n || '?').trim().split(/\s+/); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); }
+/* perch 18: two-letter initials (a single name gives its first two letters) */
+function initials(n){ var w = String(n || '').trim().split(/\s+/).filter(Boolean); if(!w.length) return '?'; return (w.length > 1 ? w[0].charAt(0) + w[w.length - 1].charAt(0) : w[0].slice(0, 2)).toUpperCase(); }
 function place(p){ return [p.street || String(p.address || '').split(',')[0], p.city].filter(Boolean).join(', '); }
 function street(p){ return p.street || String(p.address || '').split(',')[0] || ''; }
 function thumbOf(path){ var p = String(path || ''); return (!p || /-t\.jpg$/i.test(p)) ? '' : p.replace(/\.(jpe?g|png|webp)$/i, '') + '-t.jpg'; }
-function whoOf(x){ var w = x.taken_by || String(x.created_by || '').split('@')[0] || 'Someone'; return w.charAt(0).toUpperCase() + w.slice(1); }
+/* perch 18: staff by name. STAFF maps a sign-in email to the name in the CRM's team list (team_profiles, which every
+   staff sign-in may read); it is kept on this device, so a later failed read still shows names. A photo's taken_by is
+   kept when it is a real name rather than the email's first part. With no name: the email's first part, capitalised */
+var STAFF = (function(){ try{ var o = JSON.parse(localStorage.getItem('perch.staff') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } })();
+function staffName(em){ var k = String(em || '').trim().toLowerCase(); if(!k) return ''; if(STAFF[k]) return String(STAFF[k]); var w = k.split('@')[0]; return w.charAt(0).toUpperCase() + w.slice(1); }
+function whoOf(x){ var em = String(x.created_by || '').trim().toLowerCase(), lp = em.split('@')[0], tb = String(x.taken_by || '').trim();
+  if(em && STAFF[em] && (!tb || tb.toLowerCase() === lp)) return String(STAFF[em]);
+  var w = tb || lp || 'Someone'; return w.charAt(0).toUpperCase() + w.slice(1); }
+/* says whether the names changed; never throws */
+function staffSig(o){ return Object.keys(o).sort().map(function(k){ return k + '=' + o[k]; }).join('|'); }
+async function loadStaff(){
+  try{
+    var r = await withTimeout(sb.from('team_profiles').select('email,name').limit(300), Math.min(4000, loadMs()));
+    if(!r || r.error || !Array.isArray(r.data)) return false;
+    var o = {}; r.data.forEach(function(x){ var e = x ? String(x.email || '').trim().toLowerCase() : '', n = x ? String(x.name || '').trim() : ''; if(e && n) o[e] = n; });
+    if(!Object.keys(o).length) return false;
+    var changed = staffSig(o) !== staffSig(STAFF);
+    STAFF = o; try{ localStorage.setItem('perch.staff', JSON.stringify(o)); }catch(e){}
+    return changed;
+  }catch(e){ return false; }
+}
+/* perch 18, after the review: the names never hold the page back. Perch draws with the names it has (kept on this device,
+   or the email's first part) and, when the team list answers with different names, draws again in place only what
+   shows a name: the menu, Home's greeting and photos, Today, Recents, a client's photo days, the open chat and an open
+   photo */
+function recGroups(rows){ var groups = [], by = {};
+  rows.forEach(function(x){ var w = whoOf(x), k = x.project_id + '|' + w + '|' + new Date(x.created_at).toDateString();
+    if(!by[k]){ by[k] = { pid: x.project_id, who: w, at: x.created_at, rows: [] }; groups.push(by[k]); } by[k].rows.push(x); });
+  return groups; }
+function staffRepaint(){
+  Object.keys(S.meta).forEach(function(k){ var m = S.meta[k]; if(m && m.cb !== undefined) m.who = whoOf({ created_by: m.cb, taken_by: m.tb }); });
+  if(S.recents){ var all = []; S.recents.forEach(function(g){ all = all.concat(g.rows); }); S.recents = recGroups(all); }
+  if(!S.user || document.querySelector('#app .signin')) return;
+  paintSide();
+  var dw = document.querySelector('#drawer .who'); if(dw) dw.outerHTML = menuWhoHtml();
+  if(S.view === 'home'){ var hh = document.querySelector('#home.dhome .hello h1'), fn = firstName(); if(hh) hh.textContent = greet() + (fn ? ', ' + fn : ''); homePhotosPaint(); }
+  else if(S.view === 'list'){ var rw = document.getElementById('rows'); if(rw) rw.innerHTML = rowsHtml(); }
+  else if(S.view === 'recents' && !document.getElementById('viewer') && !document.getElementById('pick')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); }
+  else if(S.view === 'profile' || S.view === 'gallery'){ var gl = document.getElementById('gal'); if(gl && ((S.view === 'profile' && !isDesk()) || S.gmode !== 'shot')) gl.innerHTML = galleryHtml(); }
+  if(document.getElementById('chatlist')){ S.chatSig = ''; chatRepaint(); }
+  /* an open photo: the name in its stamp (phone) or its By line (computer), in place */
+  var vw = document.getElementById('viewer');
+  if(vw && vw.dataset.ph){ var vid = vw.dataset.ph, fx = function(x){ return !!x && String(x.id) === String(vid); };
+    var vp = (VSET && VSET.rows ? VSET.rows.find(fx) : null) || (S.fp ? S.fp.find(fx) : null) || S.photos.find(fx) || S.shotRows.find(fx);
+    if(vp){ var nm = whoOf(vp); [].forEach.call(vw.querySelectorAll('.vwho'), function(e){ e.textContent = nm; });
+      [].forEach.call(vw.querySelectorAll('.vside dt'), function(d){ if(d.textContent === 'By' && d.nextElementSibling) d.nextElementSibling.textContent = nm; }); } }
+}
 function isWide(){ return !!(S.user && WIDE.indexOf(String(S.user.email || '').toLowerCase()) !== -1); }
 function localDay(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function fmtDay(iso){ var d = new Date(iso), t = new Date(), y = new Date(t - 864e5);
@@ -886,6 +1021,8 @@ function stepOf(p, ev){
 }
 function offWord(p){ return p.stage === 'Lost' ? 'Lost' : p.stage === 'OnHold' ? 'On hold' : ''; }
 function stageDot(i){ return i >= 5 ? 'var(--done)' : i === 4 ? 'var(--now)' : i === 3 ? 'var(--slate)' : i === 2 ? 'var(--teal)' : i === 1 ? 'var(--blue)' : 'var(--wait)'; }
+/* perch 18 (audit 3.6): Lost is a hollow ring, so it never reads as Lead's grey */
+function dotStyle(p, i){ var off = offWord(p); return off === 'Lost' ? 'background:transparent;box-shadow:inset 0 0 0 2px var(--muted)' : 'background:' + (off ? 'var(--wait)' : stageDot(i)); }
 function stepName(p){ return offWord(p) || STEPS[stepOf(p, S.evidence[p.id])]; }
 
 /* ---- perch 14: no screen sticks on "Loading…". A load that fails, or takes longer than about ten seconds, shows a
@@ -914,6 +1051,7 @@ function soonSay(x){ x = String(x || '').trim(); return 'Coming soon: ' + x.char
 /* ---- data --------------------------------------------------------------------------------- */
 async function loadClients(){
   var g0 = QG;
+  loadStaff().then(function(ch){ if(ch) staffRepaint(); });   /* perch 18: the staff names, read alongside; never waited for */
   var r = await sb.from('projects').select('id,name,address,street,city,state,zip,phone,stage,checklist,updated_at,created_at').order('updated_at', { ascending: false }).limit(1000);
   if(r.error) throw r.error;
   S.clients = r.data || [];
@@ -934,7 +1072,7 @@ async function loadClients(){
     var today = new Date().toDateString();
     if(!c2.error) (c2.data || []).forEach(function(x){
       var ev = S.evidence[x.project_id]; if(!ev) return;
-      var m = S.meta[x.project_id] || (S.meta[x.project_id] = { n: 0, last: x.created_at, who: whoOf(x), today: 0, shots: {} });
+      var m = S.meta[x.project_id] || (S.meta[x.project_id] = { n: 0, last: x.created_at, who: whoOf(x), cb: x.created_by, tb: x.taken_by, today: 0, shots: {} });
       m.n++;
       if(!m.cover && x.storage_path) m.cover = x.storage_path;   /* rows come newest first */
       if(x.shot_key) m.shots[x.shot_key] = 1;
@@ -1003,23 +1141,18 @@ async function loadShots(pid){
   var m = S.meta[pid] || (S.meta[pid] = { n: 0, today: 0, shots: {} }); m.shots = {};
   S.shotRows.forEach(function(x){ m.shots[x.shot_key] = 1; });
 }
-function shotCount(p){ var need = shotsFor(p), have = Object.assign({}, (S.meta[p.id] || {}).shots || {});
+function shotHave(p){ var have = Object.assign({}, (S.meta[p.id] || {}).shots || {});
   qItems(p.id).forEach(function(m){ if(m.shot && !m.gone) have[m.shot] = 1; });   /* perch 15: a shot waiting to send counts */
-  return { need: need.length, got: need.filter(function(x){ return have[x.key]; }).length }; }
+  return have; }
+function shotCount(p){ var need = shotsFor(p), have = shotHave(p); return { need: need.length, got: need.filter(function(x){ return have[x.key]; }).length }; }
 async function loadRecents(){
   var g0 = QG;
   var r = await sb.from('project_photos').select(PCOLS).order('created_at', { ascending: false }).limit(160);
   if(r.error) throw r.error;
   var rows = await sign((r.data || []).filter(function(x){ return S.evidence[x.project_id]; }));
-  var groups = [], by = {};
-  rows.forEach(function(x){
-    var k = x.project_id + '|' + whoOf(x) + '|' + new Date(x.created_at).toDateString();
-    if(!by[k]){ by[k] = { pid: x.project_id, who: whoOf(x), at: x.created_at, rows: [] }; groups.push(by[k]); }
-    by[k].rows.push(x);
-  });
-  S.recents = groups; S.rgen = g0;
+  S.recents = recGroups(rows); S.rgen = g0;   /* perch 18: grouped in one place, so new names can regroup them */
 }
-function recentsPaint(){ var u = document.getElementById('hupd'); if(u && S.view === 'home') u.innerHTML = updatesHtml(5); if(S.view === 'recents') renderRecents(); }
+function recentsPaint(){ homePhotosPaint(); if(S.view === 'recents') renderRecents(); }
 /* perch 14: Home and Recents ask for the newest photos when they have none; after a failure only Retry (or opening
    Recents) asks again */
 function recentsSoon(force){
@@ -1041,14 +1174,9 @@ function tabbar(){
     '<button class="tab" id="menuBtn" aria-haspopup="dialog">' + ICON.menu + 'Menu</button></nav>';
 }
 function markWord(){ return (S.view === 'profile' || (S.view === 'gallery' && S.gmode === 'day')) && MARKS[S.filt] ? MARKS[S.filt] : ''; }
-/* perch 12: at a computer the bottom bar becomes one search bar across the top */
-function deskTop(){
-  var mw = markWord();
-  return '<header class="dtop"><label class="search dsearch">' + ICON.search + '<input id="dq" type="search" placeholder="Search clients: name, address or phone" aria-label="Search clients" autocomplete="off" value="' + esc(S.view === 'list' ? S.q : '') + '"></label>' +
-    (mw ? '<span class="marking" id="marking">Marking as ' + mw + '</span>' : '') +
-    '<span class="dday">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</span>' +
-    '</header>';
-}
+/* perch 12: at a computer there is no bottom bar. perch 18: the search is in the side panel and Marking as sits with
+   the client's buttons, so nothing is drawn here */
+function deskTop(){ return ''; }
 function closeOver(keepShot){ if(!keepShot) S.shot = null; var sc = !!document.querySelector('#pick.scs'); ['scrim', 'pick', 'drawer'].forEach(function(id){ var e = document.getElementById(id); if(e) e.remove(); }); document.body.classList.remove('scs-on'); if(sc) scUnguard(); }
 /* perch 13g: while Show a customer is open (a prospect may be holding the phone) a tap outside the sheet does nothing.
    The cover looks like empty page, so nobody knows it closes the sheet, and closing it showed the staff page behind it
@@ -1231,23 +1359,34 @@ try{ var HMO = new MutationObserver(function(){ hSync(); }); HMO.observe(app, { 
    perch 16, from perch 10a and 10b (Theo, 5 Dec: "there shouldn't be a list of clients on the menu bar", and at his
    computer "No list of clients and addresses"): the menu is the menu on every screen; the full list, its sorting and
    its stage filter live on the Clients page, one tap away on the Clients row. */
-function menuHtml(){
-  var name = (S.user && S.user.email ? S.user.email.split('@')[0] : 'You'); name = name.charAt(0).toUpperCase() + name.slice(1);
-  var row = function(icon, label, attrs, n, cur){ return '<button class="mrow' + (attrs.indexOf('data-soon') !== -1 ? ' soon' : '') + '" ' + attrs + (cur ? ' aria-current="page"' : '') + '>' + icon + label + (n != null ? '<span class="n' + (attrs.indexOf('data-go="took"') !== -1 ? ' alert' : '') + '">' + n + '</span>' : '') + '</button>'; };
-  return '<div class="who"><div class="av" aria-hidden="true">' + esc(initials(name)) + '</div><b>' + esc(name) + '</b><small>Cardinal Roofing and Renovations</small></div>' +
-    '<div class="lab">Work</div>' +
-    (isDesk() ? row(ICON.home, 'Home', 'data-go="home"', null, S.view === 'home') : '') +
-    row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, S.view !== 'recents' && S.view !== 'soon' && S.view !== 'map' && S.view !== 'past' && S.view !== 'pastjob' && S.view !== 'took' && !(isDesk() && S.view === 'home')) +
-    row(ICON.img, 'Recents', 'data-go="recents"', null, S.view === 'recents') +
-    row(ICON.map, 'Map', 'data-go="map"', null, S.view === 'map') +
+function meName(){ return S.user && S.user.email ? staffName(S.user.email) : 'You'; }
+function firstName(){ return S.user && S.user.email ? meName().split(/\s+/)[0] : ''; }
+function menuWhoHtml(){ var name = meName();
+  return '<div class="who"><div class="av" aria-hidden="true">' + esc(initials(name)) + '</div><div class="whot"><b>' + esc(name) + '</b><small>Cardinal Roofing and Renovations</small></div></div>'; }
+/* perch 18 (Theo, 5 Dec): the same rows in the same order on a phone and at a computer: Home, Clients, Photos (the
+   newest photos: Recents), Map, Checklists, To OK, Past jobs, with a dot or a count where something is new; Showcase;
+   Back to the Cardinal app and Sign out at the bottom. No client list */
+function menuRowsHtml(){
+  var v = S.view, row = function(icon, label, attrs, n, cur, tail){ return '<button class="mrow' + (attrs.indexOf('data-soon') !== -1 ? ' soon' : '') + '" ' + attrs + (cur ? ' aria-current="page"' : '') + '>' + icon + label + (n != null ? '<span class="n' + (attrs.indexOf('data-go="took"') !== -1 ? ' alert' : '') + '">' + n + '</span>' : '') + (tail || '') + '</button>'; };
+  return '<div class="lab">Work</div>' +
+    row(ICON.home, 'Home', 'data-go="home"', null, v === 'home') +
+    row(ICON.people, 'Clients', 'data-go="list"', S.clients.length, v === 'list' || v === 'profile' || v === 'gallery' || v === 'chat') +
+    row(ICON.img, 'Photos', 'data-go="recents"', null, v === 'recents', photosNew() ? '<span class="ndot" role="img" aria-label="New photos"></span>' : '') +
+    row(ICON.map, 'Map', 'data-go="map"', null, v === 'map') +
     row(ICON.list, 'Checklists', 'data-soon="Checklists" aria-disabled="true"') +
-    row(ICON.ok, 'To OK', 'data-go="took"', okCount() || null, S.view === 'took') +
+    row(ICON.ok, 'To OK', 'data-go="took"', okCount() || null, v === 'took') +
     /* perch 13g: Past jobs is a staff screen (every photo, also those not cleared for customers): under Work */
-    row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, S.view === 'past' || S.view === 'pastjob') +
+    row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, v === 'past' || v === 'pastjob') +
     '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="Showcase" aria-disabled="true"') +
-    '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || '/') + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Cardinal app</a>' +
+    '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || '/') + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
       row(ICON.out, 'Sign out', 'data-go="signout"') + '<div class="lab" style="padding-top:8px">' + esc(PERCH_BUILD) + '</div></div>';
 }
+function menuHtml(){ return menuWhoHtml() + menuRowsHtml(); }
+/* the Photos row's dot: a photo newer than the newest one there was when Photos was last opened on this device */
+function seenKey(){ return 'perch.seen.' + String((S.user && S.user.email) || 'anon').toLowerCase(); }
+function newestAt(){ var t = ''; Object.keys(S.meta).forEach(function(k){ var l = S.meta[k] && S.meta[k].last; if(l && String(l) > t) t = String(l); }); return t; }
+function photosNew(){ var t = newestAt(), s = ''; if(!t) return false; try{ s = localStorage.getItem(seenKey()) || ''; if(!s){ localStorage.setItem(seenKey(), t); return false; } }catch(e){ return false; } return t > s; }
+function markSeen(){ var t = newestAt(); if(t) try{ localStorage.setItem(seenKey(), t); }catch(e){} }
 function wireMenu(d){
   d.addEventListener('click', function(e){
     var sn = e.target.closest('[data-soon]'); if(sn) return toast(soonSay(sn.dataset.soon));
@@ -1258,17 +1397,57 @@ function isDesk(){ return !!(DESK_MQ && DESK_MQ.matches); }
 /* perch 11 (Theo, 4 Dec): no take-photo buttons at a computer. A wide screen with a mouse; an iPad is touch and keeps them. */
 var NOCAM_MQ = window.matchMedia ? window.matchMedia('(min-width:1100px) and (hover:hover) and (pointer:fine)') : null;
 function noCam(){ return !!(NOCAM_MQ && NOCAM_MQ.matches); }
+/* perch 18 (Theo, 5 Dec): the Team chat docks on the right only on a screen 1600px wide or more with a mouse; on a
+   narrower computer it is its own page, as on a phone */
+var CHAT_MQ = window.matchMedia ? window.matchMedia('(min-width:1600px) and (hover:hover) and (pointer:fine)') : null;
+function chatDock(){ return !!(CHAT_MQ && CHAT_MQ.matches); }
+/* perch 18: the side panel is built once (the search box keeps its focus and caret while the page changes); the name
+   and the rows are drawn again only when they change */
 function paintSide(){
   var want = isDesk() && !!S.user && !document.querySelector('#app .signin'), d = document.getElementById('side');
   document.body.classList.toggle('has-side', want);
   if(!want){ if(d) d.remove(); return; }
   if(document.getElementById('drawer')) closeOver(true);
-  if(!d){ d = document.createElement('aside'); d.className = 'drawer side'; d.id = 'side'; d.setAttribute('aria-label', 'Menu'); document.body.appendChild(d); wireMenu(d);
+  if(!d){ d = document.createElement('aside'); d.className = 'drawer side'; d.id = 'side'; d.setAttribute('aria-label', 'Menu');
+    d.innerHTML = '<div id="sideWho"></div><label class="search psearch">' + ICON.search + '<input id="dq" type="search" placeholder="Name, address or phone" aria-label="Search clients" autocomplete="off"></label><nav class="srows" id="sideRows" aria-label="Perch"></nav>';
+    document.body.appendChild(d); wireMenu(d);
+    d.addEventListener('input', function(e){ if(e.target.id === 'dq') dqInput(e.target); });
     d.addEventListener('pointerenter', sidePast); d.addEventListener('focusin', sidePast); }   /* perch 13: the past-jobs count is read when the menu is first used */
-  var y = d.scrollTop, f = document.activeElement && d.contains(document.activeElement) ? document.activeElement.id : '';
-  d.innerHTML = menuHtml(); d.scrollTop = y;
-  if(f){ var n = document.getElementById(f); if(n) n.focus(); }
+  var w = document.getElementById('sideWho'), r = document.getElementById('sideRows'), q = document.getElementById('dq'), wh = menuWhoHtml(), rh = menuRowsHtml();
+  if(w && w.dataset.h !== wh){ w.dataset.h = wh; w.innerHTML = wh; }
+  if(r && r.dataset.h !== rh){
+    var y = d.scrollTop, f = document.activeElement && r.contains(document.activeElement) ? document.activeElement : null;
+    var fk = !f ? '' : f.id ? '#' + f.id : f.dataset.go ? '[data-go="' + f.dataset.go + '"]' : f.dataset.soon ? '[data-soon="' + f.dataset.soon + '"]' : '';
+    r.dataset.h = rh; r.innerHTML = rh; d.scrollTop = y;
+    if(fk){ var n = r.querySelector(fk); if(n) n.focus(); } }
+  /* the box shows the Clients search only on Clients: leaving Clients (Back included) empties it even while it has the
+     focus; on Clients it is left alone while it has the focus, so typing is never interrupted */
+  if(q){ var qv = S.view === 'list' ? S.q : ''; if(q.value !== qv && (S.view !== 'list' || document.activeElement !== q)) q.value = qv; }
 }
+/* perch 12, perch 18: the panel's search. From any page it opens Clients filtered, and the typing carries on */
+function dqInput(el){
+  S.q = el.value;
+  if(S.view !== 'list'){ S.stage = ''; if(S.sort === 'today') S.sort = 'recent'; S.pid = null; renderList(); window.scrollTo(0, 0); return; }
+  var rw = document.getElementById('rows'); if(rw) rw.innerHTML = rowsHtml();
+  var lc = document.getElementById('lcount'); if(lc) lc.textContent = listCount();
+}
+/* perch 18 (audit 3.5): the client page's bar stays at the top while the page scrolls (slimmer once scrolled), and the
+   photo filters stick just under it (--cbh is the bar's height) */
+var CBY = false;
+function cbarSync(){
+  var b = document.getElementById('cbar');
+  if(!b){ if(CBY){ CBY = false; document.body.classList.remove('cscroll'); } if(document.body.style.getPropertyValue('--cbh')) document.body.style.removeProperty('--cbh'); return; }
+  var y = window.scrollY || 0, on = CBY ? y > 60 : y > 140;
+  if(on !== CBY){ CBY = on; document.body.classList.toggle('cscroll', on); }
+  var br = b.getBoundingClientRect(), hh = Math.round(br.height) + 'px';
+  if(document.body.style.getPropertyValue('--cbh') !== hh) document.body.style.setProperty('--cbh', hh);
+  /* perch 18, after the review: on a phone the bar's Call and Team chat show only once the page's own Call and Team chat
+     row have gone up under the bar, so one of each is on the screen at a time */
+  var tr = b.classList.contains('top') ? document.querySelector('#app main.wrap > .chatrow') : null;
+  var on2 = !tr || tr.getBoundingClientRect().bottom <= br.bottom + 1;
+  if(b.classList.contains('cbon') !== on2) b.classList.toggle('cbon', on2);
+}
+window.addEventListener('scroll', cbarSync, { passive: true }); window.addEventListener('resize', cbarSync);
 function openMenu(){
   if(isDesk()) return;
   closeOver(); scrim();
@@ -1334,7 +1513,7 @@ function cardHtml(p, line){
   bits.push(ICON.img + mN(p.id));
   return '<div class="card client" data-card="' + esc(p.id) + '"><button class="open" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '"></button>' +
     '<span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
-    '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
+    '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
     '<span class="sub">' + esc(place(p) || 'No address yet') + '</span>' +
     '<span class="meta">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + needPill(p, i, off) + jw(p) + '</span>' +
     (noCam() ? '' : '<button class="cardcam" data-cam="' + esc(p.id) + '" aria-label="Take photos for ' + esc(p.name || 'this client') + '">' + ICON.cam + '</button>') + '</div>';
@@ -1356,7 +1535,7 @@ function todayHtml(){
   if(site.length) html += '<p class="sec">Crew on site · ' + site.length + '</p>' + site.map(function(p){
     var m = S.meta[p.id]; return cardHtml(p, m && m.n ? m.who + ' · ' + m.n + (m.n === 1 ? ' photo' : ' photos') + ' · last ' + ago(m.last) : 'No photos yet today'); }).join('');
   if(ap.length) html += '<p class="sec">Appointments today · ' + ap.length + '</p>' + ap.map(function(a){
-    var w = String(a.created_by || '').split('@')[0]; w = w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
+    var w = staffName(a.created_by);
     return cardHtml(byId[a.project_id], [w, a.appt_time, a.kind].filter(Boolean).join(' · ') || 'Today'); }).join('');
   if(!html) html = '<div class="empty">Nothing on site yet today. Photos and today’s appointments show up here.</div>';
   return html;
@@ -1368,7 +1547,7 @@ function todayDeskHtml(){
   if(t.site.length) html += '<p class="tlab">Crew on site \u00b7 ' + t.site.length + '</p>' + t.site.map(function(p){ var m = S.meta[p.id];
     return row(p, m && m.today ? m.who + ' \u00b7 ' + m.today + (m.today === 1 ? ' photo' : ' photos') + ' today' : 'In progress \u00b7 no photos yet today'); }).join('');
   if(t.ap.length) html += '<p class="tlab">Appointments \u00b7 ' + t.ap.length + '</p>' + t.ap.map(function(a){
-    var w = String(a.created_by || '').split('@')[0]; w = w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
+    var w = staffName(a.created_by);
     return row(t.byId[a.project_id], [a.appt_time, a.kind, w].filter(Boolean).join(' \u00b7 ') || 'Today'); }).join('');
   return html || '<p class="tnone">Nothing on site yet today. Crew photos and today\u2019s appointments show up here.</p>';
 }
@@ -1383,7 +1562,7 @@ function tableHtml(){
       var off = offWord(p), i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, mi = milesTo(p);
       return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span><span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + jw(p) + '</button></td>' +
         '<td>' + esc(place(p) || 'No address yet') + (mi != null ? '<span class="mut"> \u00b7 ' + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi</span>' : '') + '</td>' +
-        '<td><span class="stage"><i style="background:' + (off ? 'var(--wait)' : stageDot(i)) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
+        '<td><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
         '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + mN(p.id) + '</td>' +
         '<td' + (m.last ? '' : ' class="mut"') + '>' + esc(m.last ? ago(m.last) : 'None yet') + '</td><td class="mut">' + esc(p.updated_at ? fmtDay(p.updated_at) : '') + '</td></tr>'; }).join('') +
     '</tbody></table>' + (r.length > 500 ? '<div class="empty">Showing the first 500. Search to narrow it down.</div>' : '');
@@ -1456,13 +1635,15 @@ function updatesHtml(n){
       '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
 }
 async function ensureCovers(){
-  var need = []; homeClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
+  var need = []; coverClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
   if(!need.length) return;
   try{
     var res = await sb.storage.from('photos').createSignedUrls(need, 3600), by = {};
     if(res && !res.error && Array.isArray(res.data)) res.data.forEach(function(d, i){ if(d && d.signedUrl && !d.error) by[d.path || need[i]] = d.signedUrl; });
     Object.keys(S.covers).forEach(function(c){ if(!S.covers[c]) S.covers[c] = by[thumbOf(c)] || by[c] || ''; });
     var box = document.getElementById('reelbox'); if(box && S.view === 'home') box.innerHTML = reelHtml();
+    var jb = document.getElementById('jumpbox'); if(jb && S.view === 'home'){ var jo = jb.querySelector('.jump'), sl = jo ? jo.scrollLeft : 0; jb.innerHTML = jumpHtml(); jo = jb.querySelector('.jump'); if(jo) jo.scrollLeft = sl; jumpArrows(); }
+    var hc = document.getElementById('hclients'); if(hc && S.view === 'home') hc.innerHTML = hClientsHtml();
   }catch(e){}
 }
 function renderHome(){
@@ -1480,17 +1661,138 @@ function renderHome(){
     '<div class="hsec"><h2>Updates</h2><button data-go="recents">All \u203a</button></div><div id="hupd">' + updatesHtml(5) + '</div></main>' + tabbar();
   ensureCovers(); recentsSoon();
 }
-/* perch 12: Home at a computer is columns: the client cards, and beside them Today and Updates */
-function renderHomeDesk(name, chip){
-  var active = S.clients.filter(function(p){ return !offWord(p) && stepOf(p, S.evidence[p.id]) < 5; }).length, today = 0;
+/* perch 18 (Theo, 5 Dec: "In the middle I like their setup"): Home at a computer is a greeting, Jump back in (the
+   clients this person opened last on this device), Newest photos, then Clients beside To do. The layout only: Perch's
+   own name and colours. The phone's Home is unchanged */
+function greet(){ var hr = new Date().getHours(); return hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; }
+function openedKey(){ return 'perch.opened.' + String((S.user && S.user.email) || 'anon').toLowerCase(); }
+/* (an entry whose time is not a date, from a damaged store, is left out, so a card never says "Opened Invalid Date") */
+function openedList(){ try{ var a = JSON.parse(localStorage.getItem(openedKey()) || '[]'); return Array.isArray(a) ? a.filter(function(x){ return x && x.id && typeof x.at === 'string' && isFinite(Date.parse(x.at)); }) : []; }catch(e){ return []; } }
+function noteOpened(pid){ try{ var a = openedList().filter(function(x){ return String(x.id) !== String(pid); }); a.unshift({ id: String(pid), at: new Date().toISOString() }); localStorage.setItem(openedKey(), JSON.stringify(a.slice(0, 24))); }catch(e){} }
+function lastOfP(p){ var m = S.meta[p.id], a = String((m && m.last) || ''), b = String(p.updated_at || p.created_at || ''); return a > b ? a : b; }
+function byLastOf(a, b){ var x = lastOfP(a), y = lastOfP(b); return x === y ? 0 : x < y ? 1 : -1; }
+function agoLow(iso){ var a = ago(iso); return a === 'Today' || a === 'Yesterday' ? a.toLowerCase() : a; }
+/* says which change it was, so Home never disagrees with the Clients table's Last photo and Last change columns */
+function lastWord(p){ var m = S.meta[p.id], a = String((m && m.last) || ''), b = String(p.updated_at || p.created_at || '');
+  return a && a > b ? 'Photo added ' + agoLow(a) : b ? 'Changed ' + agoLow(b) : ''; }
+/* the clients opened last (newest first), then the ones that changed last, 12 at most */
+function jumpClients(){
+  var byId = {}, out = [], seen = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
+  openedList().forEach(function(x){ var p = byId[x.id]; if(p && !seen[p.id]){ seen[p.id] = 1; out.push({ p: p, at: x.at, opened: true }); } });
+  S.clients.filter(function(p){ return !seen[p.id] && !offWord(p); }).sort(byLastOf).slice(0, Math.max(0, 12 - out.length)).forEach(function(p){ out.push({ p: p, at: lastOfP(p), opened: false }); });
+  return out.slice(0, 12);
+}
+function jumpHtml(){
+  var r = jumpClients();
+  if(!r.length) return '<div class="empty" style="padding:22px 8px">No clients yet.</div>';
+  return '<div class="jump" id="jump">' + r.map(function(x){
+    var p = x.p, i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, url = m.cover ? S.covers[m.cover] : '';
+    return '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(titleOf(p)) + '">' +
+      (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
+      '<span class="tag"><i style="' + dotStyle(p, i) + '"></i>' + esc(offWord(p) || STEPS[i]) + '</span>' +
+      '<span class="pcap"><b>' + esc(titleOf(p)) + '</b><small>' + esc(x.opened && x.at ? 'Opened ' + agoLow(x.at) : lastWord(p) || place(p) || 'No address yet') + '</small></span></button>'; }).join('') + '</div>';
+}
+/* perch 18, after the review: the arrows say where the row is. Scroll back is unavailable at the start and Scroll on at
+   the end (dimmed, aria-disabled, a press does nothing); with nothing to scroll there are no arrows */
+function jumpArrows(){
+  var ar = document.querySelector('#home .jarr'); if(!ar) return;
+  var j = document.getElementById('jump'), over = !!j && j.scrollWidth - j.clientWidth > 1;
+  if(ar.hidden !== !over) ar.hidden = !over;
+  if(!over) return;
+  var at0 = j.scrollLeft <= 1, atE = j.scrollLeft + j.clientWidth >= j.scrollWidth - 1;
+  [].forEach.call(ar.querySelectorAll('[data-jb]'), function(b){ var off = String(b.dataset.jb === '-1' ? at0 : atE); if(b.getAttribute('aria-disabled') !== off) b.setAttribute('aria-disabled', off); });
+}
+document.addEventListener('scroll', function(e){ if(e.target && e.target.id === 'jump') jumpArrows(); }, true);
+window.addEventListener('resize', jumpArrows);
+/* perch 18, after the review: Newest photos names the person on hover, and two people with the same initials never share
+   a badge colour (navy, then blue, purple, teal, brown, plum; white text holds 4.5:1 on each) */
+var NTONES = ['#192D43', '#0967D2', '#6B3FA0', '#0B6B5E', '#8A4B08', '#A3215B'];
+function toneOf(names){ var all = {}, by = {}, out = {};
+  Object.keys(STAFF).forEach(function(k){ all[String(STAFF[k])] = 1; }); names.forEach(function(n){ all[n] = 1; });
+  Object.keys(all).sort().forEach(function(n){ var k = initials(n); (by[k] = by[k] || []).push(n); });
+  Object.keys(by).forEach(function(k){ by[k].forEach(function(n, i){ out[n] = NTONES[i % NTONES.length]; }); });
+  return out; }
+/* the newest photos across every client this person can see (16), each with who added it and how long ago */
+function newestHtml(){
+  var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
+  var rec = recAll(), tail = S.recents != null ? '' : S.lerr.recents ? failHtml('recents', 'Couldn’t load the newest photos.') : '<div class="empty" style="padding:22px 8px">Loading…</div>';
+  if(!rec || !rec.length) return tail || '<div class="empty" style="padding:22px 8px">No photos yet.</div>';
+  var rows = []; rec.forEach(function(g){ g.rows.forEach(function(ph){ rows.push({ ph: ph, g: g, at: String(ph.created_at || g.at || '') }); }); });
+  rows.sort(function(a, b){ return a.at === b.at ? 0 : a.at < b.at ? 1 : -1; });
+  var top = rows.slice(0, 16), tone = toneOf(top.map(function(x){ return x.g.who; }));
+  return '<div class="nstrip">' + top.map(function(x){ var ph = x.ph, p = byId[x.g.pid] || {}, who = x.g.who;
+    return '<button class="ph" data-rec="' + esc(ph.id) + '" title="' + esc(who + (x.at ? ' · ' + agoLow(x.at) : '')) + '" aria-label="' + esc('Photo for ' + (titleOf(p) || 'client') + ', ' + who + ', ' + (x.at ? agoLow(x.at) : '') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) +
+      '<span class="nini" aria-hidden="true" style="background:' + (tone[who] || NTONES[0]) + '">' + esc(initials(who)) + '</span>' + (x.at ? '<span class="nago" aria-hidden="true">' + esc(agoShort(x.at)) + '</span>' : '') + '</button>'; }).join('') + '</div>' + tail;
+}
+function homePhotosPaint(){ if(S.view !== 'home') return; var u = document.getElementById('hupd'); if(u) u.innerHTML = updatesHtml(5); var nb = document.getElementById('newbox'); if(nb) nb.innerHTML = newestHtml(); }
+function hClientsList(){ return S.clients.slice().sort(byLastOf).slice(0, 6); }
+function hClientsHtml(){
+  var r = hClientsList();
+  if(!r.length) return '<p class="tnone">No clients yet.</p>';
+  return r.map(function(p){ var m = S.meta[p.id] || {}, url = m.cover ? S.covers[m.cover] : '';
+    return '<button class="crow" data-pid="' + esc(p.id) + '"><span class="cth" aria-hidden="true">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : esc(initials(p.name))) + '</span>' +
+      '<span class="cm"><b>' + esc(titleOf(p)) + '</b><small>' + esc(place(p) || 'No address yet') + '</small></span><time>' + esc(lastWord(p)) + '</time></button>'; }).join('');
+}
+function coverClients(){ var r = homeClients(); if(isDesk() && S.view === 'home') r = r.concat(jumpClients().map(function(x){ return x.p; }), hClientsList()); return r; }
+/* To do: only what is real. Finished jobs waiting for an After photo (To OK), missing shots on jobs in progress, and
+   this person's own tasks, reminders due and open punch items from the CRM (read only, once a session; the database
+   decides what each person may read, so a rep sees none of the owner's tasks). Nothing real: the column says so */
+S.todo = null; S.todoPart = null; var TODOP = null;
+/* perch 18, after the review: a read that fails or does not answer is a failure, never a known "nothing": the column
+   says it could not load them, with Retry, and the reads are tried again on the next Home and when the signal comes
+   back. Only a full answer is kept for the session. A read the database refuses outright (permission denied) is
+   nothing this person may read */
+async function loadTodo(me){
+  var today = localDay(), out = [], bad = 0;
+  var rd = function(q){ return withTimeout(q, 6000).then(function(r){ if(r && !r.error && Array.isArray(r.data)) return r.data; if(r && r.error && String(r.error.code || '') === '42501') return []; bad++; return []; }, function(){ bad++; return []; }); };
+  var res = await Promise.all([
+    rd(sb.from('owner_tasks').select('id,title,done,created_by').eq('created_by', me).eq('done', false).limit(20)),
+    rd(sb.from('owner_reminders').select('id,text,remind_on,done_at,created_by').eq('created_by', me).lte('remind_on', today).limit(50)),
+    rd(sb.from('punch_items').select('id,project_id,title,status,assigned_to').eq('assigned_to', me).eq('status', 'open').limit(30))
+  ]);
+  res[0].forEach(function(x){ if(x && x.title && x.done === false) out.push({ k: 'task', t: String(x.title) }); });
+  res[1].forEach(function(x){ if(x && x.text && !x.done_at && x.remind_on && String(x.remind_on) <= today) out.push({ k: 'rem', t: String(x.text), d: String(x.remind_on) }); });
+  res[2].forEach(function(x){ if(x && x.title && x.status === 'open') out.push({ k: 'punch', t: String(x.title), pid: x.project_id }); });
+  return { rows: out, bad: bad };
+}
+function todoSoon(){
+  var me = String((S.user && S.user.email) || '').toLowerCase(); if(!me || S.todo || TODOP) return;
+  var p = TODOP = loadTodo(me).catch(function(){ return { rows: [], bad: 1 }; }).then(function(r){
+    if(TODOP !== p) return; TODOP = null;
+    if(String((S.user && S.user.email) || '').toLowerCase() !== me) return;
+    if(r.bad){ S.lerr.todo = 'fail'; S.todoPart = r.rows; } else { delete S.lerr.todo; S.todo = r.rows; S.todoPart = null; }
+    var b = document.getElementById('htodo'); if(b && S.view === 'home') b.innerHTML = todoHtml(); });
+}
+window.addEventListener('online', function(){ if(S.todo == null && S.view === 'home' && isDesk() && document.getElementById('htodo')) todoSoon(); });
+function todoHtml(){
+  var byId = {}, html = '', ok = okNeeds(), prog = [];
+  S.clients.forEach(function(p){ byId[p.id] = p;
+    if(offWord(p) || stepOf(p, S.evidence[p.id]) !== 4) return; var c = shotCount(p); if(c.need > c.got) prog.push({ p: p, miss: c.need - c.got }); });
+  var row = function(attrs, b, small){ return '<button class="trow" ' + attrs + '><span><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + ICON.chev + '</button>'; };
+  if(ok.length) html += '<p class="tlab">Needs a finished photo · ' + ok.length + '</p>' + ok.slice(0, 5).map(function(p){ return row('data-go="took"', titleOf(p), 'Finished, no After photo yet'); }).join('');
+  if(prog.length) html += '<p class="tlab">Missing shots · ' + prog.length + '</p>' + prog.slice(0, 5).map(function(x){ return row('data-pid="' + esc(x.p.id) + '"', titleOf(x.p), x.miss + (x.miss === 1 ? ' shot missing' : ' shots missing') + ' · in progress'); }).join('');
+  var td = S.todo || S.todoPart || [];
+  if(td.length) html += '<p class="tlab">Yours in the Cardinal app · ' + td.length + '</p>' + td.slice(0, 8).map(function(x){ var p = x.pid ? byId[x.pid] : null;
+    if(p) return row('data-pid="' + esc(p.id) + '"', x.t, 'Punch item · ' + titleOf(p));
+    return '<div class="trow tnote"><span><b>' + esc(x.t) + '</b><small>' + esc(x.k === 'rem' ? 'Reminder' + (x.d ? ' · ' + agoDay(x.d) : '') : x.k === 'punch' ? 'Punch item' : 'Task') + '</small></span></div>'; }).join('');
+  /* "Nothing to do" only when every read answered; a failure says so, with Retry */
+  if(S.todo == null && !TODOP && S.lerr.todo) html += failHtml('todo', td.length ? 'Couldn’t load all of your tasks from the Cardinal app.' : 'Couldn’t load your tasks from the Cardinal app.');
+  else if(S.todo == null) html += '<p class="tnone">Checking for tasks…</p>';
+  else if(!html) html = '<p class="tnone">Nothing to do right now. Photos waiting for an OK, missing shots and your own tasks in the Cardinal app show up here.</p>';
+  return html;
+}
+function agoDay(d){ var w = fmtDay(String(d).slice(0, 10) + 'T12:00:00'); return w === 'Today' || w === 'Yesterday' ? w.toLowerCase() : w; }
+function renderHomeDesk(){
+  var active = S.clients.filter(function(p){ return !offWord(p) && stepOf(p, S.evidence[p.id]) < 5; }).length, today = 0, fn = firstName();
   Object.keys(S.meta).forEach(function(k){ today += (S.meta[k] && S.meta[k].today) || 0; });
-  app.innerHTML = '<main class="wrap dhome" id="home"><div class="hello"><h1>Welcome' + (name ? ', ' + esc(name) : '') + '</h1></div>' +
-    '<p class="dsub">' + active + (active === 1 ? ' active job' : ' active jobs') + ' \u00b7 ' + today + (today === 1 ? ' photo' : ' photos') + ' added today</p>' +
-    '<div class="dgrid"><section class="dmain" aria-label="Clients"><div class="hsec"><h2>Clients</h2><div class="chips" role="group" aria-label="Which clients">' + chip('nearby', 'Nearby') + chip('recent', 'Recent') + chip('today', 'Today') + '</div>' +
-      '<button id="seeAll" data-go="list">See all ' + S.clients.length + ' \u203a</button></div><div id="reelbox">' + reelHtml() + '</div></section>' +
-    '<div class="dcol"><section class="card dpanel" aria-label="Today"><div class="hsec"><h2>Today</h2></div><div id="dtoday">' + todayDeskHtml() + '</div></section>' +
-      '<section class="card dpanel" aria-label="Updates"><div class="hsec"><h2>Updates</h2><button data-go="recents">All \u203a</button></div><div id="hupd">' + updatesHtml(5) + '</div></section></div></div></main>' + tabbar();
-  ensureCovers(); recentsSoon();
+  todoSoon();   /* first, so To do says "Checking" while it reads (also again after a failed read) */
+  app.innerHTML = '<main class="wrap dhome" id="home"><div class="hello"><h1>' + esc(greet() + (fn ? ', ' + fn : '')) + '</h1></div>' +
+    '<p class="dsub">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + ' · ' + active + (active === 1 ? ' active job' : ' active jobs') + ' · ' + today + (today === 1 ? ' photo' : ' photos') + ' added today</p>' +
+    '<section class="hblock" aria-label="Jump back in"><div class="hsec"><h2>Jump back in</h2><span class="jarr"><button class="jbtn" data-jb="-1" aria-label="Scroll back">' + ICON.back + '</button><button class="jbtn" data-jb="1" aria-label="Scroll on">' + ICON.chev + '</button></span></div><div id="jumpbox">' + jumpHtml() + '</div></section>' +
+    '<section class="hblock" aria-label="Newest photos"><div class="hsec"><h2>Newest photos</h2><button data-go="recents">View all ›</button></div><div id="newbox">' + newestHtml() + '</div></section>' +
+    '<div class="dgrid2"><section class="card hbox" aria-label="Clients"><div class="hsec"><h2>Clients</h2><button id="seeAll" data-go="list">View all ' + S.clients.length + ' ›</button></div><div id="hclients">' + hClientsHtml() + '</div></section>' +
+      '<section class="card hbox" aria-label="To do"><div class="hsec"><h2>To do</h2></div><div id="htodo">' + todoHtml() + '</div></section></div></main>' + tabbar();
+  ensureCovers(); recentsSoon(); jumpArrows();
 }
 function renderListDesk(){
   var chip = function(k, label, on){ return '<button class="chip" data-sort="' + k + '" aria-pressed="' + on + '">' + label + '</button>'; };
@@ -1525,7 +1827,7 @@ function openStageSheet(){
   var n = {}; S.clients.forEach(function(c){ var k = stepName(c); n[k] = (n[k] || 0) + 1; });
   var cols = { Lead: 'var(--wait)', Inspected: 'var(--blue)', Approved: 'var(--teal)', Scheduled: 'var(--slate)', 'In progress': 'var(--now)', Complete: 'var(--done)', 'On hold': 'var(--wait)', Lost: 'var(--wait)' };
   p.innerHTML = '<h3>Stage</h3><button class="opt" data-stage="">All stages<span>' + S.clients.length + '</span></button>' +
-    STEPS.concat(['On hold', 'Lost']).map(function(s){ return '<button class="opt" data-stage="' + s + '"' + (S.stage === s ? ' aria-current="true"' : '') + '><i style="background:' + cols[s] + '"></i>' + s + '<span>' + (n[s] || 0) + '</span></button>'; }).join('');
+    STEPS.concat(['On hold', 'Lost']).map(function(s){ return '<button class="opt" data-stage="' + s + '"' + (S.stage === s ? ' aria-current="true"' : '') + '><i style="' + (s === 'Lost' ? 'background:transparent;box-shadow:inset 0 0 0 2px var(--muted)' : 'background:' + cols[s]) + '"></i>' + s + '<span>' + (n[s] || 0) + '</span></button>'; }).join('');
   document.body.appendChild(p);
   p.addEventListener('click', function(e){ var t = e.target.closest('[data-stage]'); if(!t) return; S.stage = t.dataset.stage; if(S.stage && S.sort === 'today') S.sort = 'recent'; closeOver(); renderList(); });
   p.querySelector('.opt').focus();
@@ -1622,7 +1924,10 @@ function renderProfile(){
   if(!p) return renderList();
   if(isDesk()) return renderProfileDesk(p);
   var ev = S.evidence[p.id] || {}, has = !!place(p), later = laterOf(p);
-  app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button><h1>' + esc(titleOf(p)) + '</h1></div>' + pmetaHtml(p) +
+  /* perch 18 (audit 3.5): a slim bar that stays at the top: Back, the name, Call, Team chat */
+  app.innerHTML = '<main class="wrap"><div class="top back cbar" id="cbar"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button><h1>' + esc(titleOf(p)) + '</h1>' +
+    '<span class="cbtns">' + (p.phone ? '<button class="cbtn" id="callBar" aria-label="Call ' + esc(titleOf(p)) + '">' + ICON.phone + '</button>' : '') +
+    '<button class="cbtn" data-go="chat" aria-label="Team chat">' + ICON.chat + '<span class="chatn ' + chatCls() + '">' + chatNum() + '</span></button></span></div>' + pmetaHtml(p) +
     (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(later ? cityLine(p) : (street(p) || place(p))) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') +
     '<div class="acts">' +
       (p.phone ? '<button class="act4 solid" id="call"><span class="o">' + ICON.phone + '</span><span class="lbl">Call</span></button>' : '<span class="act4 nophone"><span class="o">' + ICON.phone + '</span>No phone</span>') +
@@ -1640,54 +1945,76 @@ function renderProfile(){
 /* perch 12: a client at a computer. Name and buttons on top, a strip of facts, then the photos with tabs
    (Photos, By shot). The status bar, the job details and the chat sit in the right-hand column. */
 function renderProfileDesk(p){
-  var has = !!place(p), c = shotCount(p), wait = tradesWaiting(p), td = new Date().toDateString();
+  var has = !!place(p), c = shotCount(p), wait = tradesWaiting(p), td = new Date().toDateString(), mw = markWord();
   var qd = qShown(S.pid, S.photos, 'all', S.pgen).concat(S.photos);   /* perch 15: photos waiting to send count too */
   var last = qd.length ? (qd[0].taken_at || qd[0].created_at) : '';
   var today = qd.filter(function(x){ return new Date(x.created_at).toDateString() === td; }).length;
   if(S.gmode === 'shot' && !c.need && !wait.length) S.gmode = 'day';
   var fact = function(k, v){ return '<div class="fact"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; };
   var tab = function(k, label, n){ return '<button class="dtab" role="tab" data-go="' + (k === 'shot' ? 'shots' : 'gallery') + '" aria-selected="' + (S.gmode === k) + '">' + label + (n != null ? ' <span>' + n + '</span>' : '') + '</button>'; };
-  app.innerHTML = '<main class="wrap dprof"><div class="dhead"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button>' +
+  /* perch 18: the bar (Back, the name, Call, Team chat) stays at the top; below 1600px the status and the job details
+     sit above the photos, as the chat is a page of its own there */
+  app.innerHTML = '<main class="wrap dprof"><div class="dhead cbar" id="cbar"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button>' +
     '<div class="dname"><h1>' + esc(titleOf(p)) + '</h1>' + pmetaHtml(p) + (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(laterOf(p) ? cityLine(p) : place(p)) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') + '</div>' +
-    '<div class="dacts">' + (p.phone ? '<button class="dbtn solid" id="call">' + ICON.phone + '<span class="lbl">Call</span></button>' : '') +
+    '<div class="dacts">' + (mw ? '<span class="marking" id="marking">Marking as ' + mw + '</span>' : '') + (p.phone ? '<button class="dbtn solid" id="call">' + ICON.phone + '<span class="lbl">Call</span></button>' : '') +
+      '<button class="dbtn" id="chatBtn" data-go="chat">' + ICON.chat + 'Team chat<span class="chatn ' + chatCls() + '">' + chatNum() + '</span></button>' +
       '<button class="dbtn soon" data-soon="Texting from the company number" aria-disabled="true">' + ICON.text + 'Text</button>' +
       '<button class="dbtn soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button>' +
       (has ? '<a class="dbtn" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') + '</div></div>' +
+    (chatDock() ? '' : '<div class="dinfo2" id="dinfo2">' + deskInfoHtml(p) + '</div>') +
     '<div class="facts">' + fact('Photos', S.lerr.photos ? 'Not loaded yet' : S.pbusy ? 'Loading…' : String(ptot())) + (c.need ? fact('Shot list', c.got + ' of ' + c.need + ' done') : '') + fact('Last photo', last ? ago(last) : 'None yet') + fact('Added today', String(today)) + '</div>' +
     '<div class="dtabs" role="tablist" aria-label="Photos">' + tab('day', 'Photos', ptot()) + (c.need || wait.length ? tab('shot', 'By shot', c.got + ' of ' + c.need) : '') + '<span class="sp"></span>' +
       '<button class="dbtn" id="upBtn">' + ICON.img + 'Upload</button><span class="dhint">or drop photos on this page</span></div>' +
     (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
 }
-/* the right-hand column's top half: the one status bar, then the job details laid out (no pop-up) */
+/* the job's status bar and its details: in the chat column on a wide screen, above the photos on a narrower computer.
+   perch 18 (audit 3.5): Job details is the shot list with ticks (deck page 8), not the facts again */
 function deskInfoHtml(p){
   var ev = S.evidence[p.id] || {};
-  var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; };
   return '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
     '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
-    '<section class="ddet" aria-label="Job details"><h2>Job details</h2><dl>' + row('Work', tradeOf(p) || 'Not set in the Cardinal app') + row('Address', p.address || place(p)) + row('Phone', p.phone) +
-    row('Added', p.created_at ? fmtDay(p.created_at) : '') + row('Last change', p.updated_at ? fmtDay(p.updated_at) : '') + '</dl></section>';
+    '<section class="ddet" aria-label="Job details"><h2>Job details</h2>' + jobShotsHtml(p) + '</section>';
+}
+function tickHtml(on){ return '<span class="tick' + (on ? ' on' : '') + '" role="img" aria-label="' + (on ? 'Done' : 'Not taken yet') + '">' + (on ? ICON.tick : '') + '</span>'; }
+function noListHtml(wait){ return wait.length ? 'The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.' : 'This job has no trade set in the Cardinal app, so it has no shot list.'; }
+/* Job details: the shot list with a tick for each shot taken, "Missing" for the rest, and when the job was added */
+function jobShotsHtml(p){
+  var need = shotsFor(p), wait = tradesWaiting(p), have = shotHave(p), many = {}, last = '', got = 0, html = '';
+  need.forEach(function(x){ many[x.trade] = 1; if(have[x.key]) got++; });
+  var multi = Object.keys(many).length > 1;
+  if(!need.length) html = '<div class="jnone">' + noListHtml(wait) + '</div>';
+  else {
+    html = '<div class="sdone"><b>Shot list</b><span>' + got + ' of ' + need.length + ' done</span></div>';
+    need.forEach(function(x){
+      if(multi && x.trade !== last){ html += '<div class="jtrade">' + esc(x.trade) + '</div>'; last = x.trade; }
+      var on = !!have[x.key];
+      html += '<div class="lrow jrow">' + tickHtml(on) + '<span class="stx">' + esc(x.label) + '</span>' + (on ? '' : '<span class="miss">Missing</span>') + '</div>'; });
+    if(wait.length) html += '<div class="jnone">' + noListHtml(wait) + '</div>';
+  }
+  var dl = [p.created_at ? 'Added ' + agoDay(p.created_at) : '', p.updated_at ? 'last change ' + agoDay(p.updated_at) : ''].filter(Boolean).join(' · ');
+  return html + (dl ? '<div class="jdates">' + esc(dl.charAt(0).toUpperCase() + dl.slice(1)) + '</div>' : '');
 }
 function shotBar(p){
   var c = shotCount(p); if(!c.need) return '';
   return '<button class="card clbar" data-go="shots" aria-label="Shot list, ' + c.got + ' of ' + c.need + ' done">' + ICON.list + 'Shot list<span class="pill' + (c.got === c.need ? ' all' : '') + '">' + c.got + ' of ' + c.need + ' done</span>' + ICON.chev + '</button>';
 }
+/* perch 18 (deck page 8): By shot is one compact row per shot: a tick or an open circle, the name, the photos taken
+   for it, or "Missing" and Take on the right (Upload at a computer); "N of M done" on top */
 function byShotHtml(p){
   var need = shotsFor(p), wait = tradesWaiting(p);
-  if(!need.length) return '<div class="empty">' + (wait.length ? 'The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.' : 'This job has no trade set in the Cardinal app, so it has no shot list.') + '</div>';
+  if(!need.length) return '<div class="empty">' + noListHtml(wait) + '</div>';
   var by = {}; shotAll().forEach(function(x){ (by[x.shot_key] = by[x.shot_key] || []).push(x); });
-  var html = '', last = '', many = {}; need.forEach(function(x){ many[x.trade] = 1; });
-  var desk = isDesk(), run = [];
-  var flush = function(){ if(!run.length) return; html += '<p class="day">' + (run.length === 1 ? '1 shot' : run.length + ' shots') + ' not taken yet</p><div class="grid">' + run.join('') + '</div>'; run = []; };
+  var have = shotHave(p), many = {}, last = '', got = 0, cam = !noCam(), html = '';
+  need.forEach(function(x){ many[x.trade] = 1; if((by[x.key] || []).length || have[x.key]) got++; });
+  html = '<div class="sdone"><b>' + got + ' of ' + need.length + ' done</b><span>' + (got < need.length ? (need.length - got) + ' missing' : 'Every shot taken') + '</span></div>';
   need.forEach(function(x){
-    if(Object.keys(many).length > 1 && x.trade !== last){ flush(); html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
-    var rows = by[x.key] || [];
-    if(desk && !rows.length){ run.push('<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Upload: ' + esc(x.label) + '">' + ICON.img + 'Upload<small>' + esc(x.label) + '</small></button>'); return; }
-    flush();
-    html += '<p class="day">' + esc(x.label) + ' \u00b7 ' + (rows.length || 'missing') + '</p><div class="grid">' +
-      (rows.length ? rows.map(tile).join('') : noCam() ? '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Upload: ' + esc(x.label) + '">' + ICON.img + 'Upload</button>' : '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="Take it: ' + esc(x.label) + '">' + ICON.cam + 'Take it</button>') + '</div>';
+    if(Object.keys(many).length > 1 && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
+    var rows = by[x.key] || [], on = rows.length > 0 || !!have[x.key];
+    html += '<div class="lrow srow">' + tickHtml(on) + '<span class="stx"><span class="sname">' + esc(x.label) + '</span>' + (rows.length ? '<span class="sn"> · ' + rows.length + '</span>' : '') + '</span>' +
+      (rows.length ? '<span class="sth">' + rows.slice(0, cam ? 2 : 4).map(tile).join('') + '</span>' : '') +
+      (on ? '' : '<span class="miss">Missing</span><button class="takeit" data-shot="' + esc(x.key) + '" aria-label="' + (cam ? 'Take: ' : 'Upload: ') + esc(x.label) + '">' + (cam ? ICON.cam + 'Take' : ICON.img + 'Upload') + '</button>') + '</div>';
   });
-  flush();
-  if(wait.length) html += '<div class="empty">The ' + esc(wait.join(' and ').toLowerCase()) + ' shot list is not loaded yet.</div>';
+  if(wait.length) html += '<div class="empty">' + noListHtml(wait) + '</div>';
   return html;
 }
 function renderGallery(){
@@ -1702,7 +2029,7 @@ function renderGallery(){
     (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>') + '</main>' + tabbar();
 }
 function renderRecents(){
-  S.view = 'recents';
+  S.view = 'recents'; markSeen();   /* perch 18: the Photos row's dot goes */
   var byId = {}; S.clients.forEach(function(p){ byId[p.id] = p; });
   var rec = recAll(), tail = S.recents != null ? '' : (S.lerr.recents ? failHtml('recents', 'Couldn’t load Recents.') : '<div class="empty">Loading…</div>');
   var body = !rec || !rec.length ? (tail || '<div class="empty">No photos yet.</div>') :
@@ -1716,15 +2043,19 @@ function renderSoon(){
   var say = { 'Map': 'Every job on a map, with a pin for crew on site, scheduled jobs and inspections.', 'To OK': 'Spoken notes and AI guesses wait here for the office or the rep to OK before anyone else sees them.' };
   app.innerHTML = '<main class="wrap"><div class="top"><h1>' + esc(S.soon) + '</h1></div><div class="card" style="padding:18px"><b style="font-weight:700">' + esc(soonSay(S.soon)) + '</b><p style="margin:8px 0 0;color:var(--muted)">' + esc(say[S.soon] || '') + '</p></div></main>' + tabbar();
 }
+/* perch 18 (audit 3.5): Job details is the shot list with ticks (deck page 8), with a way to By shot while any is missing */
 function openJobSheet(){
   var p = S.clients.find(function(x){ return x.id === S.pid; }); if(!p) return;
   closeOver(); scrim();
   var el = document.createElement('section'); el.className = 'pick'; el.id = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Job details');
-  var row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; };
-  el.innerHTML = '<h3>Job details</h3><dl>' + row('Status', offWord(p) || STEPS[stepOf(p, S.evidence[p.id])]) + row('Work', tradeOf(p)) + row('Address', p.address || place(p)) + row('Phone', p.phone) + row('Photos', String(ptot() != null ? ptot() : S.total)) +
-    row('Added', p.created_at ? fmtDay(p.created_at) : '') + row('Last change', p.updated_at ? fmtDay(p.updated_at) : '') + '</dl><button class="big" id="jobClose" style="margin-top:16px">Close</button>';
+  var c = shotCount(p);
+  el.innerHTML = '<h3>Job details</h3>' + jobShotsHtml(p) + '<div style="height:14px"></div>' + (c.need > c.got ? '<button class="big solid" id="jobShots">' + ICON.list + 'Open By shot</button>' : '') + '<button class="big" id="jobClose">Close</button>';
   document.body.appendChild(el);
-  document.getElementById('jobClose').onclick = closeOver; document.getElementById('jobClose').focus();
+  var js = document.getElementById('jobShots'); if(js) js.onclick = function(){ closeOver(); go('shots'); };
+  /* the sheet opens at its top (its title and "N of M done" in view); Close takes the focus without scrolling to it */
+  var jc = document.getElementById('jobClose'); jc.onclick = closeOver;
+  try{ jc.focus({ preventScroll: true }); }catch(e){ jc.focus(); }
+  el.scrollTop = 0;
 }
 function renderViewer(id, focusId){
   if(String(id).indexOf('q:') === 0) return qViewer(String(id).slice(2));   /* perch 15: a photo waiting to send */
@@ -1740,7 +2071,7 @@ function renderViewer(id, focusId){
     ? '<b>Added from phone · not stamped</b>Reached Cardinal ' + esc(fmtTime(ph.received_at || ph.created_at))
     : '<b>' + (ph.taken_at ? ICON.lock : '') + esc(new Date(when).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</b>' +
       (ph.lat != null ? esc(Math.abs(Number(ph.lat)).toFixed(4) + (ph.lat >= 0 ? ' N, ' : ' S, ') + Math.abs(Number(ph.lng)).toFixed(4) + (ph.lng >= 0 ? ' E' : ' W')) + (ph.place_accuracy_m ? ' · within ' + Math.round(ph.place_accuracy_m) + ' m' : '') + '<br>' : '') +
-      (ph.received_at ? 'received ' + esc(new Date(ph.received_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + ' · ' : '') + esc(whoOf(ph));
+      (ph.received_at ? 'received ' + esc(new Date(ph.received_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + ' · ' : '') + '<span class="vwho">' + esc(whoOf(ph)) + '</span>';
   el.innerHTML = '<div class="shead"><button class="iconbtn" id="vClose" aria-label="Close photo">' + ICON.back + '</button>' + vHead(ph, shotLabel) + '<span style="width:44px"></span></div>' +
     '<div class="pic"><img src="' + esc(ph._src) + '" alt="' + esc(ph.caption || 'Job photo') + '"></div><div class="vfoot"><div class="stamp' + (lib ? ' loose' : '') + '">' + lines + '</div>' +
     '<div class="cap">' + esc(ph.caption || shotLabel || (ph.taken_at || lib ? '' : 'Taken in the Cardinal app, before proof stamps.')) + '</div>' +
@@ -1817,10 +2148,10 @@ function vFrom(t){
   } else VSET = { kind: 'job', from: t };
 }
 function vOpenRec(t){
-  var box = t.closest('#rec,#hupd') || document, by = {};
+  var box = t.closest('#rec,#hupd,#newbox') || document, by = {};
   (recAll() || []).forEach(function(g){ g.rows.forEach(function(x){ by[String(x.id)] = x; }); });
   var rows = [].map.call(box.querySelectorAll('[data-rec]'), function(b){ return by[b.getAttribute('data-rec')]; }).filter(Boolean);
-  VSET = { kind: 'rec', rows: rows, label: box.id === 'hupd' ? 'Updates' : 'Recents', from: t };
+  VSET = { kind: 'rec', rows: rows, label: box.id === 'hupd' ? 'Updates' : box.id === 'newbox' ? 'Newest photos' : 'Recents', from: t };
   renderViewer(t.getAttribute('data-rec'));
 }
 function vOpenPast(t){
@@ -2372,7 +2703,7 @@ async function qSyncNow(pid){
     if(S.pid === pid) qRepaint(pid);
   }
   try{ await withTimeout(loadRecents()); delete S.lerr.recents; LSEQ.recents = (LSEQ.recents || 0) + 1;
-    var u = document.getElementById('hupd'); if(u && S.view === 'home') u.innerHTML = updatesHtml(5);
+    homePhotosPaint();
     if(S.view === 'recents' && document.getElementById('rec')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); } }catch(e){}
 }
 
@@ -2476,7 +2807,7 @@ function qRepaint(pid){
   if((v === 'profile' || v === 'gallery') && S.pid && (pid == null || pid === S.pid) && document.getElementById('gal')){
     var ae = document.activeElement && document.activeElement.id; profilePaint();
     if(ae){ var n = document.getElementById(ae); if(n && n !== document.activeElement) try{ n.focus(); }catch(e){} } return; }
-  if(v === 'home'){ var u = document.getElementById('hupd'); if(u) u.innerHTML = updatesHtml(5); return; }
+  if(v === 'home'){ homePhotosPaint(); return; }
   if(v === 'recents' && document.getElementById('rec')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); return; }
   if(v === 'list'){ var r = document.getElementById('rows'); if(r) r.innerHTML = rowsHtml(); }
 }
@@ -2507,7 +2838,7 @@ function qPaint(){
       if(mem) html += '<div class="qrow bad"><span class="qtx">Phone storage is full: ' + (mem === 1 ? '1 photo is' : mem + ' photos are') + ' kept only while Perch is open.</span><button class="qbtn" data-qsave="mem">Save to phone</button></div>';
       if(QAUTH) html += '<p class="qnote">Sign in again to send them.</p>';
     }
-    Object.keys(others).forEach(function(e){ var c = others[e], nm = e.split('@')[0]; nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+    Object.keys(others).forEach(function(e){ var c = others[e], nm = staffName(e);
       html += '<p class="qnote">' + c + (c === 1 ? ' photo waits for ' : ' photos wait for ') + esc(nm || 'someone') + ' to sign in.</p>'; });
   }
   if(!html){ if(el) el.remove(); document.body.classList.remove('has-q'); document.body.style.removeProperty('--qh'); QSIG = ''; return; }
@@ -3077,6 +3408,7 @@ document.getElementById('libIn').addEventListener('change', function(e){ var f =
 
 /* ---- wiring -------------------------------------------------------------------------------- */
 async function openClient(pid, thenCamera, filt){
+  noteOpened(pid);   /* perch 18: for Jump back in */
   if(QPICK && QPICK.pid !== pid) QPICK = null;   /* a camera or the phone's photos opened for another client earlier, and closed */
   S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = []; S.pgen = null; S.fgen = null; S.fcg = {}; S.sgen = null;
   S.chat = []; S.chatErr = ''; S.chatPhoto = null;
@@ -3139,7 +3471,7 @@ async function go(where, what){
     /* perch 17, after the review: the clients, their photos, Recents and the chat go too (a client page still opening
        stops), and the person's screens leave the history, so Back never draws them again with nobody signed in */
     OPENSEQ++; NAVSEQ++; LSEQ.recents = (LSEQ.recents || 0) + 1; RECP = null; VSET = null;
-    S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = '';
+    S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {};
     renderSignIn(); qPaint(); hOut(); }
 }
 function nearby(){
@@ -3919,10 +4251,12 @@ function chatPhotoHtml(){
   var ph = S.chatPhoto ? chatPhotoOf(S.chatPhoto) : null; if(!ph) return '';
   return '<img src="' + esc(ph._thumb || ph._src) + '" alt=""><span>Photo attached</span><button type="button" data-chatx="1" aria-label="Take the photo off">' + ICON.x + '</button>';
 }
+S.chatDraft = {};   /* perch 18: what is typed in each client's Team chat box, until it is sent */
+function chatDraftOf(){ return (S.pid && S.chatDraft[S.pid]) || ''; }
 function chatBoxHtml(){
   return '<div class="chathead"><b>' + ICON.chat + 'Team chat</b><small class="staffonly">Staff only</small></div><div class="chatlist" id="chatlist" aria-live="polite"></div>' +
     '<div class="chatfoot" id="chatfoot"><div class="chatphoto" id="chatphoto" hidden></div>' +
-    '<form class="chatsend" id="chatsend"><textarea id="chatmsg" rows="1" maxlength="4000" placeholder="Message the team" aria-label="Message the team"></textarea><button type="submit" id="chatgo">Send</button></form></div>';
+    '<form class="chatsend" id="chatsend"><textarea id="chatmsg" rows="1" maxlength="4000" placeholder="Message the team" aria-label="Message the team">' + esc(chatDraftOf()) + '</textarea><button type="submit" id="chatgo">Send</button></form></div>';
 }
 /* perch 14, after the review: the chat count on the client page is left out while the chat is loading or could not load
    (never a 0 that is not known), and is filled in when the chat arrives, also on the client page */
@@ -3931,6 +4265,7 @@ function chatNum(){ return chatKnown() ? String(S.chat.length) : ''; }
 function chatCls(){ return !chatKnown() ? 'u' : S.chat.length ? '' : 'z'; }
 function chatRepaint(){
   var n = document.getElementById('chatcount'); if(n){ n.textContent = chatNum(); n.className = chatCls(); }
+  [].forEach.call(document.querySelectorAll('.chatn'), function(x){ x.textContent = chatNum(); x.className = 'chatn ' + chatCls(); });   /* perch 18: the bar's count */
   var l = document.getElementById('chatlist'); if(!l) return;
   var sig = String(S.pid) + '|' + S.chatErr + '|' + S.chat.map(function(m){ return m.id; }).join(',') + '|' + S.photos.length + '|' + (S.lerr.chat || '') + (S.chatBusy ? 'b' : '');
   if(sig !== S.chatSig || !l.firstChild){ S.chatSig = sig; l.innerHTML = chatListHtml();
@@ -3948,7 +4283,7 @@ async function sendChat(){
   var r; try{ r = await sb.from('job_messages').insert(row); }catch(e){ r = { error: e }; }
   if(btn) btn.disabled = false;
   if(r && r.error){ toast('Could not send. Your message is still in the box.'); return; }
-  if(ta) ta.value = ''; S.chatPhoto = null;
+  if(ta) ta.value = ''; delete S.chatDraft[pid]; S.chatPhoto = null;
   try{ await loadChat(pid); }catch(e){ toast('Sent. The chat will show it once the connection is back.'); }
   chatRepaint();
 }
@@ -3960,6 +4295,7 @@ async function removeChat(id){
 }
 function wireChat(root){
   root.addEventListener('submit', function(e){ e.preventDefault(); sendChat(); });
+  root.addEventListener('input', function(e){ if(e.target.id === 'chatmsg' && S.pid) S.chatDraft[S.pid] = e.target.value; });   /* perch 18 */
   root.addEventListener('keydown', function(e){ if(e.target.id === 'chatmsg' && e.key === 'Enter' && !e.shiftKey && isDesk()){ e.preventDefault(); sendChat(); } });
   root.addEventListener('click', function(e){
     var t = e.target.closest('[data-mrm],[data-chatx],[data-ph]'); if(!t) return;
@@ -3969,7 +4305,7 @@ function wireChat(root){
     if(t.dataset.ph && root.id === 'chat'){ vFrom(t); return renderViewer(t.dataset.ph); }
   });
 }
-function chatWanted(){ return isDesk() && !!S.user && !!S.pid && (S.view === 'profile' || S.view === 'gallery'); }
+function chatWanted(){ return chatDock() && !!S.user && !!S.pid && (S.view === 'profile' || S.view === 'gallery'); }
 function paintChat(){
   var want = chatWanted(), d = document.getElementById('chat');
   document.body.classList.toggle('has-chat', want);
@@ -3983,7 +4319,7 @@ function paintChat(){
 }
 function renderChat(){
   var p = S.clients.find(function(x){ return x.id === S.pid; }); if(!p) return renderList();
-  if(isDesk()) return renderProfile();
+  if(chatDock()) return renderProfile();
   S.view = 'chat'; S.chatSig = '';
   app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back">' + ICON.back + '</button><h1>' + esc(p.name || 'No name') + '</h1></div>' +
     '<div class="chatp" id="chatpage">' + chatBoxHtml() + '</div></main>' + tabbar();
@@ -3991,7 +4327,7 @@ function renderChat(){
 }
 function chatAbout(id){
   S.chatPhoto = id;
-  if(isDesk()){ chatRepaint(); var ta = document.getElementById('chatmsg'); if(ta) ta.focus(); return; }
+  if(chatDock()){ chatRepaint(); var ta = document.getElementById('chatmsg'); if(ta) ta.focus(); return; }
   renderChat(); window.scrollTo(0, document.documentElement.scrollHeight);
 }
 /* new notes from the rest of the team show up without a reload; nothing is fetched while the tab is hidden */
@@ -4000,7 +4336,7 @@ setInterval(function(){
   var pid = S.pid; loadChat(pid).then(function(){ if(pid === S.pid){ delete S.lerr.chat; chatRepaint(); } }, function(){});
 }, 30000);
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],#shoot,#upBtn,#libBtn,#earlier,#call,#menuBtn,#stageChip,#jobBtn,#addName,#njDesk');
+  var t = e.target.closest('[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],[data-jb],#shoot,#upBtn,#libBtn,#earlier,#call,#callBar,#menuBtn,#stageChip,#jobBtn,#addName,#njDesk');
   if(!t) return;
   if(t.dataset.tsort){ var tk = t.dataset.tsort; if(S.sort === tk) S.sdir = -(S.sdir || NAT[tk]); else { S.sort = tk; S.sdir = 0; } return renderList(); }
   if(t.dataset.star){ if(toggleFav(t.dataset.star)){ var rb = document.getElementById('reelbox'); if(rb){ rb.innerHTML = reelHtml(); ensureCovers(); var ns = rb.querySelector('[data-star="' + t.dataset.star + '"]'); if(ns) ns.focus(); } } return; }
@@ -4017,6 +4353,13 @@ app.addEventListener('click', async function(e){
   if(t.id === 'jobBtn') return openJobSheet();
   if(t.id === 'addName') return openNameSheet();   /* perch 16 */
   if(t.id === 'njDesk') return openChooser(true);
+  /* perch 18: Jump back in's arrows; Team chat at a wide screen goes to the docked chat's box; the bar's Call shows
+     the number first and a second tap dials, as Call does */
+  if(t.dataset.jb){ if(t.getAttribute('aria-disabled') === 'true') return; var jr = document.getElementById('jump'); if(jr) jr.scrollBy({ left: (+t.dataset.jb) * Math.max(200, jr.clientWidth - 40), behavior: 'smooth' }); return; }
+  if(t.id === 'chatBtn' && chatDock()){ var cm = document.getElementById('chatmsg'); if(cm) cm.focus(); return; }
+  if(t.id === 'callBar'){ var pb = S.clients.find(function(x){ return x.id === S.pid; }); if(!pb || !pb.phone) return;
+    if(t.dataset.armed){ location.href = 'tel:' + String(pb.phone).replace(/[^\d+]/g, ''); return; }
+    t.dataset.armed = '1'; return toast('Tap the phone again to call ' + pb.phone); }
   if(t.dataset.soon) return toast(soonSay(t.dataset.soon));
   if(t.id === 'call'){ var p = S.clients.find(function(x){ return x.id === S.pid; });
     /* shows the number first; a second tap dials, so a pocket tap never calls */
@@ -4042,6 +4385,7 @@ function retry(k){
   if(k === 'photos'){ var pid = S.pid; if(!pid) return; var r1 = photosSoon(pid, function(){ if(pid === S.pid && (S.view === 'profile' || S.view === 'gallery')) profilePaint(); }); galPaint(); return r1; }
   if(k === 'filt'){ var r2 = filtSoon(); galPaint(); return r2; }
   if(k === 'chat'){ if(!S.pid) return; var r3 = chatSoon(S.pid); S.chatSig = ''; chatRepaint(); return r3; }
+  if(k === 'todo'){ todoSoon(); var tb = document.getElementById('htodo'); if(tb && S.view === 'home') tb.innerHTML = todoHtml(); return; }   /* perch 18 */
   if(k === 'pad'){ var bt = document.getElementById('padBtn'); if(bt){ PADING = ''; bt.setAttribute('aria-expanded', 'false'); togglePad(bt); } return; }
   S.pastErr = ''; PASTP = null;
   if(k === 'show'){ var el = document.querySelector('#pick.scs'), p = S.clients.find(function(x){ return x.id === S.pid; }); if(el && p) scFill(p, el, SCSEQ); return; }
@@ -4057,14 +4401,7 @@ app.addEventListener('input', function(e){
      key, not on every key (each key redrew up to 200 cards); the box keeps its focus and caret */
   if(e.target.id === 'pq'){ S.pq = e.target.value; var pc = document.getElementById('pcount'); if(pc) pc.textContent = pastCount();
     clearTimeout(PQT); PQT = setTimeout(function(){ PQT = null; if(S.view === 'past') pastListPaint(); }, 150); return; }
-  /* perch 12: the computer's top search bar. From any page it opens Clients filtered, and the typing carries on. */
-  if(e.target.id === 'dq'){
-    S.q = e.target.value;
-    if(S.view !== 'list'){ S.stage = ''; if(S.sort === 'today') S.sort = 'recent'; S.pid = null; renderList(); window.scrollTo(0, 0);
-      var dq = document.getElementById('dq'); if(dq){ dq.focus(); try{ dq.setSelectionRange(dq.value.length, dq.value.length); }catch(_e){} } return; }
-    var rw = document.getElementById('rows'); if(rw) rw.innerHTML = rowsHtml();
-    var lc = document.getElementById('lcount'); if(lc) lc.textContent = listCount(); return;
-  }
+  /* perch 18: the computer's search is in the side panel (dqInput) */
   /* typing on Home carries the search into the full list */
   if(e.target.id === 'hq'){ S.q = e.target.value; S.stage = ''; if(S.sort === 'today') S.sort = 'recent'; renderList(); var q = document.getElementById('q'); if(q){ q.focus(); try{ q.setSelectionRange(q.value.length, q.value.length); }catch(_e){} } return; }
   if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('rows').innerHTML = rowsHtml(); } });
@@ -4118,18 +4455,27 @@ document.addEventListener('drop', function(e){
   if(f.length > PAGE){ toast('Adding the first ' + PAGE + ' photos. Drop the rest after.'); f = f.slice(0, PAGE); }
   S.shot = null; addPhotos(f, 'library');
 });
-try{ new MutationObserver(function(){ paintSide(); paintChat(); qPaint(); }).observe(app, { childList: true }); }catch(_o){}
+try{ new MutationObserver(function(){ paintSide(); paintChat(); qPaint(); cbarSync(); }).observe(app, { childList: true }); }catch(_o){}
 /* perch 12: the phone and the computer have different layouts, so crossing 1100px redraws the page in the other one */
 function rerender(){
   if(!S.user || document.querySelector('#app .signin')) return;
   var v = S.view, y = window.scrollY;
-  if(v === 'home') renderHome(); else if(v === 'list') renderList(); else if(v === 'profile' || v === 'chat') renderProfile(); else if(v === 'gallery') renderGallery();
+  if(v === 'home') renderHome(); else if(v === 'list') renderList(); else if(v === 'chat') renderChat(); else if(v === 'profile') renderProfile(); else if(v === 'gallery') renderGallery();
   else if(v === 'recents') renderRecents(); else if(v === 'map') renderMap(); else if(v === 'soon') renderSoon();
   else if(v === 'past') renderPast(); else if(v === 'pastjob') renderPastJob(); else if(v === 'took') renderToOk();
   else return paintChat();
   window.scrollTo(0, y);
 }
-if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', rerender); }catch(_c){ try{ DESK_MQ.addListener(rerender); }catch(_c2){} } }
+/* perch 18, after the review: a message being typed in the Team chat survives the window crossing 1100 or 1600px (the
+   chat moving between the right-hand column and a page of its own), with its focus and caret */
+function mqRerender(){
+  var ta = document.getElementById('chatmsg'), had = !!ta && document.activeElement === ta, a0 = ta ? ta.selectionStart : 0, a1 = ta ? ta.selectionEnd : 0;
+  if(ta && S.pid) S.chatDraft[S.pid] = ta.value;
+  rerender(); paintChat();
+  var nt = document.getElementById('chatmsg'); if(nt && had){ nt.focus(); try{ nt.setSelectionRange(a0, a1); }catch(_s){} }
+}
+if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', mqRerender); }catch(_c){ try{ DESK_MQ.addListener(mqRerender); }catch(_c2){} } }
+if(CHAT_MQ){ try{ CHAT_MQ.addEventListener('change', mqRerender); }catch(_c3){ try{ CHAT_MQ.addListener(mqRerender); }catch(_c4){} } }   /* perch 18 */
 if(DESK_MQ){ try{ DESK_MQ.addEventListener('change', paintSide); }catch(_l){ try{ DESK_MQ.addListener(paintSide); }catch(_l2){} } }
 async function boot(){
   if(sb.off && navigator.onLine !== false) sbLoad();   /* perch 15: the database library did not load at start */
