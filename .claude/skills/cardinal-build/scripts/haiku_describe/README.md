@@ -110,6 +110,14 @@ A script outside this folder that imports `api/_describe.js` can use it too:
 - Round 17: the job's run of failed results downloads keeps its passes (`photo_ai_state.dl_run_at`, epoch seconds of
   the database clock). A test that runs passes back to back must move them back as its clock runs on: the harness's
   `world({ passMinutes })` does it before each pass, and the round 14-16 clock helpers do it with the rest.
+- Round 20: **set-aside photos are held until a person resumes.** A batch whose results never come down is set aside
+  (round 13) and watched 26 hours. Its photos never go back to the queue on their own: when the watch ends the job
+  pauses (`held: N photos from batches that could not be downloaded are held ...`), the ledger row is kept as evidence,
+  and a resume (`photo_ai_state_set` clear_hold, `photo_describe_resume.sql`) sets `photo_ai_batches.released_at`, after
+  which they go back with no try used (`photo_ai_open_ledger`, `photo_ai_held`, `api/_describe.js` heldPause). This one
+  rule replaces the timing rules that let an endless outage send photos twice (round 18's late-adopted shortcut is
+  gone; `photo_ai_batch_abandon` is round 17's again). `tests/round20.test.mjs` H1-H4 fail if any photo is sent twice
+  without a resume. A test clock that moves time back must move `released_at` too.
 
 ## The local dry run
 

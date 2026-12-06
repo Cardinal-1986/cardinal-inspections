@@ -6,8 +6,10 @@
 //       by a script kept with the private build copy, r13/measure13.mjs; the hold on the stand-in:
 //       tests/lockwin_undo.mjs.)
 //   A1  one batch whose results never come down, after the backlog drained: set aside at its third failure (booked, its
-//       photos kept 26 hours), no pause, the reason says so once; new photos carry on; after 26 hours its photos come
-//       back with no try used and are described, and it is deleted at Anthropic
+//       photos kept with it), no pause, the reason says so once; new photos carry on; after 26 hours it is deleted at
+//       Anthropic and (round 20) the job pauses on its held photos; a resume lets them go with no try used and they are
+//       described. (Round 20 changed this test: before, the photos came back by themselves after the 26 hours, which
+//       let an endless outage send them twice; now only a resume lets them go.)
 //   A2  failures across two batches pause once; after the resume those two batches (set aside) never pause the job
 //       again however often they fail; once their results come down they are collected for what was billed
 //   S1  a 400 that says the account's usage (spend) limit is reached pauses with an honest reason, on the test call
@@ -150,7 +152,7 @@ test('L1. undo_remove and its dry run: plain read locks only before the lock; th
 
 // ------------------------------------------------------------------------------------------------ A batches set aside
 
-test('A1. one batch whose results never come down, after the backlog drained: no pause, the reason says so once; new photos carry on; 26 hours later its photos come back (no try used) and are described', async () => {
+test('A1. one batch whose results never come down, after the backlog drained: no pause, the reason says so once; new photos carry on; 26 hours later the job pauses on its held photos, and a resume lets them go (no try used) to be described', async () => {
   const w = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
   const bill = billing(w);
@@ -176,7 +178,7 @@ test('A1. one batch whose results never come down, after the backlog drained: no
   assert.equal(await described(w), 10);
   assert.ok(!modes.includes('paused'), 'no pause: ' + modes.join(','));
   assert.deepEqual([row.status, row.set_aside, row.booked, row.dl_fails], ['failed', true, true, 3]);
-  assert.match(row.note, /^abandoned: its results failed to download 3 times \(last: HTTP 500\); its photos wait with it for 26 hours/);
+  assert.match(row.note, /^abandoned: its results failed to download 3 times \(last: HTTP 500\); its photos are held with it until a person resumes the job/);
   assert.match(S.reason, new RegExp('^results: the results of one batch \\(ledger ' + B1 + '\\) failed to download 3 times \\(last: HTTP 500\\)\\. It is set aside: .*The job carries on$'));
   assert.equal(reasons.size, 1, 'the reason is said once');
   // round 17: a batch set aside stays in the job's run (its failures since the last download that worked); one batch
@@ -199,10 +201,19 @@ test('A1. one batch whose results never come down, after the backlog drained: no
   assert.ok(!modes.includes('paused'), 'no pause: ' + modes.join(','));
   assert.equal(reasons.size, 1, 'said once, not again at the hourly read');
   assert.equal(Number(S.dl_abandoned_in_row), 0, 'a download that worked ends the count');
-  // 26 hours on: its photos come back with no try used and are described; it is deleted at Anthropic, booked
+  // 26 hours on: it is deleted at Anthropic, booked; round 20: its photos stay held and the job pauses on them
   await w.sql(`update public.photo_ai_batches set abandoned_at = now() - interval '26 hours 5 minutes',
                  created_at = now() - interval '26 hours 30 minutes', lease_until = now() - interval '1 second' where id = $1`, [B1]);
   await w.sql(`update public.photo_ai_queue set lease_until = now() - interval '5 minutes' where ledger_id = $1`, [B1]);   // 26 h from the claim
+  for (let i = 0; i < 2; i++) await step();
+  S = await w.state();
+  assert.equal(S.mode, 'paused', 'paused on the held photos');
+  assert.match(S.reason, new RegExp('^held: 10 photos from batches that could not be downloaded are held \\(1 batch set aside more than 26 hours ago, ledger ' + B1 + ';'));
+  assert.equal(await described(w), 15, 'not sent again without a resume');
+  assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where ledger_id = $1`, [B1]), 10, 'still held');
+  assert.ok(!w.anthropic.batches.has(t1.run.batch_id), 'deleted at Anthropic while held');
+  await run(w, 'photo_describe_resume.sql');
+  modes.length = 0;
   for (let i = 0; i < 4; i++) await step();
   S = await w.state();
   const fin = (await w.sql(`select status, deleted_at is not null as deleted, cost_usd, reserved_usd from public.photo_ai_batches where id = $1`, [B1]))[0];
@@ -213,7 +224,7 @@ test('A1. one batch whose results never come down, after the backlog drained: no
   assert.equal(Number(fin.cost_usd), Number(fin.reserved_usd), 'its reserved amount stays booked');
   assert.ok(!w.anthropic.batches.has(t1.run.batch_id), 'deleted at Anthropic');
   assert.equal(await triesUsed(w), 0, 'no try used');
-  assert.ok(!modes.includes('paused'), 'never paused');
+  assert.ok(!modes.includes('paused'), 'not paused again after the resume: ' + modes.join(','));
   assert.ok(Number(S.spent_usd) >= bill.usd - 1e-9, 'booked at least what was billed');
   assert.equal(Number(S.watching), 0);
   assert.deepEqual(await w.leakReport(), []);

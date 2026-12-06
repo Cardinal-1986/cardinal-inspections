@@ -12,10 +12,12 @@
 //   U1  undo_descriptions writes the job's own rows first, CompanyCam next and Perch LAST, right before its checks
 //   P1  two POST replies lost 5 minutes apart, neither batch's results ever readable: each row adopts its OWN batch
 //       after 26 hours (before, the older row took both as candidates, was given up, and its batch stayed at Anthropic
-//       for good); both are set aside, deleted at Anthropic, booked; nothing is left there; the undo then runs
+//       for good); both are set aside, deleted at Anthropic, booked; nothing is left there; the undo then runs.
+//       Round 20: their photos come back only through the resume the test already makes at each pause (the held pause)
 //   P2  two batches nearest one pending row (none can be told apart) are deleted at Anthropic before the row is given up
 //   R1  a batch whose retrieve fails for good (HTTP 500) is asked again each pass for 26 hours, then counted as a failed
-//       read of its results: set aside, deleted at Anthropic, its photos back and described; the undo then runs
+//       read of its results: set aside, deleted at Anthropic, its photos back and described; the undo then runs.
+//       Round 20 (changed): its photos come back only after the job pauses on them (held) and a person resumes
 //   B1  the SDK's own retrieve inside results() is cut off at the pass's budget (it ran on the client's 20 s), in
 //       readResults and in batchMarker; the download too
 //   A1  section 11 ANALYZEs both photo tables, asking for no lock stronger than VALIDATE's
@@ -246,7 +248,9 @@ test('P1. two POST replies lost 5 minutes apart, neither batch ever readable: ea
     const S = await w.state();
     if (S.mode === 'paused') { pauses++; await run(w, 'photo_describe_resume.sql'); }
     r = await rows();
-    if (r.every(x => x.deleted) && Number(S.in_flight) + Number(S.to_delete) + Number(S.watching) === 0) break;
+    // round 20: their photos come back only through a resume (the held pause), so wait for them to be described too
+    if (r.every(x => x.deleted) && Number(S.in_flight) + Number(S.to_delete) + Number(S.watching) === 0 &&
+        await described(w) === 12) break;
   }
   say('after', h, 'hours:', JSON.stringify(r.map(x => [x.id, x.status, x.batch_id, x.aside, x.deleted, x.cost, x.res])), '| pauses', pauses,
       '| guesses', JSON.stringify(guesses), '| deleted at Anthropic', JSON.stringify(w.anthropic.deleted));
@@ -313,7 +317,7 @@ test('P2. two ended batches nearest one pending row, neither readable (none can 
 
 // ------------------------------------------------------------------------------------------- R a retrieve that always fails
 
-test('R1. a batch whose retrieve fails for good is asked again each pass for 26 hours, then counted as a failed read: set aside, deleted at Anthropic after 26 more, its photos back and described; the undo then runs', async () => {
+test('R1. a batch whose retrieve fails for good is asked again each pass for 26 hours, then counted as a failed read: set aside, deleted at Anthropic after 26 more, the job pauses on its held photos, a resume lets them go and they are described; the undo then runs', async () => {
   const w = await world({ seed: { cc: 10, pp: 0, gemini: 0, inline: 0, cdnPP: 0 } });
   await startIn(w, 'run', { batch_n: 5, probe_ok: true });
   const f = async (url, init) => {
@@ -326,12 +330,19 @@ test('R1. a batch whose retrieve fails for good is asked again each pass for 26 
   const row = async () => (await w.sql(`select status, dl_fails, abandoned_at is not null aside, deleted_at is not null deleted,
                                                cost_usd::float8 cost, reserved_usd::float8 res from public.photo_ai_batches where batch_id = 'msgbatch_000001'`))[0];
   let sawRetrieveFailed = 0, h = 0, at25 = null;
+  const pauses = [];
   for (; h < 80; h += 0.5) {
     await advance(w, 30);
     const o = await w.tick({ fetch: f });
     sawRetrieveFailed += (o.collected || []).filter(x => x.retrieve_failed).length;
     if (h === 25) at25 = await row();
     const r = await row(), S = await w.state();
+    // round 20: its photos never come back on their own; the job pauses on them, and the person resumes
+    if (S.mode === 'paused') {
+      pauses.push(S.reason);
+      assert.equal(Math.max(0, ...w.anthropic.sentPerPhoto.values()), 1, 'nothing sent twice before the resume');
+      await run(w, 'photo_describe_resume.sql');
+    }
     if (r.deleted && Number(S.in_flight) + Number(S.to_delete) + Number(S.watching) === 0 && await described(w) === 10) break;
   }
   const r = await row();
@@ -343,8 +354,10 @@ test('R1. a batch whose retrieve fails for good is asked again each pass for 26 
   assert.equal(r.deleted, true);
   assert.ok(w.anthropic.deleted.includes('msgbatch_000001'), 'deleted at Anthropic');
   assert.equal(r.cost, r.res, 'its reserved amount booked');
-  assert.equal(await described(w), 10, 'its photos came back and were described');
-  assert.equal((await w.state()).mode, 'run', 'one such batch never pauses the job');
+  assert.equal(await described(w), 10, 'its photos came back after the resume and were described');
+  assert.equal(pauses.length, 1, 'one pause, on the held photos: ' + JSON.stringify(pauses));
+  assert.match(String(pauses[0]), /^held: 5 photos from batches that could not be downloaded are held \(1 batch set aside/);
+  assert.equal((await w.state()).mode, 'run', 'running again after the resume');
   await run(w, 'photo_describe_pause.sql');
   assert.ok((await run(w, 'photo_describe_undo_descriptions.sql')).includes('undo_descriptions checks passed'));
 });

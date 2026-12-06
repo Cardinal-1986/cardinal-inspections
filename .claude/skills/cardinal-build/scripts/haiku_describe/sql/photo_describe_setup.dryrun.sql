@@ -1490,9 +1490,12 @@ create table if not exists public.photo_ai_batches (
                                                    -- photos held 26 hours from then, then back with no try used
   not_posted   boolean not null default false,     -- round 13: true from photo_ai_batch_open until photo_ai_batch_posting,
                                                    -- right before the POST: a pending row still true was never sent
-  delete_unseen_at timestamptz                     -- round 14: its delete at Anthropic got a 404 from a key OTHER than the
+  delete_unseen_at timestamptz,                    -- round 14: its delete at Anthropic got a 404 from a key OTHER than the
                                                    -- one that sent it (not proof it is gone): it stays to delete, the job
                                                    -- pauses; photo_describe_abandon_unseen.sql gives the delete up
+  released_at  timestamptz                         -- round 20: a set-aside batch's photos are held until a person resumes
+                                                   -- the job after its 26-hour watch; the resume sets this, and only then
+                                                   -- do they go back (no try used). The row stays as evidence.
 );
 alter table public.photo_ai_batches add column if not exists key_tag text check (key_tag ~ '^[0-9a-f]{8}$');
 alter table public.photo_ai_batches add column if not exists dl_fails smallint not null default 0 check (dl_fails between 0 and 10000);
@@ -1501,7 +1504,8 @@ alter table public.photo_ai_batches
   add column if not exists dl_same smallint not null default 0 check (dl_same between 0 and 10000),
   add column if not exists abandoned_at timestamptz,
   add column if not exists not_posted boolean not null default false,
-  add column if not exists delete_unseen_at timestamptz;
+  add column if not exists delete_unseen_at timestamptz,
+  add column if not exists released_at timestamptz;
 
 create table if not exists public.photo_ai_queue (
   source      text not null check (source in ('cc', 'pp')),
@@ -1559,8 +1563,13 @@ revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authent
 --    refused every photo it tried for its image, or after a refusal wave (round 12; soft_rule 'request error',
 --    'image unreadable' or 'refused'): photo_ai_claim takes at most one such photo per batch
 --    Round 13: a batch set aside because its results never came down (abandoned_at, photo_ai_batch_abandon) holds its
---    photos for 26 hours from then, whatever its status meanwhile (failed, or collecting while a pass reads it again),
---    and never after: then they are back with no try used.
+--    photos whatever its status meanwhile (failed, or collecting while a pass reads it again).
+--    Round 20: it holds them for good, not only for its 26-hour watch: they NEVER go back on their own. Once the watch
+--    is over (Anthropic has finished the batch for certain) the route pauses the job (photo_ai_batch_list's held); a
+--    person's resume sets released_at on the batches whose watch is over, and only then are their photos back with no
+--    try used. (Before, they went back by themselves after 26 hours, so an outage that never ended sent them again and
+--    paid for them twice in several shapes: results 500 with batches ending minutes apart, retrieve 500 with batches
+--    made close together, results 429 for ever, a pending row adopted late.)
 create or replace function public.photo_ai_open_ledger(p_ledger bigint)
 returns boolean
 language sql
@@ -1571,7 +1580,7 @@ as $fn$
     select 1 from public.photo_ai_batches b
      where b.id = p_ledger
        and case when b.abandoned_at is not null
-                then b.status in ('collecting', 'failed') and b.abandoned_at > now() - interval '26 hours'
+                then b.status in ('collecting', 'failed') and b.released_at is null
                 else b.status in ('pending', 'submitted', 'collecting')
                      or (b.status = 'failed' and b.batch_id is null and b.note like 'lost:%'
                          and b.created_at > now() - interval '26 hours') end)
@@ -1684,6 +1693,8 @@ begin
     'dl_run_batches', (select count(distinct x) from unnest(s.dl_run) as x),
     'dl_run_passes', cardinality(s.dl_run_at),
     'dl_run_minutes', coalesce((s.dl_run_at[cardinality(s.dl_run_at)] - s.dl_run_at[1]) / 60, 0),
+    -- round 20: the batches set aside whose 26-hour watch is over, and the photos they hold until a person resumes
+    'held', public.photo_ai_held(),
     -- the job's pilot: the newest pilot row sent since the last undo (pilot_after_id). Null = no pilot yet: the route
     -- then sends one (pilotMode), and never judges one from before an undo again
     'pilot', (select jsonb_build_object('ledger_id', id, 'status', status, 'n', n, 'cost_usd', cost_usd, 'counts', counts,
@@ -1765,7 +1776,13 @@ begin
   where id = 1;
   -- round 13: a resume (clear_hold) also ends the hourly wait of the batches set aside, so the next pass reads them at
   -- once; a row a pass holds right now is skipped, never waited for
+  -- round 20: and it lets go the photos of the batches set aside whose 26-hour watch is over (photo_ai_held): a person
+  -- has now seen the pause, so they go back with no try used. A batch still in its watch keeps them (it may still come
+  -- down); when its watch ends the job pauses again for a resume.
   if coalesce((p->>'clear_hold')::boolean, false) then
+    update public.photo_ai_batches set released_at = now()
+     where abandoned_at is not null and abandoned_at <= now() - interval '26 hours'
+       and status in ('collecting', 'failed') and released_at is null;
     update public.photo_ai_batches set lease_until = null
      where id in (select id from public.photo_ai_batches
                    where abandoned_at > now() - interval '26 hours' and status = 'failed' and deleted_at is null
@@ -2345,6 +2362,33 @@ begin
 end
 $fn$;
 
+-- held (round 20): the batches set aside whose 26-hour watch is over and whose photos no person has let go yet
+-- (released_at null), and how many photos they hold. Anthropic has finished each of them for certain, and its results
+-- never came down: the route pauses the job while any is left (api/_describe.js heldPause), and a resume lets their
+-- photos go (photo_ai_state_set clear_hold, photo_describe_resume.sql). Small: a few rows of photo_ai_batches and the
+-- queue rows of those batches through photo_ai_queue_ledger.
+create or replace function public.photo_ai_held()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+  select jsonb_build_object(
+    'batches', count(*),
+    'ledger_ids', coalesce(jsonb_agg(b.id order by b.id), '[]'::jsonb),
+    'photos', coalesce((select count(*) from public.photo_ai_queue q
+                         where q.ledger_id in (select h.id from public.photo_ai_batches h
+                                                where h.abandoned_at is not null
+                                                  and h.abandoned_at <= now() - interval '26 hours'
+                                                  and h.status in ('collecting', 'failed') and h.released_at is null)), 0))
+    from public.photo_ai_batches b
+   where b.abandoned_at is not null and b.abandoned_at <= now() - interval '26 hours'
+     and b.status in ('collecting', 'failed') and b.released_at is null
+$fn$;
+-- an internal helper (photo_ai_batch_list and photo_ai_state call it): callable by no role of its own
+revoke all on function public.photo_ai_held() from public, anon, authenticated;
+
 -- batch_list: what the collector has to look at, plus recent batch ids (to match a pending row after a crash).
 -- 'open': the batches in flight (a test call booked by photo_ai_probe_open is not a batch: never listed), the collected
 -- ones not yet deleted at Anthropic, and (for 30 days) the ones closed
@@ -2354,8 +2398,9 @@ $fn$;
 -- batches by marker, so one that shows up late at Anthropic is still collected for its cost and deleted.
 -- Round 13: 'watch' also holds the batches set aside in the last 26 hours because their results never came down
 -- (abandoned_at; these have a batch_id): the collector reads each again at most once an hour (its lease), and collects
--- it if its results come down. Past the 26 hours such a batch is in 'open', only to be deleted at Anthropic; its
--- photos are back by then (photo_ai_open_ledger). A pending row carries not_posted (photo_ai_batch_posting).
+-- it if its results come down. Past the 26 hours such a batch is in 'open', only to be deleted at Anthropic; round
+-- 20: its photos are NOT back then: they stay held (photo_ai_open_ledger) and the batch is in 'held' (photo_ai_held),
+-- which pauses the job until a person resumes it. A pending row carries not_posted (photo_ai_batch_posting).
 create or replace function public.photo_ai_batch_list(p jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -2387,7 +2432,8 @@ begin
                            or (b.abandoned_at > now() - interval '26 hours' and b.status in ('collecting', 'failed')
                                and b.deleted_at is null)), '[]'::jsonb),
     'known_ids', coalesce((select jsonb_agg(b.batch_id) from public.photo_ai_batches b
-                            where b.batch_id is not null and b.created_at > now() - interval '3 days'), '[]'::jsonb));
+                            where b.batch_id is not null and b.created_at > now() - interval '3 days'), '[]'::jsonb),
+    'held', public.photo_ai_held());
 end
 $fn$;
 
@@ -2613,7 +2659,8 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 -- Round 13: a batch set aside (abandoned_at) is deleted at Anthropic only once its 26 hours are over (photo_ai_batch_list
--- lists it in 'open' then); it is closed as failed with its reserved amount booked, as when it was set aside.
+-- lists it in 'open' then); it is closed as failed with its reserved amount booked, as when it was set aside. Round 20:
+-- the row is kept as evidence and its photos stay held (photo_ai_open_ledger) until a person resumes the job.
 begin
   update public.photo_ai_batches
      set deleted_at = now(),
@@ -2705,8 +2752,11 @@ $fn$;
 -- closed as 'failed' with its reserved amount booked as spent (it was made, and may have been billed; nothing could be
 -- measured), abandoned_at = now, and a lease of lease_minutes (default 60): the collector reads it again at most that
 -- often while it is watched, 26 hours from abandoned_at, and collects it for its measured cost if it comes down. Its
--- photos stay with it meanwhile (photo_ai_open_ledger), then come back with no try used; it is then deleted at
--- Anthropic. The first time, dl_abandoned_in_row counts on (shown only) and the note says so; round 17: its failures
+-- photos stay with it (photo_ai_open_ledger); it is then deleted at Anthropic, and (round 20) its photos stay held
+-- until a person resumes the job (photo_ai_held pauses it; the resume sets released_at). Round 20 also takes round
+-- 18's late-adopted shortcut out again (a pending row adopted after 26 hours had abandoned_at set to when it was made,
+-- so its photos went back the same pass it was set aside and were sent and paid for again during an outage): this is
+-- round 17's function again, only the note's words changed. The first time, dl_abandoned_in_row counts on (shown only) and the note says so; round 17: its failures
 -- stay in the job's run (dl_run, dl_run_at), which is the job's evidence of an outage - the run pauses only across
 -- batches and over 30 minutes, so this batch alone never pauses it. Called again for a batch already set aside (it was
 -- read once more and failed again), only its booking and lease are put back: no count changes. Returns {ok, first,
@@ -2720,7 +2770,7 @@ as $fn$
 declare
   v_id bigint := (p->>'ledger_id')::bigint;
   v_lease int := least(greatest(coalesce((p->>'lease_minutes')::int, 60), 1), 600);
-  b public.photo_ai_batches; v_first boolean; v_ab int; v_late boolean;
+  b public.photo_ai_batches; v_first boolean; v_ab int;
 begin
   select * into b from public.photo_ai_batches where id = v_id for update;
   if not found or b.kind = 'probe' or b.batch_id is null or b.deleted_at is not null
@@ -2728,19 +2778,12 @@ begin
     return jsonb_build_object('ok', false, 'error', 'not open');
   end if;
   v_first := b.abandoned_at is null;
-  -- round 18: a row that stayed pending past its 26 hours and was then adopted (submitted_at more than 26 hours after
-  -- created_at: its POST reply was lost) has already been waited on for its 26 hours. Its watch counts from when it was
-  -- made, so it is over now and the next pass closes it (deleted at Anthropic, its photos back with no try used): one
-  -- window of about 26 hours in all, not 26 pending and 26 more set aside.
-  v_late := b.submitted_at is not null and b.submitted_at > b.created_at + interval '26 hours';
   update public.photo_ai_batches
      set status = 'failed', cost_usd = reserved_usd, lease_until = now() + make_interval(mins => v_lease),
-         abandoned_at = coalesce(abandoned_at, case when v_late then least(now(), created_at) else now() end),
-         note = case when v_first and v_late
-                     then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
-                               '; it was made more than 26 hours ago, so its photos go back now with no try used', 300)
-                     when v_first then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
-                                            '; its photos wait with it for 26 hours, then go back with no try used', 300)
+         abandoned_at = coalesce(abandoned_at, now()),
+         note = case when v_first then left('abandoned: ' || coalesce(p->>'why', 'its results failed to download') ||
+                                            '; its photos are held with it until a person resumes the job, '
+                                            || 'never back on their own', 300)
                      else note end
    where id = v_id;
   if v_first then

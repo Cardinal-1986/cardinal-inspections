@@ -192,8 +192,9 @@ export const CFG = {
                              // the very same short file this many times in a row settles the batch (readCheck)
   abandonLeaseMinutes: 60,   // round 13: a batch set aside (its results failed to download dlFailStop times) is read
   watchHours: 26,            // again at most this often while it is watched (this long from when it was set aside;
-                             // photo_ai_batch_abandon, photo_ai_open_ledger): its photos wait with it, then come back
-                             // with no try used, and it is deleted at Anthropic
+                             // photo_ai_batch_abandon, photo_ai_open_ledger): its photos wait with it, and it is
+                             // then deleted at Anthropic. Round 20: its photos never come back on their own: the job
+                             // pauses (heldPause) and a person's resume lets them go with no try used
   probeSlackMs: 2000,        // round 13: before the test call (probe_ok false) the images are loaded only until
   fetchStartMinMs: 2000      // probeMinMs + this before the time kept for the POST, and no fetch runs past that: one
                              // starts only with at least fetchStartMinMs left and waits at most what is left
@@ -1418,7 +1419,8 @@ export function refusalWave(outcomes, n, items) {
 // photo_ai_batch_dl_failed counts the failures of this batch (dl_fails) and the job's run (dl_run: the batch of each
 // failure since the last download that worked). Round 13:
 //   - a batch whose results failed CFG.dlFailStop times is SET ASIDE (photo_ai_batch_abandon): its reserved amount is
-//     booked as spent, its photos wait with it for CFG.watchHours (then come back with no try used), it is read again
+//     booked as spent, its photos wait with it (round 20: until a person resumes after its CFG.watchHours watch; see
+//     heldPause - never back on their own), it is read again
 //     at most every CFG.abandonLeaseMinutes meanwhile and collected if it comes down, and its failures leave the job's
 //     run - so one batch whose file never comes down can neither hold the job nor pause it again after each resume. The
 //     first time, the state reason says so once (only while the job works; a paused job keeps its own reason). A short
@@ -1446,8 +1448,9 @@ async function downloadsFailing(ctx, state, row, f, why, flags, done) {
     const a = await rpc(ctx, 'photo_ai_batch_abandon', { ledger_id: row.ledger_id, lease_minutes: CFG.abandonLeaseMinutes,
       why: 'its results failed to download ' + mine + ' times (last: ' + last + ')',
       reason: working ? 'results: the results of one batch (ledger ' + row.ledger_id + ') failed to download ' + mine +
-        ' times (last: ' + last + '). It is set aside: its reserved amount is booked, its photos wait with it for ' +
-        CFG.watchHours + ' hours (it is read again hourly meanwhile), then go back with no try used. The job carries on' : undefined });
+        ' times (last: ' + last + '). It is set aside: its reserved amount is booked, it is read again hourly for ' +
+        CFG.watchHours + ' hours, and its photos are held with it until a person resumes the job (the job pauses when ' +
+        'the ' + CFG.watchHours + ' hours end). The job carries on' : undefined });
     if (a && a.ok && done) done.push({ ledger_id: row.ledger_id, set_aside: true });
   }
   if (flags.paused || !['dry_run', 'pilot', 'run'].includes(state.mode)) return;
@@ -1531,6 +1534,28 @@ function batchFate(col) {
     (later ? ' and ' + later + ' used a try' : '');
 }
 
+// Round 20: ONE rule for the photos of a batch set aside. They never go back to the queue on their own. When a set-aside
+// batch's CFG.watchHours watch is over (Anthropic has finished it for certain, and its results never came down), the
+// job pauses with a plain reason, and the batch row is kept as evidence; a person's resume (photo_ai_state_set
+// clear_hold, photo_describe_resume.sql) lets those photos go back with no try used and starts the job again. So no
+// outage, of any shape and however long, sends a photo a second time, and pays for it twice, without a person seeing
+// it first. (Before, the photos came back by themselves after the watch, and several endless-outage shapes sent them
+// again before any pause: results 500 with batches ending minutes apart, retrieve 500 with batches made close
+// together, results 429 for ever, a pending row adopted late.) A job already paused keeps its own reason (any resume
+// lets them go too); a job not working (off) is left as it is.
+async function heldPause(ctx, state, held, flags, done) {
+  const batches = Number((held && held.batches) || 0);
+  if (!batches || flags.paused || !['dry_run', 'pilot', 'run'].includes(state.mode)) return;
+  const photos = Number(held.photos || 0);
+  flags.paused = true;
+  const ids = (held.ledger_ids || []).slice(0, 10).join(', ') + (batches > 10 ? ', ...' : '');
+  await setState(ctx, { expect_mode: state.mode, mode: 'paused', resume_mode: state.mode,
+    reason: 'held: ' + photos + ' photos from batches that could not be downloaded are held (' +
+            (batches === 1 ? '1 batch' : batches + ' batches') + ' set aside more than ' + CFG.watchHours + ' hours ago, ledger ' + ids + '; Anthropic has finished ' +
+            'them and nothing came down). Resume to send them again, or check the RUNBOOK' });
+  done.push({ held_pause: photos, held_batches: batches });
+}
+
 export async function collectAll(ctx, state, deadline) {
   const done = [];
   const list = await rpc(ctx, 'photo_ai_batch_list', {});
@@ -1538,12 +1563,14 @@ export async function collectAll(ctx, state, deadline) {
   const open = list.open || [];
   await recoverPending(ctx, open, list.watch || [], known, done, deadline);
   const flags = { paused: false };
+  await heldPause(ctx, state, list.held, flags, done);
   for (const row of open) {
     if (ctx.now() > deadline - CFG.collectReserveMs) break;
     if (row.status === 'pending') continue;          // recoverPending's job
     // only a delete at Anthropic is left: a collected batch, or one closed as gone (a 404 to the key that sent it) -
     // if that 404 was a passing fault, the batch is still deleted there; a 404 to the delete settles it as well - or
-    // (round 13) a batch set aside whose 26 hours are over (its photos are back; photo_ai_batch_deleted closes it booked)
+    // (round 13) a batch set aside whose 26 hours are over (photo_ai_batch_deleted closes it booked; round 20: its
+    // photos stay held until a resume, heldPause)
     if (row.status === 'collected' || row.status === 'failed' || row.abandoned_at) {
       if (await deleteAtAnthropic(ctx, row, { state, flags, done })) done.push({ ledger_id: row.ledger_id, deleted: true });
       continue;
@@ -1555,7 +1582,7 @@ export async function collectAll(ctx, state, deadline) {
     // anything else (no answer, 5xx, 429): the next pass asks again. Round 15: once the batch is CFG.watchHours old it
     // has ended for sure (Anthropic ends a batch within 24 hours), so from then on a failed retrieve is a failed read
     // of its results, counted by the one rule below: three in a row set it aside (booked), it is read again hourly for
-    // 26 hours, then deleted at Anthropic and its photos go back with no try used. Before, a batch whose retrieve
+    // 26 hours, then deleted at Anthropic and (round 20) its photos held until a resume (heldPause). Before, a batch whose retrieve
     // failed for good was asked again every pass for ever: never counted, its photos held, the undo refused.
     if (!g.ok && Number(row.age_s || 0) <= CFG.watchHours * 3600) {
       done.push({ ledger_id: row.ledger_id, retrieve_failed: g.status || g.errType || 'error' });
@@ -2404,6 +2431,8 @@ export function summarize(S) {
     downloads_failing: { in_row: Number(S.dl_fails_in_row || 0), batches: Number(S.dl_run_batches || 0),
                          passes: Number(S.dl_run_passes || 0), minutes: Number(S.dl_run_minutes || 0),
                          set_aside_in_row: Number(S.dl_abandoned_in_row || 0) },
+    // round 20: photos of set-aside batches past their watch, held until a person resumes (the job pauses on them)
+    held: { batches: Number((S.held && S.held.batches) || 0), photos: Number((S.held && S.held.photos) || 0) },
     watching: S.watching, to_delete: S.to_delete,
     pilot: S.pilot || null, pilot_report: S.pilot_report || null, dry_run_report: S.dry_run_report || null,
     updated_at: S.updated_at

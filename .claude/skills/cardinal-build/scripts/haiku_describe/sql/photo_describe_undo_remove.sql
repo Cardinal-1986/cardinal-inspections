@@ -134,7 +134,8 @@ drop function if exists public.photo_ai_state(jsonb), public.photo_ai_state_set(
   public.photo_ai_tick(jsonb), public.photo_ai_may_send(jsonb), public.photo_ai_soft_fail(text, text, text),
   public.photo_ai_batch_gone(jsonb), public.photo_ai_control(jsonb), public.photo_ai_probe_open(jsonb),
   public.photo_ai_batch_dl_failed(jsonb), public.photo_ai_too_many(jsonb), public.photo_ai_batch_abandon(jsonb),
-  public.photo_ai_batch_posting(jsonb), public.photo_ai_batch_waiting(jsonb), public.photo_ai_ppcc_fill();
+  public.photo_ai_batch_posting(jsonb), public.photo_ai_batch_waiting(jsonb), public.photo_ai_ppcc_fill(),
+  public.photo_ai_held();
 drop view if exists public.photo_ai_work;
 drop view if exists public.photo_ai_work_pp, public.photo_ai_work_cc;
 drop function if exists public.photo_ai_open_ledger(bigint);

@@ -4,8 +4,11 @@
 //       an hour; batch B then fails once (at 70 minutes). Round 19: the job PAUSES ("4 passes over 70 minutes from 2
 //       batches"): round 18's 60-minute window, which made this "no pause", is taken out again (it let an outage that
 //       never ends go unpaused; tests/round19.test.mjs), and an extra pause that needs a resume is the safe direction.
-//   S2  a pending row (POST reply lost) adopted by size and time after 26 hours, then set aside: closed at the next pass
-//       (deleted at Anthropic, its photos back) - about 26 hours from when it was made, not 26 more (about 52 in all)
+//   S2  a pending row (POST reply lost) adopted by size and time after 26 hours, then set aside. Round 20 changed this
+//       test: round 18 closed it at the next pass with its photos back at once, and the eleventh verifier showed those
+//       photos were then sent and paid for again during the outage (probe M1). Now it is watched 26 hours from when it
+//       was set aside like any other, its photos held all the while and after; the job pauses on them (held) with no
+//       photo sent twice, and a resume lets them go to be described
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, startIn } from './lib/harness.mjs';
@@ -66,7 +69,7 @@ test('S1. batch A fails on 3 passes (0, 5, 10 min) and is set aside; an hour on,
                    'A\'s passes stay in the run');
 });
 
-test('S2. a pending row adopted by size and time after 26 hours, then set aside: closed at the next pass, about 26 hours from when it was made, not 52', async () => {
+test('S2. a pending row adopted by size and time after 26 hours, then set aside: watched 26 hours from then, its photos held until a resume (round 20), never sent twice', async () => {
   const w = await world({ seed: { cc: 5, pp: 0, gemini: 0, inline: 0, cdnPP: 0 }, anthropic: { postMode: ['network'] } });
   await startIn(w, 'run', { batch_n: 5, probe_ok: true });
   const fetch500 = async (url, init) => {
@@ -95,6 +98,7 @@ test('S2. a pending row adopted by size and time after 26 hours, then set aside:
   let r = await row();
   assert.match(String(r.note), /^adopted by size and time/, 'adopted by size and time after 26 hours');
   let asideAt = null, deletedAt = null;
+  const maxSends = () => Math.max(0, ...w.anthropic.sentPerPhoto.values());
   for (let i = 0; i < 300 && !r.deleted; i++) {
     await advance(11);
     await w.tick({ fetch: fetch500 });
@@ -102,23 +106,29 @@ test('S2. a pending row adopted by size and time after 26 hours, then set aside:
     if (r.aside && asideAt === null) {
       asideAt = total;
       say('set aside at', (total / 60).toFixed(1), 'h:', r.note, '| abandoned_at - created_at', r.aside_from_made_s, 's');
-      assert.match(String(r.note), /it was made more than 26 hours ago, so its photos go back now/);
-      assert.equal(r.aside_from_made_s, 0, 'its watch counts from when it was made');
+      assert.doesNotMatch(String(r.note), /go back now/, 'round 18\'s late shortcut is gone');
+      assert.match(String(r.note), /its photos are held with it until a person resumes the job/);
+      assert.ok(r.aside_from_made_s > 26 * 3600, 'its watch counts from when it was set aside');
     }
     if (r.deleted) deletedAt = total;
+    assert.equal(maxSends(), 1, 'no photo sent twice (' + (total / 60).toFixed(1) + ' h)');
   }
   say('deleted at Anthropic at', (deletedAt / 60).toFixed(1), 'h from when it was made; set aside at', (asideAt / 60).toFixed(1), 'h');
   assert.ok(asideAt !== null && deletedAt !== null);
-  assert.ok(deletedAt - asideAt <= 22, 'closed at the next pass after it was set aside, not 26 hours later');
-  assert.ok(deletedAt < 28 * 60, 'about 26 hours in all, not 52: ' + deletedAt + ' min');
+  assert.ok(deletedAt - asideAt >= 26 * 60, 'watched 26 hours after it was set aside');
   assert.ok(w.anthropic.deleted.includes(r.batch_id), 'deleted at Anthropic');
-  // its photos are no longer held by it (back with no try used; the job sent them again while the outage went on)
-  assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where ledger_id = 2`), 0, 'no photo held by it');
-  assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where status in ('gave_up', 'failed')`), 0, 'none given up');
-  // the outage over (resume if it paused meanwhile): every photo described
-  if ((await w.state()).mode === 'paused') await D.execNotices(w.db, D.sqlFile('photo_describe_resume.sql'));
+  // its photos are still held by it, and the job is paused on them (nothing sent twice)
+  assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where ledger_id = 2`), 5, 'its photos held by it');
+  let S = await w.state();
+  assert.equal(S.mode, 'paused', String(S.reason));
+  assert.match(String(S.reason), /^held: 5 photos from batches that could not be downloaded are held \(1 batch set aside/);
+  assert.equal(maxSends(), 1);
+  // the outage over: the person resumes; every photo described, none given up
+  await D.execNotices(w.db, D.sqlFile('photo_describe_resume.sql'));
   await expireCollecting(w);
   const end = await w.runUntilQuiet(30);
   assert.equal(end.S.mode, 'run', String(end.S.reason));
   assert.equal(await described(w), 5);
+  assert.equal(await n(w, `select count(*)::int n from public.photo_ai_queue where status in ('gave_up', 'failed')`), 0, 'none given up');
+  assert.equal(maxSends(), 2, 'sent once more, after the resume only');
 });
