@@ -7,6 +7,10 @@
 // disabled button. The token is the only credential: it reaches exactly one crew_work_orders row,
 // and this route uses the service role server-side (no key ever reaches the phone).
 // Requires SUPABASE_SERVICE_ROLE_KEY and crew_wo_link_1522.sql.
+// Build 1524: every checkpoint photo is ALSO a project_photos row (source 'camera', the checkpoint as its
+// caption, the crew as taken_by), saved under projects/<project>/ - so it shows on the job in Perch and the
+// CRM with every other photo, and counts as 'the crew has started'. checkpoint_photos stays the lock record
+// for Complete. A retake replaces the earlier row.
 
 const SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 const TOKEN_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,6 +29,23 @@ export function checkpointsOf(html) {
     const a = JSON.parse(unesc(m[1]));
     return Array.isArray(a) ? a.filter(s => s && s.en).map(s => ({ en: String(s.en), es: String(s.es || '') })) : [];
   } catch (_) { return []; }
+}
+/* 1524: a roofing checkpoint lands on Perch's roofing shot list (perch/index.html SHOTS.Roofing, keys
+   'roofing.' + slug(label)). First match wins, so 'Ridge vent slot' is a ridge shot, not a vent. Anything
+   unmatched, and every non-roofing work order, keeps its caption and no shot key - never guessed at. */
+const ROOF_SHOTS = [
+  [/^\s*(finished|clean)/i, 'roofing.finished-all-slopes', 'after'],
+  [/before you start|old roof|every side/i, 'roofing.old-roof-all-slopes', 'before'],
+  [/ridge/i, 'roofing.ridge', 'build'],
+  [/chimney|flashing/i, 'roofing.flashing-chimney', 'build'],
+  [/vent|boot|pipe/i, 'roofing.vents-and-boots', 'build'],
+  [/ice|underlayment|felt|synthetic/i, 'roofing.underlayment', 'build'],
+  [/deck|tear|rafter|board|osb|sheath|layer/i, 'roofing.decking-after-tear-off', 'build']
+];
+export function shotFor(trade, label) {
+  if (!/roof/i.test(String(trade || ''))) return { shot_key: null, stage_mark: null };
+  for (const [rx, key, mark] of ROOF_SHOTS) if (rx.test(String(label || ''))) return { shot_key: key, stage_mark: mark };
+  return { shot_key: null, stage_mark: null };
 }
 export function missing(steps, photos) {
   const have = new Set((photos || []).map(p => Number(p.i)));
@@ -75,17 +96,24 @@ function panel(t, wo, steps) {
 
 async function rowFor(H, t) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/crew_work_orders?crew_token=eq.${t}` +
-    '&select=id,wo_number,status,report_id,checkpoint_photos&limit=1', { headers: H });
+    '&select=id,wo_number,status,report_id,checkpoint_photos,project_id,crew_id&limit=1', { headers: H });
   if (!r.ok) throw new Error('lookup failed');
   const rows = await r.json();
   return rows[0] || null;
 }
-async function docHtml(H, reportId) {
-  if (!reportId) return '';
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/inspection_reports?id=eq.${reportId}&select=html&limit=1`, { headers: H });
+async function docOf(H, reportId) {
+  if (!reportId) return { html: '', title: '' };
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/inspection_reports?id=eq.${reportId}&select=html,title&limit=1`, { headers: H });
   if (!r.ok) throw new Error('document lookup failed');
   const rows = await r.json();
-  return (rows[0] && rows[0].html) || '';
+  return { html: (rows[0] && rows[0].html) || '', title: (rows[0] && rows[0].title) || '' };
+}
+async function crewName(H, crewId) {
+  if (!crewId) return '';
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/crews?id=eq.${crewId}&select=name&limit=1`, { headers: H });
+  if (!r.ok) return '';
+  const rows = await r.json();
+  return (rows[0] && rows[0].name) || '';
 }
 async function patch(H, id, body) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/crew_work_orders?id=eq.${id}`, {
@@ -107,7 +135,8 @@ export default async function handler(req, res) {
       else res.status(404).send('This work order link is no longer available. Call Cardinal: 937.576.6753');
       return;
     }
-    const html = await docHtml(H, wo.report_id);
+    const doc = await docOf(H, wo.report_id);
+    const html = doc.html;
     const steps = checkpointsOf(html);
 
     if (req.method === 'GET') {
@@ -136,12 +165,28 @@ export default async function handler(req, res) {
       if (!m) { res.status(400).json({ error: 'Send a JPEG photo' }); return; }
       const bytes = Buffer.from(m[1], 'base64');
       if (!bytes.length || bytes.length > MAX_PHOTO) { res.status(413).json({ error: 'Photo too large' }); return; }
-      const path = `crew-wo/${wo.id}/${i}-${Date.now()}.jpg`;
+      if (!wo.project_id) { res.status(409).json({ error: 'This work order is not on a job. Call Cardinal.' }); return; }
+      const path = `projects/${wo.project_id}/crew-${wo.id}-${i}-${Date.now()}.jpg`;
       const up = await fetch(`${SUPABASE_URL}/storage/v1/object/photos/${path}`, {
         method: 'POST', headers: Object.assign({ 'Content-Type': 'image/jpeg', 'x-upsert': 'false' }, H), body: bytes });
       if (!up.ok) throw new Error('photo upload failed');
+      const old = (wo.checkpoint_photos || []).filter(p => Number(p.i) === i);
+      const at = new Date().toISOString();
+      const shot = shotFor(doc.title, steps[i].en);
+      const ins = await fetch(`${SUPABASE_URL}/rest/v1/project_photos`, {
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }, H),
+        body: JSON.stringify({ project_id: wo.project_id, storage_path: path,
+          data: `${SUPABASE_URL}/storage/v1/object/public/photos/${path}`,
+          source: 'camera', taken_at: at, taken_by: (await crewName(H, wo.crew_id)) || 'Crew',
+          caption: 'Crew checkpoint: ' + steps[i].en, section: 'Crew ' + (wo.wo_number || ''),
+          shot_key: shot.shot_key, stage_mark: shot.stage_mark }) });
+      if (!ins.ok) throw new Error('photo row failed');
+      for (const o of old) {   // a retake replaces the earlier photo on the job
+        if (o.path) await fetch(`${SUPABASE_URL}/rest/v1/project_photos?project_id=eq.${wo.project_id}&storage_path=eq.${encodeURIComponent(o.path)}`,
+          { method: 'DELETE', headers: Object.assign({ Prefer: 'return=minimal' }, H) });
+      }
       const photos = (wo.checkpoint_photos || []).filter(p => Number(p.i) !== i);   // a retake replaces the record
-      photos.push({ i, path, at: new Date().toISOString() });
+      photos.push({ i, path, at });
       await patch(H, wo.id, Object.assign({ checkpoint_photos: photos }, wo.status === 'sent' ? { status: 'in_progress' } : {}));
       res.status(200).json({ ok: true, left: missing(steps, photos).length });
       return;
