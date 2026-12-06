@@ -601,18 +601,17 @@ async function ccProjectsFor(token, job) {
     return { how: 'linked', ids: [linked], projects: rows.length ? rows : [{ id: linked, name: '', address: '' }] };
   }
   const { sameStreet, sameTown } = await import('./companycam-job.js');
-  /* perch 23: the town comes from the job's own city / state / zip columns when its address line has none; only a job
-     with no town anywhere is matched on the street alone (never the same street in a town the job is known not to be in) */
+  /* perch 23: the town comes from the job's own city / state / zip columns when its address line has none; perch 24: a
+     job with no town anywhere matches nothing (as perch 22) */
   let addr = String(job.address || job.street || '');
   if (!sameTown(addr, addr)) {
     const town = [String(job.city || '').trim(), [job.state, job.zip].map(x => String(x || '').trim()).filter(Boolean).join(' ')].filter(Boolean).join(', ');
     if (town) addr = (addr.split(',')[0].trim() || String(job.street || '').trim()) + ', ' + town;
   }
-  const known = sameTown(addr, addr);
   const num = (addr.match(/^\s*(\d+)/) || [])[1];
-  if (!num) return { how: 'none', ids: [], projects: [] };
+  if (!num || !sameTown(addr, addr)) return { how: 'none', ids: [], projects: [] };
   const r = await pget(token, 'companycam_projects?address=ilike.' + encodeURIComponent(num + '*') + '&select=id,name,address&limit=200');
-  const rows = rowsOf(r).filter(p => p && CC_ID.test(String(p.id)) && sameStreet(p.address, addr) && (!known || sameTown(p.address, addr))).slice(0, 10);
+  const rows = rowsOf(r).filter(p => p && CC_ID.test(String(p.id)) && sameStreet(p.address, addr) && sameTown(p.address, addr)).slice(0, 10);
   return rows.length ? { how: 'same street', ids: rows.map(p => String(p.id)), projects: rows } : { how: 'none', ids: [], projects: [] };
 }
 function textOf(stored, kind) {

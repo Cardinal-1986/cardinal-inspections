@@ -794,7 +794,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 23 · session fixes · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 24 · simpler · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -5027,8 +5027,8 @@ const ROUTE20 = {};
     ROUTE20.logs = logs; ROUTE20.leak = JSON.stringify(['ok', 'notMine', 'noTok', 'outsider', 'get'].map(k => ROUTE20[k] && { b: ROUTE20[k].body, h: ROUTE20[k].headers })).includes(SKEY); } }
 { const R = ROUTE20, s = R.src || {}, a = R.ok || {}, b = a.body || {}, ph = (b.photos || [])[0] || {}, sg = (a.asks || []).find(x => x.u === '/storage/v1/object/sign/photos') || {}, pj = (a.asks || []).find(x => x.u.startsWith('/rest/v1/projects?')) || {};
   ok(s.has && s.esm && !s.cjs && !s.logs && s.name && s.lf && src.includes("'/api/perch-cc'") && !/['"]cc\//.test(src.replace(/async function askSignAll[\s\S]*?\n}\n/, '')), 'perch 20 (4): Perch reads CompanyCam history through its own route, api/perch-cc.js (an ES module with export default, no module.exports, no console output, no space in the name); Perch names the cc/ copies only where Ask signs them (perch 21)', s);
-  ok(!R.err && a.code === 200 && b.ok === true && b.linked === true && b.expires_in === 600 && (b.photos || []).length === 1 && Object.keys(ph).sort().join() === 'at,by,caption,full,id,thumb' && ph.id === 'ccA' && ph.thumb === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA-t.jpg?token=sample' && ph.full === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA.jpg?token=sample' && JSON.stringify(b.missing) === '[{"id":"ccB","at":"2025-04-02T15:00:00Z","caption":"","by":"Sample Person"}]' && a.headers['cache-control'] === 'no-store' && (sg.body || {}).expiresIn === 600 && ((sg.body || {}).paths || []).join() === 'cc/ccA-t.jpg,cc/ccA.jpg,cc/ccB-t.jpg,cc/ccB.jpg' && pj.auth === 'Bearer tok-rep' && pj.apikey === 'made-up-anon-key',
-    'perch 20 (4): the route reads the client as the caller (their own sign-in, so the database decides), maps it to its CompanyCam job, and answers ten-minute signed links to cc/<id>-t.jpg and cc/<id>.jpg; a photo with no copy is listed as missing; no location; not cached', { err: R.err, code: a.code, body: b, sign: sg.body, pj: { u: pj.u, auth: pj.auth } });
+  ok(!R.err && a.code === 200 && b.ok === true && b.linked === true && b.expires_in === 14400 && (b.photos || []).length === 1 && Object.keys(ph).sort().join() === 'at,by,caption,full,id,thumb' && ph.id === 'ccA' && ph.thumb === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA-t.jpg?token=sample' && ph.full === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA.jpg?token=sample' && JSON.stringify(b.missing) === '[{"id":"ccB","at":"2025-04-02T15:00:00Z","caption":"","by":"Sample Person"}]' && a.headers['cache-control'] === 'no-store' && (sg.body || {}).expiresIn === 14400 && ((sg.body || {}).paths || []).join() === 'cc/ccA-t.jpg,cc/ccA.jpg,cc/ccB-t.jpg,cc/ccB.jpg' && pj.auth === 'Bearer tok-rep' && pj.apikey === 'made-up-anon-key',
+    'perch 20 (4): the route reads the client as the caller (their own sign-in, so the database decides), maps it to its CompanyCam job, and answers four-hour signed links (perch 24) to cc/<id>-t.jpg and cc/<id>.jpg; a photo with no copy is listed as missing; no location; not cached', { err: R.err, code: a.code, body: b, sign: sg.body, pj: { u: pj.u, auth: pj.auth } });
   ok((R.notMine || {}).code === 404 && !(R.notMine.asks || []).some(x => /companycam_|\/sign\//.test(x.u)) && (R.noTok || {}).code === 401 && !(R.noTok.asks || []).length && (R.outsider || {}).code === 403 && !(R.outsider.asks || []).some(x => /\/rest\/v1\//.test(x.u)) && (R.get || {}).code === 405 && !(R.logs || ['x']).length && R.leak === false,
     'perch 20 (4): a client the caller cannot read gets 404 and nothing of CompanyCam is read; no sign-in 401; not staff 403; only POST; nothing printed, and no key in any answer', { notMine: R.notMine && R.notMine.code, noTok: R.noTok && R.noTok.code, outsider: R.outsider && R.outsider.code, get: R.get && R.get.code, logs: R.logs, leak: R.leak });
   { const t3 = R.st3 || {}, b3 = t3.body || {}, q3 = (t3.asks || []).find(x => /companycam_projects\?address=ilike\./.test(x.u)) || {}, p3 = (t3.asks || []).find(x => x.u.startsWith('/rest/v1/companycam_photos')) || {}, t4 = R.st4 || {}, b4 = t4.body || {}, t5 = R.st5 || {}, b5 = t5.body || {};
@@ -5487,7 +5487,7 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: null } });
     const ob = lastRes(); S.p22bin.oldSel = !!ob && !ob.is_error && /"total":1/.test(String(ob.content));
     DB.noBin = false;
-    /* perch 23 (3): a job whose address line has no town takes it from its own city / zip columns; with none at all, the street alone */
+    /* perch 23 (3): a job whose address line has no town takes it from its own city / zip columns; perch 24: with none at all, nothing */
     const J3 = '33333333-4444-4555-8666-777777777777', J4 = '44444444-5555-4666-8777-888888888888';
     reset([use('find_photos', { job_id: J3, source: 'companycam' }), say('Done.')]);
     await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: J3 } });
@@ -5495,7 +5495,7 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
     reset([use('find_photos', { job_id: J4, source: 'companycam' }), say('Done.')]);
     await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: J4 } });
     const c4 = seen.filter(s => /\/companycam_photos\?/.test(s.url)).map(s => s.url);
-    S.p23town = { cols: !!j3 && /select=[^&]*city/.test(j3.url) && /select=[^&]*zip/.test(j3.url), n3: c3.length, a3: c3.length > 0 && c3.every(u => u.includes('project_id=in.("ccA")')), n4: c4.length, a4: c4.length > 0 && c4.every(u => u.includes('project_id=in.("ccA","ccB")')), noC: !c3.concat(c4).some(u => u.includes('ccC')) };
+    S.p23town = { cols: !!j3 && /select=[^&]*city/.test(j3.url) && /select=[^&]*zip/.test(j3.url), n3: c3.length, a3: c3.length > 0 && c3.every(u => u.includes('project_id=in.("ccA")')), n4: c4.length, n4ok: c4.length === 0, noC: !c3.concat(c4).some(u => u.includes('ccC')) };
     /* perch 23: "no binned_at" is asked again 10 minutes on */
     const DN23 = Date.now;
     try { Date.now = () => DN23() + 11 * 60000; reset([use('find_photos', { job_id: JOB, source: 'perch' }), say('Done.')]); await call('tok-theo', { question: 'q', history: [], context: { app: 'perch', project_id: JOB } }); } finally { Date.now = DN23; }
@@ -5506,7 +5506,8 @@ await T('perch 21: the server half (Ask in Perch mode)', async () => {
   ok(S.notStaff.st === 200 && /isn.t on the team list/.test(S.notStaff.reply || '') && S.notStaff.model === 0 && S.badId.st === 400 && S.badId.err === 'Bad job id' && S.badId.model === 0, 'perch 21 (6): a login with no team row gets the fixed reply and no model call; a job id that is not a UUID is 400 Bad job id', { notStaff: S.notStaff, badId: S.badId });
   ok(S.find.feb && S.july && S.find.words && S.find.linked && S.find.undesc, 'perch 21 (7): before a February day starts at 05:00Z and a July day at 04:00Z (Eastern); the words are one or=(...) ilike group on description and ai_description; the job\'s linked CompanyCam job is used; the photos-with-no-text count ignores the words', { find: S.find, july: S.july });
   ok(S.street.n > 0 && S.street.ab && S.street.noC, 'perch 21 (7), perch 22: a job with no link uses every CompanyCam job at the same street and town (zip), never one at another street or the same street in another town', S.street);
-  ok(!!S.p23town && S.p23town.cols && S.p23town.a3 && S.p23town.a4 && S.p23town.noC, 'perch 23 (3): Ask\'s CompanyCam match reads the town and zip from the job\'s own city and zip columns when its address line has none (the same street in another zip is not matched); a job with no town anywhere is matched on the street alone, never another street', S.p23town);
+  ok(!!S.p23town && S.p23town.cols && S.p23town.a3 && S.p23town.noC, 'perch 23 (3): Ask\'s CompanyCam match reads the town and zip from the job\'s own city and zip columns when its address line has none (the same street in another zip is not matched), never another street', S.p23town);
+  ok(!!S.p23town && S.p23town.n4 === 0 && S.p23town.n4ok === true, 'perch 24 (3): a job with no town anywhere (address line, city, state, zip) matches no CompanyCam job, as in perch 22 (no street-only match)', S.p23town);
   ok(S.p23bin === true, 'perch 23: 10 minutes after finding no binned_at column, Ask asks for it again, so binned photos are left out soon after the bin\'s SQL runs, without a restart', { bin: S.p23bin });
   ok(S.bearer.all && S.bearer.noKey && S.rep.cc === 0 && S.rep.pp > 0, 'perch 21 (6, 7): every Perch-mode read carries the caller\'s own token, the file never names the service key, and a sales rep\'s search never asks for CompanyCam photos', { bearer: S.bearer, rep: S.rep });
   ok(!!S.et.a && S.et.a.date === 'Sep 4, 2024' && S.et.a.time === '6:56 PM' && !!S.et.b && S.et.b.time === '12:05 PM', 'perch 21 (7): times are Eastern: 22:56Z on 4 Sep 2024 is Sep 4, 2024 6:56 PM, 17:05Z on 15 Jan 2026 is 12:05 PM', S.et);
@@ -5804,13 +5805,13 @@ await RUN22('Ask and Ask crew', Object.assign({ __more: true }, F21), [ASKF21], 
 await RUN22('phone picker, 60 photos', {}, [], async (pg, o, c) => {
   o.open = await OPEN19(pg, 'a1'); await c.setOffline(true); await pg.waitForTimeout(200);
   await pg.setInputFiles('#libIn', Array.from({ length: 60 }, (_, i) => JPF(i % 4, 'many' + i + '.jpg')));
-  await WAITF(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length >= 60, null, 20000);
+  await WAITF(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length >= 50, null, 20000); await pg.waitForTimeout(1500);
   o.n = await EV15(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length);
   o.toast = await EV15(pg, () => (window.__toastLog || []).join('|') + '|' + ((document.getElementById('toast') || {}).textContent || ''));
   await c.setOffline(false);
 }, PHONE19);
 { const o = LD['phone picker, 60 photos'] || {};
-  ok(o.open && o.n === 60, 'perch 22 (5): 60 photos picked from the phone are all queued (none dropped after the 50th); they send one at a time', { n: o.n, toast: o.toast }); }
+  ok(o.open && o.n === 50 && /Added 50 photos\. Pick the rest in a second go\./.test(o.toast || ''), 'perch 24 (2): of 60 photos picked from the phone the first 50 are queued, and a plain toast says Added 50 photos. Pick the rest in a second go.', { n: o.n, toast: o.toast }); }
 /* 6: an upload that runs out of time is aborted before the next try, never overlapping it */
 await RUN22('upload cut off', { __upHang: 1, PERCH_UP_MS: 700, PERCH_Q_SCALE: 0.02 }, [], async (pg, o) => {
   o.open = await OPEN19(pg, 'a1');
@@ -5859,12 +5860,6 @@ await RUN22('CompanyCam link renewed when a picture fails', { __cc20: true, __cc
   o.ok = await WAITF(pg, () => { const im = [...document.querySelectorAll('#ccsec [data-ccph] img')]; return im.length === 2 && im.every(i => i.complete && i.naturalWidth > 0); }, null, 8000);
   o.n = await EV15(pg, CCN22);
 }, PHONE19);
-await RUN22('CompanyCam link renewed before it ends', { __cc20: true, PERCH_CC_RENEW_MS: 1500, PERCH_SWEEP_MS: 400 }, [CCF22], async (pg, o) => {
-  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg);
-  await CLK15(pg, '#ccsec [data-ccph] >> nth=0'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
-  o.ok = await WAITF(pg, () => { const v = document.querySelector('#viewer .pic img'), t = document.querySelector('#ccsec [data-ccph] img'); return !!v && !!t && /%20v[2-9]/.test(v.getAttribute('src') || '') && /%20v[2-9]/.test(t.getAttribute('src') || ''); }, null, 9000);
-  o.n = await EV15(pg, CCN22);
-}, PHONE19);
 await RUN22('CompanyCam fallback, client not linked', { __ccTok: true, __ccMiss: true, PERCH_NOW: Date.parse('2026-12-20T12:00:00-05:00') }, [CCF22], async (pg, o) => {
   o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg); await pg.waitForTimeout(400);
   o.s = await EV15(pg, () => ({ asks: window.__ccAsk.map(a => a.url + ' ' + JSON.stringify(a.body)), tiles: document.querySelectorAll('#ccsec [data-ccph]').length, text: ((document.getElementById('ccsec') || {}).innerText || '').replace(/\s+/g, ' ') }));
@@ -5873,9 +5868,8 @@ await RUN22('CompanyCam after 5 Jan, counted', { __cc20: true, __ccMiss: true, P
   o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg); await pg.waitForTimeout(400);
   o.s = await EV15(pg, () => ({ asks: window.__ccAsk.length, tiles: document.querySelectorAll('#ccsec [data-ccph]').length, text: ((document.getElementById('ccsec') || {}).innerText || '').replace(/\s+/g, ' ') }));
 }, PHONE19);
-{ const L = k => LD[k] || {}, e = L('CompanyCam link renewed when a picture fails'), t = L('CompanyCam link renewed before it ends'), f = L('CompanyCam fallback, client not linked'), af = L('CompanyCam after 5 Jan, counted'), fs = f.s || {}, as = af.s || {};
-  ok(e.open && e.ok && e.n === 2, 'perch 22 (2): a CompanyCam tile whose link no longer loads asks Perch\'s route again (once) and takes the new links in place', { ok: e.ok, n: e.n });
-  ok(t.open && t.ok && t.n >= 2, 'perch 22 (2): the CompanyCam links are renewed before they end, by the same mechanism, in the tiles and in the open viewer (no redraw)', { ok: t.ok, n: t.n });
+{ const L = k => LD[k] || {}, e = L('CompanyCam link renewed when a picture fails'), f = L('CompanyCam fallback, client not linked'), af = L('CompanyCam after 5 Jan, counted'), fs = f.s || {}, as = af.s || {};
+  ok(e.open && e.ok && e.n === 2, 'perch 22 (2), perch 24: a CompanyCam tile whose link no longer loads asks Perch\'s route again (once) and shows the new links', { ok: e.ok, n: e.n });
   ok(f.open && (fs.asks || []).length === 2 && /^\/api\/companycam-job /.test(fs.asks[1]) && /"street_match":true/.test(fs.asks[1]) && /"client_id":"a1"/.test(fs.asks[1]) && fs.tiles === 2 && !/no Cardinal copy/.test(fs.text || ''),
     'perch 22 (3): before 5 Jan 2027 a photo with no Cardinal copy falls back to the companycam-job route for a client with no link too (the one job at its street and town), and shows', fs);
   ok(af.open && as.asks === 1 && as.tiles === 1 && /1 CompanyCam photo has no Cardinal copy, so it is not shown\./.test(as.text || '') && /Only the newest 2 of 3 CompanyCam photos are read here\./.test(as.text || ''),
@@ -5886,35 +5880,22 @@ const P23 = pathToFileURL(file).href;
 const RUN23 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p23 ' + key); await T('perch 23: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 23: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
 /* 1: a sign-in that ends elsewhere wipes what Sign out wipes, and closes Show a customer */
 await RUN23('sign-in ended elsewhere', { __auth: 1 }, [], async (pg, o) => {
-  await pg.goto(P23); o.inA = await SIGNIN17(pg, 'rep@cardinal.test');
+  await pg.goto(P23); o.inA = await SIGNIN17(pg, 'rep@cardinal.test'); await EV15(pg, SEED13);   /* perch 24 */
   await EV15(pg, () => go('recents')); o.rec = await WAITF(pg, () => window.Perch.state.recents != null, null, 6000);
   await EV15(pg, () => go('home')); await pg.waitForTimeout(300);
   o.cl = await CLK15(pg, '.pcard[data-pid="a1"]'); await WAITF(pg, () => !!document.getElementById('showBtn'), null, 5000);
   await EV15(pg, () => draftSet('a1', 'A note being typed'));
   o.sc = await CLK15(pg, '#showBtn'); await WAITF(pg, () => !!document.querySelector('#pick.scs'), null, 5000);
+  o.cmpo = await WAITF(pg, () => !!document.querySelector('#pick [data-cmp]'), null, 5000); if (o.cmpo) { await CLK15(pg, '#pick [data-cmp]'); o.cmpo = await WAITF(pg, () => !!document.getElementById('cmp'), null, 4000); }   /* perch 24 */
   o.pre = await EV15(pg, () => ({ rec: window.Perch.state.recents != null, cli: window.Perch.state.clients.length, draft: localStorage.getItem('perch.drafts.rep@cardinal.test'), pick: !!document.querySelector('#pick.scs'), subs: (window.__authCbs || []).length }));
   await EV15(pg, () => { localStorage.removeItem('cr-perch-auth'); (window.__authCbs || []).forEach(f => f('SIGNED_OUT', null)); });
   await WAITF(pg, () => !!document.getElementById('si'), null, 4000); await pg.waitForTimeout(400);
-  o.post = await EV15(pg, () => { const S = window.Perch.state; return { si: !!document.getElementById('si'), msg: ((document.getElementById('siMsg') || {}).textContent || ''), pick: !!document.getElementById('pick'), scs: document.body.classList.contains('scs-on'), user: S.user, rec: S.recents, cli: S.clients.length, ev: Object.keys(S.evidence || {}).length, cov: Object.keys(S.covers || {}).length, meta: Object.keys(S.meta || {}).length, chat: (S.chat || []).length, cd: Object.keys(S.chatDraft || {}).length, draft: localStorage.getItem('perch.drafts.rep@cardinal.test'), cc: typeof CC === 'object' ? CC.pid + '|' + CC.st : 'none', ask: typeof ASK === 'object' ? ASK.turns : 'none', past: S.past }; });
+  o.post = await EV15(pg, () => { const S = window.Perch.state; return { si: !!document.getElementById('si'), msg: ((document.getElementById('siMsg') || {}).textContent || ''), pick: !!document.getElementById('pick'), cmp: !!document.getElementById('cmp'), scs: document.body.classList.contains('scs-on'), user: S.user, rec: S.recents, cli: S.clients.length, ev: Object.keys(S.evidence || {}).length, cov: Object.keys(S.covers || {}).length, meta: Object.keys(S.meta || {}).length, chat: (S.chat || []).length, cd: Object.keys(S.chatDraft || {}).length, draft: localStorage.getItem('perch.drafts.rep@cardinal.test'), cc: typeof CC === 'object' ? CC.pid + '|' + CC.st : 'none', ask: typeof ASK === 'object' ? ASK.turns : 'none', past: S.past }; });
   o.inB = await SIGNIN17(pg, 'crew@cardinal.test');
 });
 { const o = LD['sign-in ended elsewhere'] || {}, a = o.pre || {}, b = o.post || {};
   ok(o.inA && o.rec && a.rec && a.cli > 0 && !!a.draft && a.pick && a.subs > 0 && b.si && /Your sign-in ended/.test(b.msg || '') && !b.pick && !b.scs && b.user === null && b.rec === null && b.cli === 0 && b.ev === 0 && b.cov === 0 && b.meta === 0 && b.chat === 0 && b.cd === 0 && b.draft === null && b.cc === '|' && b.ask === null && b.past === null && o.inB,
     'perch 23 (1): a sign-in that ends elsewhere (SIGNED_OUT) wipes everything Sign out wipes (clients, Recents, covers, the CompanyCam state, the chat and its drafts, Ask, the past jobs) and closes every sheet, Show a customer included, so the next person signs in to nothing of the last one\'s', { pre: a, post: b, inB: o.inB }); }
-/* 2: CompanyCam links are renewed only on the client page, with the tab in view */
-await RUN23('CompanyCam renewal off the page', { __cc20: true, PERCH_CC_RENEW_MS: 1500, PERCH_SWEEP_MS: 400 }, [CCF22], async (pg, o) => {
-  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg);
-  o.on = await WAITF(pg, () => window.__ccAsk.filter(x => x.url === '/api/perch-cc').length >= 3, null, 9000);
-  await EV15(pg, () => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
-  await pg.waitForTimeout(600); o.h0 = await EV15(pg, CCN22); await pg.waitForTimeout(3200); o.h1 = await EV15(pg, CCN22);
-  await EV15(pg, () => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
-  o.back = await WAITF(pg, (k) => window.__ccAsk.filter(x => x.url === '/api/perch-cc').length > k, o.h1, 5000);
-  await EV15(pg, () => go('home')); await WAITF(pg, () => !document.getElementById('ccsec'), null, 3000);
-  await pg.waitForTimeout(600); o.f0 = await EV15(pg, CCN22); await pg.waitForTimeout(3200); o.f1 = await EV15(pg, CCN22);
-}, PHONE19);
-{ const o = LD['CompanyCam renewal off the page'] || {};
-  ok(o.open && o.on && typeof o.h0 === 'number' && o.h0 === o.h1 && o.back && typeof o.f0 === 'number' && o.f0 === o.f1,
-    'perch 23 (2): the CompanyCam links are renewed only while that client\'s CompanyCam photos are on screen: never while the tab is hidden (it starts again when the tab comes back) and never after leaving the client page', { on: o.on, hidden: [o.h0, o.h1], back: o.back, off: [o.f0, o.f1] }); }
 /* Theo, 6 Dec: To OK's Request photo, on a phone and on a 3440 monitor (screenshots when SHOTS23 names a folder) */
 for (const [k, o2, q] of [['390', PHONE19, ''], ['3440', { vp: WIDE }, '?wide']]) {
   await RUN23('Request photo ' + k, { __more: true }, [], async (pg, o) => {
@@ -5932,6 +5913,13 @@ for (const [k, o2, q] of [['390', PHONE19, ''], ['3440', { vp: WIDE }, '?wide']]
   ok(o.ready && b0.t === 'Request photo' && b0.a === 'h8' && b0.old === 0 && o.done && b1.t === 'Requested' && b1.toast === 'Requested in the Team chat: Needs a finished photo.' && (b1.ins || []).length === 1 && b1.ins[0].body === 'Needs a finished photo',
     'perch 23 (Theo, 6 Dec), ' + k + ': To OK\'s button reads Request photo (data-reqphoto); a tap posts the one note, the button then reads Requested, and the toast says Requested in the Team chat', { b0, done: o.done, b1 });
 }
+
+
+/* ---- perch 24 (6 Dec 2026): simpler. Theo: findings are fixed by removing or limiting code */
+{ const o = LD['sign-in ended elsewhere'] || {}, b = o.post || {};
+  ok(o.cmpo === true && b.si === true && b.cmp === false && b.pick === false, 'perch 24 (4): a sign-in that ends elsewhere also closes the Compare sheet (#cmp) opened from Show a customer, in the same wipe', { cmpo: o.cmpo, post: { si: b.si, cmp: b.cmp, pick: b.pick } }); }
+{ const n14 = (src.match(/createSignedUrls\([^()]*, 14400\)/g) || []).length, gone = ['linkSweep', 'ccRenew', 'ccDue', 'ccOnPage', 'askSweep', 'libChunks', 'CC.fb', 'S.covAt', 'PERCH_CC_RENEW_MS', 'PERCH_LINK_MS'].filter(w => src.includes(w));
+  ok(n14 === 3 && gone.length === 0, 'perch 24 (1): Recents/Today, the covers and the Ask tiles are signed for four hours (14400) and nothing renews any link: no sweeper, no CompanyCam renewal or back-off, no chunked picker', { n14, left: gone }); }
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();

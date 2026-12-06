@@ -6,7 +6,7 @@
 // re-implements it. A non-admin may only see a CompanyCam job at the client's own street (the same rail).
 //
 // WHAT. The client's linked CompanyCam job (checklist.cc_project_id, as companycam-job maps it), its photos from the
-// mirror (read with the service key, as companycam-job does), and for each one ten-minute signed links to the copies
+// mirror (read with the service key, as companycam-job does), and for each one four-hour signed links to the copies
 // kept in Cardinal's own storage: cc/<id>-t.jpg (the tile) and cc/<id>.jpg. A photo whose copy is missing is listed
 // under `missing` (no link), so Perch can ask the old route for it while CompanyCam still answers.
 //
@@ -15,7 +15,7 @@
 // used, but only when there is exactly one; none or several answer linked: false (several: how many), and the office
 // links the right one. Nothing is written. The rail above holds: it is the client's own street.
 //
-// NEVER. No key, token or service URL is printed, logged or returned; the links end in ten minutes; no location.
+// NEVER. No key, token or service URL is printed, logged or returned; the links end in four hours; no location.
 import { isStaff } from './_staff.js';
 // perch 22: the street and town rules live in companycam-job.js, so this route, that one and Ask use the same two
 import { sameStreet, sameTown } from './companycam-job.js';
@@ -23,7 +23,7 @@ import { sameStreet, sameTown } from './companycam-job.js';
 const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://yipslubcptjoarblzbpl.supabase.co').trim();
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ').trim();
 const FALLBACK_ADMINS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
-const TTL = 600;
+const TTL = 14400;
 const MAX_PHOTOS = 300;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -111,7 +111,7 @@ export default async function handler(req, res) {
     if (!job) { res.status(200).json({ ok: true, linked: true, photos: [], missing: [] }); return; }
     if (!isAdmin && !sameStreet(job.address, client.address)) { res.status(403).json({ error: 'That CompanyCam job is at a different address than this client' }); return; }
 
-    // ---- 5) its photos, and ten-minute links to Cardinal's own copies ----
+    // ---- 5) its photos, and four-hour links to Cardinal's own copies ----
     // perch 22: with how many the job has, so Perch can say when only the newest MAX_PHOTOS were read
     const ph = await rest('companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service, { Prefer: 'count=exact' });
     if (!ph.ok) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
