@@ -114,7 +114,7 @@ async function run(width, height, shot) {
     ok(tag + 'pick: the panel closes', !picked.panel && !picked.open, picked);
     ok(tag + 'pick: "Booking" tag shows that job armed', picked.nbk.length === 1 && /Jeff Burke/.test(picked.nbk[0]) && /booking/i.test(picked.lab || ''), picked);
     ok(tag + 'pick: the crew grid is armed (.arm)', picked.arm === true, picked.arm);
-    ok(tag + 'pick: tray still short (<= 150px)', picked.h <= 150, picked.h);
+    ok(tag + 'pick: tray still short (<= 170px; 1520 adds the sold line)', picked.h <= 170, picked.h);
     if (shot) await page.screenshot({ path: shot });
 
     await page.click('#cr-disp [data-needclr]');

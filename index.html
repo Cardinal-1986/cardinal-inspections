@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1519<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1520<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48028,6 +48028,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1520, d:'2026-12-06', t:'Crew Dispatch: how long each job has waited', s:'Each job in <b>Needs a crew</b> now says how long ago it was sold, for example <b>sold 52 days ago</b> (bold once it passes 30 days). The list runs Habitat first, then the oldest sale first. Jobs brought over from AccuLynx with no real sold date say <b>sold date unknown</b> and sit at the bottom, rather than guessing a date.' },
   { b: 1519, d:'2026-12-06', t:'Crew Dispatch: Needs a crew is a dropdown', s:'The long wall of job chips at the top of <b>Crew Dispatch</b> is now one line: <b>Needs a crew (36)</b> with a chevron. Tap it and the jobs open in a list with a search box (type a name or an address). Tap a job and the list closes; the job sits next to the bar as <b>Booking</b> with an \u2715 to put it back, and the crew grid is right there to tap a day. Tap that job again for the full picker, as before. Nothing about booking itself changed.' },
   { b: 1518, d:'2026-12-04', t:'Inventory for the storage unit', s:'Menu \u203a Daily \u203a Inventory. Every material in the storage unit with a live count, its shelf and a reorder number. Full and opened bundles (and rolls, boxes, coils) are counted apart, and a return can bring back both. Take out, Return and Received each record who, how many and which job, and the count changes by itself. Scan a sticker with the camera to go straight to that item, and print QR stickers for the shelves from the same screen. Theo, Joan and Curtis add items and recount; everyone else takes and returns. Activity lists every move. In the Production yellow.' },
   { b: 1517, d:'2026-12-04', t:'Wide screens: clients open in a side drawer', s:'On a very wide monitor, tapping a client in the <b>Clients</b> list now slides their page in over the right half and the list stays on screen, so you can click down the list. <b>Close</b> returns to the list; <b>Open full page</b> gives the client the whole screen, and so does opening a section such as Estimates. Phones, tablets and ordinary screens are unchanged.' },
@@ -91218,6 +91219,8 @@ body.cr-lnav-on #cr-disp{
 #cr-disp .npanel .nlist{ max-height:min(46vh,380px); overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:6px; margin-top:6px; }
 #cr-disp .npanel .nlist .uch{ flex:0 0 auto; }
 #cr-disp .npanel .nlist .uch[hidden]{ display:none; }
+#cr-disp .uch .w{ font-size:11px; color:var(--disp-dim,#9aa1ac); margin-top:2px; }
+#cr-disp .uch .w.old{ font-weight:800; color:var(--disp-need,#f5c045); }
 
 /* day headers — rolling 7, today lit, Sunday hatched until worked */
 #cr-disp .dcol{ background:var(--disp-panel,#101216); border-bottom:1px solid var(--disp-line,#282c34); }
@@ -91610,7 +91613,7 @@ body.cr-lnav-on #cr-disp{
     function uchHtml(p, extra){
       var on = String(p.id) === String(armed);
       return '<div class="uch' + (on ? ' armed' : '') + (ro() ? ' ro' : '') + '"' + (extra || '') + ' role="button" tabindex="0" aria-pressed="' + (on ? 'true' : 'false') + '" data-pid="' + esc(p.id) + '"><div class="c">' + esc(p.name||'Job') +
-        '</div><div class="a">' + esc(firstLine(p.address)) + '</div></div>';
+        '</div><div class="a">' + esc(firstLine(p.address)) + '</div>' + soldLine1520(p) + '</div>';
     }
     var armedP = armed ? needCrew.filter(function(p){ return String(p.id) === String(armed); })[0] : null;
     var nbkH = armedP ? '<div class="nbk"><span class="lab">Booking</span>' + uchHtml(armedP) +
@@ -92032,13 +92035,30 @@ body.cr-lnav-on #cr-disp{
   /* ---------- Crew Dispatch map (913) ---------- */
   function crewById(id){ for(var i=0;i<crews.length;i++){ if(String(crews[i].id)===String(id)) return crews[i]; } return null; }
   function crewColorById(cid){ for(var i=0;i<crews.length;i++){ if(String(crews[i].id)===String(cid)) return CPAL[i%CPAL.length]; } return '#8b95a1'; }
+  /* 1520: whole days since the job was sold (Approved, else Scheduled) - Graphs & Reports' own stamps */
+  function soldDays1520(p){
+    try{
+      if(typeof rptStageDate !== 'function') return null;
+      var d = rptStageDate(p, 'Approved') || rptStageDate(p, 'Scheduled');
+      if(!d || isNaN(d.getTime())) return null;
+      return Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5));
+    }catch(_){ return null; }
+  }
+  function soldLine1520(p){
+    var n = p.__soldDays;
+    if(n == null) return '<div class="w">sold date unknown</div>';
+    return '<div class="w' + (n > 30 ? ' old' : '') + '">' + (n === 0 ? 'sold today' : n === 1 ? 'sold 1 day ago' : 'sold ' + n + ' days ago') + '</div>';
+  }
   function needCrewList(){
     var woProjIds = {}; wos.forEach(function(w){ if(w.project_id) woProjIds[w.project_id] = 1; });
     /* 1472: a sold (Approved) job needs a crew too - it was listed only once it already had a build-day appointment */
     var arr = (window.cacheProjects || []).filter(function(p){ var st = (typeof normStage === 'function') ? normStage(p && p.stage) : (p && p.stage);
       return p && (st === 'Scheduled' || st === 'Approved') && !woProjIds[p.id]; });
+    /* 1520: oldest sale first after Habitat; a job with no real sold date goes last, never guessed */
+    arr.forEach(function(p){ p.__soldDays = soldDays1520(p); });
     arr.sort(function(a,b){ var ha=/habitat/i.test(a.name||'')?0:1, hb=/habitat/i.test(b.name||'')?0:1;
-      return ha - hb || String(a.name||'').localeCompare(String(b.name||'')); });
+      var da = a.__soldDays == null ? -1 : a.__soldDays, db = b.__soldDays == null ? -1 : b.__soldDays;
+      return ha - hb || db - da || String(a.name||'').localeCompare(String(b.name||'')); });
     return arr;
   }
   function mapItems(){
