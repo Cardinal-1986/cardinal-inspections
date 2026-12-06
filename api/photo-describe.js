@@ -1,19 +1,22 @@
-// api/photo-describe.js - describes every job photo with Claude Haiku for Perch 'Ask' (haiku describe, 5 Dec 2026).
+// api/photo-describe.js - describes every job photo with Claude Haiku for Perch 'Ask' (haiku describe, 5 Dec 2026;
+// since round 7 the model only picks closed choices and the sentence is built from them by code).
 //
 // GET  = the Vercel cron (every 5 minutes, vercel.json). Bearer CRON_SECRET; refused when it is not set.
 //        Each run: collect finished batches and store what passes, then do what photo_ai_state.mode says:
 //          dry_run -> build the requests for the pilot photos in memory, send nothing, report counts + cost
-//          pilot   -> one batch of 200 photos (pilot_n), then the gate (cost projection, pass rate, errors)
+//          pilot   -> one batch of 200 photos (pilot_n), then the gate (answers stored, 'could not tell' share,
+//                     errors, cost per photo and the projection)
 //          run     -> one batch of up to 150 photos per run until none are waiting; then new photos as they come
 //          paused / off -> nothing new is sent (paused still collects batches already sent)
 // POST = admins only (Theo, Joan, or role admin), JSON {action}: 'status' | 'pause' | 'resume'.
 // Off switch without a deploy: PHOTO_DESCRIBE_OFF=1 in Vercel, or photo_describe_off.sql.
 //
 // This route holds the Supabase service-role key, which can write any column of any table; only this code keeps
-// it to the photo_ai_* database functions. What guards the photo description columns (ai_description, ai_tags,
+// it to the photo_ai_* database functions. What guards the photo description columns (ai_description, ai_choices,
 // ai_model, ai_captioned_at / ai_described_at) is the database: a CHECK on each photo table, which holds for every
-// writer, and one writer function, photo_ai_batch_collect(), which re-checks each answer. A bug here could still
-// write other columns with the service key.
+// writer (every stored choice from its list, the sentence exactly the one built from them), and one writer function,
+// photo_ai_batch_collect(), which builds the sentence again itself. A bug here could still write other columns with
+// the service key.
 // Anthropic is called through the official SDK (@anthropic-ai/sdk, api/package.json) in _describe.js; a pass runs
 // only on the production deployment (VERCEL_ENV=production) - anywhere else the engine refuses it.
 // Replies and logs carry counts and batch ids only: never a key, an image URL, a path or a description. Errors are
@@ -82,7 +85,8 @@ export default async function handler(req, res) {
       const S = await rpc(ctx, 'photo_ai_state', {});
       let patch;
       if (b.action === 'pause') {
-        patch = S.mode === 'off' ? null : { mode: 'paused', reason: 'paused by ' + by,
+        // already paused (or off): nothing to change - the job's own pause reason (what Theo has to read) stays
+        patch = ['off', 'paused'].includes(S.mode) ? null : { mode: 'paused', reason: 'paused by ' + by,
           resume_mode: ['dry_run', 'pilot', 'run'].includes(S.mode) ? S.mode : S.resume_mode };
       } else {
         patch = ['paused', 'off'].includes(S.mode) ? { mode: S.resume_mode || 'dry_run', reason: null } : null;

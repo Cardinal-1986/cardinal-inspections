@@ -1,8 +1,9 @@
 # haiku_describe - the gate for api/photo-describe.js
 
-Claude Haiku writes one plain sentence and fixed tags for every job photo (haiku describe, 5 Dec 2026). The job
-itself lives in the repo's `api/` folder (`photo-describe.js`, `_describe.js`, `_describe_prompt.js`,
-`_describe_tags.js`, `_describe_words.js`) and `photo_describe.sql`. This folder holds what checks it and how it is run:
+Claude Haiku sorts every job photo into closed choices, and code builds one plain sentence from them (haiku describe,
+5 Dec 2026; closed choices since review round 7). The model writes no text of its own. The job itself lives in the
+repo's `api/` folder (`photo-describe.js`, `_describe.js`, `_describe_prompt.js`, `_describe_choices.js`) and
+`photo_describe.sql` with its dry run `photo_describe.dryrun.sql`. This folder holds what checks it and how it is run:
 
 | Path | What |
 |---|---|
@@ -10,8 +11,14 @@ itself lives in the repo's `api/` folder (`photo-describe.js`, `_describe.js`, `
 | `tests/` | The gate. Fake data only: made-up jobs, synthetic images (`tests/fixtures/make_fixtures.py`). |
 | `sql/src/*.body.sql`, `sql/gen.mjs` | The SQL sources and the generator. |
 | `sql/*.sql` | The generated, ready-to-run SQL files (each with a `.dryrun.sql` that ends ROLLBACK). |
-| `prompt.txt`, `tags.json` | Generated: exactly what goes with every photo, and the tag list. |
+| `prompt.txt`, `choices.json` | Generated: exactly what goes with every photo (the prompt and the answer format), and the lists with the fixed words each code becomes. |
 | `cli/describe.mjs` | A local dry run on local image files. It sends nothing and reads no keys. |
+
+**One source for the lists.** `api/_describe_choices.js` holds every list (158 codes in 11 fields) and the fixed words
+for each code, the answer format (an enum-only JSON schema), the sentence builder and the final check. `sql/gen.mjs`
+generates from it the database's list functions, the `photo_ai_vocab` table, 246 sentence cases compared inside the
+setup, and the test cases. The database builds the same sentence step for step (`photo_ai_sentence`) and its CHECK
+refuses any row the job wrote whose sentence is not exactly the one built from its choices.
 
 ## Run the tests
 
@@ -27,7 +34,8 @@ same range as `api/package.json`); `node_modules` is not committed. The tests st
 Pillow) for the pixel-for-pixel check.
 
 What the tests run against:
-- a stand-in Postgres (PGlite) carrying the real setup SQL from `sql/`;
+- a stand-in Postgres (PGlite) carrying the real setup SQL from `sql/`, with stand-ins for `studio_photos` and
+  `storage.objects` (the image sources);
 - the real `@anthropic-ai/sdk` at `https://api.anthropic.com`, which the job's own fetch answers in process with a
   fake Anthropic API (`tests/lib/fakes.mjs`), with a fake CompanyCam CDN and fake Supabase storage. In production the
   job ignores `ANTHROPIC_BASE_URL`; the tests set it to a decoy host, and reaching that host is recorded as a failure;
@@ -41,10 +49,14 @@ A script outside this folder that imports `api/_describe.js` can use it too:
 
 ## After a change
 
-- To the tags, the prompt, the word lists (`api/_describe.js`, `api/_describe_words.js`) or `sql/src/`: `npm run gen`
-  (regenerates `sql/*.sql`, the repo's `photo_describe.sql`, `prompt.txt` and `tags.json`), then `npm test`.
-  `tests/drift.test.mjs` and `tests/round4.test.mjs` (F6) fail while they are out of date.
-- The repo's `MIGRATIONS.md` lists `photo_describe.sql`: `python -X utf8 -I .claude/skills/cardinal-build/scripts/migration_manifest.py --check`.
+- To the lists, the words, the sentence builder (`api/_describe_choices.js`), the prompt or `sql/src/`: `npm run gen`
+  (regenerates `sql/*.sql`, the repo's `photo_describe.sql` and `photo_describe.dryrun.sql`, `prompt.txt` and
+  `choices.json`), then `npm test`. `tests/drift.test.mjs` fails while they are out of date, and checks that the two
+  repo files differ only in their last statement (COMMIT in one, a DRY RUN error and ROLLBACK in the other).
+- A change to the sentence builder must be made in `photo_ai_sentence` (`sql/src/setup.body.sql`) too:
+  `tests/choices.test.mjs` compares the two on every code and on thousands of random answers, and the setup itself
+  stops if any generated case differs.
+- The repo's `MIGRATIONS.md` lists both repo SQL files: `python -X utf8 -I .claude/skills/cardinal-build/scripts/migration_manifest.py --check`.
 
 ## The local dry run
 

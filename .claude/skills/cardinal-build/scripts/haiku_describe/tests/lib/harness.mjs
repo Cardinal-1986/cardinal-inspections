@@ -20,6 +20,9 @@ export async function world(opts = {}) {
   const db = await makeDb();
   const ids = await seed(db, opts.seed);
   const setupNotices = await execNotices(db, sqlFile('photo_describe_setup.sql'));
+  // the CompanyCam CDN is a source until cdn_until (5 Jan 2027 by default): the tests keep it open whatever the date,
+  // and the source tests close it themselves
+  await db.query(`update public.photo_ai_state set cdn_until = now() + interval '30 days' where id = 1`);
   const cdn = new Map(), storage = new Map();
   await wireImages(db, cdn, storage, opts.pick);
   const anthropic = new FakeAnthropic(opts.anthropic);

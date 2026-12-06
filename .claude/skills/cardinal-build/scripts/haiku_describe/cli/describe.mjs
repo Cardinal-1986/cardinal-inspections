@@ -73,7 +73,7 @@ export async function main(argv, deps = {}) {
     const type = E.sniff(buf) === 'image/png' ? 'png' : 'jpeg';
     items.push({ source: p.source, id: String(p.id), attempts: 0, kind: 'inline', src: 'data:image/' + type + ';base64,' + buf.toString('base64') });
   }
-  const state = { model: 'claude-haiku-5-5', thinking: 'disabled', use_pattern: true };
+  const state = { model: 'claude-haiku-5-5', thinking: 'disabled', cache_ttl: '5m' };
   const report = await E.dryRun(ctx, state, items, ctx.now() + 10 * 60 * 1000);
   const waiting = a.waiting == null ? 66940 : a.waiting;
   report.files_unreadable = unreadable;

@@ -4,14 +4,14 @@
 //      keeps the photos with the row until the batch is found or the list proves there is none
 //   2  a batch Anthropic will not show (404) pauses the job, books nothing, uses no try
 //   3  the calls go through the official SDK (headers, request shape, no retries, no key on a redirect)
-//   4  side, stage and tags are compared without regard to case and stored lowercase
+//   4  side, stage and tags are compared without regard to case and stored lowercase (round 7: the choice codes)
 //   5  Perch sends the display copy, never orig/; no image over 5 MB as base64; one POST stays under the byte cap
 //   6  database errors are cut to a code and a short redacted message, in the reply and the log
 //   8  companycam-sync sample_captions is retired: 410, nothing fetched, nothing written
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, startIn } from './lib/harness.mjs';
-import { GOOD, ok, ENV, KEYS, FAKE_BASE, fixture } from './lib/fakes.mjs';
+import { GOOD, GOOD_TEXT, ok, ENV, KEYS, FAKE_BASE, fixture } from './lib/fakes.mjs';
 import { WT } from './lib/paths.mjs';
 import { SUPABASE_URL, rpcAs } from './lib/db.mjs';
 
@@ -176,7 +176,7 @@ test('1b. a 529 (or 500 / 504) on the POST whose batch WAS made: kept pending, f
   assert.equal(w.anthropic.batches.size, 0);
 });
 
-test('1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no batch, the photos go back with no try', async () => {
+test('1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no batch; its photos wait out the 26-hour watch, then go out with no try used', async () => {
   const w = await world({ seed: { cc: 3, pp: 0 } });
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   w.anthropic.opts.postMode = [500];
@@ -198,6 +198,10 @@ test('1c. a 500 with NO batch made: the row waits 30 minutes, the list proves no
   assert.ok(t3.collected.some(c => c.lost));
   assert.equal((await ledger(w, a.run.pending)).status, 'failed');
   assert.equal(await triesUsed(w), 0);
+  // round 7: the photos stay with the lost row while it is watched (26 hours), so they are never paid for twice
+  const t4 = await w.tick();
+  assert.equal(t4.run.idle, true, 'not sent again while the lost row is watched');
+  await w.sql(`update public.photo_ai_batches set created_at = now() - interval '27 hours' where id = $1`, [a.run.pending]);
   await w.runUntilQuiet();
   assert.deepEqual(await described(w), { cc: 3, pp: 0 });
 });
@@ -258,7 +262,7 @@ test('1f. a definite refusal releases at once: 429 does not pause, 400 pauses', 
   assert.equal(await triesUsed(w), 0);
 });
 
-test('1g. a batch that turns up after its row was given up is still collected for its cost and deleted', async () => {
+test('1g. a batch that turns up after its row was given up is adopted: its answers are used, it is deleted, and the photos were never sent twice', async () => {
   const w = await world({ seed: { cc: 3, pp: 0 } });
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   w.anthropic.opts.postMode = [{ status: 500, create: true }];
@@ -266,9 +270,9 @@ test('1g. a batch that turns up after its row was given up is still collected fo
   const orphanId = [...w.anthropic.batches.keys()][0];
   w.anthropic.opts.hidden.add(orphanId);           // the list does not show it yet
   await backdate(w, a.run.pending, 31);
-  const t1 = await w.tick();                       // given up; its photos go out again in a new batch
+  const t1 = await w.tick();                       // given up as lost; round 7: its photos wait with it (26 hours)
   assert.ok(t1.collected.some(c => c.lost));
-  assert.equal(t1.run.submitted, 3);
+  assert.equal(t1.run.idle, true, 'the photos are not sent again while the lost row is watched');
   w.anthropic.opts.hidden.delete(orphanId);        // now it shows
   const t2 = await w.tick();
   say('orphan:', JSON.stringify(t2.collected));
@@ -276,14 +280,13 @@ test('1g. a batch that turns up after its row was given up is still collected fo
   await w.runUntilQuiet();
   const row = await ledger(w, a.run.pending);
   assert.equal(row.status, 'collected');
-  assert.match(row.note, /turned up at Anthropic later: collected for its cost only/);
-  assert.equal(row.counts.not_in_batch, 3, 'its answers were not used');
+  assert.match(row.note, /turned up at Anthropic later and was adopted/);
+  assert.equal(row.counts.written, 3, 'its answers were used');
   assert.ok(near(row.cost_usd, 3 * PER_REQ), 'its cost is booked');
   assert.ok(row.deleted_at, 'and it is deleted at Anthropic');
   assert.deepEqual(await described(w), { cc: 3, pp: 0 });
-  const writes = (await w.sql(`select sum((counts->>'written')::int)::int n from public.photo_ai_batches where status = 'collected'`))[0].n;
-  assert.equal(writes, 3, 'each photo written once');
-  assert.ok(near(await spent(w), 6 * PER_REQ), 'both batches billed: what Anthropic charged');
+  for (const [k, n] of w.anthropic.sentPerPhoto) assert.equal(n, 1, k + ' sent ' + n + ' times');
+  assert.ok(near(await spent(w), 3 * PER_REQ), 'one batch billed');
   assert.equal(w.anthropic.batches.size, 0);
 });
 
@@ -359,7 +362,7 @@ test('3. the official SDK makes every call: its headers, the same request shape,
   assert.deepEqual(p.thinking, { type: 'disabled' });
   assert.equal(p.output_config.effort, 'low');
   assert.equal(p.output_config.format.type, 'json_schema');
-  assert.equal(typeof p.system, 'string');
+  assert.ok(Array.isArray(p.system) && p.system[0].type === 'text' && p.system[0].cache_control.type === 'ephemeral');
   assert.equal(p.messages[0].content[0].type, 'image');
   assert.equal(p.messages[0].content[0].source.type, 'base64');
   assert.equal(p.messages[0].content.filter(c => c.type === 'image').length, 1);
@@ -388,31 +391,25 @@ test('3b. a results download cut short is never booked: the next pass reads it a
 
 // ------------------------------------------------------------------------------------------------ item 4
 
-test('4. side, stage and tags in capitals: accepted, stored lowercase; the CHECK refuses capitals from any writer', async () => {
+test('4. choice codes in capitals or with spaces: accepted, stored lowercase; the CHECK refuses capitals from any writer', async () => {
   const w = await world({ seed: { cc: 2, pp: 1, inline: 1, cdnPP: 0 } });
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
-  const ans = Object.assign({}, GOOD, { side: 'Front', stage: 'AFTER', tags: ['Exterior', 'ROOF', 'roof', 'Shingles'] });
+  const ans = Object.assign({}, GOOD, { view: 'From Ground', stage: 'FINISHED', parts: ['Porch_Roof', 'SHINGLES', 'shingles'] });
   w.anthropic.opts.script = Object.fromEntries([...w.ids.cc.map(i => 'cc-' + i), ...w.ids.pp.map(i => 'pp-' + i)].map(k => [k, [ok(ans)]]));
   await w.runUntilQuiet();
-  const tags = (await w.sql(`select ai_tags from public.companycam_photos union all select ai_tags from public.project_photos`)).map(r => r.ai_tags);
-  assert.equal(tags.length, 3);
-  for (const t of tags) assert.deepEqual(t, ['front', 'after', 'exterior', 'roof', 'shingles']);
-  // straight into the database function: tags in capitals are lowercased before the check and the write
+  const rows = await w.sql(`select ai_description, ai_choices from public.companycam_photos union all select ai_description, ai_choices from public.project_photos`);
+  assert.equal(rows.length, 3);
+  for (const r of rows) {
+    assert.equal(r.ai_description, GOOD_TEXT);
+    assert.deepEqual([r.ai_choices.view, r.ai_choices.stage, r.ai_choices.parts], ['from_ground', 'finished', ['shingles', 'porch_roof']]);
+  }
+  // the database never mends: a code in capitals from any writer is refused
   const id = w.ids.cc[0];
-  await w.sql(`update public.companycam_photos set ai_model = null, ai_description = null, ai_tags = null where id = $1`, [id]);
-  await w.sql(`update public.photo_ai_queue set status = 'waiting', attempts = 0 where photo_id = $1`, [id]);
-  await w.sql(`update public.photo_ai_state set mode = 'run' where id = 1`);
-  const c = await rpcAs(w.db, 'service_role', 'photo_ai_claim', { n: 1 });
-  const op = await rpcAs(w.db, 'service_role', 'photo_ai_batch_open', { kind: 'run', model: 'claude-haiku-5-5', reserved_usd: 0.001,
-    items: c.items.map(x => ({ s: x.source, id: x.id, a: 1 })) });
-  assert.match(op.items[0].c, new RegExp('-a1-l' + op.ledger_id + '$'));
-  await rpcAs(w.db, 'service_role', 'photo_ai_batch_sent', { ledger_id: op.ledger_id, batch_id: 'msgbatch_capitals' });
-  await rpcAs(w.db, 'service_role', 'photo_ai_batch_take', { ledger_id: op.ledger_id });
-  const col = await rpcAs(w.db, 'service_role', 'photo_ai_batch_collect', { ledger_id: op.ledger_id, model: 'claude-haiku-5-5', cost_usd: 0,
-    outcomes: [{ source: 'cc', id, ok: true, text: 'A grey asphalt shingle roof.', tags: ['Roof', 'GREY', 'roof'] }] });
-  assert.equal(col.written, 1);
-  assert.deepEqual((await w.sql(`select ai_tags from public.companycam_photos where id = $1`, [id]))[0].ai_tags, ['roof', 'grey']);
-  await assert.rejects(w.sql(`update public.companycam_photos set ai_tags = array['Roof'] where id = $1`, [id]), /companycam_photos_ai_text_rules/);
+  const bad = Object.assign({}, rows[0].ai_choices, { view: 'From_Ground' });
+  await assert.rejects(w.sql(`update public.companycam_photos set ai_choices = $2::jsonb where id = $1`, [id, JSON.stringify(bad)]),
+    /companycam_photos_ai_rules/);
+  const col = await rpcAs(w.db, 'service_role', 'photo_ai_batch_collect', { ledger_id: 999999, model: 'claude-haiku-5-5', cost_usd: 0, outcomes: [] });
+  assert.equal(col.ok, false);
 });
 
 // ------------------------------------------------------------------------------------------------ item 5

@@ -1,10 +1,16 @@
 // engine.test.mjs - the whole job against a MOCKED Anthropic API, a stand-in database (PGlite with the real
 // setup SQL) and fake image hosts. Each test builds its own world.
+// Round 7 (closed choices): the free-text tests 3 (banned word), 4 (digits), 5 (bad tags) and J (job address) were
+// retired with the text filters they tested - the model writes no text; 3 and 4 now test answers outside the lists
+// and random valid answers, P tests the image-refusal rule, S1-S3 the image sources.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, startIn } from './lib/harness.mjs';
-import { GOOD, ok, errored1, errored2, expired, canceled, invalidReq } from './lib/fakes.mjs';
-import { rpcAs, sqlFile, execNotices } from './lib/db.mjs';
+import { GOOD, GOOD_TEXT, ok, errored1, errored2, expired, canceled, invalidReq, badRequest, fixture } from './lib/fakes.mjs';
+import { rpcAs, sqlFile, execNotices, addCcCopy, addStudioCopy } from './lib/db.mjs';
+import { WT } from './lib/paths.mjs';
+
+const C = await import(WT + '/api/_describe_choices.js');
 
 const PER_REQ = 0.5 * (2222 * 0.10 + 60 * 0.50) / 1e6;     // what the fake's usage costs at the batch price
 const PROBE = (2222 * 0.10 + 60 * 0.50) / 1e6;             // the one standard-price test call
@@ -32,6 +38,7 @@ test('1. success: dry run -> pilot -> gate -> full run; only the description col
   assert.equal(t1.dry_run.read_ok, 8);
   assert.equal(t1.dry_run.metadata_leaks, 0);
   assert.equal(t1.dry_run.sent_to_anthropic, 0);
+  assert.equal(t1.dry_run.assumed.prompt_cache, '5m');
   assert.equal(w.anthropic.calls.length, 0, 'the dry run must send nothing to Anthropic');
   assert.equal((await w.state()).mode, 'pilot');
 
@@ -40,12 +47,21 @@ test('1. success: dry run -> pilot -> gate -> full run; only the description col
   assert.equal(t2.pilot.submitted, 8);
   assert.equal(t2.pilot.probe, 'ok');
   assert.equal(w.anthropic.probes, 1);
+  // the fixed system prompt is marked for the prompt cache (5 minutes by default); the image and the user text are not
+  const sys = w.anthropic.lastParams.system;
+  assert.ok(Array.isArray(sys) && sys.length === 1);
+  assert.deepEqual(sys[0].cache_control, { type: 'ephemeral' });
+  assert.equal(JSON.stringify(w.anthropic.lastParams.messages).includes('cache_control'), false);
 
   const t3 = await w.tick();
   say('pilot gate:', JSON.stringify(t3.pilot.gate));
   assert.equal(t3.collected[0].written, 8);
   assert.equal(t3.pilot.gate.passed, true);
   assert.equal(t3.pilot.gate.next, 'run');
+  assert.equal(t3.pilot.gate.parse_rate, 1);
+  assert.equal(t3.pilot.gate.unsure_share, 0);
+  assert.ok(t3.pilot.gate.per_photo_usd > 0);
+  assert.equal(t3.pilot.gate.prompt_cache.ttl, '5m');
 
   const end = await w.runUntilQuiet();
   say('settled after', end.ticks, 'more ticks; spent', end.S.spent_usd);
@@ -57,10 +73,12 @@ test('1. success: dry run -> pilot -> gate -> full run; only the description col
   const gem = await w.sql(`select c.ai_description, b.ai_description as old from public.companycam_photos c
                             join public.photo_ai_gemini_backup b on b.id = c.id order by c.id`);
   assert.equal(gem.length, 3);
-  for (const g of gem) { assert.equal(g.ai_description, GOOD.description); assert.match(g.old, /^Gemini caption/); }
+  for (const g of gem) { assert.equal(g.ai_description, GOOD_TEXT); assert.match(g.old, /^Gemini caption/); }
 
-  const tags = (await w.sql(`select ai_tags from public.companycam_photos limit 1`))[0].ai_tags;
-  assert.deepEqual(tags, ['front', 'after', 'exterior', 'roof', 'shingles', 'black']);
+  // what is stored: the model's choices (in list order) and the sentence built from them, nothing else
+  const rows = await w.sql(`select ai_description, ai_choices from public.companycam_photos limit 1`);
+  assert.deepEqual(rows[0].ai_choices, C.normalizeChoices(GOOD).choices);
+  assert.equal(rows[0].ai_description, 'Ground view of a roof, finished work: no damage seen; shingles and porch roof at the front; black asphalt shingles.');
 
   for (const [k, n] of w.anthropic.sentPerPhoto) assert.equal(n, 1, k + ' sent ' + n + ' times');
   assert.equal(w.anthropic.sentPerPhoto.size, 36);
@@ -72,52 +90,54 @@ test('1. success: dry run -> pilot -> gate -> full run; only the description col
   assert.deepEqual(await w.leakReport(), []);
 });
 
-test('2. errored / expired / canceled come back with no try used (a wait instead); missing uses a try; invalid is final; not billed', async () => {
+test('2. errored / expired / canceled come back with no try used (a wait instead); missing uses a try; an image refused or a request refused is final; not billed', async () => {
   const w = await world({ seed: { cc: 30, pp: 0 }, anthropic: { bySend: true } });
   await startIn(w, 'run', { batch_n: 30, probe_ok: true });
-  const [A, B, C, D, E1, F, G, H] = w.ids.cc;
+  const [A, B, C1, D, E1, F, G, H, I] = w.ids.cc;
   const always = r => Array(14).fill(r);
   w.anthropic.opts.script = {
-    [key('cc', A)]: [errored1, ok()], [key('cc', B)]: [errored2, ok()], [key('cc', C)]: [expired, ok()],
+    [key('cc', A)]: [errored1, ok()], [key('cc', B)]: [errored2, ok()], [key('cc', C1)]: [expired, ok()],
     [key('cc', D)]: [canceled, ok()], [key('cc', E1)]: always(errored1), [key('cc', F)]: always(expired),
-    [key('cc', G)]: ['MISSING', ok()], [key('cc', H)]: [invalidReq, ok()]
+    [key('cc', G)]: ['MISSING', ok()], [key('cc', H)]: [invalidReq, ok()], [key('cc', I)]: [badRequest, ok()]
   };
   // the first batch: the four that Anthropic did not complete wait 15 minutes, with no try used
   await w.tick(); await w.tick();
-  const q1 = Object.fromEntries((await w.sql(`select photo_id, status, attempts, soft_fails, soft_rule,
+  const q1 = Object.fromEntries((await w.sql(`select photo_id, status, attempts, soft_fails, soft_rule, last_rule,
       not_before > now() + interval '14 minutes' as waits from public.photo_ai_queue`)).map(r => [r.photo_id, r]));
-  say('after the first batch:', JSON.stringify([A, C, D, G, H].map(x => q1[x])));
-  for (const [x, rule] of [[A, 'server error'], [B, 'server error'], [C, 'expired'], [D, 'canceled']]) {
+  say('after the first batch:', JSON.stringify([A, C1, D, G, H, I].map(x => q1[x])));
+  for (const [x, rule] of [[A, 'server error'], [B, 'server error'], [C1, 'expired'], [D, 'canceled']]) {
     assert.deepEqual([q1[x].status, q1[x].attempts, q1[x].soft_fails, q1[x].soft_rule, q1[x].waits], ['waiting', 0, 1, rule, true], x);
   }
   assert.deepEqual([q1[G].attempts, q1[G].soft_fails], [1, 0], 'no result at all uses a try');
-  assert.deepEqual([q1[H].status, q1[H].attempts], ['gave_up', 1], 'one invalid request is final for that photo');
-  assert.equal((await w.state()).mode, 'run', '8 of 30 bad results do not pause the job');
+  assert.deepEqual([q1[H].status, q1[H].attempts, q1[H].last_rule], ['gave_up', 1, 'image unreadable'], 'an image Anthropic cannot process is final for that photo');
+  assert.deepEqual([q1[I].status, q1[I].attempts, q1[I].last_rule], ['gave_up', 1, 'request error'], 'one invalid request is final for that photo');
+  assert.equal((await w.state()).mode, 'run', '9 of 30 bad results do not pause the job');
 
   const end = await w.runUntilQuiet(120);
   const rows = await w.sql(`select id, ai_model is not null as done from public.companycam_photos`);
   const done = new Set(rows.filter(r => r.done).map(r => r.id));
-  for (const x of [A, B, C, D, G]) assert.ok(done.has(x), x + ' should be described when sent again');
-  for (const x of [E1, F, H]) assert.ok(!done.has(x), x + ' must not be described');
+  for (const x of [A, B, C1, D, G]) assert.ok(done.has(x), x + ' should be described when sent again');
+  for (const x of [E1, F, H, I]) assert.ok(!done.has(x), x + ' must not be described');
   const q = await w.sql(`select photo_id, status, attempts, last_rule from public.photo_ai_queue where status <> 'done' order by photo_id`);
   say('queue after:', JSON.stringify(q), '| waits skipped:', end.waitsSkipped);
   assert.deepEqual(q.map(r => [r.photo_id, r.status, r.attempts, r.last_rule]),
-    [[E1, 'gave_up', 2, 'server error'], [F, 'gave_up', 2, 'expired'], [H, 'gave_up', 1, 'request error']]);
+    [[E1, 'gave_up', 2, 'server error'], [F, 'gave_up', 2, 'expired'], [H, 'gave_up', 1, 'image unreadable'], [I, 'gave_up', 1, 'request error']]);
   assert.equal(w.anthropic.sentPerPhoto.get(key('cc', A)), 2);
-  assert.equal(w.anthropic.sentPerPhoto.get(key('cc', H)), 1, 'an invalid request is not sent again');
+  assert.equal(w.anthropic.sentPerPhoto.get(key('cc', H)), 1, 'an image refused is not sent again');
+  assert.equal(w.anthropic.sentPerPhoto.get(key('cc', I)), 1, 'an invalid request is not sent again');
   // six soft failures in a row use one try: two tries = twelve sends, then given up
   assert.equal(w.anthropic.sentPerPhoto.get(key('cc', E1)), 12);
   assert.equal(w.anthropic.sentPerPhoto.get(key('cc', F)), 12);
-  assert.equal(w.anthropic.retryTexts.length, 0, 'an errored or expired request is resent as it was, with no rule text');
-  // billed only for succeeded answers: 22 in the first batch, then A, B, C, D and G
+  assert.equal(w.anthropic.retryTexts.length, 0, 'a request is always resent as it was: there is no retry text');
+  // billed only for succeeded answers: 21 in the first batch, then A, B, C, D and G
   const s = await spent(w);
-  say('cost', s.toFixed(7), 'for', 27, 'succeeded answers');
-  assert.ok(near(s, 27 * PER_REQ));
-  assert.equal(end.S.gave_up, 3);
+  say('cost', s.toFixed(7), 'for', 26, 'succeeded answers');
+  assert.ok(near(s, 26 * PER_REQ));
+  assert.equal(end.S.gave_up, 4);
   assert.deepEqual(await w.leakReport(), []);
 });
 
-test('2b. a run batch that mostly errors pauses the job; many invalid requests put the photos back unused and pause', async () => {
+test('2b. a run batch that mostly errors pauses the job; many invalid requests put the photos back unused and pause; many unreadable images never pause', async () => {
   // (a) every request of a 12-photo run batch is overloaded: nothing uses a try, the job pauses with the count
   const w = await world({ seed: { cc: 12, pp: 0, gemini: 0 } });
   await startIn(w, 'run', { batch_n: 12, probe_ok: true });
@@ -131,11 +151,12 @@ test('2b. a run batch that mostly errors pauses the job; many invalid requests p
   assert.equal(qa, 12);
   assert.ok(near(await spent(w), 0));
 
-  // (b) four invalid requests in one batch: the request is wrong, not the photos - none uses a try, the job pauses
+  // (b) four invalid requests that are not about the image: the request is wrong, not the photos - none uses a try,
+  //     the job pauses
   const w2 = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
   await startIn(w2, 'run', { batch_n: 20, probe_ok: true });
   const bad = w2.ids.cc.slice(0, 4);
-  w2.anthropic.opts.script = Object.fromEntries(bad.map(id => [key('cc', id), [invalidReq, invalidReq]]));
+  w2.anthropic.opts.script = Object.fromEntries(bad.map(id => [key('cc', id), [badRequest, badRequest]]));
   const r2 = await w2.runUntilQuiet();
   say('(b)', r2.S.mode, '|', r2.S.reason);
   assert.equal(r2.S.mode, 'paused');
@@ -143,80 +164,88 @@ test('2b. a run batch that mostly errors pauses the job; many invalid requests p
   const qb = await w2.sql(`select status, attempts, soft_fails from public.photo_ai_queue where photo_id = any($1) order by photo_id`, [bad]);
   assert.deepEqual(qb.map(x => [x.status, x.attempts, x.soft_fails]), Array(4).fill(['waiting', 0, 1]));
   assert.deepEqual(await w2.leakReport(), []);
+
+  // (c) four images Anthropic could not process in the same kind of batch: each photo's own problem, given up as
+  //     'image unreadable'; the job never pauses and the rest are described
+  const w3 = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
+  await startIn(w3, 'run', { batch_n: 20, probe_ok: true });
+  const unreadable = w3.ids.cc.slice(0, 4);
+  w3.anthropic.opts.script = Object.fromEntries(unreadable.map(id => [key('cc', id), [invalidReq, invalidReq]]));
+  const r3 = await w3.runUntilQuiet();
+  say('(c)', r3.S.mode, '| gave up', r3.S.gave_up);
+  assert.equal(r3.S.mode, 'run');
+  const qc = await w3.sql(`select status, attempts, last_rule from public.photo_ai_queue where photo_id = any($1)`, [unreadable]);
+  assert.deepEqual(qc.map(x => [x.status, x.attempts, x.last_rule]), Array(4).fill(['gave_up', 1, 'image unreadable']));
+  assert.deepEqual(await described(w3), { cc: 16, pp: 0 });
 });
 
-test('3. banned word: retried once with the rule named; a second offence stores nothing; a refusal is final', async () => {
-  const w = await world({ seed: { cc: 5, pp: 0, gemini: 0 } });
-  await startIn(w, 'run', { batch_n: 5, probe_ok: true });
-  const [X, Y, Z] = w.ids.cc;
+test('3. an answer outside the lists is retried once; a second one stores nothing; a refusal is final; letter case and order are mended', async () => {
+  const w = await world({ seed: { cc: 6, pp: 0, gemini: 0 } });
+  await startIn(w, 'run', { batch_n: 6, probe_ok: true });
+  const [X, Y, Z, V, U] = w.ids.cc;
+  const with_ = o => ok(Object.assign({}, GOOD, o));
   w.anthropic.opts.script = {
-    [key('cc', X)]: [ok(Object.assign({}, GOOD, { description: 'Insurance adjuster photo of a grey roof.' })), ok()],
-    [key('cc', Y)]: [ok(Object.assign({}, GOOD, { description: 'A RETAIL sign on a brick wall.' })),
-                     ok(Object.assign({}, GOOD, { description: 'A retail store with a flat roof.' }))],
-    [key('cc', Z)]: [ok(GOOD, { stop_reason: 'refusal' })]
+    // a code not in its list (a structured output keeps to the enum; the route does not trust that)
+    [key('cc', X)]: [with_({ view: 'street_view' }), ok()],
+    // not JSON, then a field missing: nothing stored, both tries used
+    [key('cc', Y)]: [ok('A sign says hello'), ok(Object.fromEntries(Object.entries(GOOD).filter(([k]) => k !== 'weather')))],
+    [key('cc', Z)]: [ok(GOOD, { stop_reason: 'refusal' })],
+    // capitals, spaces, a list out of order, a code twice, more than the cap, 'none_seen' beside a real condition
+    [key('cc', V)]: [with_({ view: 'Close Up', parts: ['Ridge', 'shingles', 'ridge', 'gutter', 'fascia', 'soffit'],
+                             conditions: ['none_seen', 'granule_loss'] })],
+    // cut off at max_tokens: retried
+    [key('cc', U)]: [ok('{"subject": "ro', { stop_reason: 'max_tokens' }), ok()]
   };
   await w.runUntilQuiet();
-  const r = Object.fromEntries((await w.sql(`select id, ai_description from public.companycam_photos`)).map(x => [x.id, x.ai_description]));
-  assert.equal(r[X], GOOD.description);
-  assert.equal(r[Y], null);
-  assert.equal(r[Z], null);
-  const all = (await w.sql(`select string_agg(coalesce(ai_description,''), ' ') t from public.companycam_photos`))[0].t;
-  assert.doesNotMatch(all, /insurance|retail/i);
-  const retry = w.anthropic.retryTexts.filter(t => t.customId.startsWith('cc-' + X));
-  say('retry text sent:', JSON.stringify(retry));
-  assert.match(retry[0].text, /never use the two words the rules forbid/);
-  assert.doesNotMatch(retry[0].text, /insurance|retail/i);
+  const r = Object.fromEntries((await w.sql(`select id, ai_description, ai_choices from public.companycam_photos`)).map(x => [x.id, x]));
+  assert.equal(r[X].ai_description, GOOD_TEXT);
+  assert.equal(r[Y].ai_description, null);
+  assert.equal(r[Z].ai_description, null);
+  assert.equal(r[U].ai_description, GOOD_TEXT);
+  // the model's order is kept for the cap (the first four it named), then the list order is stored
+  assert.deepEqual(r[V].ai_choices.parts, ['shingles', 'ridge', 'gutter', 'fascia']);
+  assert.deepEqual(r[V].ai_choices.conditions, ['granule_loss']);
+  assert.equal(r[V].ai_choices.view, 'close_up');
+  assert.equal(r[V].ai_description, 'Close-up of a roof, finished work: granule loss at the front; shingles, ridge, gutter and fascia; black asphalt shingles.');
+  assert.equal(w.anthropic.retryTexts.length, 0, 'the retry is the same request: no text of the first answer goes back');
   const q = Object.fromEntries((await w.sql(`select photo_id, status, attempts, last_rule from public.photo_ai_queue`)).map(x => [x.photo_id, x]));
-  assert.deepEqual([q[Y].status, q[Y].attempts, q[Y].last_rule], ['gave_up', 2, 'banned word']);
+  assert.deepEqual([q[Y].status, q[Y].attempts, q[Y].last_rule], ['gave_up', 2, 'malformed']);
   assert.deepEqual([q[Z].status, q[Z].attempts, q[Z].last_rule], ['gave_up', 1, 'refused']);
   assert.equal(w.anthropic.sentPerPhoto.get(key('cc', Z)), 1, 'a refusal is not sent again');
+  // nothing the model could write reached the database: every stored sentence is one built from the lists
+  const stored = await w.sql(`select ai_description, ai_choices from public.companycam_photos where ai_model is not null`);
+  for (const s of stored) assert.equal(s.ai_description, C.buildSentence(s.ai_choices));
+  assert.doesNotMatch(JSON.stringify(stored), /hello|sign says/i);
 });
 
-test('4. digits: refused (ASCII and other scripts), numbers as words too; retried with the rule named', async () => {
-  const w = await world({ seed: { cc: 5, pp: 0, gemini: 0 } });
-  await startIn(w, 'run', { batch_n: 5, probe_ok: true });
-  const [P, Q, R] = w.ids.cc;
-  const d = s => ok(Object.assign({}, GOOD, { description: s }));
-  w.anthropic.opts.script = {
-    [key('cc', P)]: [d('A grey roof with 3 vents near the ridge.'), ok()],
-    [key('cc', Q)]: [d('A grey roof with three vents.'), d('A grey roof with 3 vents.')],
-    [key('cc', R)]: [d('A grey roof with ３ vents.'), ok()]
-  };
+test('4. every valid answer is stored: random answers from the lists all build a sentence the database accepts (no refusals)', async () => {
+  const w = await world({ seed: { cc: 40, pp: 0, gemini: 0 } });
+  await startIn(w, 'run', { batch_n: 40, probe_ok: true });
+  let seed = 7;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const answers = {};
+  for (const id of w.ids.cc) {
+    const a = {};
+    for (const f of C.ONE_FIELDS) a[f] = C.CODES[f][rnd(C.CODES[f].length)];
+    for (const f of C.MANY_FIELDS) {
+      a[f] = [];
+      for (let i = rnd(C.CAPS[f] + 2); i > 0; i--) a[f].push(C.CODES[f][rnd(C.CODES[f].length)]);
+    }
+    answers[id] = a;
+  }
+  w.anthropic.opts.script = Object.fromEntries(w.ids.cc.map(id => [key('cc', id), [ok(answers[id])]]));
   await w.runUntilQuiet();
-  const r = Object.fromEntries((await w.sql(`select id, ai_description from public.companycam_photos`)).map(x => [x.id, x.ai_description]));
-  assert.equal(r[P], GOOD.description);
-  assert.equal(r[Q], null);
-  assert.equal(r[R], GOOD.description);
-  const any = (await w.sql(`select count(*)::int n from public.companycam_photos where ai_description ~ '[0-9]'`))[0].n;
-  assert.equal(any, 0);
-  const texts = w.anthropic.retryTexts.map(t => t.text).join(' | ');
-  say('retry texts:', texts);
-  assert.match(texts, /never write a digit/);
-  assert.match(texts, /never write a number as a word/);
-  const q = (await w.sql(`select last_rule from public.photo_ai_queue where photo_id = $1`, [Q]))[0];
-  assert.equal(q.last_rule, 'digits');
-});
-
-test('5. bad tags: an unknown tag is retried; more than twelve are trimmed; the database refuses what slips past', async () => {
-  const w = await world({ seed: { cc: 4, pp: 0 } });
-  await startIn(w, 'run', { batch_n: 4, probe_ok: true });
-  const [S1, S2, S3] = w.ids.cc;
-  const T = (await import('./lib/paths.mjs')).WT;
-  const tagsMod = await import(T + '/api/_describe_tags.js');
-  w.anthropic.opts.script = {
-    [key('cc', S1)]: [ok(Object.assign({}, GOOD, { tags: ['roof', 'unicorn'] })), ok()],
-    [key('cc', S2)]: [ok(Object.assign({}, GOOD, { tags: tagsMod.TAGS.slice(0, 20) }))],
-    [key('cc', S3)]: [ok(Object.assign({}, GOOD, { tags: ['Roof'] })), ok(Object.assign({}, GOOD, { tags: ['roof', 'drone'] }))]
-  };
-  await w.runUntilQuiet();
-  const r = Object.fromEntries((await w.sql(`select id, ai_tags from public.companycam_photos`)).map(x => [x.id, x.ai_tags]));
-  assert.deepEqual(r[S1], ['front', 'after', 'exterior', 'roof', 'shingles', 'black']);
-  assert.equal(r[S2].length, 12);
-  assert.deepEqual(r[S3], ['front', 'after', 'roof']);   // round 2: 'Roof' is the tag roof, stored lowercase
-  assert.match(w.anthropic.retryTexts.map(t => t.text).join(' '), /use only tags from the list/);
-  const unknown = (await w.sql(`select count(*)::int n from public.companycam_photos c, unnest(c.ai_tags) t
-                                 where t not in (select tag from public.photo_tag_vocab)`))[0].n;
-  assert.equal(unknown, 0);
+  const rows = await w.sql(`select id, ai_description, ai_choices from public.companycam_photos`);
+  for (const r of rows) {
+    const n = C.normalizeChoices(answers[r.id]);
+    assert.ok(n.ok);
+    assert.deepEqual(r.ai_choices, n.choices, r.id);
+    assert.equal(r.ai_description, C.buildSentence(n.choices), r.id);
+    assert.doesNotMatch(r.ai_description, /[0-9]/);
+  }
+  const led = await w.sql(`select counts from public.photo_ai_batches where kind = 'run'`);
+  assert.equal(led.reduce((t, l) => t + Number(l.counts.database_refused || 0), 0), 0, 'the database refused none of them');
+  say('three of the sentences:', rows.slice(0, 3).map(r => r.ai_description).join(' | '));
 });
 
 test('6. crash and resume: a lost POST reply, a batch never created, a crash mid-collect, a crash before the ledger', async () => {
@@ -236,7 +265,9 @@ test('6. crash and resume: a lost POST reply, a batch never created, a crash mid
   say('(a) adopted:', JSON.stringify(a2.collected));
   assert.ok(a2.collected.some(c => c.adopted));
 
-  // (b) the POST never reached Anthropic: after 30 minutes the photos go back with no try used
+  // (b) the POST never reached Anthropic: after 30 minutes the row is given up as lost, its photos with no try used.
+  //     Round 7: they stay with the lost row while it is watched (26 hours: its batch may still turn up), so they are
+  //     not sent again before then; after that they are claimed again
   w.anthropic.opts.postMode = ['networkNoCreate'];
   const b = await w.tick();
   assert.ok(b.run.pending);
@@ -244,6 +275,14 @@ test('6. crash and resume: a lost POST reply, a batch never created, a crash mid
   const b2 = await w.tick();
   say('(b) given back:', JSON.stringify(b2.collected));
   assert.ok(b2.collected.some(c => c.lost));
+  const held = await w.sql(`select photo_id, status, attempts from public.photo_ai_queue where ledger_id = $1`, [b.run.pending]);
+  assert.equal(held.length, 6);
+  for (const h of held) assert.deepEqual([h.status, h.attempts], ['waiting', 0]);
+  const inWork = (await w.sql(`select count(*)::int n from public.photo_ai_work where photo_id = any($1)`, [held.map(h => h.photo_id)]))[0].n;
+  assert.equal(inWork, 0, 'the photos of a watched lost row are not in the work list');
+  await w.sql(`update public.photo_ai_batches set created_at = now() - interval '27 hours' where id = $1`, [b.run.pending]);
+  const back = (await w.sql(`select count(*)::int n from public.photo_ai_work where photo_id = any($1)`, [held.map(h => h.photo_id)]))[0].n;
+  assert.equal(back, 6, 'after the 26-hour watch they are in the work list again');
 
   // (c) the collector dies after taking a batch: the lease runs out and the next collector finishes it once
   await w.tick();
@@ -266,7 +305,7 @@ test('6. crash and resume: a lost POST reply, a batch never created, a crash mid
   const faults2 = { photo_ai_batch_open: 1 };
   const w3fetch = (await import('./lib/fakes.mjs')).makeFetch({ db: w.db, anthropic: w.anthropic, cdn: w.cdn, storage: w.storage, rpcFaults: faults2 });
   const d = await E.tick({ fetch: w3fetch, env });
-  say('(d) crashed tick:', JSON.stringify({ error: d.error }));
+  say("(d) crashed tick:", JSON.stringify(d));
   const claimed = (await w.sql(`select count(*)::int n from public.photo_ai_queue where status = 'claimed'`))[0].n;
   assert.ok(claimed > 0);
   await w.sql(`update public.photo_ai_queue set lease_until = now() - interval '1 second' where status = 'claimed'`);
@@ -337,20 +376,21 @@ test('8. idempotent re-run: a finished job sends nothing more; collect twice is 
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
   await w.runUntilQuiet();
   const posts = w.anthropic.requestsSeen;
-  const before = JSON.stringify(await w.sql(`select id, ai_description, ai_tags, ai_model, ai_captioned_at from public.companycam_photos order by id`));
+  const before = JSON.stringify(await w.sql(`select id, ai_description, ai_choices, ai_model, ai_captioned_at from public.companycam_photos order by id`));
   for (let i = 0; i < 4; i++) await w.tick();
   assert.equal(w.anthropic.requestsSeen, posts, 'no photo sent twice');
   const led = await w.sql(`select id from public.photo_ai_batches where status = 'collected' and kind = 'run'`);
+  const other = Object.assign({}, C.normalizeChoices(GOOD).choices, { view: 'aerial' });
   for (const l of led) {
     const again = await rpcAs(w.db, 'service_role', 'photo_ai_batch_collect', { ledger_id: l.id, model: 'claude-haiku-5-5', cost_usd: 1,
-      outcomes: [{ source: 'cc', id: w.ids.cc[0], ok: true, text: 'A different sentence about a roof.', tags: ['roof'] }] });
+      outcomes: [{ source: 'cc', id: w.ids.cc[0], ok: true, text: C.buildSentence(other), choices: other }] });
     assert.equal(again.already, true);
   }
   const spentBefore = await spent(w);
   const notices = await execNotices(w.db, sqlFile('photo_describe_setup.sql'));
   say('setup again:', notices.filter(n => /passed|skipped/.test(n)).join(' | '));
   assert.ok(notices.includes('photo_describe checks passed'));
-  const after = JSON.stringify(await w.sql(`select id, ai_description, ai_tags, ai_model, ai_captioned_at from public.companycam_photos order by id`));
+  const after = JSON.stringify(await w.sql(`select id, ai_description, ai_choices, ai_model, ai_captioned_at from public.companycam_photos order by id`));
   assert.equal(after, before, 'running the setup again changed stored descriptions');
   assert.equal(await spent(w), spentBefore);
 });
@@ -508,24 +548,65 @@ test('C2. a host outage ends the fetching for that pass; the photos it reached w
   assert.equal(w.anthropic.calls.length, 0);
 });
 
-test('P. the first test call refuses the sentence pattern: the job pauses (never carries on silently); resume goes on without it', async () => {
+test('P. the first test call: an image Anthropic cannot process is given up and the next photo tried, never a pause; a refused request pauses', async () => {
+  // (a) the first photo's image is refused: given up as 'image unreadable', the next is tried and passes, the batch
+  //     goes without the first one
   const w = await world({ seed: { cc: 8, pp: 0, gemini: 0 } });
   await startIn(w, 'pilot', { pilot_n: 4, probe_ok: false });
-  w.anthropic.opts.probeMode = ['pattern'];
-  const out = await w.tick();
-  const S = await w.state();
-  say('pass:', JSON.stringify(out.pilot), '|', S.reason);
-  assert.equal(out.pilot.probe, 'pattern refused');
-  assert.deepEqual([S.mode, S.resume_mode, S.use_pattern], ['paused', 'pilot', false]);
-  assert.match(S.reason, /refused the sentence pattern/);
-  assert.equal(w.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, 0, 'no batch in that pass');
-  assert.equal((await w.sql(`select count(*)::int n from public.photo_ai_queue where status <> 'waiting' or attempts <> 0`))[0].n, 0);
-  await execNotices(w.db, sqlFile('photo_describe_resume.sql'));
-  const t2 = await w.tick();
-  say('after resume:', JSON.stringify(t2.pilot));
-  assert.equal(t2.pilot.probe, 'ok');
-  assert.ok(t2.pilot.submitted > 0);
-  assert.equal(JSON.stringify(w.anthropic.lastParams.output_config).includes('"pattern"'), false, 'sent without the pattern');
+  w.anthropic.opts.probeMode = ['image'];
+  const a = await w.tick();
+  say('(a)', JSON.stringify(a.pilot));
+  assert.equal(a.pilot.probe, 'ok');
+  assert.equal(a.pilot.probe_gave_up, 1);
+  assert.equal(a.pilot.submitted, 3);
+  assert.equal(w.anthropic.probes, 2);
+  const g = await w.sql(`select status, attempts, last_rule from public.photo_ai_queue where last_rule = 'image unreadable'`);
+  assert.deepEqual(g.map(x => [x.status, x.attempts]), [['gave_up', 1]]);
+
+  // (b) every photo tried is refused for its image (probeTries of them): each given up, nothing sent, NO pause; the
+  //     next pass tries other photos
+  const w2 = await world({ seed: { cc: 8, pp: 0, gemini: 0 } });
+  await startIn(w2, 'pilot', { pilot_n: 4, probe_ok: false });
+  w2.anthropic.opts.probeMode = ['image', 'image', 'image', 'image', 'image', 'image'];
+  const b = await w2.tick();
+  const Sb = await w2.state();
+  say('(b)', JSON.stringify(b.pilot), '|', Sb.mode);
+  assert.equal(b.pilot.probe, 'each photo tried was refused for its image');
+  assert.equal(b.pilot.probe_gave_up, w2.E.CFG.probeTries);
+  assert.equal(Sb.mode, 'pilot', 'images Anthropic cannot process never pause the job');
+  assert.equal(w2.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, 0);
+  assert.equal((await w2.sql(`select count(*)::int n from public.photo_ai_queue where status = 'claimed'`))[0].n, 0, 'the rest went back');
+  const b2 = await w2.tick();
+  say('(b) next pass', JSON.stringify(b2.pilot));
+  assert.equal(b2.pilot.probe, 'each photo tried was refused for its image');
+  w2.anthropic.opts.probeMode = [];
+  const b3 = await w2.tick();
+  assert.equal(b3.pilot.probe, 'ok');
+  assert.equal(b3.pilot.submitted, 2, 'the two photos never refused are sent');
+
+  // (c) the request itself is refused (the answer format, not an image): the job pauses with the reason, nothing is
+  //     given up, no try used, nothing sent
+  const w3 = await world({ seed: { cc: 8, pp: 0, gemini: 0 } });
+  await startIn(w3, 'pilot', { pilot_n: 4, probe_ok: false });
+  w3.anthropic.opts.probeMode = ['schema'];
+  const c = await w3.tick();
+  const Sc = await w3.state();
+  say('(c)', JSON.stringify(c.pilot), '|', Sc.reason);
+  assert.equal(c.pilot.probe, 'refused');
+  assert.deepEqual([Sc.mode, Sc.resume_mode], ['paused', 'pilot']);
+  assert.match(Sc.reason, /^the first test call was refused \(HTTP 400, invalid_request_error\): the request itself is wrong, not an image$/);
+  assert.equal((await w3.sql(`select count(*)::int n from public.photo_ai_queue where status <> 'waiting' or attempts <> 0`))[0].n, 0);
+  assert.equal(w3.anthropic.probes, 1, 'one refused request is enough to stop');
+
+  // (d) a key refused (401) pauses too
+  const w4 = await world({ seed: { cc: 4, pp: 0, gemini: 0 } });
+  await startIn(w4, 'pilot', { pilot_n: 4, probe_ok: false });
+  w4.anthropic.opts.probeMode = [401];
+  await w4.tick();
+  const Sd = await w4.state();
+  assert.equal(Sd.mode, 'paused');
+  assert.match(Sd.reason, /HTTP 401/);
+  assert.deepEqual(await w.leakReport(), []);
 });
 
 test('M. a metadata-free photo whose image data happens to hold G P S is described, not refused', async () => {
@@ -535,24 +616,85 @@ test('M. a metadata-free photo whose image data happens to hold G P S is describ
   await startIn(w, 'run', { batch_n: 3, probe_ok: true });
   await w.runUntilQuiet();
   const d = (await w.sql(`select ai_description from public.companycam_photos where id = $1`, [victim]))[0];
-  assert.equal(d.ai_description, GOOD.description);
+  assert.equal(d.ai_description, GOOD_TEXT);
   assert.deepEqual(await w.leakReport(), []);
 });
 
-test('J. a description that repeats the photo job address is refused by the database and retried with the rule named', async () => {
-  const w = await world({ seed: { cc: 0, pp: 3, gemini: 0, inline: 0, cdnPP: 0 } });
-  await w.sql(`update public.projects set address = '9 Valley View Dr'`);
-  await startIn(w, 'run', { batch_n: 3, probe_ok: true });
-  const X = w.ids.pp[0];
-  // every word is a plain one (the route passes it); only the database knows 'valley view' is this job's street
-  w.anthropic.opts.script = { [key('pp', X)]: [ok(Object.assign({}, GOOD, { description: 'A black roof on a house with a valley view.' })), ok()] };
+test('S1. CompanyCam sources, best first: own copy cc/<id>.jpg, then a Studio copy of 1000 px or more, then the CDN; location is stripped from each', async () => {
+  const w = await world({ seed: { cc: 6, pp: 0, gemini: 0 } });
+  const [A, B, C2, D, E2] = w.ids.cc;
+  // A: own copy (and a big Studio copy, not needed); B: big Studio copy only; C: small Studio copy only -> CDN;
+  // D: own copy listed but missing in storage -> its big Studio copy; E: a Studio row whose object is missing -> CDN
+  await addCcCopy(w.db, A); w.storage.set('cc/' + A + '.jpg', fixture('gps.jpg'));
+  await addStudioCopy(w.db, A, 4032); w.storage.set('studio/' + A + '.jpg', fixture('gps.jpg'));
+  await addStudioCopy(w.db, B, 1600); w.storage.set('studio/' + B + '.jpg', fixture('gps.jpg'));
+  await addStudioCopy(w.db, C2, 480); w.storage.set('studio/' + C2 + '.jpg', fixture('gps.jpg'));
+  await addCcCopy(w.db, D);
+  await addStudioCopy(w.db, D, 2000); w.storage.set('studio/' + D + '.jpg', fixture('gps.jpg'));
+  await addStudioCopy(w.db, E2, 3000, { object: false });
+  // the claim lists the sources in order (peek: nothing claimed)
+  const peek = await rpcAs(w.db, 'service_role', 'photo_ai_claim', { n: 6, peek: true, studio_min_side: 1000 });
+  const srcs = Object.fromEntries(peek.items.map(i => [i.id, i.srcs.map(s => s.kind + ':' + (s.kind === 'cdn' ? 'cdn' : s.src))]));
+  say('sources:', JSON.stringify(srcs));
+  assert.deepEqual(srcs[A], ['storage:cc/' + A + '.jpg', 'storage:studio/' + A + '.jpg', 'cdn:cdn']);
+  assert.deepEqual(srcs[B], ['storage:studio/' + B + '.jpg', 'cdn:cdn']);
+  assert.deepEqual(srcs[C2], ['cdn:cdn'], 'a Studio thumbnail under 1000 px is never used');
+  assert.deepEqual(srcs[D], ['storage:cc/' + D + '.jpg', 'storage:studio/' + D + '.jpg', 'cdn:cdn']);
+  assert.deepEqual(srcs[E2], ['cdn:cdn'], 'a Studio row without its object is not a source');
+
+  await startIn(w, 'run', { batch_n: 6, probe_ok: true });
+  const cdnBefore = w.fetch.counts.cdn;
   await w.runUntilQuiet();
-  const r = (await w.sql(`select ai_description from public.project_photos where id = $1`, [X]))[0];
-  assert.equal(r.ai_description, GOOD.description);
-  const retry = w.anthropic.retryTexts.filter(t => t.customId.startsWith('pp-' + X));
-  say('retry text:', JSON.stringify(retry));
-  assert.match(retry[0].text, /never write a name, a street, or any words from signs, papers or labels/);
-  const all = (await w.sql(`select string_agg(coalesce(ai_description, ''), ' ') t from public.project_photos`))[0].t;
-  assert.doesNotMatch(all, /valley view/i);
+  assert.deepEqual(await described(w), { cc: 6, pp: 0 });
+  const fetched = w.fetch.storagePaths || [];
+  say('storage reads:', JSON.stringify(fetched), '| CDN reads:', w.fetch.counts.cdn - cdnBefore);
+  assert.ok(fetched.includes('cc/' + A + '.jpg'));
+  assert.ok(!fetched.includes('studio/' + A + '.jpg'), 'the own copy came first');
+  assert.ok(fetched.includes('studio/' + B + '.jpg'));
+  assert.ok(fetched.includes('cc/' + D + '.jpg') && fetched.includes('studio/' + D + '.jpg'), 'a missing own copy falls through to the next');
+  assert.ok(!fetched.includes('studio/' + C2 + '.jpg'));
+  assert.equal(w.fetch.counts.cdn - cdnBefore, 3, 'C, E and the sixth photo came from the CDN');
+  // every image sent was stripped of its location (the fake checks each request; gps.jpg carries GPS)
+  assert.deepEqual(await w.leakReport(), []);
+});
+
+test('S2. after the CDN end date a photo with no copy is given up as "no source" (nothing sent, no cost); retry_no_source puts it back once a copy exists', async () => {
+  const w = await world({ seed: { cc: 4, pp: 0, gemini: 0 } });
+  const [A, B] = w.ids.cc;
+  await w.sql(`update public.photo_ai_state set cdn_until = now() - interval '1 day' where id = 1`);
+  await addStudioCopy(w.db, A, 2400); w.storage.set('studio/' + A + '.jpg', fixture('gps.jpg'));
+  await startIn(w, 'run', { batch_n: 4, probe_ok: true });
+  const cdnBefore = w.fetch.counts.cdn;
+  const r = await w.runUntilQuiet();
+  assert.equal(r.S.mode, 'run', 'photos with no source never pause the job');
+  assert.equal(w.fetch.counts.cdn, cdnBefore, 'the CDN is not asked after its end date');
+  assert.deepEqual(await described(w), { cc: 1, pp: 0 });
+  const q = await w.sql(`select photo_id, status, attempts, last_rule from public.photo_ai_queue where photo_id <> $1 order by photo_id`, [A]);
+  assert.deepEqual(q.map(x => [x.status, x.last_rule]), Array(3).fill(['gave_up', 'no source']));
+  assert.equal(w.anthropic.sentPerPhoto.size, 1, 'only the photo with a copy was sent');
+  const cost = Number((await w.sql(`select coalesce(sum(cost_usd), 0) s from public.photo_ai_batches where kind = 'run'`))[0].s);
+  assert.ok(near(cost, PER_REQ), 'no cost for the photos with no source');
+
+  // B's own copy is made later: retry_no_source puts the three back; B is described, the other two given up again
+  await addCcCopy(w.db, B); w.storage.set('cc/' + B + '.jpg', fixture('gps.jpg'));
+  const notices = await execNotices(w.db, sqlFile('photo_describe_retry_no_source.sql'));
+  assert.ok(notices.some(n => /retry_no_source: 3 photo\(s\) back/.test(n)), notices.join(' | '));
+  assert.ok(notices.includes('retry_no_source checks passed'));
+  await w.runUntilQuiet();
+  assert.deepEqual(await described(w), { cc: 2, pp: 0 });
+  assert.equal((await w.sql(`select count(*)::int n from public.photo_ai_queue where last_rule = 'no source'`))[0].n, 2);
+  assert.deepEqual(await w.leakReport(), []);
+});
+
+test('S3. Perch photos read their own display copy from storage; a Perch row with nothing to read is not in the work list', async () => {
+  const w = await world({ seed: { cc: 0, pp: 3, gemini: 0, inline: 0, cdnPP: 0 } });
+  await w.sql(`insert into public.project_photos (project_id, data, storage_path, section) values ($1, 'nothing', null, 'general')`,
+              ['10000000-0000-4000-8000-000000000001']);
+  await startIn(w, 'run', { batch_n: 4, probe_ok: true });
+  await w.runUntilQuiet();
+  assert.deepEqual(await described(w), { cc: 0, pp: 3 });
+  assert.equal((await w.sql(`select count(*)::int n from public.project_photos where ai_model is null`))[0].n, 1);
+  assert.equal((await w.sql(`select count(*)::int n from public.photo_ai_work`))[0].n, 0);
+  assert.ok((w.fetch.storagePaths || []).every(p => p.startsWith('projects/')));
   assert.deepEqual(await w.leakReport(), []);
 });

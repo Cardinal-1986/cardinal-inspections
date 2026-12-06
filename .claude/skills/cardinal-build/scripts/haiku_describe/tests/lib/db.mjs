@@ -30,6 +30,10 @@ create table public.companycam_photos (
 create table public.projects (
   id uuid primary key default gen_random_uuid(), name text, address text, street text, city text, state text,
   zip text, sales_rep text, created_at timestamptz not null default now());
+create table public.studio_photos (
+  id text primary key, source text, storage_path text, width integer, height integer, captured_at timestamptz);
+create schema storage;
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
 `;
 
 export function sqlFile(name) { return fs.readFileSync(path.join(SQL_DIR, name), 'utf8'); }
@@ -85,10 +89,22 @@ export async function seed(db, { cc = 30, pp = 6, gemini = 3, inline = 1, cdnPP 
   return ids;
 }
 
+// own copies of CompanyCam photos: cc/<id>.jpg objects in the photos bucket, and Studio copies (studio/<id>.jpg) with
+// their size. Fake rows only.
+export async function addCcCopy(db, id) {
+  await db.query(`insert into storage.objects (bucket_id, name) values ('photos', $1)`, ['cc/' + id + '.jpg']);
+}
+export async function addStudioCopy(db, id, side, { object = true } = {}) {
+  await db.query(`insert into public.studio_photos (id, source, storage_path, width, height) values ($1, 'companycam', $2, $3, $4)
+                  on conflict (id) do update set width = excluded.width, height = excluded.height`,
+                 [id, 'studio/' + id + '.jpg', side, Math.round(side * 0.75)]);
+  if (object) await db.query(`insert into storage.objects (bucket_id, name) values ('photos', $1)`, ['studio/' + id + '.jpg']);
+}
+
 // md5 of every column except the description columns, per row: proves a write touched nothing else
 export async function fingerprints(db) {
-  const pp = await db.query(`select id::text, md5((to_jsonb(p) - 'ai_description' - 'ai_tags' - 'ai_model' - 'ai_described_at')::text) h from public.project_photos p order by 1`);
-  const cc = await db.query(`select id, md5((to_jsonb(c) - 'ai_description' - 'ai_tags' - 'ai_model' - 'ai_captioned_at')::text) h from public.companycam_photos c order by 1`);
+  const pp = await db.query(`select id::text, md5((to_jsonb(p) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) h from public.project_photos p order by 1`);
+  const cc = await db.query(`select id, md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text) h from public.companycam_photos c order by 1`);
   return JSON.stringify([pp.rows, cc.rows]);
 }
 

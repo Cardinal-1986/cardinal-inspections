@@ -9,6 +9,7 @@ import { FIXTURES, WT } from './paths.mjs';
 import { SUPABASE_URL } from './db.mjs';
 
 const E = await import(WT + '/api/_describe.js');
+const C = await import(WT + '/api/_describe_choices.js');
 
 export const FAKE_BASE = 'https://api.anthropic.com';   // answered by the fake below, never the network
 export const DECOY_HOST = 'gateway.decoy.test';          // ENV's ANTHROPIC_BASE_URL: production must not follow it
@@ -20,8 +21,12 @@ export const ENV = { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: KEYS.service, ANTH
 const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: Object.assign({ 'content-type': 'application/json' }, headers) });
 const apiErr = (status, type, message) => json({ type: 'error', error: { type, message: message || type } }, status);
 
-export const GOOD = { side: 'front', stage: 'after', tags: ['exterior', 'roof', 'shingles', 'black'],
-  description: 'A finished black asphalt shingle roof over a front porch with white trim.' };
+// a good answer: closed choices only (the model writes no text); GOOD_TEXT is the sentence built from it
+export const GOOD = { subject: 'roof', view: 'from_ground', stage: 'finished', where: 'front', people: 'none', weather: 'dry',
+  parts: ['shingles', 'porch_roof'], materials: ['asphalt_shingle'], colours: ['black'], conditions: ['none_seen'], equipment: [] };
+export const GOOD_TEXT = C.buildSentence(C.normalizeChoices(GOOD).choices);
+// the same photo, answered with the view and subject 'other' (counted as unsure by the pilot gate)
+export const UNSURE_ANSWER = Object.assign({}, GOOD, { view: 'other', subject: 'other' });
 
 export function message(answerObj, over) {
   return Object.assign({ id: 'msg_x', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', stop_reason: 'end_turn',
@@ -33,7 +38,9 @@ export const errored1 = { type: 'errored', error: { type: 'error', error: { type
 export const errored2 = { type: 'errored', error: { type: 'overloaded_error', message: 'Overloaded' } };
 export const expired = { type: 'expired' };
 export const canceled = { type: 'canceled' };
-export const invalidReq = { type: 'errored', error: { type: 'error', error: { type: 'invalid_request_error', message: 'bad image' } } };
+// a request Anthropic refused for its image (the photo's own problem) / for something else (the request is wrong)
+export const invalidReq = { type: 'errored', error: { type: 'error', error: { type: 'invalid_request_error', message: 'Could not process image' } } };
+export const badRequest = { type: 'errored', error: { type: 'error', error: { type: 'invalid_request_error', message: 'max_tokens: too large for this model' } } };
 
 // script: { '<source>-<id>': [result for attempt 1, result for attempt 2] } ; default: ok(GOOD)
 // postMode: one entry per batch POST, in order:
@@ -75,6 +82,12 @@ export class FakeAnthropic {
     for (const t of ['FakeCam', 'FakeCity', 'fake comment', 'TRAILING']) if (buf.includes(t)) this.leaks.push(customId + ': image holds ' + t);
     if (params.model !== 'claude-haiku-5-5') this.leaks.push(customId + ': model ' + params.model);
     if (!params.output_config || params.output_config.format.schema.additionalProperties !== false) this.leaks.push(customId + ': schema');
+    // the schema is closed choices only: no field may take free text
+    const props = (params.output_config && params.output_config.format.schema.properties) || {};
+    for (const [k, v] of Object.entries(props)) {
+      const en = v.type === 'array' ? v.items && v.items.enum : v.enum;
+      if (!Array.isArray(en) || !en.length) this.leaks.push(customId + ': free text field ' + k);
+    }
     if (params.thinking && params.thinking.type !== 'disabled') this.leaks.push(customId + ': thinking');
     if ('temperature' in params || 'top_p' in params) this.leaks.push(customId + ': sampling param');
     const extra = params.messages[0].content.slice(2).map(c => c.text);
@@ -161,7 +174,8 @@ export class FakeAnthropic {
       const mode = this.opts.probeMode.length ? this.opts.probeMode.shift() : 'ok';
       const params = JSON.parse(init.body);
       this.inspect(params, 'probe');
-      if (mode === 'pattern') return apiErr(400, 'invalid_request_error', 'output_config.format.schema: pattern is not supported here');
+      if (mode === 'image') return apiErr(400, 'invalid_request_error', 'Could not process image');
+      if (mode === 'schema') return apiErr(400, 'invalid_request_error', 'output_config.format.schema: too many enum values');
       if (typeof mode === 'number') return apiErr(mode, mode >= 500 ? 'api_error' : 'invalid_request_error', 'nope');
       return json(message(GOOD, { usage: { input_tokens: 2222, output_tokens: 60 } }));
     }

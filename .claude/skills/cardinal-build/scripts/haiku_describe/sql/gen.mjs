@@ -1,14 +1,16 @@
-// gen.mjs - builds every SQL file, prompt.txt and tags.json from the sources, so the tag list in the
-// database can never drift from api/_describe_tags.js.
+// gen.mjs - builds every SQL file, prompt.txt and choices.json from the sources, so the choice lists and the
+// sentence in the database can never drift from api/_describe_choices.js.
 //   node sql/gen.mjs          (from the package folder; npm run gen)
 // Writes (<pkg> = this test package, <repo> = the repo it belongs to, found by tests/lib/paths.mjs):
 //   <pkg>/sql/photo_describe_setup.sql          (BEGIN ... COMMIT)  - runs only on Theo's yes
 //   <pkg>/sql/photo_describe_setup.dryrun.sql   (BEGIN ... ROLLBACK) - the dry run Theo sees first
 //   <pkg>/sql/photo_describe_<op>.sql + .dryrun.sql for pause, resume, go_full, stop_after_checks, off,
-//     abandon_unseen, undo_descriptions, undo_remove
+//     abandon_unseen, retry_no_source, undo_descriptions, undo_remove
 //   <pkg>/sql/photo_describe_status.sql         (read only, ends ROLLBACK)
 //   <repo>/photo_describe.sql                   (the repo copy of the setup, with the undo steps as comments)
-//   <pkg>/prompt.txt, <pkg>/tags.json
+//   <repo>/photo_describe.dryrun.sql            (the same text, byte for byte, except that the one COMMIT is an error
+//                                                and ROLLBACK: nothing in it can be kept)
+//   <pkg>/prompt.txt, <pkg>/choices.json
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,87 +21,144 @@ const BUILD = BUILD_DIR;
 const WT = WT_DIR;
 const SRC = path.join(HERE, 'src');
 
-const tagsMod = await import(pathToFileURL(path.join(WT, 'api', '_describe_tags.js')).href);
+const ch = await import(pathToFileURL(path.join(WT, 'api', '_describe_choices.js')).href);
 const promptMod = await import(pathToFileURL(path.join(WT, 'api', '_describe_prompt.js')).href);
 const engine = await import(pathToFileURL(path.join(WT, 'api', '_describe.js')).href);
 
-const rows = [];
-for (const [grp, tags] of Object.entries(tagsMod.TAG_GROUPS)) {
-  for (const t of tags) {
-    if (!/^[a-z][a-z_]{1,30}$/.test(t)) throw new Error('bad tag ' + t);
-    // side_unknown / stage_unknown are answers, never stored, so they are not in the table
-    if (t === 'side_unknown' || t === 'stage_unknown') continue;
-    rows.push([t, grp]);
+// ---- the lists, checked before anything is written -------------------------------------------------------------
+const CODE_RE = /^[a-z][a-z_]{1,30}$/;
+const PHRASE_RE = /^[A-Za-z][A-Za-z ,-]*$/;
+const q = s => "'" + s + "'";
+for (const f of ch.FIELDS) {
+  const codes = ch.CODES[f], words = ch.PHRASES[f];
+  if (!codes.length) throw new Error('empty list ' + f);
+  if (new Set(codes).size !== codes.length) throw new Error('a code twice in ' + f);
+  for (const c of codes) if (!CODE_RE.test(c)) throw new Error('bad code ' + f + '.' + c);
+  for (const w of words) {
+    if (w !== '' && !PHRASE_RE.test(w)) throw new Error('bad phrase in ' + f + ': ' + w);
+    if (/insurance|retail/.test(w.toLowerCase().replace(/[^a-z]/g, ''))) throw new Error('banned word in ' + f + ': ' + w);
   }
 }
-const seen = new Set();
-for (const [t] of rows) { if (seen.has(t)) throw new Error('duplicate tag ' + t); seen.add(t); }
+for (const f of ch.MANY_FIELDS) if (!(Number.isInteger(ch.CAPS[f]) && ch.CAPS[f] >= 1)) throw new Error('no cap for ' + f);
+for (const [f, c] of Object.entries(ch.NONE)) if (!ch.CODES[f].includes(c)) throw new Error('none code not in ' + f);
 
-const vocab = 'insert into public.photo_tag_vocab (tag, grp) values\n' +
-  rows.map(([t, g], i) => (i % 4 === 0 ? '  ' : ' ') + "('" + t + "', '" + g + "')" + (i < rows.length - 1 ? ',' : '') +
-    ((i % 4 === 3 || i === rows.length - 1) ? '\n' : '')).join('') +
-  'on conflict (tag) do update set grp = excluded.grp;';
+const arr = list => 'array[' + list.map(q).join(', ') + ']::text[]';
+const caseOf = (fields, val) => '  select case p_field\n' +
+  fields.map(f => '    when ' + q(f) + ' then ' + val(f)).join('\n') + '\n  end';
+function fn(name, ret, body, comment) {
+  return '-- ' + comment + '\ncreate or replace function public.' + name + '(p_field text)\nreturns ' + ret +
+    '\nlanguage sql\nimmutable\nparallel safe\nset search_path = public, pg_temp\nas $fn$\n' + body + '\n$fn$;\n';
+}
+const LISTS_SQL = [
+  '-- the fields: \'one\' (one code each), \'many\' (a list of codes each), \'all\' (one then many, as stored)\n' +
+  'create or replace function public.photo_ai_fields(p_kind text)\nreturns text[]\nlanguage sql\nimmutable\n' +
+  'parallel safe\nset search_path = public, pg_temp\nas $fn$\n  select case p_kind\n' +
+  '    when \'one\' then ' + arr(ch.ONE_FIELDS) + '\n    when \'many\' then ' + arr(ch.MANY_FIELDS) +
+  '\n    when \'all\' then ' + arr(ch.FIELDS) + '\n  end\n$fn$;\n',
+  fn('photo_ai_codes', 'text[]', caseOf(ch.FIELDS, f => arr(ch.CODES[f])), "a field's codes, in list order"),
+  fn('photo_ai_phrases', 'text[]', caseOf(ch.FIELDS, f => arr(ch.PHRASES[f])),
+     "a field's fixed words, one per code in the same order ('' = the code adds no words)"),
+  fn('photo_ai_cap', 'integer', caseOf(ch.MANY_FIELDS, f => String(ch.CAPS[f])), 'the most codes a list field keeps'),
+  fn('photo_ai_none', 'text', caseOf(Object.keys(ch.NONE), f => q(ch.NONE[f])),
+     'a list field\'s "nothing here" code, which is only ever stored alone (null = the field has none)')
+].join('\n');
 
+const vocabRows = [];
+for (const f of ch.FIELDS) ch.CODES[f].forEach((c, i) => vocabRows.push([f, c, ch.PHRASES[f][i], i + 1]));
+const VOCAB_SQL = 'create or replace view public.photo_ai_vocab as\nselect v.field, v.code, v.words, v.pos from (values\n' +
+  vocabRows.map(([f, c, w, i]) => '  (' + q(f) + ', ' + q(c) + ', ' + q(w) + ', ' + i + ')').join(',\n') +
+  '\n) as v(field, code, words, pos);';
+
+// ---- sentence cases: what the route builds, written out for the database to match --------------------------------
+// every code of every list at least once, the edges of the sentence (nothing to say, only a place, colours with no
+// material, two materials, the none codes), and seeded random answers
+function base() {
+  return { subject: 'roof', view: 'close_up', stage: 'other', where: 'not_clear', people: 'none', weather: 'dry',
+           parts: [], materials: [], colours: [], conditions: [], equipment: [] };
+}
+const sorted = (f, list) => list.slice().sort((a, b) => ch.CODES[f].indexOf(a) - ch.CODES[f].indexOf(b));
+const cases = [];
+for (const f of ch.ONE_FIELDS) for (const c of ch.CODES[f]) cases.push(Object.assign(base(), { [f]: c }));
+for (const f of ch.MANY_FIELDS) for (const c of ch.CODES[f]) cases.push(Object.assign(base(), { [f]: [c] }));
+cases.push(Object.assign(base(), { subject: 'other', view: 'other' }));
+cases.push(Object.assign(base(), { where: 'ridge' }));
+cases.push(Object.assign(base(), { where: 'valley', parts: ['valley', 'flashing'] }));
+cases.push(Object.assign(base(), { where: 'chimney', conditions: ['none_seen'], parts: ['chimney'] }));
+cases.push(Object.assign(base(), { colours: ['black', 'grey'] }));
+cases.push(Object.assign(base(), { materials: ['asphalt_shingle', 'metal'], colours: ['brown'] }));
+cases.push(Object.assign(base(), { materials: ['brick', 'vinyl'] }));
+cases.push(Object.assign(base(), { equipment: ['ladder', 'dumpster', 'tarp'], people: 'crew_working', weather: 'snow' }));
+let seed = 20261205;
+const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+for (let k = 0; k < 80; k++) {
+  const c = base();
+  for (const f of ch.ONE_FIELDS) c[f] = ch.CODES[f][rnd(ch.CODES[f].length)];
+  for (const f of ch.MANY_FIELDS) {
+    const pick = new Set();
+    const n = rnd(ch.CAPS[f] + 1);
+    for (let i = 0; i < n; i++) pick.add(ch.CODES[f][rnd(ch.CODES[f].length)]);
+    let list = sorted(f, [...pick]);
+    if (ch.NONE[f] && list.length > 1) list = list.filter(x => x !== ch.NONE[f]);
+    c[f] = list;
+  }
+  cases.push(c);
+}
+const ordered = c => Object.fromEntries(ch.FIELDS.map(f => [f, c[f]]));
+for (const c of cases) {
+  const n = ch.normalizeChoices(c);
+  if (!n.ok || JSON.stringify(n.choices) !== JSON.stringify(ordered(c))) throw new Error('a case is not one stored answer: ' + JSON.stringify(c));
+  if (!ch.sentenceOk(ch.buildSentence(n.choices))) throw new Error('a built sentence fails the final check: ' + ch.buildSentence(n.choices));
+}
+const sqlStr = s => { if (s.includes("'")) throw new Error('a quote in ' + s); return q(s); };
+const SENTENCE_SQL = cases.map(c => '    (' + sqlStr(JSON.stringify(ordered(c))) + '::jsonb, ' + sqlStr(ch.buildSentence(ordered(c))) + ')').join(',\n');
+
+// answers the database must refuse (the route's normalizeChoices would mend some of these; the database never does)
+const good = ordered(Object.assign(base(), { parts: ['shingles', 'ridge'], conditions: ['missing_shingles', 'granule_loss'],
+                                              materials: ['asphalt_shingle'], colours: ['brown'], where: 'ridge' }));
+const mutate = fnc => { const c = JSON.parse(JSON.stringify(good)); fnc(c); return c; };
+const bad = [
+  mutate(c => { c.view = 'street_view'; }),                         // not in its list
+  mutate(c => { c.view = 'Close_Up'; }),                            // case is never mended here
+  mutate(c => { c.parts = ['ridge', 'shingles']; }),                // out of list order
+  mutate(c => { c.parts = ['shingles', 'shingles']; }),             // twice
+  mutate(c => { c.parts = ch.CODES.parts.slice(0, ch.CAPS.parts + 1); }),   // over the cap
+  mutate(c => { c.conditions = ['missing_shingles', 'none_seen']; }),       // nothing here, with something
+  mutate(c => { c.equipment = ['ladder', 'none']; }),
+  mutate(c => { delete c.weather; }),                               // a field missing
+  mutate(c => { c.note = 'a sign reads hello'; }),                  // a field too many
+  mutate(c => { c.subject = ['roof']; }),                           // a list where one code goes
+  mutate(c => { c.parts = 'shingles'; }),                           // one code where a list goes
+  mutate(c => { c.parts = ['shingles', null]; }),
+  mutate(c => { c.parts = [1]; }),
+  mutate(c => { c.colours = ['brown', 'Smith']; })
+];
+for (const b of bad) {
+  const n = ch.normalizeChoices(b);
+  if (n.ok && JSON.stringify(n.choices) === JSON.stringify(b)) throw new Error('a bad case passes the route as it is: ' + JSON.stringify(b));
+}
+const BAD_SQL = bad.map(b => '    (' + sqlStr(JSON.stringify(b)) + '::jsonb)').concat(["    ('[]'::jsonb)", "    ('null'::jsonb)"]).join(',\n');
+
+// ---- the setup -------------------------------------------------------------------------------------------------
 function lf(s) { return s.replace(/\r\n/g, '\n'); }
 function read(name) { return lf(fs.readFileSync(path.join(SRC, name + '.body.sql'), 'utf8')); }
-
-// the word lists of api/_describe.js, written into photo_ai_words() so both layers use the same words
-function wordList(name, words) {
-  if (!Array.isArray(words) || !words.length) throw new Error('empty word list ' + name);
-  const ok = name === 'W_SIGN_PAIR' ? /^[a-z]+ [a-z]+$/ : /^[a-z]+$/;   // sign_pair: two words, 'sign for'
-  for (const w of words) if (!ok.test(w)) throw new Error('bad word in ' + name + ': ' + w);
-  const out = [];
-  for (let i = 0; i < words.length; i += 10) out.push(words.slice(i, i + 10).map(w => "'" + w + "'").join(', '));
-  return out.join(',\n      ');
-}
-const WORD_LISTS = { W_STREET: engine.STREET_WORDS, W_STREET_OK: engine.STREET_OK,
-                     W_STREET_STRONG: engine.STREET_STRONG, W_STREET_STRONG_OK: engine.STREET_STRONG_OK,
-                     W_INSTRUCTION: engine.INSTRUCTION_WORDS, W_VOCAB: engine.VOCAB,
-                     W_COPY: engine.COPY_WORDS, W_NAME: engine.NAME_WORDS, W_FIRST_NO: engine.FIRST_NO,
-                     W_FIRST_VERB: engine.FIRST_VERBS, W_FIRST_DET: engine.FIRST_DET,
-                     W_PERSON: engine.PERSON_WORDS, W_NUMBER_PART: engine.NUMBER_PARTS, W_NUMBER_LONG: engine.NUMBER_LONG,
-                     W_LINK: engine.LINK, W_DETERMINER: engine.DETERMINERS, W_STREET_NEED_DET: engine.STREET_NEED_DET,
-                     W_FACES_NEXT: engine.FACES_NEXT, W_COLOUR: engine.COLOUR_WORDS, W_MARK_OK: engine.MARK_WITH_OK,
-                     W_PAPER: engine.PAPER_WORDS, W_STREET_NEXT: engine.STREET_NEXT,
-                     W_STREET_SIGN_PREV: engine.STREET_SIGN_PREV, W_SIGN: engine.SIGN_WORDS, W_SIGN_PAIR: engine.SIGN_PAIRS };
-
-// the lists must not let through what another one refuses (the route builds VOCAB that way; this checks it)
-const vocabSet = new Set(engine.VOCAB);
-for (const [name, list] of [['DENY', engine.DENY], ['PERSON_WORDS', engine.PERSON_WORDS], ['NUMBER_PARTS', engine.NUMBER_PARTS],
-                            ['NUMBER_LONG', engine.NUMBER_LONG], ['INSTRUCTION_WORDS', engine.INSTRUCTION_WORDS],
-                            ['COPY_WORDS', engine.COPY_WORDS], ['NAME_WORDS', engine.NAME_WORDS]]) {
-  const both = list.filter(w => vocabSet.has(w));
-  if (both.length) throw new Error('VOCAB holds words of ' + name + ': ' + both.join(' '));
-}
-for (const w of engine.VOCAB) if (engine.numberWordIn(w)) throw new Error('VOCAB holds a number word: ' + w);
-
-// the CHECK patterns (POSIX ARE in the database; the route's NUMBER_FULL_SRC / NUMBER_LONG_SRC are the same, with
-// ^ $ around one word there and \m \M around one word here)
-const BS = String.fromCharCode(92);   // one backslash: \m and \M are the database's word boundaries
-const RE = {
-  RE_NUMBER_WORD: BS + 'm(?:' + engine.NUMBER_PARTS.join('|') + ')+(?:s|th|ths)?' + BS + 'M',
-  RE_NUMBER_LONG: engine.NUMBER_LONG_SRC,
-  // 'faces' only when no determiner or direction follows it (the route's excusedAt(), the database's
-  // photo_ai_excused()): a CHECK stricter than the rules would fail a whole collect on one stored answer
-  RE_PERSON: BS + 'm(?:' + engine.PERSON_WORDS.map(w => w !== 'faces' ? w
-    : 'faces(?![^a-z]+(?:' + engine.FACES_NEXT.join('|') + ')' + BS + 'M)').join('|') + ')' + BS + 'M'
+const fill = {
+  '--@@LISTS@@': LISTS_SQL.trim(),
+  '--@@VOCAB@@': VOCAB_SQL,
+  '--@@VOCAB_COUNT@@': String(vocabRows.length),
+  '--@@SENTENCE_CASES@@': SENTENCE_SQL,
+  '--@@BAD_CHOICES@@': BAD_SQL,
+  '--@@SELFTEST_CHOICES@@': JSON.stringify(good),
+  '--@@SELFTEST_TEXT@@': ch.buildSentence(good)
 };
-for (const v of Object.values(RE)) if (!/^[a-zM|()?:+![\]^-]+$/.test(v.split(BS).join(''))) throw new Error('odd CHECK pattern ' + v);
-if (!RE.RE_PERSON.includes('faces(?!')) throw new Error('the person CHECK lost its faces lookahead');
-
-let setup = read('setup').replace('--@@VOCAB@@', vocab).split('--@@VOCAB_COUNT@@').join(String(rows.length));
-for (const [k, words] of Object.entries(WORD_LISTS)) {
-  if (!setup.includes('--@@' + k + '@@')) throw new Error('placeholder missing: ' + k);
-  setup = setup.split('--@@' + k + '@@').join(wordList(k, words));
-}
-for (const [k, v] of Object.entries(RE)) {
-  if (!setup.includes('--@@' + k + '@@')) throw new Error('placeholder missing: ' + k);
-  setup = setup.split('--@@' + k + '@@').join(v);
+let setup = read('setup');
+for (const [k, v] of Object.entries(fill)) {
+  if (!setup.includes(k)) throw new Error('placeholder missing: ' + k);
+  setup = setup.split(k).join(v);
 }
 if (/@@/.test(setup)) throw new Error('placeholder left in setup');
 
 const GEN = '-- GENERATED by .claude/skills/cardinal-build/scripts/haiku_describe/sql/gen.mjs from its sql/src/*.body.sql\n' +
-  '-- and api/_describe_tags.js. Edit those, not this.\n';
+  '-- and api/_describe_choices.js. Edit those, not this.\n';
 
 function wrap(body, name, kind) {
   const head = kind === 'dry'
@@ -120,20 +179,32 @@ function put(file, text) {
   written.push(path.basename(file));
 }
 
+const OPS = ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'abandon_unseen', 'retry_no_source',
+                    'undo_descriptions', 'undo_remove'];
 put(path.join(OUT, 'photo_describe_setup.sql'), wrap(setup, 'photo_describe_setup', 'commit'));
 put(path.join(OUT, 'photo_describe_setup.dryrun.sql'), wrap(setup, 'photo_describe_setup', 'dry'));
-for (const op of ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'abandon_unseen', 'undo_descriptions', 'undo_remove']) {
+for (const op of OPS) {
   const b = read(op);
   put(path.join(OUT, 'photo_describe_' + op + '.sql'), wrap(b, 'photo_describe_' + op, 'commit'));
   put(path.join(OUT, 'photo_describe_' + op + '.dryrun.sql'), wrap(b, 'photo_describe_' + op, 'dry'));
 }
 put(path.join(OUT, 'photo_describe_status.sql'), wrap(read('status'), 'photo_describe_status', 'ro'));
 
-// the repo copy: the setup (COMMIT) plus the undo steps as comments, so the branch alone can undo it
+// the repo copies: the setup plus the undo steps as comments, so the branch alone can undo it. The two files are
+// the same text except the one line after the setup (tests/drift.test.mjs checks that).
+const REAL_END = 'commit;\n';
+const DRY_END = 'do $dry$ begin\n' +
+  "  raise exception 'photo_describe DRY RUN: every statement above ran and every check passed; this error rolls it all back on purpose, nothing was kept';\n" +
+  'end $dry$;\nrollback;\n';
 const asComment = s => s.trim().split('\n').map(l => '-- ' + l).join('\n').replace(/-- $/gm, '--');
-const repo = '-- photo_describe.sql - Claude Haiku photo descriptions (api/photo-describe.js). See the build log entry\n' +
-  '-- "haiku describe (5 Dec 2026)". Run the DRY RUN first: the same text with the last line changed to ROLLBACK.\n' +
-  GEN + '\nbegin;\n' + setup.trim() + '\ncommit;\n\n' +
+const repoHead =
+  '-- photo_describe.sql / photo_describe.dryrun.sql - Claude Haiku photo descriptions (api/photo-describe.js). See the\n' +
+  '-- build log entry "haiku describe (5 Dec 2026)" and its round 7.\n' +
+  '-- These two files are the same text, byte for byte, except ONE line, right after the setup:\n' +
+  '--   photo_describe.dryrun.sql  - an error that says DRY RUN, then ROLLBACK: nothing it did can be kept. Run it\n' +
+  '--                                FIRST: every check must print "passed" and the only ERROR must be that DRY RUN one.\n' +
+  '--   photo_describe.sql         - COMMIT. Only after the dry run came back clean and Theo said yes in chat.\n';
+const repoBody = (end) => repoHead + GEN + '\nbegin;\n' + setup.trim() + '\n' + end + '\n' +
   '-- ======================================================================================================\n' +
   '-- UNDO - NOT PART OF THIS FILE. Each block below is its own transaction, run by hand on Theo\'s word,\n' +
   '-- dry run (ROLLBACK) first. Level 1 takes the descriptions back and restores the July Gemini captions;\n' +
@@ -142,37 +213,37 @@ const repo = '-- photo_describe.sql - Claude Haiku photo descriptions (api/photo
   asComment('begin;\n' + read('undo_descriptions').trim() + '\ncommit;') + '\n' +
   '-- ------------------------------------------------------------------------------------------ level 2\n' +
   asComment('begin;\n' + read('undo_remove').trim() + '\ncommit;') + '\n';
-put(path.join(WT, 'photo_describe.sql'), repo);
+put(path.join(WT, 'photo_describe.sql'), repoBody(REAL_END));
+put(path.join(WT, 'photo_describe.dryrun.sql'), repoBody(DRY_END));
 
-// prompt.txt: exactly what goes with every photo (the image goes first, then these)
-const schema = engine.schemaFor(true);
-const promptTxt = '# The fixed prompt sent with every photo (generated from api/_describe_prompt.js)\n\n' +
-  '## system\n\n' + promptMod.SYSTEM + '\n\n' +
+// prompt.txt: exactly what goes with every photo (the image goes first, then the user text)
+const schema = engine.schemaFor();
+const promptTxt = '# The fixed prompt sent with every photo (generated from api/_describe_prompt.js and api/_describe_choices.js)\n\n' +
+  '## system (marked for the prompt cache: photo_ai_state.cache_ttl, default 5m)\n\n' + promptMod.SYSTEM + '\n\n' +
   '## user message (after the image)\n\n' + promptMod.USER_TEXT + '\n\n' +
-  '## added on the one retry ({rule} = the plain words for the rule the first answer broke)\n\n' + promptMod.RETRY_TEXT + '\n\n' +
-  '## rule words used in {rule}\n\n' + Object.entries(engine.RULE_WORDS).map(([k, v]) => '- ' + k + ': ' + v).join('\n') + '\n\n' +
   '## request settings\n\n' +
   'model claude-haiku-5-5 (photo_ai_state.model), max_tokens ' + engine.CFG.maxTokens.disabled +
   ', thinking disabled, output_config.effort ' + engine.CFG.effort + ', output_config.format json_schema.\n' +
   'Sent with the official SDK (@anthropic-ai/sdk, messages.batches.create); each custom_id is ' +
-  '<source>-<photo id>-a<try>-l<ledger id>. Schema:\n\n' +
-  JSON.stringify(schema, null, 2) + '\n\n' +
-  '(If Anthropic refuses the "pattern" on description, the job turns it off and PAUSES with that reason; a person resumes. ' +
-  'The route filter and the database enforce the same sentence shape either way.)\n';
+  '<source>-<photo id>-a<try>-l<ledger id>.\n' +
+  'The answer is closed choices only; the stored sentence is built from them by code (buildSentence in\n' +
+  'api/_describe_choices.js; photo_ai_sentence in the database, the same words). Schema:\n\n' +
+  JSON.stringify(schema, null, 2) + '\n';
 fs.writeFileSync(path.join(BUILD, 'prompt.txt'), lf(promptTxt), 'utf8');
 written.push('prompt.txt');
 
-const tagsJson = {
-  generated_from: 'api/_describe_tags.js',
-  max_tags_stored: tagsMod.MAX_TAGS,
-  note: 'side and stage are answered in their own fields; a known side or stage is stored as a tag. ' +
-        'side_unknown and stage_unknown are never stored.',
-  groups: tagsMod.TAG_GROUPS,
-  model_tags: tagsMod.TAGS,
-  stored_vocab: rows.map(r => r[0]),
-  counts: { groups: Object.keys(tagsMod.TAG_GROUPS).length, model_tags: tagsMod.TAGS.length, stored_vocab: rows.length }
+const choicesJson = {
+  generated_from: 'api/_describe_choices.js',
+  note: 'The model answers each field from its list only; the sentence is built from the fixed words. A list field ' +
+        'keeps at most its cap, in list order; its "none" code is only ever stored alone.',
+  one: Object.fromEntries(ch.ONE_FIELDS.map(f => [f, Object.fromEntries(ch.CODES[f].map((c, i) => [c, ch.PHRASES[f][i]]))])),
+  many: Object.fromEntries(ch.MANY_FIELDS.map(f => [f, Object.fromEntries(ch.CODES[f].map((c, i) => [c, ch.PHRASES[f][i]]))])),
+  caps: ch.CAPS, none: ch.NONE, unsure: ch.UNSURE,
+  counts: { fields: ch.FIELDS.length, codes: vocabRows.length, sentence_cases: cases.length, refused_cases: bad.length + 2,
+            schema_chars: JSON.stringify(schema).length }
 };
-fs.writeFileSync(path.join(BUILD, 'tags.json'), JSON.stringify(tagsJson, null, 2) + '\n', 'utf8');
-written.push('tags.json');
+fs.writeFileSync(path.join(BUILD, 'choices.json'), JSON.stringify(choicesJson, null, 2) + '\n', 'utf8');
+written.push('choices.json');
+if (fs.existsSync(path.join(BUILD, 'tags.json'))) { fs.unlinkSync(path.join(BUILD, 'tags.json')); written.push('(removed tags.json)'); }
 
-console.log(JSON.stringify({ vocab_rows: rows.length, model_tags: tagsMod.TAGS.length, written }, null, 1));
+console.log(JSON.stringify({ codes: vocabRows.length, sentence_cases: cases.length, written }, null, 1));

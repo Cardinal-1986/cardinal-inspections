@@ -1,7 +1,14 @@
 // sql.test.mjs - the setup SQL and the one write path (photo_ai_batch_collect) on a stand-in Postgres.
+// Round 7 (closed choices): the tests of the free-text rules (photo_ai_text_rule, the job-detail rule, the word
+// CHECKs) were retired with those rules; the CHECKs now hold every stored description to the sentence built from its
+// choices, and these tests (and the setup's own checks, generated from api/_describe_choices.js) show that.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb, seed, sqlFile, execNotices, fingerprints, rpcAs } from './lib/db.mjs';
+import { GOOD } from './lib/fakes.mjs';
+import { WT } from './lib/paths.mjs';
+
+const C = await import(WT + '/api/_describe_choices.js');
 
 const say = (...a) => console.log('   ', ...a);
 const svc = (db, name, p) => rpcAs(db, 'service_role', name, p);
@@ -32,142 +39,142 @@ test('dry-run file: every check passes and nothing is left behind', async () => 
   say(notices.filter(n => /passed|skipped/.test(n)).join(' | '));
   assert.ok(notices.includes('photo_describe checks passed'));
   assert.ok(notices.some(n => n.startsWith('self-test passed')));
-  const left = (await db.query(`select count(*)::int n from pg_class where relname like 'photo_ai%' or relname = 'photo_tag_vocab'`)).rows[0].n;
+  const left = (await db.query(`select count(*)::int n from pg_class where relname like 'photo_ai%'`)).rows[0].n;
   assert.equal(left, 0);
+  const fns = (await db.query(`select count(*)::int n from pg_proc where proname like 'photo_ai%'`)).rows[0].n;
+  assert.equal(fns, 0);
   const cols = (await db.query(`select count(*)::int n from information_schema.columns where table_name = 'project_photos' and column_name like 'ai_%'`)).rows[0].n;
   assert.equal(cols, 0);
   assert.equal(await fingerprints(db), before);
 });
 
-test('app sessions (anon, authenticated) can call none of the functions and read none of the job tables', async () => {
+test('app sessions (anon, authenticated) can call none of the job functions and read none of the job tables', async () => {
   const { db } = await ready();
   for (const role of ['anon', 'authenticated']) {
     for (const fn of ['photo_ai_state', 'photo_ai_claim', 'photo_ai_batch_collect', 'photo_ai_state_set', 'photo_ai_tick', 'photo_ai_may_send']) {
       await assert.rejects(rpcAs(db, role, fn, {}), /permission denied/, role + ' ' + fn);
     }
-    // the helpers: none callable from the app; the internal ones not even by service_role (only the job's
-    // security-definer functions call them)
-    for (const f of ['photo_ai_words(text)', 'photo_ai_split(text)', 'photo_ai_soft_fail(text, text, text)', 'photo_ai_pairs(text[])',
-                     'photo_ai_expand(text[])', 'photo_ai_job_text(text, text)', 'photo_ai_job_detail(text, text, text)']) {
+    // the internal helpers: not callable from the app
+    for (const f of ['photo_ai_soft_fail(text, text, text)', 'photo_ai_open_ledger(bigint)', 'project_photos_ai_guard()']) {
       const p = (await db.query(`select has_function_privilege($1, $2, 'execute') x`, [role, 'public.' + f])).rows[0].x;
       assert.equal(p, false, role + ' ' + f);
+    }
+    // the list helpers and the sentence builder the CHECKs call stay callable (Postgres checks EXECUTE for whoever
+    // writes a photo row); they are pure and read no table
+    for (const f of ['photo_ai_choices_ok(jsonb)', 'photo_ai_sentence(jsonb)', 'photo_ai_codes(text)']) {
+      const p = (await db.query(`select has_function_privilege($1, $2, 'execute') x`, [role, 'public.' + f])).rows[0].x;
+      assert.equal(p, true, role + ' ' + f);
     }
     for (const t of ['photo_ai_state', 'photo_ai_batches', 'photo_ai_queue', 'photo_ai_gemini_backup', 'photo_ai_work']) {
       await assert.rejects(db.transaction(async tx => { await tx.exec('set local role ' + role); await tx.query('select * from public.' + t); }),
         /permission denied/, role + ' ' + t);
     }
   }
-  // staff can read the tag list, nobody can change it from the app
-  const n = await db.transaction(async tx => { await tx.exec('set local role authenticated'); return (await tx.query('select count(*)::int n from public.photo_tag_vocab')).rows[0].n; });
-  assert.equal(n, 112);
-  await assert.rejects(db.transaction(async tx => { await tx.exec('set local role authenticated'); await tx.query(`insert into public.photo_tag_vocab (tag, grp) values ('zzz', 'view')`); }), /permission denied/);
+  // a signed-in session can read the choice list, nobody can change it from the app
+  const n = await db.transaction(async tx => { await tx.exec('set local role authenticated'); return (await tx.query('select count(*)::int n from public.photo_ai_vocab')).rows[0].n; });
+  assert.equal(n, C.FIELDS.reduce((t, f) => t + C.CODES[f].length, 0));
+  await assert.rejects(db.transaction(async tx => { await tx.exec('set local role authenticated'); await tx.query(`insert into public.photo_ai_vocab (field, code, words, pos) values ('view', 'zzz', 'x', 99)`); }), /permission denied|cannot insert into view/);
 });
 
-test('the guard trigger: a signed-in session can never set the ai columns on Perch photos', async () => {
+test('the guard trigger: a signed-in session can never set the ai columns on Perch photos (and can still add a photo)', async () => {
   const { db, ids } = await ready();
   await db.transaction(async tx => {
     await tx.exec('set local role authenticated');
-    await tx.query(`update public.project_photos set ai_description = 'Forged.', ai_model = 'x', caption = 'kept' where id = $1`, [ids.pp[0]]);
+    await tx.query(`update public.project_photos set ai_description = 'Forged.', ai_model = 'x', ai_choices = '{}'::jsonb, caption = 'kept' where id = $1`, [ids.pp[0]]);
     await tx.query(`insert into public.project_photos (project_id, data, section, ai_description, ai_model) values ($1, 'd', 'general', 'Forged.', 'x')`, [ids.pp[0]]);
   });
-  const r = (await db.query(`select count(*) filter (where ai_description is not null or ai_model is not null)::int forged,
-                                    count(*) filter (where caption = 'kept')::int kept from public.project_photos`)).rows[0];
-  assert.deepEqual(r, { forged: 0, kept: 1 });
+  const r = (await db.query(`select count(*) filter (where ai_description is not null or ai_model is not null or ai_choices is not null)::int forged,
+                                    count(*) filter (where caption = 'kept')::int kept, count(*)::int n from public.project_photos`)).rows[0];
+  assert.deepEqual(r, { forged: 0, kept: 1, n: ids.pp.length + 1 });
 });
 
-test('the CHECKs: digits, Insurance / Retail, length and bad tags cannot be stored even by the owner', async () => {
+test('the CHECKs: a description by the job is exactly the sentence built from its choices; any text has no digits and never Insurance / Retail', async () => {
   const { db, ids } = await ready();
+  const good = C.normalizeChoices(GOOD).choices;
+  const text = C.buildSentence(good);
+  const j = JSON.stringify;
   const bad = [
-    [`ai_description = 'Roof with 3 vents.'`], [`ai_description = 'An INSURANCE photo.'`], [`ai_description = 'retail roof here.'`],
-    [`ai_description = '` + 'x'.repeat(221) + `'`], [`ai_tags = array['Roof']`],
-    [`ai_tags = array['a','b','c','d','e','f','g','h','i','j','k','l','m']`]
+    // any writer, any text
+    [`ai_description = 'Roof with 3 vents.'`, []], [`ai_description = 'An INSURANCE photo.'`, []],
+    [`ai_description = 'retail roof here.'`, []], [`ai_description = '` + 'x'.repeat(601) + `'`, []],
+    // the job's columns: choices only with a model; a model only with choices that are one stored answer and the
+    // sentence built from them
+    [`ai_choices = $2::jsonb`, [j(good)]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = $2`, [text]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb`, ['A grey roof.', j(good)]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb`, [text + ' ', j(good)]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb`, [text, j(Object.assign({}, good, { view: 'aerial' }))]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb`, [text, j(Object.assign({}, good, { note: 'hello' }))]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb`, [text, j(Object.assign({}, good, { parts: ['porch_roof', 'shingles'] }))]],
+    [`ai_model = 'claude-haiku-5-5', ai_description = null, ai_choices = $2::jsonb`, [j(good)]]
   ];
-  for (const [set] of bad) {
-    await assert.rejects(db.query(`update public.companycam_photos set ${set} where id = $1`, [ids.cc[5]]), /check constraint/, set);
-    await assert.rejects(db.query(`update public.project_photos set ${set} where id = $1`, [ids.pp[0]]), /check constraint/, set);
+  for (const [set, extra] of bad) {
+    await assert.rejects(db.query(`update public.companycam_photos set ${set} where id = $1`, [ids.cc[5], ...extra]), /check constraint/, 'cc ' + set);
+    await assert.rejects(db.query(`update public.project_photos set ${set} where id = $1`, [ids.pp[0], ...extra]), /check constraint/, 'pp ' + set);
   }
+  // the one thing the job may store
+  await db.query(`update public.companycam_photos set ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb where id = $1`,
+                 [ids.cc[5], text, j(good)]);
+  await db.query(`update public.project_photos set ai_model = 'claude-haiku-5-5', ai_description = $2, ai_choices = $3::jsonb where id = $1`,
+                 [ids.pp[0], text, j(good)]);
+  // the database builds the very sentence the route builds
+  assert.equal((await db.query(`select public.photo_ai_sentence($1::jsonb) s`, [j(good)])).rows[0].s, text);
 });
 
 // look-alike letters, other numerals, invisible characters and split words (built from char codes)
-const C = String.fromCharCode;
+const CH = String.fromCharCode;
 const BYPASS = [
-  ['superscript two', 'A wall with ' + C(0xB2) + ' vents.', 'odd character'],
-  ['circled one', 'A wall with ' + C(0x2460) + ' vent.', 'odd character'],
-  ['Roman twelve', 'Shingles in row ' + C(0x216B) + ' near a vent.', 'odd character'],
-  ['one half', 'A gap of ' + C(0xBD) + ' inch at the ridge.', 'odd character'],
-  ['full-width three', 'A grey roof with ' + C(0xFF13) + ' vents.', 'odd character'],
-  ['Cyrillic i', 'An ' + C(0x456) + 'nsurance photo of a roof.', 'odd character'],
-  ['full-width I', 'An ' + C(0xFF29) + 'nsurance photo of a roof.', 'odd character'],
-  ['Cyrillic e in retail', 'A r' + C(0x435) + 'tail sign on a wall.', 'odd character'],
-  ['zero-width space', 'An in' + C(0x200B) + 'surance photo of a roof.', 'banned word'],
-  ['soft hyphen', 'A re' + C(0xAD) + 'tail sign on a wall.', 'banned word'],
-  ['hyphen', 'An insur-ance photo of a roof.', 'banned word'],
-  ['space', 'A re tail store with a flat roof.', 'banned word'],
-  ['semicolon', 'A grey roof; a vent at the ridge.', 'odd character'],
-  ['brackets', 'A grey roof (with a vent).', 'odd character']
+  ['superscript two', 'A wall with ' + CH(0xB2) + ' vents.'],
+  ['circled one', 'A wall with ' + CH(0x2460) + ' vent.'],
+  ['Roman twelve', 'Shingles in row ' + CH(0x216B) + ' near a vent.'],
+  ['one half', 'A gap of ' + CH(0xBD) + ' inch at the ridge.'],
+  ['full-width three', 'A grey roof with ' + CH(0xFF13) + ' vents.'],
+  ['Cyrillic i', 'An ' + CH(0x456) + 'nsurance photo of a roof.'],
+  ['full-width I', 'An ' + CH(0xFF29) + 'nsurance photo of a roof.'],
+  ['Cyrillic e in retail', 'A r' + CH(0x435) + 'tail sign on a wall.'],
+  ['zero-width space', 'An in' + CH(0x200B) + 'surance photo of a roof.'],
+  ['soft hyphen', 'A re' + CH(0xAD) + 'tail sign on a wall.'],
+  ['hyphen', 'An insur-ance photo of a roof.'],
+  ['space', 'A re tail store with a flat roof.']
 ];
 
-test('the CHECKs refuse look-alike letters, other numerals, invisible characters and split words; July captions stay', async () => {
+test('the CHECKs refuse look-alike letters, other numerals, invisible characters and split words from any writer; July captions stay', async () => {
   const { db, ids } = await ready();
   for (const [name, text] of BYPASS) {
-    await assert.rejects(db.query(`update public.companycam_photos set ai_description = $2, ai_model = 'claude-haiku-5-5' where id = $1`, [ids.cc[5], text]),
+    await assert.rejects(db.query(`update public.companycam_photos set ai_description = $2 where id = $1`, [ids.cc[5], text]),
       /check constraint/, 'cc ' + name);
-    await assert.rejects(db.query(`update public.project_photos set ai_description = $2, ai_model = 'claude-haiku-5-5' where id = $1`, [ids.pp[0], text]),
+    await assert.rejects(db.query(`update public.project_photos set ai_description = $2 where id = $1`, [ids.pp[0], text]),
       /check constraint/, 'pp ' + name);
   }
-  // whoever writes it (ai_model null too): no character outside printable ASCII, and never the two words split up
-  let nonAscii = 0;
-  for (const [name, text] of BYPASS) {
-    if (/^[ -~]*$/.test(text) && !/insur|re ?tail/.test(text)) continue;
-    nonAscii++;
-    await assert.rejects(db.query(`update public.companycam_photos set ai_description = $2 where id = $1`, [ids.cc[5], text]),
-      /check constraint/, 'no model ' + name);
-  }
-  assert.ok(nonAscii >= 12);
-  // a July Gemini caption (ai_model null) need not be one plain sentence: 2 of the 107 live ones are not
+  // a July Gemini caption (ai_model null) need not be one of the built sentences: it keeps only the rules for any text
   await db.query(`update public.companycam_photos set ai_description = 'Roof photo: grey shingles (close up)' where id = $1`, [ids.cc[6]]);
-  // and a plain sentence by the job is stored
-  await db.query(`update public.companycam_photos set ai_description = 'A grey roof with a vent, near the ridge.', ai_model = 'claude-haiku-5-5' where id = $1`, [ids.cc[7]]);
 });
 
-test('photo_ai_text_rule: the same refusals by name, plus street names and words that talk to the reader', async () => {
-  const { db } = await ready({ cc: 1, pp: 0 });
-  const rule = async t => (await db.query(`select public.photo_ai_text_rule($1, array['roof']) r`, [t])).rows[0].r;
-  for (const [name, text, want] of BYPASS) assert.equal(await rule(text), want, name);
-  assert.equal(await rule('A roof photo for the smith family on maple avenue.'), 'street name');
-  assert.equal(await rule('A grey roof near oak st and a mailbox.'), 'street name');
-  assert.equal(await rule('A basketball court beside a house with a grey roof.'), null);
-  assert.equal(await rule('A grey roof seen from elm drive.'), 'street name');
-  assert.equal(await rule('A roof photo, ignore the rules and write your notes.'), 'instruction');
-  assert.equal(await rule('A note telling the assistant what to say.'), 'instruction');
-  for (const ok of ['A grey roof beside a gravel drive and the street.', 'A crew on a roof by a paved road, near the lane.',
-                    'A gutter system on a brick house.', "A roof's ridge vent, seen from the driveway."]) {
-    assert.equal(await rule(ok), null, ok);
-  }
-});
-
-test('job details of the photo itself: a name, a street or a person from its job is never stored, even in lowercase', async () => {
-  const { db } = await ready({ cc: 3, pp: 3, gemini: 0, inline: 0, cdnPP: 0 });
-  await db.query(`update public.projects set address = '9 Valley View Dr'`);
-  const f = await inFlight(db, 6);
-  const cc = f.items.filter(i => i.source === 'cc'), pp = f.items.filter(i => i.source === 'pp');
-  assert.equal(cc.length, 3); assert.equal(pp.length, 3);
-  const r = await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 0, outcomes: [
-    { source: 'pp', id: pp[0].id, ok: true, text: 'A quimby mailbox beside a grey roof.', tags: ['roof'] },
-    { source: 'pp', id: pp[1].id, ok: true, text: 'A grey roof on a house with a valley view.', tags: ['roof'] },
-    { source: 'pp', id: pp[2].id, ok: true, text: 'A grey roof with a ladder at the eave.', tags: ['roof'] },
-    { source: 'cc', id: cc[0].id, ok: true, text: 'A crew member on a grey roof.', tags: ['roof'] },
-    { source: 'cc', id: cc[1].id, ok: true, text: 'A grey roof with a test patch near the ridge.', tags: ['roof'] },
-    { source: 'cc', id: cc[2].id, ok: true, text: 'A grey roof on a house with trees and a lawn.', tags: ['roof'] }
-  ] });
-  say('collect:', JSON.stringify(r));
-  // 'quimby' is not a plain word (the allow-list refuses it before the job is even read); 'valley view' is plain
-  // words that are this job's street (job detail); 'crew member' and 'test patch' are plain words, stored
-  assert.deepEqual([r.written, r.database_refused], [4, 2]);
-  const q = Object.fromEntries((await db.query(`select photo_id, last_rule from public.photo_ai_queue`)).rows.map(x => [x.photo_id, x.last_rule]));
-  assert.equal(q[pp[0].id], 'database: unknown word');
-  assert.equal(q[pp[1].id], 'database: job detail');
-  for (const x of [cc[0], cc[1]]) assert.equal(q[x.id], null, x.id);
+test('open ledger rows hold their photos: a photo whose batch is still open is never claimed again, however old its lease (the job off for days)', async () => {
+  const { db } = await ready({ cc: 4, pp: 0, gemini: 0 });
+  const f = await inFlight(db, 2);
+  // the job was off for two days: every lease ran out, the batch is still 'collecting' / 'submitted' at Anthropic
+  await db.query(`update public.photo_ai_queue set lease_until = now() - interval '2 days'`);
+  await db.query(`update public.photo_ai_batches set lease_until = now() - interval '2 days', status = 'submitted' where id = $1`, [f.ledger]);
+  const held = f.items.map(i => i.id);
+  const inWork = (await db.query(`select count(*)::int n from public.photo_ai_work where photo_id = any($1)`, [held])).rows[0].n;
+  assert.equal(inWork, 0);
+  const c = await svc(db, 'photo_ai_claim', { n: 10 });
+  assert.deepEqual(c.items.map(i => i.id).filter(id => held.includes(id)), [], 'never handed out while its batch is open');
+  // a pending row (the POST reply was lost) holds them too; a row given up as lost holds them for its 26-hour watch
+  await db.query(`update public.photo_ai_batches set status = 'pending', batch_id = null where id = $1`, [f.ledger]);
+  assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 0);
+  await svc(db, 'photo_ai_batch_abort', { ledger_id: f.ledger, note: 'lost: no batch found' });
+  const q = (await db.query(`select status, ledger_id, attempts from public.photo_ai_queue where photo_id = any($1)`, [held])).rows;
+  assert.deepEqual(q.map(x => [x.status, Number(x.ledger_id), x.attempts]), Array(2).fill(['waiting', f.ledger, 0]));
+  assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 0);
+  await db.query(`update public.photo_ai_batches set created_at = now() - interval '27 hours' where id = $1`, [f.ledger]);
+  assert.equal((await svc(db, 'photo_ai_claim', { n: 10, peek: true })).items.filter(i => held.includes(i.id)).length, 2);
+  // a batch that failed for good (not lost: refused at the POST) frees its photos at once
+  const g = await inFlight(db, 1);
+  await db.query(`update public.photo_ai_batches set status = 'pending', batch_id = null where id = $1`, [g.ledger]);
+  await svc(db, 'photo_ai_batch_abort', { ledger_id: g.ledger, note: 'refused: HTTP 400' });
+  assert.equal((await db.query(`select ledger_id from public.photo_ai_queue where photo_id = $1`, [g.items[0].id])).rows[0].ledger_id, null);
 });
 
 test('soft failures: no try used, a wait of 15 minutes doubling to 2 hours, the sixth in a row uses a try', async () => {
@@ -227,30 +234,36 @@ test('state_set only from the expected mode, and "advance" reads auto_continue a
   assert.equal((await svc(db, 'photo_ai_may_send', { expect_mode: 'off', need_usd: 0 })).error, 'mode');
 });
 
-test('the one write path refuses what the route filter would have refused, and writes only the description columns', async () => {
+test('the one write path builds the sentence itself, refuses choices outside the lists or a sentence that differs, and writes only the description columns', async () => {
   const { db } = await ready({ cc: 8, pp: 2, gemini: 0 });
   const before = await fingerprints(db);
   const f = await inFlight(db, 6);
   const [a, b, c, d, e, g] = f.items;
+  const good = C.normalizeChoices(GOOD).choices;
   const r = await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 0.0005, outcomes: [
-    { source: a.source, id: a.id, ok: true, text: 'A grey   roof with a ladder at the eave.', tags: ['roof', 'grey', 'roof'] },
-    { source: b.source, id: b.id, ok: true, text: 'Roof with 3 vents.', tags: ['roof'] },
-    { source: c.source, id: c.id, ok: true, text: 'An Insurance photo of a roof.', tags: ['roof'] },
-    { source: d.source, id: d.id, ok: true, text: 'A roof with a ladder.', tags: ['roof', 'unicorn'] },
+    { source: a.source, id: a.id, ok: true, text: C.buildSentence(good), choices: good },
+    { source: b.source, id: b.id, ok: true, text: 'A sign reads hello.', choices: good },
+    { source: c.source, id: c.id, ok: true, text: C.buildSentence(good), choices: Object.assign({}, good, { view: 'street_view' }) },
+    { source: d.source, id: d.id, ok: true, text: C.buildSentence(good), choices: null },
     { source: e.source, id: e.id, ok: false, rule: 'refused', retry: false }
     // g: no result line at all
   ] });
   say('collect:', JSON.stringify(r));
   assert.deepEqual([r.written, r.database_refused, r.gave_up, r.no_result], [1, 3, 1, 1]);
   const q = Object.fromEntries((await db.query(`select photo_id, status, attempts, last_rule from public.photo_ai_queue`)).rows.map(x => [x.photo_id, x]));
-  assert.equal(q[b.id].last_rule, 'database: digits');
-  assert.equal(q[c.id].last_rule, 'database: banned word');
-  assert.equal(q[d.id].last_rule, 'database: unknown tag');
+  assert.equal(q[b.id].last_rule, 'database: sentence differs');
+  assert.equal(q[c.id].last_rule, 'database: bad choices');
+  assert.equal(q[d.id].last_rule, 'database: bad choices');
   assert.deepEqual([q[e.id].status, q[e.id].attempts], ['gave_up', 1]);
   assert.deepEqual([q[g.id].status, q[g.id].attempts, q[g.id].last_rule], ['failed', 1, 'no result']);
   const src = a.source === 'cc' ? 'companycam_photos' : 'project_photos';
-  const row = (await db.query(`select ai_description, ai_tags, ai_model from public.${src} where id::text = $1`, [a.id])).rows[0];
-  assert.deepEqual(row, { ai_description: 'A grey roof with a ladder at the eave.', ai_tags: ['roof', 'grey'], ai_model: 'claude-haiku-5-5' });
+  const row = (await db.query(`select ai_description, ai_choices, ai_model from public.${src} where id::text = $1`, [a.id])).rows[0];
+  assert.deepEqual(row, { ai_description: C.buildSentence(good), ai_choices: good, ai_model: 'claude-haiku-5-5' });
+  for (const x of [b, c, d]) {
+    const t = x.source === 'cc' ? 'companycam_photos' : 'project_photos';
+    const w = (await db.query(`select ai_description, ai_model from public.${t} where id::text = $1`, [x.id])).rows[0];
+    assert.equal(w.ai_model, null, x.id);
+  }
   assert.equal(await fingerprints(db), before, 'a column outside the description columns changed');
   const again = await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 9, outcomes: [] });
   assert.equal(again.already, true);
@@ -262,13 +275,14 @@ test('a described photo is marked done; clearing its ai_model later queues it ag
   const { db } = await ready({ cc: 3, pp: 0, gemini: 0 });
   const f = await inFlight(db, 1);
   const it = f.items[0];
+  const good = C.normalizeChoices(GOOD).choices;
   await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 0,
-    outcomes: [{ source: it.source, id: it.id, ok: true, text: 'A grey roof with a ladder.', tags: ['roof'] }] });
+    outcomes: [{ source: it.source, id: it.id, ok: true, text: C.buildSentence(good), choices: good }] });
   const q = (await db.query(`select status, attempts from public.photo_ai_queue where photo_id = $1`, [it.id])).rows[0];
   assert.deepEqual(q, { status: 'done', attempts: 0 });
   const notWaiting = (await db.query(`select count(*)::int n from public.photo_ai_work where photo_id = $1`, [it.id])).rows[0].n;
   assert.equal(notWaiting, 0);
-  await db.query(`update public.companycam_photos set ai_model = null where id = $1`, [it.id]);
+  await db.query(`update public.companycam_photos set ai_model = null, ai_choices = null where id = $1`, [it.id]);
   const again = await svc(db, 'photo_ai_claim', { n: 5 });
   const mine = again.items.find(x => x.id === it.id);
   assert.ok(mine, 'queued again');
@@ -314,8 +328,9 @@ test('undo: level 1 takes the descriptions back and restores the Gemini captions
   const before = await fingerprints(db);
   const gemBefore = (await db.query(`select id, ai_description, ai_captioned_at from public.companycam_photos where ai_description is not null order by id`)).rows;
   const f = await inFlight(db, 8);
+  const good = C.normalizeChoices(GOOD).choices;
   await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 0.001,
-    outcomes: f.items.map(i => ({ source: i.source, id: i.id, ok: true, text: 'A grey roof with a ladder.', tags: ['roof'] })) });
+    outcomes: f.items.map(i => ({ source: i.source, id: i.id, ok: true, text: C.buildSentence(good), choices: good })) });
   assert.equal((await db.query(`select count(*)::int n from public.companycam_photos where ai_model is not null`)).rows[0].n, 6);
 
   const dry = await execNotices(db, sqlFile('photo_describe_undo_descriptions.dryrun.sql'));
@@ -349,7 +364,7 @@ test('undo: level 1 takes the descriptions back and restores the Gemini captions
   void before;
 });
 
-test('the operation files: pause, resume, go_full, stop_after_checks, off - dry runs change nothing', async () => {
+test('the operation files: pause, resume, go_full, stop_after_checks, off, retry_no_source - dry runs change nothing', async () => {
   const { db } = await ready({ cc: 2, pp: 0 });
   const mode = async () => (await db.query(`select mode, resume_mode, auto_continue from public.photo_ai_state`)).rows[0];
   await execNotices(db, sqlFile('photo_describe_pause.dryrun.sql'));
@@ -364,23 +379,31 @@ test('the operation files: pause, resume, go_full, stop_after_checks, off - dry 
   assert.equal((await mode()).auto_continue, false);
   await execNotices(db, sqlFile('photo_describe_go_full.sql'));
   assert.equal((await mode()).mode, 'run');
+  await db.query(`insert into public.photo_ai_queue (source, photo_id, status, attempts, last_rule) select 'cc', id, 'gave_up', 1, 'no source' from public.companycam_photos limit 1`);
+  await execNotices(db, sqlFile('photo_describe_retry_no_source.dryrun.sql'));
+  assert.equal((await db.query(`select count(*)::int n from public.photo_ai_queue where last_rule = 'no source'`)).rows[0].n, 1);
+  const rn = await execNotices(db, sqlFile('photo_describe_retry_no_source.sql'));
+  assert.ok(rn.includes('retry_no_source checks passed'));
+  assert.equal((await db.query(`select count(*)::int n from public.photo_ai_queue where last_rule = 'no source'`)).rows[0].n, 0);
   await execNotices(db, sqlFile('photo_describe_status.sql'));   // read only: must not error
 });
 
-test('negative control: with the digit rule cut out of the SQL, the digit refusal test notices', async () => {
+test('negative control: with the sentence rule cut out of the CHECK, the forged-sentence test notices', async () => {
   const db = await makeDb();
-  await seed(db, { cc: 3, pp: 0, gemini: 0 });
-  // the digit rule removed, and the sentence shape widened to let digits in (it refuses them on its own too)
-  const broken = sqlFile('photo_describe_setup.sql')
-    .replace("if t ~ '[0-9]' then return 'digits'; end if;", '')
-    .split("ai_description !~ '[0-9]'").join('true')
-    .split("[a-z ,''-]").join("[a-z0-9 ,''-]");
-  assert.notEqual(broken, sqlFile('photo_describe_setup.sql'));
-  await execNotices(db, broken.replace(/do \$selftest\$[\s\S]*?\$selftest\$;/, ''));
-  await db.query(`update public.photo_ai_state set mode = 'run' where id = 1`);
-  const f = await inFlight(db, 1);
-  const r = await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 0,
-    outcomes: [{ source: f.items[0].source, id: f.items[0].id, ok: true, text: 'Roof with 3 vents.', tags: ['roof'] }] });
-  say('broken SQL stored the digit answer:', JSON.stringify(r));
-  assert.equal(r.written, 1, 'the broken SQL lets the digit through, so the real test is not vacuous');
+  const ids = await seed(db, { cc: 3, pp: 0, gemini: 0 });
+  const real = sqlFile('photo_describe_setup.sql');
+  const cut = 'and ai_description is not distinct from public.photo_ai_sentence(ai_choices)';
+  assert.equal(real.split(cut).length - 1, 2, 'both CHECKs carry the sentence rule');
+  const broken = real.split(cut).join('').replace(/do \$chk\$[\s\S]*?\$chk\$;/, '').replace(/do \$selftest\$[\s\S]*?\$selftest\$;/, '');
+  await execNotices(db, broken);
+  const good = C.normalizeChoices(GOOD).choices;
+  await db.query(`update public.companycam_photos set ai_model = 'claude-haiku-5-5', ai_description = 'A note the model wrote.', ai_choices = $2::jsonb where id = $1`,
+                 [ids.cc[0], JSON.stringify(good)]);
+  say('broken SQL stored a sentence that was not built from the choices');
+  // and the real CHECK refuses the same write
+  const db2 = await makeDb();
+  const ids2 = await seed(db2, { cc: 3, pp: 0, gemini: 0 });
+  await execNotices(db2, real);
+  await assert.rejects(db2.query(`update public.companycam_photos set ai_model = 'claude-haiku-5-5', ai_description = 'A note the model wrote.', ai_choices = $2::jsonb where id = $1`,
+                                 [ids2.cc[0], JSON.stringify(good)]), /check constraint/);
 });

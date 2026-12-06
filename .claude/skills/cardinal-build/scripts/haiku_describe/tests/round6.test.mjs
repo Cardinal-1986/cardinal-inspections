@@ -8,18 +8,17 @@
 //   H2  the run's pass-rate pause counts first answers only: a batch of retries alone never pauses a healthy run
 //   H3  undo_remove refuses while a row is pending (the POST's reply was lost) or a lost row is still watched (26
 //       hours); status shows in_flight, to_delete and watching
-//   H4  ordinary descriptions pass the plain-word list in both layers and the CHECK ('faces the street', 'marked
-//       with chalk', 'a printed report', 'a green street sign', ...)
-//   H5  a name read off a sign, a logo or a banner ('a yard sign for brown roofing', 'the corner of deer run') and a
-//       weak street type after a name-like word with no determiner ('on old trail') are refused in both layers
+//   H4, H5 (the plain-word list and the sign / street rules of the free-text filters) retired in round 7: the model
+//       writes no text
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, startIn } from './lib/harness.mjs';
-import { ok, FAKE_BASE, FILES_HOST, fixture } from './lib/fakes.mjs';
+import { GOOD, ok, FAKE_BASE, FILES_HOST, fixture } from './lib/fakes.mjs';
 import { WT } from './lib/paths.mjs';
-import { makeDb, seed, sqlFile, execNotices } from './lib/db.mjs';
+import { sqlFile, execNotices } from './lib/db.mjs';
 
 const E = await import(WT + '/api/_describe.js');
+const C = await import(WT + '/api/_describe_choices.js');
 const say = (...a) => console.log('   ', ...a);
 const n = async (w, q, p) => (await w.sql(q, p))[0].n;
 const run = (w, f) => execNotices(w.db, sqlFile(f));
@@ -148,9 +147,8 @@ test('H1d. off: the delete sweep also deletes a batch closed as gone', async () 
 
 test('H2. a batch of retries alone does not pause a healthy run (first answers pass at 90%), on either day', async () => {
   const w = await world({ seed: { cc: 100, pp: 0, gemini: 0 } });
-  const bad = { side: 'side_unknown', stage: 'stage_unknown', tags: ['roof', 'chimney'],
-                description: 'A brick chimney with zorvex near the flashing.' };   // 'zorvex': not a plain word
-  assert.equal(E.filterAnswer(bad).rule, 'unknown word');
+  const bad = Object.assign({}, GOOD, { view: 'street_view' });   // outside the lists: malformed, sent once more
+  assert.equal(C.normalizeChoices(bad).rule, 'malformed');
   const script = {};
   const plan = ids => {
     ids.slice(0, 4).forEach(id => { script['cc-' + id] = [ok(bad), ok()]; });          // fixed on the retry
@@ -271,108 +269,5 @@ test('H3b. RUNBOOK H.16: a lost row stays on the watch list; undo_remove waits f
 });
 
 // ------------------------------------------------------------------------------------------------ H4 / H5
-
-const MUST_PASS = [
-  'Roofing equipment located near the garage on the driveway.',
-  'A ladder positioned against the gutter beside the porch.',
-  'Seepage on a basement wall with white efflorescence near the floor.',
-  'Hail hits circled and outlined in chalk on a grey shingle.',
-  'Hail hits marked with white chalk on the slope.',
-  'Hail hits marked with a circle on the shingles.',
-  'A printed roof report on a table.',
-  'A printed contract on the desk.',
-  'A garage door that faces the street.',
-  'A window that faces north over the yard.',
-  'A neighborhood street with houses and parked cars.',
-  'A green street sign at the corner of the yard.',
-  'A yard sign for a roofing project near the curb.',
-  'An old trail behind the house beside a wooden fence.',
-  'A stone terrace beside a brick house.',
-  'A long way down from the ridge to the gutter.',
-  'A sign of hail damage on the shingles.'
-];
-const MUST_REFUSE = [
-  ['Workers with their faces hidden on the roof.', 'person'],
-  ['A worker on the ridge who faces.', 'person'],
-  ['A box marked fragile on the porch.', 'copied text'],
-  ['A box marked with the words on the porch.', 'copied text'],
-  ['A sign printed with brown roofing near the curb.', 'copied text'],
-  ['The oak street sign near the curb.', 'street name'],
-  ['A yard sign for brown roofing near the curb.', 'copied text'],
-  ['A white truck with a logo for stone exteriors in the driveway.', 'copied text'],
-  ['A banner for green construction on a fence.', 'copied text'],
-  ['A street sign at the corner of deer run.', 'copied text'],
-  ['A street sign for pine ridge near the curb.', 'copied text'],
-  ['A green sign showing oak hill beside the porch.', 'copied text'],
-  ['A street sign for valley view near the curb.', 'copied text'],
-  ['A street sign for spring creek near the curb.', 'copied text'],
-  ['A street sign at the corner of park and main.', 'copied text'],
-  ['A house on old trail with a grey roof.', 'street name'],
-  ['A barn at country place beside a field.', 'street name'],
-  ['A street sign for stone terrace at the corner.', 'street name'],
-  ['A street sign for town place near the curb.', 'street name']
-];
-
-test('H4/H5. both layers and the CHECK agree: ordinary sentences stored; names off signs, weak street names, faces, marked and printed text refused', async () => {
-  const db = await makeDb();
-  await seed(db, { cc: 1, pp: 0, gemini: 0 });
-  await db.exec(sqlFile('photo_describe_setup.sql'));
-  const dbRule = async t => (await db.query(`select public.photo_ai_text_rule($1, array['roof']) r`, [t])).rows[0].r;
-  const check = async t => {
-    try {
-      await db.transaction(async tx => {
-        await tx.query(`update public.companycam_photos set ai_description = $1, ai_model = 'claude-haiku-5-5'`, [t]);
-        throw new Error('ROLLBACK_OK');
-      });
-    } catch (e) { return e.message === 'ROLLBACK_OK' ? 'allowed' : 'refused'; }
-  };
-  const route = d => { const f = E.filterAnswer({ side: 'side_unknown', stage: 'stage_unknown', tags: ['roof'], description: d }); return f.ok ? 'ok' : f.rule; };
-  for (const d of MUST_PASS) {
-    assert.equal(route(d), 'ok', 'route: ' + d);
-    assert.equal(await dbRule(d), null, 'database: ' + d);
-    assert.equal(await check(d), 'allowed', 'check: ' + d);
-  }
-  for (const [d, want] of MUST_REFUSE) {
-    assert.equal(route(d), want, 'route: ' + d);
-    assert.equal(await dbRule(d), want, 'database: ' + d);
-  }
-  // the person CHECK refuses 'faces' unless a determiner or a direction follows (never stricter than the rules: what
-  // they store it allows; the rules also refuse 'faces' first or after an article)
-  for (const d of ['Workers with their faces hidden on the roof.', 'A worker on the ridge who faces.', 'Faces of the crew near a ladder.']) {
-    assert.equal(route(d), 'person', d);
-    assert.equal(await check(d), 'refused', 'check: ' + d);
-  }
-  for (const d of ['Faces, the crew and a ladder.', 'Workers with their faces toward the ridge.']) assert.equal(route(d), 'person', d);
-  assert.equal(await check('A garage door that faces the street.'), 'allowed');
-});
-
-test('H4b. the database gets the new context lists (generated); the helper is internal; the CHECK carries the faces lookahead; an older CHECK stops the setup', async () => {
-  const db = await makeDb();
-  await seed(db, { cc: 1, pp: 0, gemini: 0 });
-  await db.exec(sqlFile('photo_describe_setup.sql'));
-  const words = async k => (await db.query(`select public.photo_ai_words($1) w`, [k])).rows[0].w;
-  const pairs = [['link', E.LINK], ['determiner', E.DETERMINERS], ['street_need_det', E.STREET_NEED_DET], ['faces_next', E.FACES_NEXT],
-                 ['colour', E.COLOUR_WORDS], ['mark_ok', E.MARK_WITH_OK], ['paper', E.PAPER_WORDS], ['street_next', E.STREET_NEXT],
-                 ['street_sign_prev', E.STREET_SIGN_PREV], ['sign', E.SIGN_WORDS], ['sign_pair', E.SIGN_PAIRS],
-                 ['vocab', E.VOCAB], ['street_strong_ok', E.STREET_STRONG_OK]];
-  for (const [k, list] of pairs) assert.deepEqual(await words(k), list, k);
-  for (const role of ['anon', 'authenticated']) {
-    const p = (await db.query(`select has_function_privilege($1, 'public.photo_ai_excused(text[], integer)', 'execute') x`, [role])).rows[0].x;
-    assert.equal(p, false, role);
-  }
-  // excusedAt and photo_ai_excused agree word by word
-  for (const d of MUST_PASS.concat(MUST_REFUSE.map(x => x[0]))) {
-    const ws = E.wordsOf(d);
-    const got = (await db.query(`select array(select public.photo_ai_excused(w, i) from (select $1::text[] w) x, generate_subscripts(w, 1) i order by i) a`, [ws])).rows[0].a;
-    assert.deepEqual(got, ws.map((_, i) => E.excusedAt(ws, i)), d);
-  }
-  const defs = (await db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname like '%_ai_text_words'`)).rows;
-  assert.equal(defs.length, 2);
-  for (const r of defs) assert.ok(r.d.includes('faces(?!'), r.d);
-  // an older copy (refusing every 'faces') in place: the setup stops, names it, and drops nothing itself
-  await db.exec(`alter table public.companycam_photos drop constraint companycam_photos_ai_text_words;
-                 alter table public.companycam_photos add constraint companycam_photos_ai_text_words
-                   check (ai_model is null or ai_description is null or lower(ai_description) !~ '\\mfaces\\M')`);
-  await assert.rejects(db.exec(sqlFile('photo_describe_setup.dryrun.sql')), /an older copy of the \*_ai_text_words CHECKs/);
-  await db.exec('rollback');
-});
+// H4/H5 and H4b (ordinary sentences kept; names off signs, weak street names, faces, marked and printed text refused
+// in both layers; the generated context lists) were retired in round 7 with the free-text filters.

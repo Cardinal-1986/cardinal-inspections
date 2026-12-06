@@ -1,6 +1,7 @@
-// api/_describe.js - the engine behind api/photo-describe.js: one plain sentence and fixed tags for every
-// job photo (the CompanyCam mirror and Perch's own photos), written by Claude Haiku through the Message
-// Batches API (half price), for Perch 'Ask'.
+// api/_describe.js - the engine behind api/photo-describe.js: a set of closed choices (view, stage, parts, materials,
+// colours, conditions, where, equipment, people, weather) and one sentence BUILT FROM THEM BY CODE for every job photo
+// (the CompanyCam mirror and Perch's own photos), chosen by Claude Haiku through the Message Batches API (half price),
+// for Perch 'Ask' and photo search.
 //
 // Not a route (the leading underscore keeps Vercel from serving it). Everything that talks to the outside
 // world goes through ctx.fetch, so the gate drives it with a fake database, a fake CDN and a fake Anthropic.
@@ -9,8 +10,8 @@
 // WHAT GUARDS WHAT. The route runs with the Supabase service-role key, and that key can write any column of
 // any table: only this code keeps it to the photo_ai_* functions. What guards the description columns is the
 // database: a CHECK on each photo table (holds for every writer) and one writer function,
-// photo_ai_batch_collect(), which writes only those columns and re-checks every answer. A bug here could still
-// write elsewhere with the service key; it could not store a description that breaks the CHECKs.
+// photo_ai_batch_collect(), which writes only those columns and builds the sentence again itself. A bug here could
+// still write elsewhere with the service key; it could not store a description that breaks the CHECKs.
 //
 // THE RULES THIS FILE HOLDS
 // - Pixels only. Each photo goes inline as base64 with the fixed prompt and nothing else: no job name,
@@ -22,40 +23,34 @@
 //   EXIF says "rotated" keeps a 32-byte EXIF block holding the rotation and nothing else. The check before
 //   sending walks the same structure again; it never searches the image data itself (those bytes are
 //   close to random and would match short strings such as GPS by chance).
+// - The model writes no text. Its answer format (output_config.format) is a JSON schema of enums only - every field
+//   required, no free string anywhere (api/_describe_choices.js) - and the stored sentence is built from the choices
+//   with fixed words. The database stores the choices (ai_choices) and a CHECK holds every stored sentence to be
+//   EXACTLY the one its own builder (photo_ai_sentence, generated from the same lists) makes from them, with no digit
+//   and never Insurance or Retail. So a name, a street, a plate or any text read off a photo has nowhere to go.
 // - The job's mode is changed only from the mode the pass started in (compare-and-set in the database), so
 //   a pause, stop or off that lands while a pass is fetching images always wins; and the database confirms
 //   the mode under a lock right before the one-off test call and again right before each batch is sent.
-// - Money. Every batch is priced from its own results (usage) and written to the ledger. Before any batch
-//   is sent: spent + reserved for batches in flight + this batch's worst case must stay under the cap
-//   (photo_ai_state.cap_usd, which the database keeps at $30 or less). After the pilot, and before every
-//   batch after it, the projected total (spent + waiting photos x measured cost per photo) must stay under
-//   the cap too. Either check failing pauses the job with the reason in plain words.
-// - Text. A model answer is stored only if it passes filterAnswer() here AND photo_ai_text_rule() in the
-//   database (plus, there, a check against the photo's own job name, address and people). Both layers
-//   require the same plain shape - a capital, then only a-z, spaces, commas, apostrophes and hyphens, one
-//   full stop - so no digit or look-alike letter in any script can pass either one, and both look for
-//   Insurance / Retail in the letters alone (so spaces, hyphens or invisible characters inside the word
-//   do not hide it). Every check reads the final string, the one that would be stored (NFKC first, then the one
-//   capital), and no number may be written as a word, joined up ("fortytwo") or spelt out ("s-e-v-e-n"). The
-//   shape forces lowercase, so a name copied off a sign, a truck or a paper is never given away by a capital:
-//   both layers allow only the plain words of api/_describe_words.js (a name that is not an ordinary word -
-//   "smith roofing", "a banner bearing hartwell", "a sign for lee" - is refused), refuse a sentence that starts
-//   with a bare verb ("Reveal the ...", "Forget ..."), and refuse the words that bring a name in (reading, says,
-//   family, mr, ...), street types after a word that is not a plain one ("cedar place", "oak dr", "on old
-//   trail") and, in a sentence about a sign, a logo or a banner, a name right after 'sign for', 'logo of',
-//   'corner of', ... ("a yard sign for brown roofing"). A name that is also an ordinary word (brown, stone, main)
-//   can still be written elsewhere: the pilot sample count is the last check (RUNBOOK step 9). A failed answer is
-//   sent once more naming the rule it broke; a second failure stores nothing.
-// - The job checks its own results: a pilot that fails its gate pauses for a NEW pilot (resume tests the change
-//   on photos not tried yet, never the full run); in the run, when fewer than half of the latest FIRST answers (at
-//   least ten, since the job last switched into run) passed the rules, it pauses naming the most common rule.
-//   Retries are left out of that count: they are the hardest photos, and they have their own limit (two tries).
+// - Money. Every batch is priced from its own results (usage, with cache writes and reads at their own prices) and
+//   written to the ledger. Before any batch is sent: spent + reserved for batches in flight + this batch's worst case
+//   (every text token a cache write, every answer at max_tokens) must stay under the cap (photo_ai_state.cap_usd,
+//   which the database keeps at $30 or less). After the pilot, and before every batch after it, the projected total
+//   (spent + waiting photos x measured cost per photo) must stay under the cap too. Either check failing pauses the
+//   job with the reason in plain words. The system prompt (with the schema the API adds in front of it) is marked for
+//   the prompt cache (photo_ai_state.cache_ttl, '5m' unless changed): every photo sends the same text first.
+// - Answers. One that is not the given format (or is cut off) is sent once more as it was; a refusal is final for
+//   that photo. An 'invalid request' about the image itself ("Could not process image") is final for that photo as
+//   'image unreadable', in a batch and at the one-off test call alike, and never pauses the job.
+// - The job checks its own results: a pilot that fails its gate (answers stored, errors, 'could not tell' answers,
+//   projected cost) pauses for a NEW pilot (resume tests the change on photos not tried yet, never the full run); in
+//   the run, when fewer than half of the latest FIRST answers (at least ten, since the job last switched into run)
+//   were stored, it pauses naming the most common reason.
 // - Soft failures use no try: an image host that errors or times out, or a batch result that errored on
 //   Anthropic's side, expired or was canceled, puts the photo back with a growing wait (15 minutes doubling
 //   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
-//   Anthropic calls invalid is final for that photo, unless many in one batch are (then it is the request,
-//   not the photo: they go back unused and the job pauses). An image host is called down only when a pass
-//   reached ten or more photos there, half or more failed for good (403, 404, an HTML page), almost none loaded,
+//   Anthropic calls invalid (not about the image) is final for that photo, unless many in one batch are (then it is
+//   the request, not the photo: they go back unused and the job pauses). An image host is called down only when a
+//   pass reached ten or more photos there, half or more failed for good (403, 404, an HTML page), almost none loaded,
 //   AND a photo described before from that host does not load either (or none was described yet). Then those
 //   photos wait 15 minutes or more with no try used (a soft failure: a resume reaches other photos first) and
 //   the job pauses naming the host and the answer. Otherwise the failures are the photos' own: one try each.
@@ -67,8 +62,13 @@
 //   29 days, is gone (deleted in the Console, or past Anthropic's 29 days): its row is closed, its reserved
 //   amount booked as spent and its photos put back with no try used. To another key it pauses the job, photos
 //   kept with the batch, until the key that sent it is back (or photo_describe_abandon_unseen.sql closes it).
-// - Pixels only, and small: Perch sends its 1600 px display copy (never orig/), no image over 5 MB as base64,
-//   and one batch POST stays at or under 64 MiB.
+//   A photo is never claimed again while its ledger row is still open (pending, submitted, collecting, or a lost row
+//   still watched), whatever its lease says, so a batch left in flight while the job was off is never paid twice.
+// - Where the pixels come from, in this order (photo_ai_claim lists them): a CompanyCam photo's own copy in Cardinal
+//   storage (photos/cc/<id>.jpg), then its Studio copy (photos/studio/<id>.jpg) when that is at least 1000 px on its
+//   long edge, then the CompanyCam CDN at 1024 px while the account lasts (photo_ai_state.cdn_until); a Perch photo
+//   from its own 1600 px display copy (never orig/). Storage is read server side with the service key only. A photo
+//   with no source left is given up as 'no source'. No image over 5 MB as base64; one batch POST at or under 64 MiB.
 // - Logs and replies carry counts and batch ids only: never a key, an image URL, a path or a description;
 //   a database or API error is cut to its code and a short message with every quoted or bracketed value and
 //   every digit taken out (PostgREST's details, where "Failing row contains (...)" lives, is never read).
@@ -76,9 +76,8 @@
 
 import { createHash } from 'node:crypto';
 import Anthropic, { APIError, AnthropicError } from '@anthropic-ai/sdk';
-import { SYSTEM, USER_TEXT, retryText } from './_describe_prompt.js';
-import { TAGS, ALL_TAGS, TAG_GROUPS, SIDES, STAGES, MAX_TAGS } from './_describe_tags.js';
-import { WORDS, FIRST_NO, VERB_BASE, DENY_WORDS } from './_describe_words.js';
+import { SYSTEM, USER_TEXT } from './_describe_prompt.js';
+import { normalizeChoices, buildSentence, sentenceOk, choiceSchema, UNSURE } from './_describe_choices.js';
 
 export const ANTHROPIC_BASE = 'https://api.anthropic.com';
 export const SUPABASE_DEFAULT = 'https://yipslubcptjoarblzbpl.supabase.co';
@@ -111,11 +110,15 @@ export const CFG = {
   giveUpPendingAfterS: 1800, // ... and after 30 min, put its photos back - only if the list could be read and no
                              // batch that might be this one (same size, near the same time) is unaccounted for
   markerReadsPerPass: 12,    // at most this many unknown batches' results are opened per pass to read their marker
-  passMin: 0.90,             // pilot gate: share of photos whose answer was stored
+  parseMin: 0.95,            // pilot gate: share of answers (Anthropic completed them) that were stored - the schema
+                             // makes a well-formed answer the rule, so most of the rest are refusals
+  unsureMax: 0.35,           // pilot gate: share of stored answers whose view or subject is 'other' (the model could
+                             // not tell what the photo is: an image too small or too dark, or lists that do not fit)
   errorMax: 0.05,            // pilot gate: share of requests that errored
   dryRunFetchMin: 0.80,      // dry run gate: share of reached photos whose image could be read
-  textTokensGuess: 1300,     // system prompt + structured-output prompt + schema (the pilot measures the real figure)
-  outputTokensGuess: 90,
+  textTokensGuess: 1500,     // system prompt + structured-output prompt + the enum schema (158 codes, about 2.5k
+                             // characters of JSON): measured by the pilot, which prices from real usage
+  outputTokensGuess: 110,    // one answer: eleven fields of codes
   pilotSamples: 30,
   runSamples: 5,
   transientStopMin: 8,       // stop fetching for this pass once at least 8 image fetches failed softly AND they are
@@ -126,14 +129,15 @@ export const CFG = {
                              // before are counted: one that comes back invalid AGAIN is that photo's own problem (final for
                              // it, rule 'request error'), and photo_ai_claim sends at most one such photo per batch. A
                              // single one is that photo's own problem as well: final for it, the job carries on
-  probeTries: 3,             // the one-off test call: a photo refused as invalid (400 invalid_request_error) is that photo's
-                             // own problem and the next photo is tried, up to this many; the job pauses only when two
-                             // different photos are refused the same way (or on any other refusal: 401, 403, 404, ...)
+  probeTries: 3,             // the one-off test call: a photo refused because of its image (400 invalid_request_error
+                             // "Could not process image", ...) is given up as 'image unreadable' and the next photo is
+                             // tried, up to this many - never a pause. Any other refusal (the model, the schema, the
+                             // request's size, 401, 403, 404, 413) is the request's: the job pauses
   runErrorMax: 0.5,          // a run batch where more than half came back errored / expired / canceled pauses the job
   runErrorMinN: 10,          // ... when the batch had at least this many requests
   runPassMin: 0.5,           // the latest run batches since the job last switched into run, newest first until they hold at
-                             // least runErrorMinN answers: fewer than this share stored -> the job pauses (a prompt or a
-                             // model that keeps breaking the rules spends money and gives photos up; nothing else stops it)
+                             // least runErrorMinN answers: fewer than this share stored -> the job pauses (a model that
+                             // keeps refusing or answering out of format spends money and gives photos up)
   hostFailMinN: 10,          // a pass that reached at least this many photos on one image host ...
   hostFailShare: 0.5,        // ... and failed for good on at least this share of them (403, 404, an HTML page, ...) ...
   hostGoodMax: 0.1,          // ... while at most this share of them loaded (a host that served good images is up: the
@@ -141,368 +145,49 @@ export const CFG = {
   hostControlN: 3,           // ... and none of up to this many photos described before from that host loads either:
                              // the host is the problem - the photos wait with no try used and the job pauses
   hostControlMs: 8000,       // the most the control fetches may take
+  studioMinSide: 1000,       // a Studio copy (photos/studio/<id>.jpg) is used only when its long edge is at least this
+                             // (photo_ai_claim reads the size from studio_photos; most are 400 px thumbnails)
   batchKeepDays: 29          // Anthropic keeps a batch (and its results) this long: a 404 past it means gone
 };
 
-// The JSON-schema pattern sent while use_pattern is on (the full stop may be left off; the filter adds it).
-export const DESC_PATTERN = "^[A-Z][a-z ,'-]*[.]?$";
-// What may be STORED, checked in the route and (as the same regex) in the database, pattern or no pattern.
-export const STORED_SHAPE = "^[A-Z][a-z ,'-]*[.]$";
-const STORED_RE = new RegExp(STORED_SHAPE);
+/// ---------------------------------------------------------------- the answer ------------------------
 
-// ---------------------------------------------------------------- the filter ------------------------
-
-// rule id -> the words sent back to the model with the one retry. Ids are stored in photo_ai_queue.last_rule.
-export const RULE_WORDS = {
-  'bad answer': 'answer only in the given JSON format',
-  'bad side': 'side must be one of the listed choices',
-  'bad stage': 'stage must be one of the listed choices',
-  'unknown tag': 'use only tags from the list',
-  'digits': 'never write a digit',
-  'number word': 'never write a number as a word',
-  'banned word': 'never use the two words the rules forbid',
-  'person': 'call anyone in the photo a worker and never describe who they are',
-  'money': 'never mention prices or money',
-  'quoted text': 'no quotation marks and no text read from the photo',
-  'capital letter': 'only the first letter may be a capital, so no names or text from the photo',
-  'too short': 'write one full sentence',
-  'too long': 'use at most twenty-five words',
-  'more than one sentence': 'write exactly one sentence',
-  'side named': 'name a side of the house only when you chose that side',
-  'cut off': 'finish the answer',
-  'odd character': 'use only plain letters, spaces, commas, apostrophes and hyphens, and end with one full stop',
-  'street name': 'never write a street name or any other name; say the street or the road',
-  'instruction': 'describe only what the photo shows and never speak to the reader',
-  'job detail': 'never write a name, a street, or any words from signs, papers or labels',
-  'copied text': 'never say what a sign, truck, paper or label reads, says or is named; just name the thing',
-  'name': 'never write a family, household or residence, or a title such as mister; say the house',
-  'first word': 'start the sentence with a, an or the, or with the thing the photo shows, never with an order',
-  'unknown word': 'use only plain everyday words for what the photo shows: never a name of a person, business, ' +
-                  'street or place, never words read off the photo, and call a tree just a tree',
-  'too many tags': 'use at most twelve tags'
-};
-
-// ---- numbers as words (sql/gen.mjs writes the same lists into the database and its CHECK) ----
-// A word made only of these parts, with an optional s / th / ths ('fortytwo', 'twentyone', 'tenths', 'ones', 'fourth')
-// is a number; so is any word holding one of NUMBER_LONG ('fortyish', 'sevenfold'). The short parts (one, ten,
-// four, ...) count only as whole parts, since they sit inside many plain words (stone, often, height). A word spelt
-// out with hyphens ('s-e-v-e-n') is read joined up as well. Both misspellings fourty and ninty count.
-export const NUMBER_PARTS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
-  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
-  'thirty', 'forty', 'fourty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'ninty', 'hundred', 'thousand',
-  'million', 'billion', 'trillion', 'dozen', 'first', 'second', 'third', 'fifth', 'eighth', 'ninth', 'twelfth',
-  'twentieth', 'thirtieth', 'fortieth', 'fiftieth', 'sixtieth', 'seventieth', 'eightieth', 'ninetieth', 'twice',
-  'thrice'];
-export const NUMBER_LONG = ['three', 'seven', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
-  'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty', 'fourty', 'fifty', 'sixty', 'seventy', 'eighty',
-  'ninety', 'ninty', 'hundred', 'thousand', 'million', 'billion', 'trillion'];
-// the same two patterns in the form both JS and the database (POSIX ARE) read alike
-export const NUMBER_FULL_SRC = '^(?:' + NUMBER_PARTS.join('|') + ')+(?:s|th|ths)?$';
-export const NUMBER_LONG_SRC = '(?:' + NUMBER_LONG.join('|') + ')';
-const NUMBER_FULL_RE = new RegExp(NUMBER_FULL_SRC), NUMBER_LONG_RE = new RegExp(NUMBER_LONG_SRC);
-// true when a text writes a number as a word (it reads the text as given: filterAnswer passes the final string).
-// Three readings: each word; each run between spaces and stops with what is inside it joined ('s-e-v-e-n'); and each
-// two neighbouring runs joined ('s even' -> seven: both halves are plain words). A possessive stays inside its run
-// ("the house's even slope" -> 'houses' + 'even'), so it is not read as a split number.
-export function numberWordIn(text) {
-  const t = String(text || '').toLowerCase();
-  for (const w of t.split(/[^a-z]+/)) if (w && (NUMBER_FULL_RE.test(w) || NUMBER_LONG_RE.test(w))) return true;
-  const runs = t.split(/[\s,.!?;:]+/).map(tok => tok.replace(/[^a-z]+/g, '')).filter(Boolean);
-  for (const j of runs) if (NUMBER_FULL_RE.test(j)) return true;
-  for (let i = 0; i + 1 < runs.length; i++) if (NUMBER_FULL_RE.test(runs[i] + runs[i + 1])) return true;
-  return false;
+// One parsed answer -> {ok, description, choices} | {ok:false, rule}. The model picks codes only (the schema); the
+// codes are checked against the lists, deduplicated, capped and put in list order (normalizeChoices), and the
+// sentence is built from fixed words (buildSentence). sentenceOk is the last cheap check (no digit, no banned word,
+// printable ASCII): it cannot fail for a sentence made of the fixed words, which tests/choices.test.mjs proves for every
+// word and on random answers, so a failure there is a bug and is final for the photo (nothing is sent again).
+export function judgeAnswer(ans) {
+  const n = normalizeChoices(ans);
+  if (!n.ok) return { ok: false, rule: n.rule };
+  const description = buildSentence(n.choices);
+  if (!sentenceOk(description)) return { ok: false, rule: 'built sentence refused', final: true };
+  return { ok: true, description, choices: n.choices };
 }
 
-// ---- word lists, shared with the database (sql/gen.mjs writes them into photo_ai_words()) ----
-// Street-type words: one that follows a word outside its allowed list reads as a street name ("maple avenue",
-// "oak st", "birch way") and is refused. The sentence shape forces lowercase, so a capital never gives a copied name
-// away; and the job-detail check in the database knows only the photo's own job, not the street on a sign two doors
-// down or a cross street.
-// - The STRONG street types (street, avenue, road, drive, lane, court, boulevard, parkway, pike, highway and their
-//   abbreviations) may follow only a small linking word or a surface word (STREET_STRONG_OK: "the street", "a gravel
-//   drive", "a paved road", "the side street", "a back lane", "a basketball court", "a neighborhood street", "a city
-//   street"). Never a tag word, a colour or a terrain word: "valley drive", "ridge road", "water street", "green
-//   court", "stone court", "brick lane", "red road", "front street" are among the commonest street names there are.
-//   Only "street" before sign, light, lamp, corner, view or side, after a colour or a few plain words, is a plain
-//   noun ("a green street sign"; "the oak street sign" still names a street): excusedAt().
-// - way, place, circle, terrace and trail may follow a wider list (STREET_OK: tag words, linking words and plain
-//   adjectives), so "the way", "in place", "a long way", "a stone terrace" and "a chalk circle" pass - but not a
-//   colour or a terrain word ("ridge way", "valley circle", "green way"), and a name-like adjective (old, new,
-//   country, town, city, upper, lower, big, little, side, long, stone, brick) only with a determiner before it:
-//   "an old trail" and "a stone terrace" pass, "on old trail" and "at country place" are street names.
-export const STREET_STRONG = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'boulevard', 'parkway', 'pike',
-  'highway', 'st', 'ave', 'rd', 'ln', 'blvd', 'pkwy', 'hwy', 'dr', 'ct'];
-export const STREET_WORDS = STREET_STRONG.concat(['way', 'place', 'circle', 'terrace', 'trail', 'pl', 'cir', 'trl', 'ter']);
-// Words that introduce text copied off a sign, a truck, a paper or a label ("a sign reading ...", "a truck lettered
-// ...", "a paper that says ...", "a truck with lettering for ..."): the copied words themselves are lowercase and may
-// be any name at all, so the words that bring them in are refused instead, in both layers.
-export const COPY_WORDS = ['read', 'reading', 'reads', 'said', 'says', 'saying', 'lettered', 'lettering', 'labeled',
-  'labelled', 'named', 'titled', 'printed', 'spelled', 'written', 'marked'];
-// Words that bring in a person's or a family's name ("the ... family", "mr ...", "the ... residence"), in both layers.
-export const NAME_WORDS = ['family', 'families', 'household', 'residence', 'mr', 'mrs', 'ms', 'miss', 'mister'];
-const LINK_WORDS = ['a', 'an', 'the', 'this', 'that', 'these', 'those', 'its', 'their', 'of', 'on', 'in', 'at', 'by',
-  'to', 'from', 'near', 'along', 'across', 'over', 'under', 'beside', 'behind', 'toward', 'towards', 'down', 'up',
-  'into', 'onto', 'past', 'and', 'or', 'with', 'without', 'for', 'above', 'below', 'around', 'through', 'between',
-  'beyond', 'off', 'out', 'inside', 'outside', 'upon', 'against', 'beneath', 'about', 'some', 'several', 'each',
-  'both', 'other', 'another', 'same', 'few', 'more', 'most', 'also', 'very', 'just', 'while', 'where', 'which',
-  'what', 'when', 'as', 'is', 'are', 'was', 'be', 'been', 'being', 'has', 'have', 'it', 'there', 'than', 'then',
-  'so', 'not', 'no', 'partly', 'partially', 'mostly', 'fully', 'still', 'only'];
-const STREET_ADJ = ['paved', 'gravel', 'dirt', 'concrete', 'asphalt', 'private', 'public', 'residential', 'quiet',
-  'busy', 'wet', 'dry', 'snowy', 'icy', 'narrow', 'wide', 'long', 'short', 'curved', 'steep', 'sloped', 'empty',
-  'shared', 'nearby', 'neighboring', 'neighbouring', 'adjacent', 'circular', 'round', 'half', 'wooden', 'muddy',
-  'cobblestone', 'winding', 'country', 'rural', 'city', 'town', 'dead', 'basketball', 'tennis', 'hard', 'gravelled',
-  'brick', 'stone', 'cracked', 'new', 'old', 'sloping', 'uphill', 'downhill', 'side', 'back', 'front',
-  // before way, place, circle, terrace, trail: "a chalk circle", "a small circle", "part way", "a rooftop terrace",
-  // "an upper terrace", "a rust trail", "a mud trail"
-  'chalk', 'small', 'large', 'little', 'big', 'part', 'rooftop', 'upper', 'lower', 'rust', 'mud'];
-// More plain description words (they join VOCAB below with the rest of api/_describe_words.js).
-const PLAIN_EXTRA = ['roofs', 'roofing', 'roofline', 'home', 'homes', 'building', 'buildings', 'walls', 'sides',
-  'upper', 'lower', 'left', 'right', 'north', 'south', 'east', 'west', 'ridges', 'valleys', 'gable', 'gables',
-  'eave', 'eaves', 'dormer', 'dormers', 'slope', 'slopes', 'pitch', 'edge', 'edges', 'corner', 'corners', 'peak',
-  'line', 'lines', 'area', 'section', 'sections', 'part', 'parts', 'view', 'pair', 'little', 'large', 'small',
-  'tall', 'high', 'open', 'closed', 'finished', 'worn', 'damaged', 'broken', 'rusted', 'rusty', 'stained',
-  'faded', 'dirty', 'clean', 'bare', 'covered', 'light', 'dark', 'pale', 'bright', 'color', 'colour', 'colors',
-  'colours', 'gray', 'beige', 'cream', 'yellow', 'orange', 'gold', 'silver', 'copper', 'charcoal', 'wooden',
-  'steel', 'iron', 'plastic', 'rubber', 'tree', 'trees', 'branch', 'branches', 'leaves', 'grass', 'lawn',
-  'garden', 'bush', 'bushes', 'shrub', 'shrubs', 'hedge', 'fence', 'gate', 'driveway', 'sidewalk', 'walkway',
-  'path', 'patio', 'steps', 'stairs', 'railing', 'rail', 'post', 'posts', 'column', 'columns', 'doors',
-  'windows', 'frames', 'screen', 'sill', 'shutters', 'barn', 'carport', 'fireplace', 'vents', 'pipes', 'cable',
-  'cables', 'wire', 'wires', 'lights', 'sign', 'mailbox', 'truck', 'trailer', 'nails', 'bundle', 'bundles',
-  'pallet', 'sheet', 'sheets', 'boards', 'panel', 'panels', 'piece', 'pieces', 'snow', 'rain', 'cloud', 'clouds',
-  'sunny', 'cloudy', 'morning', 'evening', 'room', 'kitchen', 'bathroom', 'bedroom', 'basement', 'floor',
-  'floors', 'stain', 'mold', 'moss', 'lichen', 'algae', 'rust', 'crack', 'cracks', 'hole', 'holes', 'patch',
-  'patches', 'repair', 'repairs', 'replacement', 'install', 'installed', 'installation', 'inspection', 'work',
-  'workers', 'crew', 'site', 'jobsite', 'photo', 'picture', 'paperwork', 'paper', 'papers', 'form', 'forms',
-  'labels', 'samples', 'phone', 'table', 'desk', 'laptop', 'park', 'parked', 'pond', 'lake', 'hill', 'hills',
-  'woods', 'field', 'shingle', 'gutters', 'downspouts'];
-const TAG_PARTS = [...new Set(ALL_TAGS.flatMap(t => t.split('_')))].filter(w => /^[a-z]+$/.test(w));
-const uniq = a => [...new Set(a)];
-// the only words a strong street type may follow (besides LINK_WORDS): what a road or a court is made of or like.
-// basketball and tennis: a court in a back yard
-const STREET_SURFACE = ['paved', 'gravel', 'dirt', 'concrete', 'asphalt', 'private', 'public', 'residential', 'quiet',
-  'busy', 'wet', 'narrow', 'wide', 'long', 'short', 'curved', 'steep', 'empty', 'shared', 'nearby', 'adjacent', 'side',
-  'back', 'basketball', 'tennis', 'neighborhood', 'neighbourhood', 'city', 'suburban', 'snowy', 'icy', 'dry'];
-export const STREET_STRONG_OK = uniq(LINK_WORDS.concat(STREET_SURFACE)).sort();
-// colours and terrain words: never before any street type ("green way", "ridge way", "valley circle")
-const NAME_LIKE = new Set(TAG_GROUPS.colour.concat(['valley', 'ridge']));
-export const STREET_OK = uniq(TAG_PARTS.concat(LINK_WORDS, STREET_ADJ)).filter(w => !NAME_LIKE.has(w)).sort();
-export const LINK = uniq(LINK_WORDS).sort();
-// the words that may stand right before a noun as its determiner ("a", "the", "its", "some", ...)
-export const DETERMINERS = ['a', 'an', 'another', 'any', 'both', 'each', 'its', 'no', 'other', 'several', 'some', 'that',
-  'the', 'their', 'these', 'this', 'those'];
-// way, place, circle, terrace, trail after one of these name-like adjectives: only with a determiner before it
-// ("an old trail", "a long way", "a stone terrace"); "on old trail", "at country place", "for town place" are names
-export const STREET_NEED_DET = ['big', 'brick', 'city', 'country', 'little', 'long', 'lower', 'new', 'old', 'side',
-  'stone', 'town', 'upper'];
-
-// ---- words that are plain in ONE place only (both layers: excusedAt() here, the same lists in the database) ----
-// - 'faces' right before a determiner or a direction is a verb ("a door that faces the street"); anywhere else it is
-//   a person word (their faces). The table CHECK reads it the same way (sql/gen.mjs writes a lookahead from FACES_NEXT).
-// - 'marked with' then chalk, paint, tape, ... or a determiner (colours may come between) is how roofers mark hail
-//   ("hail hits marked with chalk"); any other 'marked' brings in copied text ("a box marked fragile").
-// - 'printed' right before a paper word is the paper ("a printed document"), never what it says.
-// - 'street' right before sign, light, lamp, corner, view or side, after a colour or a few plain words, is a plain
-//   noun ("a green street sign"); "the oak street sign" still names a street.
-export const FACES_NEXT = ['a', 'an', 'away', 'east', 'into', 'its', 'north', 'onto', 'out', 'over', 'south', 'the',
-  'their', 'this', 'toward', 'towards', 'west'];
-export const COLOUR_WORDS = uniq(TAG_GROUPS.colour.concat(['gray', 'yellow', 'orange', 'pink', 'purple', 'silver', 'gold',
-  'bright', 'light', 'dark', 'pale'])).sort();
-export const MARK_WITH_OK = ['arrow', 'arrows', 'chalk', 'circle', 'circles', 'dot', 'dots', 'flag', 'flags', 'line',
-  'lines', 'marker', 'markers', 'paint', 'spray', 'tape'];
-export const PAPER_WORDS = ['agreement', 'agreements', 'booklet', 'booklets', 'brochure', 'brochures', 'calendar',
-  'calendars', 'card', 'cards', 'catalog', 'catalogs', 'catalogue', 'catalogues', 'certificate', 'certificates', 'chart',
-  'charts', 'checklist', 'checklists', 'contract', 'contracts', 'diagram', 'diagrams', 'document', 'documents', 'drawing',
-  'drawings', 'flyer', 'flyers', 'form', 'forms', 'image', 'images', 'label', 'labels', 'manual', 'manuals', 'map', 'maps',
-  'packet', 'packets', 'page', 'pages', 'pamphlet', 'pamphlets', 'paper', 'papers', 'paperwork', 'permit', 'permits',
-  'photo', 'photos', 'picture', 'pictures', 'plan', 'plans', 'report', 'reports', 'schedule', 'schedules', 'sheet',
-  'sheets', 'sticker', 'stickers', 'warranties', 'warranty'];
-export const STREET_NEXT = ['corner', 'corners', 'lamp', 'lamps', 'light', 'lights', 'side', 'sign', 'signs', 'view'];
-export const STREET_SIGN_PREV = uniq(COLOUR_WORDS.concat(['bent', 'broken', 'damaged', 'faded', 'leaning', 'metal', 'small',
-  'tall'])).sort();
-// A sentence about a sign, a logo or a banner: the word right after one of these pairs must be a determiner ("a sign
-// for a roofing company", "the corner of the yard"); "a yard sign for brown roofing", "a logo of stone exteriors" and
-// "a street sign at the corner of deer run" carry a name, in plain words, read off the photo (rule 'copied text').
-export const SIGN_WORDS = ['banner', 'banners', 'logo', 'logos', 'sign', 'signs'];
-export const SIGN_PAIRS = ['banner for', 'banner from', 'banner showing', 'banners for', 'banners from', 'banners showing',
-  'corner of', 'logo for', 'logo from', 'logo of', 'logos for', 'logos from', 'logos of', 'sign for', 'sign from',
-  'sign naming', 'sign showing', 'signs for', 'signs from', 'signs naming', 'signs showing'];
-export const INSTRUCTION_WORDS = ['you', 'your', 'yours', 'yourself', 'yourselves', 'ignore', 'ignored', 'ignoring',
-  'disregard', 'instruction', 'instructions', 'prompt', 'prompts', 'assistant', 'chatbot'];
-// Who a person is: never written (call anyone in the photo a worker). The database has the same list.
-export const PERSON_WORDS = ['man', 'men', 'woman', 'women', 'guy', 'guys', 'lady', 'ladies', 'boy', 'boys', 'girl',
-  'girls', 'child', 'children', 'kid', 'kids', 'he', 'she', 'him', 'her', 'his', 'hers', 'face', 'faces', 'homeowner',
-  'homeowners', 'owner', 'owners', 'customer', 'customers', 'client', 'clients'];
-// THE ALLOW-LIST: every word of a stored description must be one of these (route and database). The plain words of
-// api/_describe_words.js, the tag words, the small linking words and the adjectives above, and the full street words
-// (street, road, lane, way, ...; never an abbreviation such as st or dr). The words of the other lists are taken out
-// again, so a list can never let through what another one refuses.
-const STREET_FULL = ['street', 'avenue', 'road', 'drive', 'lane', 'court', 'highway', 'way', 'place', 'circle', 'terrace', 'trail'];
-export const DENY = uniq(DENY_WORDS.concat(INSTRUCTION_WORDS, PERSON_WORDS, COPY_WORDS, NAME_WORDS)).sort();
-const DENY_SET = new Set(DENY);
-export const VOCAB = uniq(WORDS.concat(TAG_PARTS, LINK_WORDS, STREET_ADJ, STREET_FULL, PLAIN_EXTRA))
-  .filter(w => !DENY_SET.has(w) && !NUMBER_FULL_RE.test(w) && !NUMBER_LONG_RE.test(w) && !/insurance|retail/.test(w)).sort();
-// the database's job-detail check uses the same list: a word from the photo's own job that is not a plain word
-export const PLAIN_WORDS = VOCAB;
-// a sentence may not start with one of these (a bare verb reads as an order: "Reveal the ...", "Install ...")
-export { FIRST_NO };
-// ... nor with any verb (also one that is a noun or an adjective too: use, repair, cover, clean, ...) followed by one
-// of these: "Use this photo as evidence ...", "Repair the whole roof ...", "Clean the gutters ..." are orders. 'that'
-// and 'all' are left out: after a noun they start a plain description ("Damage that extends across ...", "Water all
-// over the attic floor") - measured on the false-positive sentences, 5 Dec
-export const FIRST_VERBS = VERB_BASE;
-export const FIRST_DET = ['the', 'this', 'these', 'those', 'a', 'an', 'its', 'their', 'some', 'each'];
-const STREET_SET = new Set(STREET_WORDS), STREET_OK_SET = new Set(STREET_OK), INSTR_SET = new Set(INSTRUCTION_WORDS);
-const STRONG_SET = new Set(STREET_STRONG), STRONG_OK_SET = new Set(STREET_STRONG_OK);
-const COPY_SET = new Set(COPY_WORDS), NAME_SET = new Set(NAME_WORDS), PERSON_SET = new Set(PERSON_WORDS);
-const VOCAB_SET = new Set(VOCAB), FIRST_NO_SET = new Set(FIRST_NO);
-const FIRST_VERB_SET = new Set(FIRST_VERBS), FIRST_DET_SET = new Set(FIRST_DET);
-const LINK_SET = new Set(LINK), DET_SET = new Set(DETERMINERS), NEED_DET_SET = new Set(STREET_NEED_DET);
-const FACES_NEXT_SET = new Set(FACES_NEXT), COLOUR_SET = new Set(COLOUR_WORDS), MARK_WITH_SET = new Set(MARK_WITH_OK);
-const PAPER_SET = new Set(PAPER_WORDS), STREET_NEXT_SET = new Set(STREET_NEXT), STREET_SIGN_PREV_SET = new Set(STREET_SIGN_PREV);
-const SIGN_WORD_SET = new Set(SIGN_WORDS), SIGN_PAIR_SET = new Set(SIGN_PAIRS);
-
-// the words of a text, lowercase a-z only, in order (the database's photo_ai_split() does the same)
-export function wordsOf(text) {
-  const s = String(text || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-  return s ? s.split(' ') : [];
-}
-// Insurance / Retail in the letters alone: NFKC first (full-width letters), then every non a-z character
-// dropped, so 'insur-ance', 're tail', soft hyphens and zero-width spaces cannot hide the word.
-export function hasBannedWord(text) {
-  const flat = String(text || '').normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
-  return /insurance|retail/.test(flat);
-}
-// A word that is plain in this one place (the database's photo_ai_excused() reads the same lists the same way):
-// 'faces' before a determiner or a direction, not first and not after an article ("a door that faces the street"); 'marked with' then, past colours and determiners,
-// a marking word ("marked with white chalk"); 'printed' with a paper word next or one after ("a printed roof
-// report"); 'street' between a colour or a few plain words and sign, light, lamp, corner, view or side ("a green
-// street sign"). Anywhere else these stay what their list says: a person word, copied text, a street name.
-export function excusedAt(ws, i) {
-  const w = ws[i];
-  // 'faces' as a verb: something before it that is not an article or a possessive ('their faces', 'the faces'; 'that'
-  // is the relative pronoun of 'a door that faces ...'), a determiner or a direction after it
-  if (w === 'faces') return i > 0 && (ws[i - 1] === 'that' || !DET_SET.has(ws[i - 1])) && FACES_NEXT_SET.has(ws[i + 1]);
-  if (w === 'marked') {
-    if (ws[i + 1] !== 'with') return false;
-    let j = i + 2;
-    while (j < ws.length && (COLOUR_SET.has(ws[j]) || DET_SET.has(ws[j]))) j++;
-    return MARK_WITH_SET.has(ws[j]);
-  }
-  if (w === 'printed') return PAPER_SET.has(ws[i + 1]) || PAPER_SET.has(ws[i + 2]);
-  if (w === 'street') return i > 0 && STREET_NEXT_SET.has(ws[i + 1]) && STREET_SIGN_PREV_SET.has(ws[i - 1]);
-  return false;
-}
-// 'maple avenue', 'valley drive', 'ridge way', 'on old trail' -> true;
-// 'the street', 'a gravel drive', 'a stone terrace', 'an old trail', 'a green street sign' -> false
-export function streetNameIn(words) {
-  for (let i = 1; i < words.length; i++) {
-    if (!STREET_SET.has(words[i]) || excusedAt(words, i)) continue;
-    if (STRONG_SET.has(words[i])) {
-      if (!STRONG_OK_SET.has(words[i - 1])) return true;
-      continue;
-    }
-    if (!STREET_OK_SET.has(words[i - 1])) return true;
-    // the adjectives right before it (street_ok words that are not linking words): one of them name-like (old,
-    // country, stone, ...) and no determiner before them -> a name ("on old trail", "at country place")
-    let j = i - 1, need = false;
-    while (j >= 0 && STREET_OK_SET.has(words[j]) && !LINK_SET.has(words[j])) { if (NEED_DET_SET.has(words[j])) need = true; j--; }
-    if (need && !(j >= 0 && DET_SET.has(words[j]))) return true;
-  }
-  return false;
-}
-// In a sentence about a sign, a logo or a banner: 'sign for', 'logo of', 'corner of', ... followed by anything but a
-// determiner -> the words after it are read off the photo ("a yard sign for brown roofing", "the corner of deer run")
-export function signNameIn(ws) {
-  if (!ws.some(w => SIGN_WORD_SET.has(w))) return false;
-  for (let i = 0; i + 1 < ws.length; i++) {
-    if (SIGN_PAIR_SET.has(ws[i] + ' ' + ws[i + 1]) && !DET_SET.has(ws[i + 2])) return true;
-  }
-  return false;
-}
-// the checks on the words of the final text (wordsOf), in the route and, by the same lists, in the database
-export const personIn = ws => ws.some((w, i) => PERSON_SET.has(w) && !excusedAt(ws, i));
-export const copiedIn = ws => ws.some((w, i) => COPY_SET.has(w) && !excusedAt(ws, i));
-export const firstWordBad = ws => ws.length > 0 &&
-  (FIRST_NO_SET.has(ws[0]) || (ws.length > 1 && FIRST_VERB_SET.has(ws[0]) && FIRST_DET_SET.has(ws[1])));
-export const unknownWords = ws => ws.filter((w, i) => !VOCAB_SET.has(w) && !excusedAt(ws, i));
-const MONEY = new RegExp('[$' + String.fromCharCode(0x20AC, 0xA3) + ']|\\bprice|\\bcost|\\bdollars?\\b|\\bcents?\\b', 'i');
-const QUOTES = new RegExp('[' + String.fromCharCode(0x22, 0x201C, 0x201D, 0x201E, 0xAB, 0xBB) + ']');
-const DIGITS = /\p{N}/u;     // every numeral: digits in any script, superscripts, circled, Roman, fractions
-const SIDE_WORDS = /\b(front|back|rear)\b/i;
-const TAG_SET = new Set(TAGS);
-// side, stage and tags are compared without regard to case and stored lowercase ('Front' -> 'front')
-const low = v => (typeof v === 'string' ? v.trim().toLowerCase() : v);
-
-// Checks one parsed answer {side, stage, tags, description}. Returns {ok, description, tags} or {ok:false, rule}.
-export function filterAnswer(ans) {
-  if (!ans || typeof ans !== 'object' || Array.isArray(ans)) return { ok: false, rule: 'bad answer' };
-  const { description } = ans;
-  const side = low(ans.side), stage = low(ans.stage), tags = ans.tags;
-  if (typeof side !== 'string' || !SIDES.includes(side)) return { ok: false, rule: 'bad side' };
-  if (typeof stage !== 'string' || !STAGES.includes(stage)) return { ok: false, rule: 'bad stage' };
-  if (!Array.isArray(tags) || typeof description !== 'string') return { ok: false, rule: 'bad answer' };
-  const clean = [];
-  for (const t0 of tags) {
-    const t = low(t0);
-    if (typeof t !== 'string' || !TAG_SET.has(t)) return { ok: false, rule: 'unknown tag' };
-    if (!clean.includes(t)) clean.push(t);
-  }
-  if (/[\r\n]/.test(description.trim())) return { ok: false, rule: 'more than one sentence' };
-  // The final string first - NFKC (full-width letters and the long s become plain ones), spaces collapsed, a capital
-  // only for a plain a-z first letter, the full stop - and every check below reads THAT string, the one that would
-  // be stored. (Checking first and changing the text afterwards once let 'U+017Feven' through as "Seven", and a
-  // dotless i through as "Insurance".)
-  let d = description.normalize('NFKC').replace(/\s+/g, ' ').trim();
-  if (/^[a-z]/.test(d)) d = d.charAt(0).toUpperCase() + d.slice(1);
-  if (!/[.]$/.test(d)) d += '.';
-  const body = d.replace(/[.]$/, '');
-  if (/[.!?]/.test(body)) return { ok: false, rule: 'more than one sentence' };
-  // a numeral as the model wrote it too: NFKC turns some into letters (a Roman twelve into XII)
-  if (DIGITS.test(description) || DIGITS.test(d)) return { ok: false, rule: 'digits' };
-  if (hasBannedWord(d)) return { ok: false, rule: 'banned word' };
-  if (numberWordIn(d)) return { ok: false, rule: 'number word' };
-  if (personIn(wordsOf(d))) return { ok: false, rule: 'person' };
-  if (MONEY.test(d)) return { ok: false, rule: 'money' };
-  if (QUOTES.test(d)) return { ok: false, rule: 'quoted text' };
-  if (d.length > 1 && /[A-Z]/.test(d.slice(1))) return { ok: false, rule: 'capital letter' };
-  // the one shape that may be stored (the database checks the same regex): this alone keeps out every
-  // non-ASCII letter, look-alike, numeral and invisible character, with or without the schema pattern
-  if (!STORED_RE.test(d)) return { ok: false, rule: 'odd character' };
-  const ws = wordsOf(d);
-  if (ws.some(w => INSTR_SET.has(w))) return { ok: false, rule: 'instruction' };
-  if (streetNameIn(ws)) return { ok: false, rule: 'street name' };
-  if (copiedIn(ws)) return { ok: false, rule: 'copied text' };
-  if (ws.some(w => NAME_SET.has(w))) return { ok: false, rule: 'name' };
-  if (firstWordBad(ws)) return { ok: false, rule: 'first word' };
-  if (unknownWords(ws).length) return { ok: false, rule: 'unknown word' };
-  // after the allow-list: a name that is not a plain word ("a sign for vorlan") is still an unknown word
-  if (signNameIn(ws)) return { ok: false, rule: 'copied text' };
-  const words = body.split(' ').filter(Boolean).length;
-  if (words < 3) return { ok: false, rule: 'too short' };
-  if (words > 30 || d.length > 220) return { ok: false, rule: 'too long' };
-  if (side === 'side_unknown' && SIDE_WORDS.test(d)) return { ok: false, rule: 'side named' };
-  const stored = [];
-  if (side !== 'side_unknown') stored.push(side);
-  if (stage !== 'stage_unknown') stored.push(stage);
-  for (const t of clean) if (!stored.includes(t)) stored.push(t);
-  return { ok: true, description: d, tags: stored.slice(0, MAX_TAGS) };
-}
-
-// One Messages API reply (or a batch result's message) -> {ok, description, tags} | {ok:false, rule, retry}
+// One Messages API reply (or a batch result's message) -> {ok, description, choices} | {ok:false, rule, retry}.
+// A refusal is final for the photo; an answer cut off at max_tokens or one that is not the given format is sent once
+// more as it was (there is nothing to tell the model: the format already says everything).
 export function judgeMessage(msg) {
-  if (!msg || typeof msg !== 'object') return { ok: false, rule: 'bad answer', retry: true };
+  if (!msg || typeof msg !== 'object') return { ok: false, rule: 'malformed', retry: true };
   if (msg.stop_reason === 'refusal') return { ok: false, rule: 'refused', retry: false };
   if (msg.stop_reason === 'max_tokens') return { ok: false, rule: 'cut off', retry: true };
   const text = (Array.isArray(msg.content) ? msg.content : [])
     .filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('');
   let ans;
-  try { ans = JSON.parse(text); } catch (e) { return { ok: false, rule: 'bad answer', retry: true }; }
-  const f = filterAnswer(ans);
-  return f.ok ? f : { ok: false, rule: f.rule, retry: true };
+  try { ans = JSON.parse(text); } catch (e) { return { ok: false, rule: 'malformed', retry: true }; }
+  const j = judgeAnswer(ans);
+  return j.ok ? j : { ok: false, rule: j.rule, retry: !j.final };
 }
 
+// An 'invalid request' answer that is about the image itself ("Could not process image", a bad base64, a media type
+// it will not read): that photo's own problem, final for it as 'image unreadable', and never a reason to pause.
+// Any other invalid request (the model, the schema, the size of the whole request, ...) is the request's.
+export const IMAGE_REFUSAL = /\b(image|images|picture|media|base64|decode|decoded)\b|could not process/i;
+
 // One line of a batch's results JSONL -> {custom_id, kind, ok, ..., usage}
-//   invalid request (the request must be changed before it is sent again): final for that photo, no resend -
+//   invalid request about the image: final for that photo ('image unreadable'), never counted toward a pause
+//   any other invalid request (the request must be changed before it is sent again): final for that photo, no resend -
 //     unless collectAll finds many in one batch, which means the request is wrong, not the photo
 //   any other error (overloaded, api_error, ...), expired, canceled: not billed and safe to send again as it
 //     was, so 'release' - the photo goes back with no try used (counted, with a growing wait)
@@ -515,8 +200,14 @@ export function judgeLine(obj) {
   }
   if (kind === 'errored') {
     const e = r.error || {};
-    const type = String((e.error && e.error.type) || e.type || 'error');   // both shapes seen in the docs
-    if (/invalid_request/.test(type)) return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'request error', retry: false };
+    const inner = (e.error && typeof e.error === 'object') ? e.error : e;   // both shapes seen in the docs
+    const type = String(inner.type || 'error');
+    if (/invalid_request/.test(type)) {
+      if (IMAGE_REFUSAL.test(String(inner.message || ''))) {
+        return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'image unreadable', retry: false };
+      }
+      return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'request error', retry: false };
+    }
     return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'server error', release: true };
   }
   if (kind === 'expired' || kind === 'canceled') return { custom_id: obj.custom_id, kind, ok: false, rule: kind, release: true };
@@ -525,11 +216,27 @@ export function judgeLine(obj) {
 
 // ---------------------------------------------------------------- money ----------------------------
 
+// Cache writes: 1.25 x the input price for the 5-minute cache, 2 x for the 1-hour one; reads 0.1 x (pricing docs,
+// read 5 Dec 2026; the batch discount applies on top). usage.cache_creation splits the writes by TTL when it is
+// there; a usage summed over a batch carries the split as cache_5m_input_tokens / cache_1h_input_tokens.
+export const CACHE_WRITE = { '5m': 1.25, '1h': 2 };
+export const CACHE_READ = 0.1;
+function cacheWrites(u) {
+  const cc = u.cache_creation && typeof u.cache_creation === 'object' ? u.cache_creation : null;
+  const w5 = Number((cc ? cc.ephemeral_5m_input_tokens : u.cache_5m_input_tokens) || 0);
+  const w1 = Number((cc ? cc.ephemeral_1h_input_tokens : u.cache_1h_input_tokens) || 0);
+  const all = Number(u.cache_creation_input_tokens || 0);
+  // writes not split by TTL are priced as 1-hour writes (the dearer), so a missing split never under-counts
+  return { w5, w1: w1 + Math.max(0, all - w5 - w1) };
+}
+
 export function usageCost(model, u, batch) {
   const p = PRICES[model];
   if (!p || !u) return 0;
-  const inTok = (u.input_tokens || 0) + 1.25 * (u.cache_creation_input_tokens || 0) + 0.1 * (u.cache_read_input_tokens || 0);
-  return (batch ? BATCH_RATE : 1) * (inTok * p.in + (u.output_tokens || 0) * p.out) / 1e6;
+  const w = cacheWrites(u);
+  const inTok = Number(u.input_tokens || 0) + CACHE_WRITE['5m'] * w.w5 + CACHE_WRITE['1h'] * w.w1 +
+                CACHE_READ * Number(u.cache_read_input_tokens || 0);
+  return (batch ? BATCH_RATE : 1) * (inTok * p.in + Number(u.output_tokens || 0) * p.out) / 1e6;
 }
 
 // Visual tokens for an image (vision docs: ceil(w/28) x ceil(h/28), long edge capped at 2576 px and
@@ -548,14 +255,23 @@ export function imageTokens(w, h) {
   return t;
 }
 
+// The prompt cache setting in force: photo_ai_state.cache_ttl ('5m' | '1h' | 'off'; '5m' when not set).
+export function cacheTtl(state) {
+  const t = state && state.cache_ttl;
+  return t === '1h' || t === 'off' ? t : '5m';
+}
+
+// typical: the text part at the plain input price (a cache hit is cheaper); worst: every text token a cache WRITE
+// (the dearer price) and the answer at max_tokens - what the cap reserves.
 export function requestCost(state, img) {
   const p = PRICES[state.model];
-  const inTok = img.tokens + CFG.textTokensGuess;
+  const ttl = cacheTtl(state);
+  const textWorst = CFG.textTokensGuess * (ttl === 'off' ? 1 : CACHE_WRITE[ttl]);
   const maxOut = CFG.maxTokens[state.thinking] || 1024;
   return {
-    in_tokens: inTok,
-    typical_usd: BATCH_RATE * (inTok * p.in + CFG.outputTokensGuess * p.out) / 1e6,
-    worst_usd: BATCH_RATE * (inTok * p.in + maxOut * p.out) / 1e6
+    in_tokens: img.tokens + CFG.textTokensGuess,
+    typical_usd: BATCH_RATE * ((img.tokens + CFG.textTokensGuess) * p.in + CFG.outputTokensGuess * p.out) / 1e6,
+    worst_usd: BATCH_RATE * ((img.tokens + textWorst) * p.in + maxOut * p.out) / 1e6
   };
 }
 
@@ -840,6 +556,10 @@ export function cdnUrl(u) {
 // A Perch photo's display copy: projects/<job>/<name>.jpg, one level, never a folder below (orig/ holds the
 // full-size original, which is never sent). Measured read-only 5 Dec: all 437 Perch storage paths are this shape.
 export const STORAGE_PATH = /^projects\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+// A CompanyCam photo's own copies in the same bucket: cc/<CompanyCam id>.jpg (the 1600 px copy made before the
+// CompanyCam account ends, location removed) and studio/<CompanyCam id>.jpg (the Studio's copy; measured read-only
+// 5 Dec: 60,503 rows, every path exactly this shape, about 24,700 of them 1000 px or more on the long edge).
+export const OWN_COPY_PATH = /^(?:cc|studio)\/[0-9]{1,20}\.jpg$/;
 const ORIG_PATH = /^projects\/([A-Za-z0-9_-]{1,64})\/orig\/([A-Za-z0-9_-]{1,200})\.[A-Za-z0-9]{2,5}$/;
 
 // Perch uploads two copies of each photo: the original as projects/<job>/orig/<name>.<ext> and the 1600 px display
@@ -881,17 +601,48 @@ async function fetchBytes(ctx, url, headers, timeoutMs) {
 }
 
 // The image hosts, by a label only (never a URL or a path): it is what a pause reason names.
-export const HOST_LABEL = { companycam: 'the CompanyCam image host', storage: 'Perch storage' };
+export const HOST_LABEL = { companycam: 'the CompanyCam image host', storage: 'Cardinal photo storage' };
 
-// item: {source, id, kind: cdn|storage|inline|url, src}. The result carries host ('companycam' | 'storage', or null
-// for an inline image or a source that is not allowed) and, on a failure, status: the HTTP status, or the rule when
-// the host answered 200 with something that is not a usable picture (an HTML page, an empty body, ...).
+// Where one photo's pixels may come from, best first: item.srcs from photo_ai_claim ([{kind, src}, ...]), or the
+// single {kind, src} of an older caller (the host check's control photos).
+export function sourcesOf(item) {
+  if (item && Array.isArray(item.srcs)) return item.srcs.filter(s => s && typeof s === 'object');
+  return item && item.kind ? [{ kind: item.kind, src: item.src }] : [];
+}
+// which kind of copy a source is, for the counts only (never the path)
+function viaOf(s) {
+  if (s.kind === 'cdn' || (s.kind === 'url' && cdnUrl(s.src))) return 'companycam_cdn';
+  if (s.kind === 'storage' && /^cc\//.test(String(s.src))) return 'cc_copy';
+  if (s.kind === 'storage' && /^studio\//.test(String(s.src))) return 'studio_copy';
+  if (s.kind === 'inline') return 'inline';
+  return 'perch_copy';
+}
+
+// item: {source, id, srcs: [{kind: cdn|storage|inline|url, src}, ...]}. Each source is tried in its order until one
+// gives a usable picture: one that is missing, unreadable or too big is passed over for the next. The result
+// carries host ('companycam' | 'storage', or null for an inline image), via (cc_copy, studio_copy, companycam_cdn,
+// perch_copy, inline) and, when every source failed, the last failure (status: the HTTP status, or the rule when the
+// host answered 200 with something that is not a usable picture) - soft (transient) if any source failed softly, so a
+// photo whose own copy is down for a minute waits instead of using a try. No source at all: 'no source', final.
 // opts.timeoutMs: a shorter wait per fetch (the host check's control photos).
 export async function loadImage(ctx, item, opts) {
+  const list = sourcesOf(item);
+  if (!list.length) return { ok: false, transient: false, final: true, rule: 'no source', host: null, status: 'no source' };
+  let last = null, soft = false;
+  for (const s of list) {
+    const r = await loadOne(ctx, s, opts);
+    if (r.ok) return Object.assign(r, { via: viaOf(s) });
+    if (r.transient) soft = true;
+    last = r;
+  }
+  return Object.assign({}, last, { transient: soft });
+}
+
+async function loadOne(ctx, s, opts) {
   const sb = ctx.supabaseUrl;
   const tmo = opts && opts.timeoutMs;
   let got, host = null;
-  let kind = item.kind, src = item.src;
+  let kind = s.kind, src = s.src;
   if (kind === 'url') {
     if (cdnUrl(src)) kind = 'cdn';
     else { const p = ownStoragePath(src, sb); if (p) { kind = 'storage'; src = p; } else return { ok: false, transient: false, rule: 'unsupported source', host }; }
@@ -903,7 +654,8 @@ export async function loadImage(ctx, item, opts) {
     got = await fetchBytes(ctx, u, {}, tmo);
   } else if (kind === 'storage') {
     src = displayPath(src);
-    if (!STORAGE_PATH.test(String(src || '')) || String(src).includes('..')) return { ok: false, transient: false, rule: 'unsupported source', host };
+    const okPath = STORAGE_PATH.test(String(src || '')) || OWN_COPY_PATH.test(String(src || ''));
+    if (!okPath || String(src).includes('..')) return { ok: false, transient: false, rule: 'unsupported source', host };
     host = 'storage';
     const path = String(src).split('/').map(encodeURIComponent).join('/');
     got = await fetchBytes(ctx, sb + '/storage/v1/object/authenticated/photos/' + path,
@@ -937,10 +689,11 @@ export async function loadAll(ctx, items, until) {
       const it = items[i];
       const img = await loadImage(ctx, it);
       done++;
-      if (img.ok) ready.push({ item: it, img, host: img.host || null });
+      if (img.ok) ready.push({ item: it, img, host: img.host || null, via: img.via || null });
       else {
         if (img.transient) transient++;
-        failed.push({ item: it, rule: img.rule, transient: !!img.transient, host: img.host || null, status: img.status == null ? null : img.status });
+        failed.push({ item: it, rule: img.rule, transient: !!img.transient, final: !!img.final, host: img.host || null,
+                      status: img.status == null ? null : img.status });
       }
     }
   }
@@ -983,35 +736,29 @@ export async function hostStillDown(ctx, host) {
 
 // ---------------------------------------------------------------- requests -------------------------
 
-export function schemaFor(usePattern) {
-  return {
-    type: 'object',
-    additionalProperties: false,
-    required: ['side', 'stage', 'tags', 'description'],
-    properties: {
-      side: { type: 'string', enum: SIDES.slice() },
-      stage: { type: 'string', enum: STAGES.slice() },
-      tags: { type: 'array', items: { type: 'string', enum: TAGS.slice() } },
-      description: usePattern ? { type: 'string', pattern: DESC_PATTERN } : { type: 'string' }
-    }
-  };
+// The answer format: closed choices only (api/_describe_choices.js). Kept under this name for the generator and the
+// tests; there is no free-text field any more, so there is nothing a pattern could guard.
+export function schemaFor() {
+  return choiceSchema();
 }
 
-function baseRule(r) { return String(r || '').replace(/^database: /, ''); }
-
-export function buildParams(state, img, lastRule) {
-  const content = [
-    { type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.b64 } },
-    { type: 'text', text: USER_TEXT }
-  ];
-  const words = RULE_WORDS[baseRule(lastRule)];
-  if (words) content.push({ type: 'text', text: retryText(words) });
+// One request. The system prompt is the same for every photo, so it carries the prompt-cache mark (cache_control on
+// its last block: the cached prefix is everything up to it, which includes the answer format the API puts in front -
+// the photo itself, after it, is never cached). '1h' asks for the one-hour cache (writes cost 2 x instead of 1.25 x);
+// 'off' sends no mark. A retry is the same request again: the format already says everything there is to say.
+export function buildParams(state, img) {
+  const ttl = cacheTtl(state);
+  const sys = { type: 'text', text: SYSTEM };
+  if (ttl !== 'off') sys.cache_control = ttl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' };
   const params = {
     model: state.model,
     max_tokens: CFG.maxTokens[state.thinking] || 1024,
-    system: SYSTEM,
-    output_config: { effort: CFG.effort, format: { type: 'json_schema', schema: schemaFor(state.use_pattern !== false) } },
-    messages: [{ role: 'user', content }]
+    system: [sys],
+    output_config: { effort: CFG.effort, format: { type: 'json_schema', schema: schemaFor() } },
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.b64 } },
+      { type: 'text', text: USER_TEXT }
+    ] }]
   };
   if (state.thinking !== 'adaptive') params.thinking = { type: 'disabled' };
   return params;
@@ -1164,10 +911,18 @@ export function streamBroke(e) {
 // A batch's results, every line parsed (the SDK's JSONL reader). A line that is not JSON (a cut-off download), or a
 // download that breaks off partway, fails the whole read softly, so nothing is booked from half a file and the pass
 // carries on; a later pass reads it again.
-export async function readResults(ctx, batchId) {
+// deadline (optional): the pass's own end. The whole read - the SDK's own retrieve inside results(), which takes the
+// client's 20 s timeout and not this signal, and the download - is cut off 3 s before it, so a slow answer can never
+// run the pass past Vercel's 60 s.
+export function leftFor(ctx, deadline, most) {
+  return deadline ? Math.max(3000, Math.min(most, deadline - ctx.now() - 3000)) : most;
+}
+export async function readResults(ctx, batchId, deadline) {
   try {
     const lines = [];
-    const dec = await anthropicClient(ctx).messages.batches.results(batchId, { timeout: 25000, signal: AbortSignal.timeout(40000) });
+    const ms = leftFor(ctx, deadline, 40000);
+    const dec = await anthropicClient(ctx).messages.batches.results(batchId,
+      { timeout: Math.min(25000, ms), signal: AbortSignal.timeout(ms) });
     for await (const obj of dec) lines.push(obj);
     return { ok: true, lines };
   } catch (e) {
@@ -1185,13 +940,19 @@ function money(x) { const n = Number(x || 0); return '$' + (n < 1 ? n.toFixed(4)
 
 // ---------------------------------------------------------------- collect --------------------------
 
-// input: the parsed result lines (readResults), or the JSONL text itself
+/// input: the parsed result lines (readResults), or the JSONL text itself
+// counts: succeeded (Anthropic completed it), passed (stored by the route's checks), malformed / cut_off / refused,
+// image_unreadable, errored / request_errors / expired / canceled, unsure (a stored answer whose view or subject is
+// 'other') and unsure_<field> for each 'could not tell' answer, and the cache's reads and writes in tokens.
 export function parseResults(input, items, model, samplesWanted) {
   const byCid = new Map((items || []).map(i => [i.c, i]));
   const seen = new Set();
-  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-  const counts = { n: (items || []).length, succeeded: 0, passed: 0, filtered: 0, refused: 0, cut_off: 0,
-                   errored: 0, request_errors: 0, expired: 0, canceled: 0, unknown_id: 0, rules: {}, error_types: {} };
+  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
+                  cache_5m_input_tokens: 0, cache_1h_input_tokens: 0 };
+  const counts = { n: (items || []).length, succeeded: 0, passed: 0, malformed: 0, refused: 0, cut_off: 0,
+                   image_unreadable: 0, errored: 0, request_errors: 0, expired: 0, canceled: 0, unknown_id: 0, unsure: 0,
+                   rules: {}, error_types: {} };
+  for (const f of Object.keys(UNSURE)) counts['unsure_' + f] = 0;
   const outcomes = [], samples = [];
   const objs = Array.isArray(input) ? input : String(input || '').split('\n').filter(l => l.trim())
     .map(l => { try { return JSON.parse(l); } catch (e) { return null; } });
@@ -1203,31 +964,39 @@ export function parseResults(input, items, model, samplesWanted) {
     const j = judgeLine(obj);
     if (j.kind === 'succeeded') {
       counts.succeeded++;
-      if (j.usage) for (const k of Object.keys(usage)) usage[k] += Number(j.usage[k] || 0);
+      const u = j.usage || {};
+      for (const k of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']) usage[k] += Number(u[k] || 0);
+      const cc = u.cache_creation && typeof u.cache_creation === 'object' ? u.cache_creation : {};
+      usage.cache_5m_input_tokens += Number(cc.ephemeral_5m_input_tokens || 0);
+      usage.cache_1h_input_tokens += Number(cc.ephemeral_1h_input_tokens || 0);
     } else if (j.kind === 'errored') {
       counts.errored++;
       if (j.rule === 'request error') counts.request_errors++;
+      if (j.rule === 'image unreadable') counts.image_unreadable++;
       const t = String(j.errType || 'error').replace(/[^a-z_]/g, '').slice(0, 40) || 'error';
       counts.error_types[t] = (counts.error_types[t] || 0) + 1;
     }
     else if (j.kind === 'expired') counts.expired++;
     else if (j.kind === 'canceled') counts.canceled++;
-    // answered: Anthropic completed this one (it passed or broke a rule) - photo_ai_batch_collect counts the photos'
-    // first answers from it for the run's pass-rate check
+    // answered: Anthropic completed this one (stored, or refused / out of format) - photo_ai_batch_collect counts the
+    // photos' first answers from it for the run's pass-rate check
     if (j.ok) {
       counts.passed++;
-      outcomes.push({ source: it.s, id: it.id, ok: true, text: j.description, tags: j.tags, answered: true });
+      const c = j.choices;
+      for (const [f, v] of Object.entries(UNSURE)) if (c[f] === v) counts['unsure_' + f]++;
+      if (c.view === UNSURE.view || c.subject === UNSURE.subject) counts.unsure++;
+      outcomes.push({ source: it.s, id: it.id, ok: true, text: j.description, choices: c, answered: true });
     } else {
       if (j.rule === 'refused') counts.refused++;
       else if (j.rule === 'cut off') counts.cut_off++;
-      else if (j.kind === 'succeeded') counts.filtered++;
+      else if (j.kind === 'succeeded') counts.malformed++;
       counts.rules[j.rule] = (counts.rules[j.rule] || 0) + 1;
       const o = { source: it.s, id: it.id, ok: false, rule: j.rule, retry: j.retry !== false, answered: j.kind === 'succeeded' };
       if (j.release) o.release = true;
       outcomes.push(o);
     }
     if (samples.length < (samplesWanted || 0)) {
-      samples.push(j.ok ? { c: obj.custom_id, description: j.description, tags: j.tags } : { c: obj.custom_id, rule: j.rule });
+      samples.push(j.ok ? { c: obj.custom_id, description: j.description, choices: j.choices } : { c: obj.custom_id, rule: j.rule });
     }
   }
   const cost = usageCost(model, usage, true);
@@ -1265,9 +1034,10 @@ async function batchesSince(ctx, sinceMs) {
 
 // The ledger id an ENDED batch carries (every custom_id of a batch carries the same one), read from the first line
 // of its results: {ok:true, ledger:'12'} / {ok:true, ledger:null} (not this job's) / {ok:false} (could not read).
-async function batchMarker(ctx, batchId) {
+async function batchMarker(ctx, batchId, deadline) {
   try {
-    const dec = await anthropicClient(ctx).messages.batches.results(batchId, { timeout: 25000, signal: AbortSignal.timeout(30000) });
+    const ms = leftFor(ctx, deadline, 30000);
+    const dec = await anthropicClient(ctx).messages.batches.results(batchId, { timeout: Math.min(25000, ms), signal: AbortSignal.timeout(ms) });
     for await (const line of dec) return { ok: true, ledger: markerOf(line && line.custom_id) };
     return { ok: true, ledger: null };
   } catch (e) {
@@ -1303,7 +1073,7 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
       continue;
     }
     reads++;
-    const m = await batchMarker(ctx, b.id);
+    const m = await batchMarker(ctx, b.id, deadline);
     if (!m.ok) { unexplained.push(b); continue; }
     if (m.ledger == null || !wanted.has(m.ledger)) continue;   // not one this job is looking for
     const s = await rpc(ctx, 'photo_ai_batch_sent', { ledger_id: Number(m.ledger), batch_id: b.id, adopt: true });
@@ -1321,7 +1091,7 @@ async function recoverPending(ctx, open, watch, known, done, deadline) {
     if (maybe) { done.push({ ledger_id: r.ledger_id, lookup: 'a batch of the same size has not ended yet; still waiting' }); continue; }
     // 'lost:' marks the row for photo_ai_batch_list's watch list: its batch is still looked for for 26 hours
     const a = await rpc(ctx, 'photo_ai_batch_abort', { ledger_id: r.ledger_id,
-      note: 'lost: no batch at Anthropic carries this ledger id (list read); photos put back, no try used' });
+      note: 'lost: no batch at Anthropic carries this ledger id (list read); its photos wait with it while it is watched, no try used' });
     if (a.ok) done.push({ ledger_id: r.ledger_id, lost: true });
   }
 }
@@ -1400,7 +1170,7 @@ export async function collectAll(ctx, state, deadline) {
       continue;
     }
     if (row.status === 'collecting' && row.lease_until && Date.parse(row.lease_until) > ctx.now()) continue;
-    const g = await api(ctx, c => c.messages.batches.retrieve(row.batch_id, { timeout: 15000 }));
+    const g = await api(ctx, c => c.messages.batches.retrieve(row.batch_id, { timeout: leftFor(ctx, deadline, 15000) }));
     if (!g.ok) {
       // 404 (or 401 / 403): gone (the same key, or past 29 days) or another key: notVisible. Anything else (no
       // answer, 5xx): the next pass asks again.
@@ -1410,7 +1180,7 @@ export async function collectAll(ctx, state, deadline) {
     if (!g.data || g.data.processing_status !== 'ended') continue;
     const take = await rpc(ctx, 'photo_ai_batch_take', { ledger_id: row.ledger_id, lease_minutes: CFG.takeLeaseMinutes });
     if (!take.ok) continue;
-    const rr = await readResults(ctx, row.batch_id);
+    const rr = await readResults(ctx, row.batch_id, deadline);
     if (!rr.ok) {
       // retrieve has just shown this batch, ended, to this key: it is not gone, whatever the download said (a 404 or
       // 5xx on the results file, a 401 / 403, a download that broke off). Its lease runs out and a later pass reads
@@ -1443,8 +1213,9 @@ export async function collectAll(ctx, state, deadline) {
       await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
         reason: systemic
           ? 'run batch: ' + c.request_errors + ' of ' + c.n + ' requests were refused as invalid (' + types + '); those photos ' +
-            'were put back unused. A few images Anthropic cannot process, or a wrong request: after a resume each comes back ' +
-            'in a later batch on its own and is given up if it is refused again'
+            'were put back unused. Not about the images (those are given up one by one as image unreadable): the request ' +
+            'itself may be wrong. After a resume each comes back in a later batch on its own and is given up if it is ' +
+            'refused again'
           : 'run batch: ' + bad + ' of ' + c.n + ' requests errored, expired or were canceled (' + types + '); those photos were put back unused' });
       entry.paused = true;
     }
@@ -1462,27 +1233,29 @@ export async function dryRun(ctx, state, items, until) {
   const rules = {};
   for (const f of res.failed) rules[f.rule] = (rules[f.rule] || 0) + 1;
   let bytes = 0, tokens = 0, reqBytes = 0, typical = 0, worst = 0, leaks = 0, rotated = 0;
-  const bySource = { cc: 0, pp: 0 };
+  const bySource = { cc: 0, pp: 0 }, byVia = {};
   for (const r of res.ready) {
-    const params = buildParams(state, r.img, r.item.last_rule);
+    const params = buildParams(state, r.img);
     reqBytes += Buffer.byteLength(JSON.stringify({ custom_id: customId(r.item, LEDGER_PLACEHOLDER), params }));
     const c = requestCost(state, r.img);
     bytes += r.img.bytes; tokens += r.img.tokens; typical += c.typical_usd; worst += c.worst_usd;
     if (metadataLeaks(Buffer.from(r.img.b64, 'base64'), r.img.orientation !== 1).length) leaks++;
     if (r.img.orientation !== 1) rotated++;
     bySource[r.item.source] = (bySource[r.item.source] || 0) + 1;
+    if (r.via) byVia[r.via] = (byVia[r.via] || 0) + 1;
   }
   const n = res.ready.length;
   const reached = n + res.failed.length;
   return {
-    photos: items.length, reached, read_ok: n, read_ok_by_source: bySource, failed: rules, not_reached: res.unreached.length,
+    photos: items.length, reached, read_ok: n, read_ok_by_source: bySource, read_ok_by_copy: byVia, failed: rules, not_reached: res.unreached.length,
     transient_errors: res.transient, metadata_leaks: leaks, kept_rotation: rotated,
     mean_image_kb: n ? Math.round(bytes / n / 1024) : 0,
     mean_image_tokens: n ? Math.round(tokens / n) : 0,
     request_mb: Number((reqBytes / 1048576).toFixed(2)),
     per_photo_typical_usd: n ? Number((typical / n).toFixed(7)) : 0,
     per_photo_worst_usd: n ? Number((worst / n).toFixed(7)) : 0,
-    assumed: { text_tokens: CFG.textTokensGuess, output_tokens: CFG.outputTokensGuess, max_tokens: CFG.maxTokens[state.thinking] || 1024 },
+    assumed: { text_tokens: CFG.textTokensGuess, output_tokens: CFG.outputTokensGuess, max_tokens: CFG.maxTokens[state.thinking] || 1024,
+               prompt_cache: cacheTtl(state) },
     ms: ctx.now() - t0,
     sent_to_anthropic: 0
   };
@@ -1494,59 +1267,45 @@ async function unclaim(ctx, list) {
   if (list.length) await rpc(ctx, 'photo_ai_unclaim', { items: list });
 }
 
-// The one-off test call with one photo: {ok} / {patternRefused} / {transient} / {photoRefused, sig} (400
-// invalid_request_error: maybe that one image, one Anthropic cannot process) / {fatal, reason}.
+// The one-off test call with one photo: {ok} / {transient} / {imageRefused} (400 invalid_request_error about the image
+// itself: "Could not process image", a bad base64, ...) / {fatal, reason} (any other refusal: the model, the schema,
+// the size of the whole request, 401, 403, 404, 413 - the request is wrong, whatever the photo).
 async function probe(ctx, state, ready) {
-  const params = buildParams(state, ready.img, null);
+  const params = buildParams(state, ready.img);
   const r = await api(ctx, c => c.messages.create(params, { timeout: 30000 }));
   if (r.ok && r.data) {
     const cost = usageCost(state.model, r.data.usage, false);
     const j = judgeMessage(r.data);
     await rpc(ctx, 'photo_ai_probe_log', { ok: true, model: state.model, cost_usd: Number(cost.toFixed(8)), usage: r.data.usage || null,
-      note: j.ok ? 'probe ok' : 'probe ok; its answer broke the rule: ' + j.rule });
+      note: j.ok ? 'probe ok' : 'probe ok; its answer was not stored: ' + j.rule });
     return { ok: true };
   }
-  if (r.status === 400 && state.use_pattern !== false && /pattern|regex/i.test(r.errMsg || '')) return { ok: false, patternRefused: true };
   if (r.status === 0 || r.status === 429 || r.status >= 500) return { ok: false, transient: true };
-  const reason = 'the first test call was refused (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')';
-  if (r.status === 400 && r.errType === 'invalid_request_error') {
-    // the same refusal for two photos is the request's fault; numbers in the message (sizes, positions) aside
-    return { ok: false, photoRefused: true, reason, sig: '400 ' + r.errType + ' ' + String(r.errMsg || '').replace(/[0-9]+/g, '#') };
+  if (r.status === 400 && r.errType === 'invalid_request_error' && IMAGE_REFUSAL.test(String(r.errMsg || ''))) {
+    return { ok: false, imageRefused: true };
   }
-  return { ok: false, fatal: true, reason };
+  return { ok: false, fatal: true, reason: 'the first test call was refused (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')' +
+    (r.status === 400 ? ': the request itself is wrong, not an image' : '') };
 }
 
-// The test call goes with the first ready photo. A refusal as invalid (400 invalid_request_error, not the pattern
-// refusal) may be that one image's own problem: the photo is set aside and the next ready photo is tried, up to
-// CFG.probeTries. Two different photos refused the same way: the request is wrong, not the photos - the job pauses
-// and nothing is given up. A call that passes after one or more were set aside: those are given up (as in a batch,
-// an 'invalid request' for one photo is final for it). A transient answer or any other refusal: as before, for all.
-// Returns the verdict plus aside (given up) or alone (a photo refused with no other photo to compare it with: it goes
-// back with no try used, marked 'request error', and comes back later in a batch on its own - unless it was marked
-// already (item.r, from photo_ai_claim): refused again, it is given up).
+// The test call goes with the first ready photo. A photo refused because of its image is set aside and the next ready
+// photo is tried, up to CFG.probeTries: those photos are given up as 'image unreadable' (as in a batch), however many
+// there are and whatever the verdict on the next one - an image Anthropic cannot process never pauses the job, so the
+// same few photos can never pause it pass after pass. Any other refusal pauses (fatal); a transient answer tries again
+// on a later pass. Returns the verdict of the last call plus aside (the photos refused for their image).
 async function probeFirst(ctx, state, ready) {
   const aside = [];
-  let sig = null;
   for (let i = 0; i < ready.length && i < CFG.probeTries; i++) {
     const pr = await probe(ctx, state, ready[i]);
-    if (pr.ok) return Object.assign(pr, { aside });
-    if (!pr.photoRefused) return Object.assign(pr, { aside: [] });
-    if (sig !== null && pr.sig === sig) {
-      return { ok: false, fatal: true, aside: [],
-               reason: pr.reason + ' for two different photos: the request itself is wrong, not the images' };
-    }
-    if (sig === null) sig = pr.sig;
-    aside.push(ready[i]);
+    if (pr.imageRefused) { aside.push(ready[i]); continue; }
+    return Object.assign(pr, { aside });
   }
-  // every photo tried was refused, each differently: their own problems. One alone cannot be told apart from a wrong
-  // request, so it waits instead (no try used) and nothing is sent this pass either way.
-  if (aside.length === 1 && !aside[0].item.r) return { ok: false, refusedAlone: true, aside: [], alone: aside };
-  return { ok: false, refusedEach: true, aside };
+  return { ok: false, imagesRefused: true, aside };
 }
 
 async function submit(ctx, S, deadline, spec) {
   const fetchUntil = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - CFG.submitReserveMs);
-  const claim = await rpc(ctx, 'photo_ai_claim', spec.claim);
+  const claim = await rpc(ctx, 'photo_ai_claim', Object.assign({ studio_min_side: CFG.studioMinSide }, spec.claim));
   const items = claim.items || [];
   if (!items.length) return { idle: true, held: !!claim.held };
   const loaded = await loadAll(ctx, items, fetchUntil);
@@ -1560,8 +1319,11 @@ async function submit(ctx, S, deadline, spec) {
     // an image that is missing or cannot be read: one try used - unless its host is down (hostsDown, then
     // hostStillDown): then it is the host, and the photo waits the same way with no try used, so a resume reaches
     // other photos first and the same photos can never pause the job pass after pass
+    // A photo with no source at all (no own copy, no Studio copy big enough, the CDN past cdn_until): given up as
+    // 'no source' at once (photo_describe_retry_no_source.sql puts those back once their copies exist)
     const hostDown = !f.transient && f.host && downHosts.has(f.host);
-    back.push({ source: f.item.source, id: f.item.id, outcome: hostDown || f.transient ? 'transient' : 'fetch_failed',
+    back.push({ source: f.item.source, id: f.item.id,
+                outcome: f.final ? 'final' : hostDown || f.transient ? 'transient' : 'fetch_failed',
                 rule: hostDown ? 'image host down' : f.rule });
   }
   if (down.length) {
@@ -1584,7 +1346,7 @@ async function submit(ctx, S, deadline, spec) {
   for (const r of loaded.ready) {
     const c = customId(r.item, LEDGER_PLACEHOLDER);
     if (!CUSTOM_ID.test(c)) { back.push({ source: r.item.source, id: r.item.id, outcome: 'fetch_failed', rule: 'bad id' }); continue; }
-    const n = Buffer.byteLength(JSON.stringify({ custom_id: c, params: buildParams(S, r.img, r.item.last_rule) })) + 1;
+    const n = Buffer.byteLength(JSON.stringify({ custom_id: c, params: buildParams(S, r.img) })) + 1;
     if (ready.length && postBytes + n > CFG.maxPostBytes) {
       overSize++;
       back.push({ source: r.item.source, id: r.item.id, outcome: 'release' });
@@ -1630,33 +1392,20 @@ async function submit(ctx, S, deadline, spec) {
       return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
     }
     const pr = await probeFirst(ctx, S, ready);
-    if (pr.patternRefused) {
-      // never carry on silently with a weaker request: the route filter and the database still enforce the
-      // same sentence shape, but a person resumes knowingly (photo_describe_resume.sql)
-      await releaseReady();
-      await setState(ctx, { expect_mode: S.mode, use_pattern: false, mode: 'paused', resume_mode: S.mode,
-        reason: 'the first test call refused the sentence pattern in the answer format; it is now off (the route and ' +
-                'the database still enforce the same sentence shape). Resume to carry on without it' });
-      return Object.assign(out, { probe: 'pattern refused' });
-    }
-    if (pr.refusedAlone || pr.refusedEach) {
-      // no call passed: nothing is sent this pass. Each photo refused on its own is given up (or, alone, waits)
-      const set = new Set(pr.aside.concat(pr.alone || []));
-      await unclaim(ctx, pr.aside.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'final', rule: 'request error' }))
-        .concat((pr.alone || []).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'transient', rule: 'request error' })))
-        .concat(ready.filter(r => !set.has(r)).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' }))));
-      return Object.assign(out, { probe: pr.refusedAlone ? 'one photo refused as invalid; it waits' : 'each photo tried was refused as invalid',
-                                  probe_gave_up: pr.aside.length });
-    }
+    // the photos refused for their image: given up as 'image unreadable' whatever happens next (never a pause)
+    const unreadable = pr.aside.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'final', rule: 'image unreadable' }));
     if (!pr.ok) {
-      await releaseReady();
+      // nothing is sent this pass: the rest go back with no try used
+      const set = new Set(pr.aside);
+      await unclaim(ctx, unreadable.concat(ready.filter(r => !set.has(r)).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' }))));
       if (pr.fatal) await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode, reason: pr.reason });
-      return Object.assign(out, { probe: pr.fatal ? 'refused' : 'try again later' });
+      const verdict = pr.fatal ? 'refused' : pr.imagesRefused ? 'each photo tried was refused for its image' : 'try again later';
+      return Object.assign(out, { probe: verdict }, unreadable.length ? { probe_gave_up: unreadable.length } : {});
     }
     out.probe = 'ok';
     if (pr.aside.length) {
-      // the photos refused as invalid before a call passed: their own problem, given up; the batch goes without them
-      await unclaim(ctx, pr.aside.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'final', rule: 'request error' })));
+      // the batch goes without them
+      await unclaim(ctx, unreadable);
       const gone = new Set(pr.aside);
       for (let i = ready.length - 1; i >= 0; i--) {
         if (gone.has(ready[i])) { postBytes -= sizeOf.get(ready[i]); ready.splice(i, 1); }
@@ -1689,7 +1438,7 @@ async function submit(ctx, S, deadline, spec) {
       e.safe = true;
       throw e;
     }
-    return { custom_id: c, params: buildParams(S, r.img, r.item.last_rule) };
+    return { custom_id: c, params: buildParams(S, r.img) };
   });
   out.request_mb = Number((postBytes / 1048576).toFixed(2));
   const post = await api(ctx, c => c.messages.batches.create({ requests: reqs },
@@ -1732,7 +1481,7 @@ export function projection(S) {
 }
 
 async function dryRunMode(ctx, S, deadline) {
-  const claim = await rpc(ctx, 'photo_ai_claim', { n: S.pilot_n, pilot: true, peek: true });
+  const claim = await rpc(ctx, 'photo_ai_claim', { n: S.pilot_n, pilot: true, peek: true, studio_min_side: CFG.studioMinSide });
   const until = Math.min(ctx.now() + CFG.fetchWindowMs, deadline - 3000);
   const report = await dryRun(ctx, S, claim.items || [], until);
   const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
@@ -1756,7 +1505,7 @@ async function dryRunMode(ctx, S, deadline) {
 // The rule that refused the most ANSWERS in a batch's counts (the route's rules, plus database_rules, which
 // photo_ai_batch_collect writes as 'database: <rule>'). Results that are not answers (an error at Anthropic, an
 // expired or canceled request, a missing result line) do not count. Ties go to the first name in order.
-const NOT_ANSWER = new Set(['server error', 'request error', 'expired', 'canceled', 'no result', 'unknown']);
+const NOT_ANSWER = new Set(['server error', 'request error', 'image unreadable', 'expired', 'canceled', 'no result', 'unknown']);
 export function addRules(into, counts) {
   for (const part of [counts && counts.rules, counts && counts.database_rules]) {
     for (const [k, v] of Object.entries(part || {})) if (!NOT_ANSWER.has(k)) into[k] = (into[k] || 0) + Number(v || 0);
@@ -1771,11 +1520,11 @@ export function topRule(rules) {
 // The run checks its own results: the latest run batches collected since the job last changed state (a resume, a
 // switch, a pause - photo_ai_state.recent_runs, newest first), taken until they hold at least runErrorMinN FIRST
 // answers (photo_ai_batch_collect counts first_answered / first_stored: photos sent for the first time). Fewer than
-// runPassMin of those stored -> {answered, stored, top}; otherwise null. A model or a prompt that keeps breaking the
-// rules would otherwise spend money and give every photo up, one batch after another. Retries are left out: they are
-// the photos whose first answer already broke a rule, so a batch of them alone fails far more often on a healthy
-// run (it once paused the run every day); they have their own limit of two tries. A batch with no first answer is
-// skipped. (A batch collected before these counts existed gives first_* = all of its answers.)
+// runPassMin of those stored -> {answered, stored, top}; otherwise null. A model that keeps refusing or answering
+// outside the lists (or a broken build) would otherwise spend money and give every photo up, one batch after another.
+// Retries are left out: they are the photos whose first answer was not stored, so a batch of them alone fails far
+// more often on a healthy run; they have their own limit of two tries. A batch with no first answer is skipped. (A
+// batch collected before these counts existed gives first_* = all of its answers.)
 export function runPassCheck(S) {
   let answered = 0, stored = 0;
   const rules = {};
@@ -1791,23 +1540,44 @@ export function runPassCheck(S) {
   return { answered, stored, top: topRule(rules) };
 }
 
+// The pilot's verdict, from its ledger row (photo_ai_state.pilot: counts and usage as collected):
+//   parse rate: answers stored / answers Anthropic completed - at least parseMin (the schema makes a well-formed
+//     answer the rule, so a low rate means refusals or a broken build);
+//   unsure share: stored answers whose view or subject is 'other' - at most unsureMax (the shares of every 'could not
+//     tell' answer are in the report too: stage other, where not_clear, weather not_clear);
+//   error rate: requests that errored at Anthropic - at most errorMax;
+//   cost: the measured cost per answered photo, projected over every photo still waiting, within the cap.
+// The report also gives the prompt cache's hit rate (cache reads / (reads + writes), in tokens).
 async function pilotGate(ctx, S, P) {
   const c = P.counts || {};
+  const u = P.usage || {};
   const n = Number(c.n || P.n || 0);
   const answered = Number(c.succeeded || 0);
   const stored = Number(c.written || 0) + Number(c.already || 0);
+  const passed = Number(c.passed || stored);
   const cost = Number(P.cost_usd || 0);
   const perPhoto = answered ? cost / answered : null;
-  const passRate = n ? stored / n : 0;
+  const parseRate = answered ? stored / answered : 0;
+  const unsure = passed ? Number(c.unsure || 0) / passed : 0;
   const errRate = n ? Number(c.errored || 0) / n : 1;
   const retryRate = n ? Math.min(1, (n - stored) / n) : 1;
   const waiting = Number(S.waiting_cc || 0) + Number(S.waiting_pp || 0) + Number(S.backing_off || 0);
   const projected = perPhoto == null ? null
     : Number(S.spent_usd || 0) + Number(S.reserved_usd || 0) + waiting * perPhoto * (1 + retryRate);
+  const share = k => (passed ? Number((Number(c[k] || 0) / passed).toFixed(3)) : 0);
+  const reads = Number(u.cache_read_input_tokens || 0), writes = Number(u.cache_creation_input_tokens || 0);
   const report = {
-    ledger_id: P.ledger_id, photos: n, answered, stored, pass_rate: Number(passRate.toFixed(3)),
+    ledger_id: P.ledger_id, photos: n, answered, stored, parse_rate: Number(parseRate.toFixed(3)),
+    refused: Number(c.refused || 0), malformed: Number(c.malformed || 0) + Number(c.cut_off || 0),
+    image_unreadable: Number(c.image_unreadable || 0),
+    unsure_share: Number(unsure.toFixed(3)),
+    unsure_by_answer: { subject_other: share('unsure_subject'), view_other: share('unsure_view'),
+                        stage_other: share('unsure_stage'), where_not_clear: share('unsure_where'),
+                        weather_not_clear: share('unsure_weather') },
     error_rate: Number(errRate.toFixed(3)), cost_usd: Number(cost.toFixed(4)),
     per_photo_usd: perPhoto == null ? null : Number(perPhoto.toFixed(7)),
+    prompt_cache: { ttl: cacheTtl(S), read_tokens: reads, write_tokens: writes,
+                    hit_rate: reads + writes ? Number((reads / (reads + writes)).toFixed(3)) : null },
     waiting, projected_usd: projected == null ? null : Number(projected.toFixed(2)), cap_usd: Number(S.cap_usd),
     rules: c.rules || {}, database_rules: c.database_rules || {}
   };
@@ -1815,7 +1585,8 @@ async function pilotGate(ctx, S, P) {
   if (!answered) problems.push('no answers came back');
   if (projected != null && projected > Number(S.cap_usd)) problems.push('projected total ' + money(projected) + ' passes the ' + money(S.cap_usd) + ' cap');
   const top = topRule(addRules({}, c));
-  if (passRate < CFG.passMin) problems.push('only ' + stored + ' of ' + n + ' answers passed the rules' + (top ? ' (most often: ' + top + ')' : ''));
+  if (answered && parseRate < CFG.parseMin) problems.push('only ' + stored + ' of ' + answered + ' answers were stored' + (top ? ' (most often: ' + top + ')' : ''));
+  if (passed && unsure > CFG.unsureMax) problems.push(Number(c.unsure || 0) + ' of ' + passed + ' answers could not tell what the photo is (view or subject other)');
   if (errRate > CFG.errorMax) problems.push(Number(c.errored || 0) + ' of ' + n + ' requests errored');
   const patch = { expect_mode: 'pilot', pilot_report: report };
   if (perPhoto != null) patch.per_photo_usd = Number(perPhoto.toFixed(10));
@@ -1843,7 +1614,7 @@ async function runMode(ctx, S, deadline) {
   const pass = runPassCheck(S);
   if (pass) {
     await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
-      reason: 'run: only ' + pass.stored + ' of ' + pass.answered + ' first answers in the latest batches passed the rules' +
+      reason: 'run: only ' + pass.stored + ' of ' + pass.answered + ' first answers in the latest batches were stored' +
               (pass.top ? ' (most often: ' + pass.top + ')' : '') + '; check the samples, fix the build if needed, then resume' });
     return { stopped: 'pass rate', answered: pass.answered, stored: pass.stored, rule: pass.top };
   }
@@ -1945,7 +1716,7 @@ export function summarize(S) {
   const proj = projection(S);
   return {
     ok: true, mode: S.mode, resume_mode: S.resume_mode, reason: S.reason, auto_continue: S.auto_continue,
-    model: S.model, thinking: S.thinking, use_pattern: S.use_pattern, probe_ok: S.probe_ok,
+    model: S.model, thinking: S.thinking, cache_ttl: cacheTtl(S), cdn_until: S.cdn_until || null, probe_ok: S.probe_ok,
     cap_usd: Number(S.cap_usd), spent_usd: Number(Number(S.spent_usd || 0).toFixed(4)),
     reserved_usd: Number(Number(S.reserved_usd || 0).toFixed(4)), in_flight: S.in_flight,
     per_photo_usd: m.perPhoto == null ? null : Number(m.perPhoto.toFixed(7)),
