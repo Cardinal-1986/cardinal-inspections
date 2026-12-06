@@ -1055,7 +1055,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 24 · simpler · 2026-12-06';
+var PERCH_BUILD = 'perch 25 · pictures come back · 2026-12-06';
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1956,7 +1956,7 @@ function reelHtml(){
     return '<div class="pslot"><button class="pstar" data-star="' + esc(p.id) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Remove ' : 'Add ') + esc(p.name || 'client') + (fav ? ' from favourites' : ' to favourites') + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1L3.2 9.6l6.1-.8z"/></svg></button>' +
       '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '">' +
-      (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
+      (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="covErr(this)">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
       '<span class="tag"><i style="background:' + stageDot(i) + '"></i>' + STEPS[i] + '</span>' +
       '<span class="pcap"><b>' + esc(p.name || 'No name') + '</b><small>' + esc(place(p) || 'No address yet') + '</small>' + nnewHtml(p.id) + jw(p) + '</span></button></div>'; }).join('') + '</div>';
 }
@@ -1968,7 +1968,7 @@ function updatesHtml(n, td){
   if(!rec || !rec.length) return tail || '<div class="empty" style="padding:22px 8px">' + (td ? 'No photos yet today.' : 'No photos yet.') + '</div>';
   return rec.slice(0, n).map(function(g){ var p = byId[g.pid] || {};
     return '<section class="card rec"><button type="button" class="l1" data-pid="' + esc(g.pid) + '"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><span class="l1t"><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, agoShort(g.at)].filter(Boolean).join(' \u00b7 ')) + '</small></span>' + ICON.chev + '</button>' +
-      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
+      '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph" data-rec="' + esc(ph.id) + '" aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy" onerror="recErr(this)">' + qBadge(ph) + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
 }
 async function ensureCovers(){
   var need = []; coverClients().forEach(function(p){ var c = (S.meta[p.id] || {}).cover; if(c && !(c in S.covers)){ S.covers[c] = ''; need.push(thumbOf(c) || c, c); } });
@@ -1982,6 +1982,12 @@ async function ensureCovers(){
     var hc = document.getElementById('hclients'); if(hc && S.view === 'home') hc.innerHTML = hClientsHtml();
   }catch(e){}
 }
+/* perch 25: a cover or a Recents tile whose four-hour link has ended drops that one link and is signed again, at most
+   once a minute a picture (the time is kept on the client's meta entry or on the photo row) */
+function covErr(im){ var b = im.closest('[data-pid]'), m = b && S.meta[b.getAttribute('data-pid')], now = Date.now();
+  if(m && m.cover && now - (m.crn || 0) > 60000){ m.crn = now; delete S.covers[m.cover]; ensureCovers(); } }
+function recErr(im){ var b = im.closest('[data-rec]'), id = b && b.getAttribute('data-rec'), x = recFlat().filter(function(r){ return String(r.id) === id; })[0], now = Date.now();
+  if(x && x.storage_path && now - (x._rn || 0) > 60000){ x._rn = now; sign([x]).then(function(){ im.src = x._thumb || x._src; }, function(){}); } }
 function renderHome(){
   S.view = 'home'; S.filt = 'all'; S.pid = null;
   var name = firstName();   /* perch 22: the team name, as the menu shows it */
@@ -2040,7 +2046,7 @@ function jumpHtml(){
   return '<div class="jump" id="jump">' + r.map(function(x){
     var p = x.p, i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, url = m.cover ? S.covers[m.cover] : '';
     return '<button class="pcard" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(titleOf(p)) + '">' +
-      (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
+      (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="covErr(this)">' : '<span class="ini" aria-hidden="true">' + esc(initials(p.name)) + '</span>') +
       '<span class="tag"><i style="' + dotStyle(p, i) + '"></i>' + esc(offWord(p) || STEPS[i]) + '</span>' +
       '<span class="pcap"><b>' + esc(titleOf(p)) + '</b><small>' + esc(x.opened && x.at ? 'Opened ' + agoLow(x.at) : lastWord(p) || place(p) || 'No address yet') + '</small>' + nnewHtml(p.id) + '</span></button>'; }).join('') + '</div>';
 }
@@ -2073,7 +2079,7 @@ function newestHtml(){
   rows.sort(function(a, b){ return a.at === b.at ? 0 : a.at < b.at ? 1 : -1; });
   var top = rows.slice(0, 16), tone = toneOf(top.map(function(x){ return x.g.who; }));
   return '<div class="nstrip">' + top.map(function(x){ var ph = x.ph, p = byId[x.g.pid] || {}, who = x.g.who;
-    return '<button class="ph" data-rec="' + esc(ph.id) + '" title="' + esc(who + (x.at ? ' · ' + agoLow(x.at) : '')) + '" aria-label="' + esc('Photo for ' + (titleOf(p) || 'client') + ', ' + who + ', ' + (x.at ? agoLow(x.at) : '') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) +
+    return '<button class="ph" data-rec="' + esc(ph.id) + '" title="' + esc(who + (x.at ? ' · ' + agoLow(x.at) : '')) + '" aria-label="' + esc('Photo for ' + (titleOf(p) || 'client') + ', ' + who + ', ' + (x.at ? agoLow(x.at) : '') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy" onerror="recErr(this)">' + qBadge(ph) +
       '<span class="nini" aria-hidden="true" style="background:' + (tone[who] || NTONES[0]) + '">' + esc(initials(who)) + '</span>' + (x.at ? '<span class="nago" aria-hidden="true">' + esc(agoShort(x.at)) + '</span>' : '') + '</button>'; }).join('') + '</div>' + tail;
 }
 function homePhotosPaint(){ if(S.view !== 'home') return; var u = document.getElementById('hupd'); if(u) u.innerHTML = updatesHtml(5); var tp = document.getElementById('tphotos'); if(tp) tp.innerHTML = updatesHtml(5, true); var nb = document.getElementById('newbox'); if(nb) nb.innerHTML = newestHtml(); }
@@ -2082,7 +2088,7 @@ function hClientsHtml(){
   var r = hClientsList();
   if(!r.length) return '<p class="tnone">No clients yet.</p>';
   return r.map(function(p){ var m = S.meta[p.id] || {}, url = m.cover ? S.covers[m.cover] : '';
-    return '<button class="crow" data-pid="' + esc(p.id) + '"><span class="cth" aria-hidden="true">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : esc(initials(p.name))) + '</span>' +
+    return '<button class="crow" data-pid="' + esc(p.id) + '"><span class="cth" aria-hidden="true">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="covErr(this)">' : esc(initials(p.name))) + '</span>' +
       '<span class="cm"><b>' + esc(titleOf(p)) + '</b><small>' + esc(place(p) || 'No address yet') + '</small></span>' + nnewHtml(p.id) + '<time>' + esc(lastWord(p)) + '</time></button>'; }).join('');
 }
 function coverClients(){ var r = homeClients(); if(isDesk() && S.view === 'home') r = r.concat(jumpClients().map(function(x){ return x.p; }), hClientsList()); return r; }
@@ -2392,7 +2398,7 @@ function renderRecents(){
   var body = !rec || !rec.length ? (tail || '<div class="empty">No photos yet.</div>') :
     rec.map(function(g){ var p = byId[g.pid] || {};
       return '<section class="card rec"><button type="button" class="l1" data-pid="' + esc(g.pid) + '"><span class="av" aria-hidden="true">' + esc(initials(g.who)) + '</span><span class="l1t"><b>' + esc(g.who) + ' added ' + g.rows.length + (g.rows.length === 1 ? ' photo' : ' photos') + '</b><small>' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</small></span><time>' + esc(agoShort(g.at)) + '</time>' + ICON.chev + '</button>' +
-        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph' + selCls(ph.id) + '" data-rec="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy">' + qBadge(ph) + selPk() + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
+        '<div class="grid">' + g.rows.slice(0, 4).map(function(ph){ return '<button class="ph' + selCls(ph.id) + '" data-rec="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo for ' + (p.name || 'client') + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" alt="" loading="lazy" onerror="recErr(this)">' + qBadge(ph) + selPk() + '</button>'; }).join('') + '</div></section>'; }).join('') + tail;
   app.innerHTML = '<main class="wrap"><div class="top"><h1>Recents</h1>' + (rec && rec.length ? selBtnHtml() : '') + '</div><div id="rec">' + body + '</div></main>' + tabbar();
 }
 function renderSoon(){
@@ -3804,7 +3810,7 @@ function openPick(){
 /* the client noted at the press counts only when the page has moved off it meanwhile (otherwise the page is the same) */
 function qPicked(){ var pk = QPICK; QPICK = null; return pk && pk.pid && (pk.pid !== S.pid || pk.chat) ? pk : null; }
 document.getElementById('camIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; addPhotos(f, 'camera', pk); });
-document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; if(f.length > PAGE) toast('Added ' + PAGE + ' photos. Pick the rest in a second go.'); addPhotos(f.slice(0, PAGE), 'library', pk);   /* perch 24: at most 50 a pick */ });
+document.getElementById('libIn').addEventListener('change', function(e){ var f = [].slice.call(e.target.files || []), pk = qPicked(); e.target.value = ''; if(f.length > PAGE) toast('Added ' + PAGE + ' photos. ' + (f.length - PAGE) + (f.length - PAGE === 1 ? ' was not added - pick it' : ' were not added - pick them') + ' in a second go.'); addPhotos(f.slice(0, PAGE), 'library', pk);   /* perch 24: at most 50 a pick */ });
 ['camIn', 'libIn'].forEach(function(k){ document.getElementById(k).addEventListener('cancel', function(){ QPICK = null; }); });
 
 /* ---- wiring -------------------------------------------------------------------------------- */
@@ -5737,6 +5743,7 @@ async function ccLoad(pid){
   try{ a = await withTimeout(ccSource(pid), 30000); if(a === null) st = 'none'; else if(!a.linked) st = 'nojob'; }catch(e){ st = 'fail'; }
   if(seq !== CC.seq || CC.pid !== pid) return;
   CC.st = st; CC.rows = (a && a.rows) || []; CC.several = (a && a.several) || 0; CC.total = (a && a.total) || 0; CC.nocopy = (a && a.nocopy) || 0; ccPaint();
+  var vw = document.getElementById('viewer'); if(vw && VSET && VSET.kind === 'cc'){ VSET.rows = CC.rows.slice(); vw.remove(); renderViewer(vw.dataset.ph); if(!document.getElementById('viewer')) VSET = null; }   /* perch 25: an open viewer takes the fresh links */
 }
 /* perch 24: the CompanyCam links last four hours, and nothing renews them. A picture that does not load tries its other
    copy, then asks Perch's route again once (at most once a minute); a page left open longer may need a tap or a reload */
@@ -6168,9 +6175,9 @@ async function askCopy(i){
    a CompanyCam photo from Cardinal's own copy (cc/<id>-t.jpg, cc/<id>.jpg), else through perch 20's route */
 async function askSignAll(){
   var need = [];
-  (ASK.turns || []).forEach(function(t){ ((t.a && t.a.photos) || []).forEach(function(p){ var r = askRef(p), u = ASK.urls[r]; if(!u || (u.old && !u.busy)){ ASK.urls[r] = { t: u ? u.t : '', f: u ? u.f : '', busy: 1 }; need.push(p); } }); });   /* perch 23: new, or due again */
+  (ASK.turns || []).forEach(function(t){ ((t.a && t.a.photos) || []).forEach(function(p){ var r = askRef(p), u = ASK.urls[r]; if(!u || (u.old && !u.busy)){ u = ASK.urls[r] = u || { t: '', f: '' }; delete u.old; u.busy = 1; need.push(p); } }); });   /* perch 23: new, or due again */
   if(!need.length) return;
-  var put = function(p, t, f){ ASK.urls[askRef(p)] = { t: t || f || '', f: f || t || '' }; };
+  var put = function(p, t, f){ var u = ASK.urls[askRef(p)]; if(u){ u.t = t || f || ''; u.f = f || t || ''; } };
   var pp = need.filter(function(p){ return p.kind === 'pp' && p.storage_path; }), bare = need.filter(function(p){ return p.kind === 'pp' && !p.storage_path; }), cc = need.filter(function(p){ return p.kind === 'cc'; });
   try{ if(pp.length){ var rows = await sign(pp.map(function(p){ return { storage_path: p.storage_path }; })); rows.forEach(function(x, k){ put(pp[k], x._thumb, x._src); }); } }catch(e){}
   try{ if(bare.length){ var q = await withTimeout(sb.from('project_photos').select('id,data').in('id', bare.map(function(p){ return p.id; }))), by = {};
@@ -6187,12 +6194,13 @@ async function askSignAll(){
         ((j && j.photos) || []).forEach(function(x){ if(x && x.id != null) m[String(x.id)] = x; });
         jobs[jid].forEach(function(p){ var x = m[String(p.id)]; if(x && (x.thumb || x.full)) put(p, x.thumb, x.full); }); }catch(e){} }
   }
-  need.forEach(function(p){ var u = ASK.urls[askRef(p)]; if(u) delete u.busy; });   /* perch 23: a failure is remembered (a redraw does not ask again) */
+  need.forEach(function(p){ var u = ASK.urls[askRef(p)]; if(u) delete u.busy; });   /* perch 25: done; a picture that still fails asks again itself (askImgErr) */
   [].forEach.call(document.querySelectorAll('#ask img[data-askimg]'), function(im){ var u = ASK.urls[im.getAttribute('data-askimg')]; if(u && u.t && im.getAttribute('src') !== u.t) im.src = u.t; });
 }
-/* perch 24: the pictures are signed for four hours; one that does not load asks again for itself, at most every 20 s */
-function askImgErr(im){ var now = Date.now(); if(now - (ASK.rn || 0) < 20000) return; ASK.rn = now;
-  var u = ASK.urls[im.getAttribute('data-askimg')]; if(u && !u.busy){ u.old = 1; askSignAll(); } }
+/* perch 24: the pictures are signed for four hours; one that does not load asks again for itself, at most every 20 s
+   (perch 25: the time is on its own entry, so several that fail together each ask) */
+function askImgErr(im){ var u = ASK.urls[im.getAttribute('data-askimg')], now = Date.now();
+  if(u && !u.busy && now - (u.rn || 0) > 20000){ u.rn = now; u.old = 1; askSignAll(); } }
 /* a tile or a line: the photo in Perch's viewer, read-only, with the others of that answer */
 function askView(t){
   var v = String(t.getAttribute('data-askph') || ''), k = v.indexOf('|'), i = +v.slice(0, k), ref = v.slice(k + 1), turn = (ASK.turns || [])[i]; if(!turn || !turn.a) return;

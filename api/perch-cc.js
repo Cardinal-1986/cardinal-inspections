@@ -128,7 +128,7 @@ export default async function handler(req, res) {
       else missing.push(base);
     });
     const total = Number(cr.split('/')[1]) || rows.length;
-    res.status(200).json({ ok: true, linked: true, match, expires_in: TTL, total, photos, missing });
+    res.status(200).json({ ok: true, linked: true, match, total, photos, missing });
   } catch (e) {
     res.status(500).json({ error: 'Could not load the CompanyCam photos' });
   }

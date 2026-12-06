@@ -794,7 +794,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 24 · simpler · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 25 · pictures come back · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -4625,7 +4625,7 @@ const CCF20 = () => { const f0 = window.fetch; window.__ccAsk = [];
       if (m === 'unauth') return J(401, { error: 'Invalid session' });
       if (m === 'nojob' || m === 'several') return J(200, { ok: true, linked: false, several: m === 'several' ? 2 : 0, photos: [], missing: [] });
       const ph = [{ id: 'ccp1', at: '2025-05-02T15:00:00Z', caption: 'Sample caption', by: 'Sample Person', thumb: IMG(1, 320, 240), full: IMG(1, 1200, 900) }, { id: 'ccp2', at: '2025-04-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: IMG(2, 320, 240), full: IMG(2, 1200, 900) }];
-      return J(200, m === 'missing' ? { ok: true, linked: true, expires_in: 600, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, expires_in: 600, photos: ph, missing: [] }); }
+      return J(200, m === 'missing' ? { ok: true, linked: true, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, photos: ph, missing: [] }); }
     return f0.apply(this, arguments); }; };
 const SELST20 = () => { const b = document.getElementById('selbar'); return { bar: !!b, n: ((document.getElementById('selN') || {}).textContent || '').trim(), picked: [...document.querySelectorAll('#app .ph.picked')].map(t => t.getAttribute('data-ph') || t.getAttribute('data-rec')), pressed: document.querySelectorAll('#app .ph[aria-pressed="true"]').length, btn: ((document.getElementById('selBtn') || {}).textContent || '').trim(), viewer: !!document.getElementById('viewer'), acts: b ? [...b.querySelectorAll('.selacts button')].map(x => x.id + (x.disabled ? ':off' : '')).join('|') : '', words: b ? b.innerText.replace(/\s+/g, ' ').trim() : '' }; };
 const GALN20 = (pg, n) => WAITF(pg, (k) => document.querySelectorAll('#gal .ph[data-ph]').length >= k, n || 3, 6000);
@@ -5027,7 +5027,7 @@ const ROUTE20 = {};
     ROUTE20.logs = logs; ROUTE20.leak = JSON.stringify(['ok', 'notMine', 'noTok', 'outsider', 'get'].map(k => ROUTE20[k] && { b: ROUTE20[k].body, h: ROUTE20[k].headers })).includes(SKEY); } }
 { const R = ROUTE20, s = R.src || {}, a = R.ok || {}, b = a.body || {}, ph = (b.photos || [])[0] || {}, sg = (a.asks || []).find(x => x.u === '/storage/v1/object/sign/photos') || {}, pj = (a.asks || []).find(x => x.u.startsWith('/rest/v1/projects?')) || {};
   ok(s.has && s.esm && !s.cjs && !s.logs && s.name && s.lf && src.includes("'/api/perch-cc'") && !/['"]cc\//.test(src.replace(/async function askSignAll[\s\S]*?\n}\n/, '')), 'perch 20 (4): Perch reads CompanyCam history through its own route, api/perch-cc.js (an ES module with export default, no module.exports, no console output, no space in the name); Perch names the cc/ copies only where Ask signs them (perch 21)', s);
-  ok(!R.err && a.code === 200 && b.ok === true && b.linked === true && b.expires_in === 14400 && (b.photos || []).length === 1 && Object.keys(ph).sort().join() === 'at,by,caption,full,id,thumb' && ph.id === 'ccA' && ph.thumb === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA-t.jpg?token=sample' && ph.full === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA.jpg?token=sample' && JSON.stringify(b.missing) === '[{"id":"ccB","at":"2025-04-02T15:00:00Z","caption":"","by":"Sample Person"}]' && a.headers['cache-control'] === 'no-store' && (sg.body || {}).expiresIn === 14400 && ((sg.body || {}).paths || []).join() === 'cc/ccA-t.jpg,cc/ccA.jpg,cc/ccB-t.jpg,cc/ccB.jpg' && pj.auth === 'Bearer tok-rep' && pj.apikey === 'made-up-anon-key',
+  ok(!R.err && a.code === 200 && b.ok === true && b.linked === true && (b.photos || []).length === 1 && Object.keys(ph).sort().join() === 'at,by,caption,full,id,thumb' && ph.id === 'ccA' && ph.thumb === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA-t.jpg?token=sample' && ph.full === 'https://db.example.test/storage/v1/object/sign/photos/cc/ccA.jpg?token=sample' && JSON.stringify(b.missing) === '[{"id":"ccB","at":"2025-04-02T15:00:00Z","caption":"","by":"Sample Person"}]' && a.headers['cache-control'] === 'no-store' && (sg.body || {}).expiresIn === 14400 && ((sg.body || {}).paths || []).join() === 'cc/ccA-t.jpg,cc/ccA.jpg,cc/ccB-t.jpg,cc/ccB.jpg' && pj.auth === 'Bearer tok-rep' && pj.apikey === 'made-up-anon-key',
     'perch 20 (4): the route reads the client as the caller (their own sign-in, so the database decides), maps it to its CompanyCam job, and answers four-hour signed links (perch 24) to cc/<id>-t.jpg and cc/<id>.jpg; a photo with no copy is listed as missing; no location; not cached', { err: R.err, code: a.code, body: b, sign: sg.body, pj: { u: pj.u, auth: pj.auth } });
   ok((R.notMine || {}).code === 404 && !(R.notMine.asks || []).some(x => /companycam_|\/sign\//.test(x.u)) && (R.noTok || {}).code === 401 && !(R.noTok.asks || []).length && (R.outsider || {}).code === 403 && !(R.outsider.asks || []).some(x => /\/rest\/v1\//.test(x.u)) && (R.get || {}).code === 405 && !(R.logs || ['x']).length && R.leak === false,
     'perch 20 (4): a client the caller cannot read gets 404 and nothing of CompanyCam is read; no sign-in 401; not staff 403; only POST; nothing printed, and no key in any answer', { notMine: R.notMine && R.notMine.code, noTok: R.noTok && R.noTok.code, outsider: R.outsider && R.outsider.code, get: R.get && R.get.code, logs: R.logs, leak: R.leak });
@@ -5811,7 +5811,7 @@ await RUN22('phone picker, 60 photos', {}, [], async (pg, o, c) => {
   await c.setOffline(false);
 }, PHONE19);
 { const o = LD['phone picker, 60 photos'] || {};
-  ok(o.open && o.n === 50 && /Added 50 photos\. Pick the rest in a second go\./.test(o.toast || ''), 'perch 24 (2): of 60 photos picked from the phone the first 50 are queued, and a plain toast says Added 50 photos. Pick the rest in a second go.', { n: o.n, toast: o.toast }); }
+  ok(o.open && o.n === 50 && /Added 50 photos\. 10 were not added - pick them in a second go\./.test(o.toast || ''), 'perch 24 (2), perch 25: of 60 photos picked from the phone the first 50 are queued, and a plain toast says Added 50 photos. 10 were not added - pick them in a second go.', { n: o.n, toast: o.toast }); }
 /* 6: an upload that runs out of time is aborted before the next try, never overlapping it */
 await RUN22('upload cut off', { __upHang: 1, PERCH_UP_MS: 700, PERCH_Q_SCALE: 0.02 }, [], async (pg, o) => {
   o.open = await OPEN19(pg, 'a1');
@@ -5852,7 +5852,7 @@ const CCF22 = () => { const f0 = window.fetch; window.__ccAsk = [];
     if (/companycam-job$/.test(s)) return J(200, { ok: true, linked: true, photos: [{ id: 'ccp3', thumb: IMG(3, n), full: IMG(3, n), at: '2025-03-02T15:00:00Z' }] });
     const bad = window.__ccBad && n === 1, B = 'data:image/gif;base64,AAAA';
     const ph = [{ id: 'ccp1', at: '2025-05-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: bad ? B : IMG(1, n), full: bad ? B : IMG(1, n) }, { id: 'ccp2', at: '2025-04-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: bad ? B : IMG(2, n), full: bad ? B : IMG(2, n) }];
-    return J(200, window.__ccMiss ? { ok: true, linked: true, expires_in: 600, total: 3, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, expires_in: 600, total: 2, photos: ph, missing: [] }); }; };
+    return J(200, window.__ccMiss ? { ok: true, linked: true, total: 3, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, total: 2, photos: ph, missing: [] }); }; };
 const CCN22 = () => window.__ccAsk.filter(x => x.url === '/api/perch-cc').length;
 const CCOPEN22 = async (pg) => { await CLK15(pg, '#ccShow'); await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length > 0 || /no Cardinal copy/.test(((document.getElementById('ccsec') || {}).innerText || '')), null, 5000); await EV15(pg, () => { const s = document.getElementById('ccsec'); if (s) s.scrollIntoView(); }); };
 await RUN22('CompanyCam link renewed when a picture fails', { __cc20: true, __ccBad: true }, [CCF22], async (pg, o) => {
@@ -5920,6 +5920,44 @@ for (const [k, o2, q] of [['390', PHONE19, ''], ['3440', { vp: WIDE }, '?wide']]
   ok(o.cmpo === true && b.si === true && b.cmp === false && b.pick === false, 'perch 24 (4): a sign-in that ends elsewhere also closes the Compare sheet (#cmp) opened from Show a customer, in the same wipe', { cmpo: o.cmpo, post: { si: b.si, cmp: b.cmp, pick: b.pick } }); }
 { const n14 = (src.match(/createSignedUrls\([^()]*, 14400\)/g) || []).length, gone = ['linkSweep', 'ccRenew', 'ccDue', 'ccOnPage', 'askSweep', 'libChunks', 'CC.fb', 'S.covAt', 'PERCH_CC_RENEW_MS', 'PERCH_LINK_MS'].filter(w => src.includes(w));
   ok(n14 === 3 && gone.length === 0, 'perch 24 (1): Recents/Today, the covers and the Ask tiles are signed for four hours (14400) and nothing renews any link: no sweeper, no CompanyCam renewal or back-off, no chunked picker', { n14, left: gone }); }
+
+
+/* ---- perch 25 (6 Dec 2026): pictures come back after 4 hours (the existing image-error pattern, no timer) */
+const P25 = pathToFileURL(file).href;
+const RUN25 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p25 ' + key); await T('perch 25: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 25: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
+/* every signing call is counted and its https links carry ?v=<call>; while __dead25 is set they carry dead=1 too (the
+   route answers those 404, as an ended link does) */
+const SIG25 = () => { const cl = window.PERCH_TEST_CLIENT; if (!cl || !cl.storage) return; const f0 = cl.storage.from; window.__sig25 = [];
+  cl.storage.from = function () { const b = f0.apply(this, arguments), g0 = b.createSignedUrls;
+    b.createSignedUrls = function (paths, t) { window.__sig25.push((paths || []).slice()); const n = window.__sig25.length, dead = !!window.__dead25;
+      return g0.call(this, paths, t).then(r => { if (r && Array.isArray(r.data)) r.data.forEach(d => { if (d && /^https:/.test(d.signedUrl || '')) d.signedUrl += '?v=' + n + (dead ? '&dead=1' : ''); }); return r; }); }; return b; }; };
+/* 1: Home at a computer, every first link ended: a1's cover and a Newest photos tile are each signed again once */
+await RUN25('cover and tile signed again', { __staff: true, __img17: true, __dead25: true }, [SEED18, SIG25], async (pg, o, c) => {
+  let rel = null; const hold = new Promise(r => { rel = r; });
+  await c.route('https://img17.test/**', r => /[?&]dead=1/.test(r.request().url()) ? hold.then(() => r.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' })) : IMG17(r));
+  await pg.goto(P25); await HOME18(pg);
+  o.ready = await WAITF(pg, () => { const cv = document.querySelector('#jumpbox .pcard[data-pid="a1"] img'), nb = [...document.querySelectorAll('#newbox .ph[data-rec^="p"] img')]; return !!cv && /dead=1/.test(cv.src) && nb.length >= 2 && nb.every(i => /dead=1/.test(i.src)); }, null, 8000);
+  o.n0 = await EV15(pg, () => { window.__dead25 = false; return window.__sig25.length; });
+  rel();
+  o.ok = await WAITF(pg, () => { const L = i => !!i && i.complete && i.naturalWidth > 0 && !/dead=1/.test(i.src); return L(document.querySelector('#jumpbox .pcard[data-pid="a1"] img')) && L(document.querySelector('#newbox .ph[data-rec^="p"] img')); }, null, 8000);
+  await pg.waitForTimeout(600);
+  o.r = await EV15(pg, (n0) => { const cov = ((window.Perch.state.meta || {}).a1 || {}).cover || '', t = cov.replace(/\.jpg$/, '-t.jpg'), b = document.querySelector('#newbox .ph[data-rec^="p"]'), id = b ? b.getAttribute('data-rec') : '', rp = 'projects/a1/' + id + '.jpg', later = (window.__sig25 || []).slice(n0);
+    return { cov, cv: (document.querySelector('#jumpbox .pcard[data-pid="a1"] img') || {}).src || '', id, tile: ((b && b.querySelector('img')) || {}).src || '', covCalls: later.filter(p => p[0] === t).length, recCalls: later.filter(p => p[0] === rp).length, later: later.length }; }, o.n0);
+}, { vp: DESK });
+{ const o = LD['cover and tile signed again'] || {}, r = o.r || {};
+  ok(o.ready && o.ok && !!r.cov && r.covCalls === 1 && /[?&]v=\d+$/.test(r.cv || ''), 'perch 25 (1): a Home cover whose four-hour link has ended (the picture fails) drops that link and is signed again once (one fresh call for it, though two covers of that client failed), and shows the new link', { ready: o.ready, ok: o.ok, n0: o.n0, r });
+  ok(o.ready && o.ok && !!r.id && r.recCalls === 1 && /[?&]v=\d+$/.test(r.tile || ''), 'perch 25 (1): a Recents tile (Newest photos) whose four-hour link has ended is signed again once (one fresh call for that photo) and takes the new link', { ready: o.ready, ok: o.ok, n0: o.n0, r }); }
+/* 2: the CompanyCam viewer is open when its link ends: the section is read again and the open viewer takes the fresh rows */
+await RUN25('CompanyCam viewer fresh rows', { __cc20: true }, [CCF22], async (pg, o) => {
+  o.open = await OPEN19(pg, 'a1'); await GALN20(pg); await CCOPEN22(pg);
+  o.t = await WAITF(pg, () => { const im = [...document.querySelectorAll('#ccsec [data-ccph] img')]; return im.length === 2 && im.every(i => i.complete && i.naturalWidth > 0); }, null, 8000);
+  o.v = (await CLK15(pg, '#ccsec [data-ccph] >> nth=0')) && await WAITF(pg, () => !!document.querySelector('#viewer .pic img'), null, 3000);
+  await EV15(pg, () => { const im = document.querySelector('#viewer .pic img'), B = 'data:image/gif;base64,AAAA'; im.dataset.full = B; im.src = B; });
+  o.ok = await WAITF(pg, () => { const im = document.querySelector('#viewer .pic img'); return !!im && /v2/.test(decodeURIComponent(im.src)) && im.complete && im.naturalWidth > 0; }, null, 8000);
+  o.r = await EV15(pg, () => { const v = document.getElementById('viewer'); return { n: window.__ccAsk.filter(x => x.url === '/api/perch-cc').length, viewer: !!v, kind: (typeof VSET === 'object' && VSET) ? VSET.kind : null, rows: (typeof VSET === 'object' && VSET && VSET.rows) ? VSET.rows.map(x => /v2/.test(decodeURIComponent(x._src || ''))) : [] }; });
+}, PHONE19);
+{ const o = LD['CompanyCam viewer fresh rows'] || {}, r = o.r || {};
+  ok(o.open && o.t && o.v && o.ok && r.n === 2 && r.viewer && r.kind === 'cc' && (r.rows || []).length === 2 && r.rows.every(Boolean), 'perch 25 (2): with the CompanyCam viewer open, a picture whose link ended reads the section again once and the open viewer takes the fresh rows (the same photo shows its new link; the arrows move through new links)', { open: o.open, t: o.t, v: o.v, ok: o.ok, r }); }
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
