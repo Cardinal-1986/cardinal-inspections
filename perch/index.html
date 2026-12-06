@@ -2522,7 +2522,7 @@ document.addEventListener('click', function(e){
 function vChatAbout(el, ph){
   el.remove(); VSET = null;
   var pid = ph.project_id;
-  if(pid && pid !== S.pid && S.clients.some(function(x){ return x.id === pid; })){
+  if(pid && (pid !== S.pid || !chatSpot()) && S.clients.some(function(x){ return x.id === pid; })){
     S.from = S.view === 'home' ? 'home' : S.view === 'recents' ? 'recents' : 'list';
     return Promise.resolve(openClient(pid)).then(function(){ if(S.pid === pid) chatAbout(ph.id); });
   }
