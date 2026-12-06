@@ -854,8 +854,7 @@ create table if not exists public.photo_ai_state (
   dl_run_at      bigint[] not null default '{}',  -- round 17: the passes of that run, one entry per pass (the epoch
                                                   -- second of its first counted failure; a failure under 75 s after the
                                                   -- last entry is the same pass), the last 50. The job pauses only on a
-                                                  -- run of 3 passes over at least 30 minutes (api/_describe.js).
-                                                  -- Round 18: only the last 60 minutes are kept (photo_ai_batch_dl_failed)
+                                                  -- run of 3 passes over at least 30 minutes (api/_describe.js)
   dl_abandoned_in_row integer not null default 0 check (dl_abandoned_in_row >= 0), -- batches set aside (their results
                                                   -- never came down) with no download that worked in between (shown
                                                   -- only; round 17: no longer a pause of its own)
@@ -2076,11 +2075,11 @@ $fn$;
 --   only on failures on 3 passes over at least 30 minutes with no download working in between, so a brief burst (one
 --   pass with several ended batches each failing once) never pauses. job false (optional): counted on the batch alone,
 --   never in the job's counts (the route's results 429 past the watch hours: a 429 waits, it is no outage).
--- Round 18: passes and span are counted over the last 60 minutes only (database clock): each counted failure first
---   drops the run's passes older than that, and when none is left the run starts again from this failure (dl_run too).
---   A batch set aside long ago no longer stays in the run for ever: one later failure of another batch, an hour or more
---   on with nothing coming down in between, is one pass, never a pause. A real outage keeps failing every pass, so its
---   last hour still holds 3 passes over 30 minutes or more.
+-- Round 19: round 18's 60-minute window is taken out again (it let an outage that never ends go unpaused when
+--   batches end more than an hour apart: each was set aside, its photos came back and were sent and paid for again).
+--   The run has no time limit: only a download that works (or a resume) starts it again. A batch set aside stays in
+--   it as evidence, so one later failure of another batch with nothing working in between can pause; a pause needs
+--   a resume, which is the safe direction.
 create or replace function public.photo_ai_batch_dl_failed(p jsonb)
 returns jsonb
 language plpgsql
@@ -2093,7 +2092,6 @@ declare
   v_job boolean := coalesce((p->>'job')::boolean, true);
   v_settle int := least(greatest(coalesce((p->>'settle_reads')::int, 0), 0), 100);
   v_now bigint := extract(epoch from now())::bigint;
-  v_fresh boolean;
 begin
   if v_sig is not null and v_sig !~ '^[0-9a-f]{16}$' then return jsonb_build_object('ok', false, 'error', 'bad sig'); end if;
   update public.photo_ai_batches
@@ -2109,19 +2107,12 @@ begin
   if not v_job then
     -- not counted in the job's run (see above)
     select dl_run, dl_run_at, dl_abandoned_in_row into v_run, v_at, v_ab from public.photo_ai_state where id = 1;
-    v_at := array(select x from unnest(v_at) with ordinality as u(x, o) where x > v_now - 3600 order by o);
   else
-    -- round 18: only the passes of the last 60 minutes stay; none left: the run starts again from this failure
-    select dl_run_at into v_at from public.photo_ai_state where id = 1 for update;
-    v_at := array(select x from unnest(v_at) with ordinality as u(x, o) where x > v_now - 3600 order by o);
-    v_fresh := cardinality(v_at) = 0;
-    if v_fresh or v_now - v_at[cardinality(v_at)] >= 75 then
-      v_at := (v_at || v_now)[greatest(1, cardinality(v_at) + 1 - 49):];
-    end if;
     update public.photo_ai_state
-       set dl_run = case when v_fresh then array[v_id] else (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):] end,
-           dl_fails_in_row = case when v_fresh then 1 else least(cardinality(dl_run) + 1, 50) end,
-           dl_run_at = v_at
+       set dl_run = (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):],
+           dl_fails_in_row = least(cardinality(dl_run) + 1, 50),
+           dl_run_at = case when cardinality(dl_run_at) = 0 or v_now - dl_run_at[cardinality(dl_run_at)] >= 75
+                            then (dl_run_at || v_now)[greatest(1, cardinality(dl_run_at) + 1 - 49):] else dl_run_at end
      where id = 1
     returning dl_run, dl_run_at, dl_abandoned_in_row into v_run, v_at, v_ab;
   end if;

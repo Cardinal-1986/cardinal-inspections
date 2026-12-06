@@ -1,8 +1,9 @@
 // round18.test.mjs - the round-18 review fixes, against the stand-in world (PGlite + the real setup SQL, the real
 // @anthropic-ai/sdk talking to the in-process fake Anthropic, a fake CDN and storage). Fake data only.
 //   S1  a stale set-aside run: batch A fails on 3 passes (0, 5 and 10 minutes) and is set aside; nothing comes down for
-//       an hour; batch B then fails once (at 70 minutes): no pause (before, A's old passes stayed in the run and B's one
-//       failure made "4 passes over 70 minutes from 2 batches"). The run starts again from B's failure.
+//       an hour; batch B then fails once (at 70 minutes). Round 19: the job PAUSES ("4 passes over 70 minutes from 2
+//       batches"): round 18's 60-minute window, which made this "no pause", is taken out again (it let an outage that
+//       never ends go unpaused; tests/round19.test.mjs), and an extra pause that needs a resume is the safe direction.
 //   S2  a pending row (POST reply lost) adopted by size and time after 26 hours, then set aside: closed at the next pass
 //       (deleted at Anthropic, its photos back) - about 26 hours from when it was made, not 26 more (about 52 in all)
 import test from 'node:test';
@@ -22,7 +23,7 @@ const apiError = (status, type) => new Response(JSON.stringify({ type: 'error', 
 const runBack = (w, mins) => w.sql(`update public.photo_ai_state set dl_run_at = array(select x - $1::bigint from unnest(dl_run_at)
                                       with ordinality as u(x, o) order by o) where id = 1`, [Math.round(mins * 60)]);
 
-test('S1. batch A fails on 3 passes (0, 5, 10 min) and is set aside; an hour on, batch B fails once: no pause, the run starts again', async () => {
+test('S1. batch A fails on 3 passes (0, 5, 10 min) and is set aside; an hour on, batch B fails once: the job pauses (round 19)', async () => {
   const w = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
   await startIn(w, 'run', { batch_n: 10, probe_ok: true });
   w.anthropic.opts.autoEnd = false;
@@ -57,15 +58,12 @@ test('S1. batch A fails on 3 passes (0, 5, 10 min) and is set aside; an hour on,
   const b = (await w.sql(`select dl_fails from public.photo_ai_batches where id = $1`, [B.id]))[0];
   say('B at 70 min:', S.mode, '| run', S.dl_fails_in_row, 'failure(s),', S.dl_run_passes, 'pass(es),', S.dl_run_batches, 'batch(es) |', S.reason);
   assert.equal(b.dl_fails, 1, 'B failed once');
-  assert.equal(S.mode, 'run', 'no pause: ' + S.reason);
-  assert.doesNotMatch(String(S.reason), /^results: result downloads failed on/);
-  assert.deepEqual([Number(S.dl_fails_in_row), Number(S.dl_run_passes), Number(S.dl_run_batches)], [1, 1, 1],
-                   'A\'s hour-old passes dropped out; the run starts again from B');
-  // and a direct check of the window: B failing again 2 minutes on is a second pass of a recent run
-  await runBack(w, 2);
-  const r = await D.rpcAs(w.db, 'service_role', 'photo_ai_batch_dl_failed', { ledger_id: B.id });
-  assert.deepEqual([r.job_passes, r.job_in_row, r.job_batches], [2, 2, 1]);
-  assert.ok(r.job_span_s >= 120 && r.job_span_s < 200, String(r.job_span_s));
+  // round 19 (round 18's 60-minute window taken out): A stays in the run as evidence, nothing worked in between, so
+  // B's one failure makes 4 passes over 70 minutes from 2 batches: the job pauses (a resume starts the run again)
+  assert.equal(S.mode, 'paused', 'paused: ' + S.reason);
+  assert.match(String(S.reason), /^results: result downloads failed on 4 passes over 70 minutes \(4 failures from 2 batches\)/);
+  assert.deepEqual([Number(S.dl_fails_in_row), Number(S.dl_run_passes), Number(S.dl_run_batches)], [4, 4, 2],
+                   'A\'s passes stay in the run');
 });
 
 test('S2. a pending row adopted by size and time after 26 hours, then set aside: closed at the next pass, about 26 hours from when it was made, not 52', async () => {

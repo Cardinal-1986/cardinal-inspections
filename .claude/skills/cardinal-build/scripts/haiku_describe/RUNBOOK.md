@@ -495,10 +495,11 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
         aside stays in the run, as part of the evidence. No new batch is opened, and paid for, once it pauses. The
         batches stay at Anthropic with their photos (no try used); a paused job keeps trying to read them, and a
         resume reads the set-aside ones at once and starts the run again.
-        Round 18: the passes and the span are counted over the **last 60 minutes** only. A batch set aside earlier
-        stays in the run while the outage is recent, but once its failures are an hour old they drop out (and with
-        none left the run starts again), so one later failure of another batch, an hour or more on, is one pass and
-        never a pause.
+        Round 19: the run has **no time limit** (round 18 counted only the last 60 minutes, and an outage that never
+        ended then went unpaused when batches ended more than an hour apart: each was set aside, its photos came back
+        and were sent and paid for again). Only a download that works, or a resume, starts the run again, so a batch
+        set aside hours ago plus one failure of another batch, with nothing working in between, pauses: check the
+        Anthropic status page and resume.
     - **A results file that is empty or short is a failed download too** (round 12). An ended batch's file must hold
       one line for each of its requests. An empty file, one that answers none of them, or one with fewer lines than
       requests (a cut-off read) is counted as above (`last: an empty results file` / `a short results file (X of Y

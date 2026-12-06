@@ -1,11 +1,11 @@
 -- photo_describe.sql / photo_describe.dryrun.sql - Claude Haiku photo descriptions (api/photo-describe.js). See the
 -- build log entry "haiku describe (5 Dec 2026)" and its round 7.
--- These two files are the same text, byte for byte, in lines 1-3140 (to the end of the checks, section 10),
+-- These two files are the same text, byte for byte, in lines 1-3131 (to the end of the checks, section 10),
 -- and they differ only in the lines that follow, before the undo steps (the same comments in both):
---   photo_describe.dryrun.sql  - lines 3141-3144, 4 lines: an error that says DRY RUN, then ROLLBACK:
+--   photo_describe.dryrun.sql  - lines 3132-3135, 4 lines: an error that says DRY RUN, then ROLLBACK:
 --                                nothing it did can be kept. Run it FIRST: every check must print "passed" and
 --                                the only ERROR must be that DRY RUN one. It never runs section 11.
---   photo_describe.sql         - lines 3141-3228, 88 lines: COMMIT, then sections 11a and 11,
+--   photo_describe.sql         - lines 3132-3219, 88 lines: COMMIT, then sections 11a and 11,
 --                                each its own transaction (11a: the two _ai_todo indexes, under a SHARE lock taken
 --                                with NOWAIT; 11: VALIDATE of both CHECKs over every row, under a SHARE UPDATE
 --                                EXCLUSIVE lock only; a check; COMMIT). Only after the dry run came back clean and
@@ -1447,8 +1447,7 @@ create table if not exists public.photo_ai_state (
   dl_run_at      bigint[] not null default '{}',  -- round 17: the passes of that run, one entry per pass (the epoch
                                                   -- second of its first counted failure; a failure under 75 s after the
                                                   -- last entry is the same pass), the last 50. The job pauses only on a
-                                                  -- run of 3 passes over at least 30 minutes (api/_describe.js).
-                                                  -- Round 18: only the last 60 minutes are kept (photo_ai_batch_dl_failed)
+                                                  -- run of 3 passes over at least 30 minutes (api/_describe.js)
   dl_abandoned_in_row integer not null default 0 check (dl_abandoned_in_row >= 0), -- batches set aside (their results
                                                   -- never came down) with no download that worked in between (shown
                                                   -- only; round 17: no longer a pause of its own)
@@ -2669,11 +2668,11 @@ $fn$;
 --   only on failures on 3 passes over at least 30 minutes with no download working in between, so a brief burst (one
 --   pass with several ended batches each failing once) never pauses. job false (optional): counted on the batch alone,
 --   never in the job's counts (the route's results 429 past the watch hours: a 429 waits, it is no outage).
--- Round 18: passes and span are counted over the last 60 minutes only (database clock): each counted failure first
---   drops the run's passes older than that, and when none is left the run starts again from this failure (dl_run too).
---   A batch set aside long ago no longer stays in the run for ever: one later failure of another batch, an hour or more
---   on with nothing coming down in between, is one pass, never a pause. A real outage keeps failing every pass, so its
---   last hour still holds 3 passes over 30 minutes or more.
+-- Round 19: round 18's 60-minute window is taken out again (it let an outage that never ends go unpaused when
+--   batches end more than an hour apart: each was set aside, its photos came back and were sent and paid for again).
+--   The run has no time limit: only a download that works (or a resume) starts it again. A batch set aside stays in
+--   it as evidence, so one later failure of another batch with nothing working in between can pause; a pause needs
+--   a resume, which is the safe direction.
 create or replace function public.photo_ai_batch_dl_failed(p jsonb)
 returns jsonb
 language plpgsql
@@ -2686,7 +2685,6 @@ declare
   v_job boolean := coalesce((p->>'job')::boolean, true);
   v_settle int := least(greatest(coalesce((p->>'settle_reads')::int, 0), 0), 100);
   v_now bigint := extract(epoch from now())::bigint;
-  v_fresh boolean;
 begin
   if v_sig is not null and v_sig !~ '^[0-9a-f]{16}$' then return jsonb_build_object('ok', false, 'error', 'bad sig'); end if;
   update public.photo_ai_batches
@@ -2702,19 +2700,12 @@ begin
   if not v_job then
     -- not counted in the job's run (see above)
     select dl_run, dl_run_at, dl_abandoned_in_row into v_run, v_at, v_ab from public.photo_ai_state where id = 1;
-    v_at := array(select x from unnest(v_at) with ordinality as u(x, o) where x > v_now - 3600 order by o);
   else
-    -- round 18: only the passes of the last 60 minutes stay; none left: the run starts again from this failure
-    select dl_run_at into v_at from public.photo_ai_state where id = 1 for update;
-    v_at := array(select x from unnest(v_at) with ordinality as u(x, o) where x > v_now - 3600 order by o);
-    v_fresh := cardinality(v_at) = 0;
-    if v_fresh or v_now - v_at[cardinality(v_at)] >= 75 then
-      v_at := (v_at || v_now)[greatest(1, cardinality(v_at) + 1 - 49):];
-    end if;
     update public.photo_ai_state
-       set dl_run = case when v_fresh then array[v_id] else (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):] end,
-           dl_fails_in_row = case when v_fresh then 1 else least(cardinality(dl_run) + 1, 50) end,
-           dl_run_at = v_at
+       set dl_run = (dl_run || v_id)[greatest(1, cardinality(dl_run) + 1 - 49):],
+           dl_fails_in_row = least(cardinality(dl_run) + 1, 50),
+           dl_run_at = case when cardinality(dl_run_at) = 0 or v_now - dl_run_at[cardinality(dl_run_at)] >= 75
+                            then (dl_run_at || v_now)[greatest(1, cardinality(dl_run_at) + 1 - 49):] else dl_run_at end
      where id = 1
     returning dl_run, dl_run_at, dl_abandoned_in_row into v_run, v_at, v_ab;
   end if;
