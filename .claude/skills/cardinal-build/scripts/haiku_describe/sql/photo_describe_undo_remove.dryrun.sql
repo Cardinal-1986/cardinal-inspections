@@ -55,7 +55,7 @@ drop trigger if exists project_photos_ai_guard on public.project_photos;
 drop function if exists public.project_photos_ai_guard();
 drop function if exists public.photo_ai_sentence(jsonb), public.photo_ai_choices_ok(jsonb), public.photo_ai_join(text[]),
   public.photo_ai_phrase(text, text), public.photo_ai_none(text), public.photo_ai_cap(text), public.photo_ai_phrases(text),
-  public.photo_ai_codes(text), public.photo_ai_fields(text);
+  public.photo_ai_codes(text), public.photo_ai_fields(text), public.photo_ai_models();
 drop index if exists public.companycam_photos_ai_todo;
 drop index if exists public.project_photos_ai_todo;
 alter table public.project_photos

@@ -3,7 +3,9 @@
 -- (photo_describe.dryrun.sql: this text with the COMMIT replaced by an error and ROLLBACK) and said yes in chat.
 -- Do not run near 03:00 UTC (the CompanyCam mirror cron).
 --
--- What it adds. Additive only: no existing column, row, policy or index is changed or removed.
+-- What it adds. Additive only: no existing column, row, policy or index is changed or removed. Run AGAIN (after a
+-- list change), it also rebuilds each sentence the job stored from that row's own stored choices with the current
+-- words, and re-makes and re-checks its own two CHECKs over every row (2b); nothing else in a photo row changes.
 --   1. Description columns. project_photos + ai_description, ai_choices, ai_model, ai_described_at;
 --      companycam_photos + ai_choices, ai_model (ai_description and ai_captioned_at already exist).
 --      ai_choices holds the model's answer: closed choices only (view, stage, parts, materials, colours, conditions,
@@ -16,9 +18,10 @@
 --      breaks the CHECKs.
 --   2. A CHECK on each table. Any stored description: no digits, never the words Insurance or Retail (any case,
 --      looked for in its letters alone), printable ASCII only, 3-600 characters. One written by the job (ai_model
---      set) also: its choices are each in their list (in list order, each once, within the most kept), and the
---      description is EXACTLY photo_ai_sentence(ai_choices) - the sentence this database builds from the choices
---      with the same fixed words as the route (both generated from api/_describe_choices.js).
+--      set) also: ai_model is a model the job prices (photo_ai_models, from PRICES in api/_describe.js), its choices are each in
+--      their list (in list order, each once, within the most kept), and the description is EXACTLY
+--      photo_ai_sentence(ai_choices) - the sentence this database builds from the choices with the same fixed words
+--      as the route (both generated from api/_describe_choices.js).
 --   3. photo_ai_gemini_backup: a copy of the 107 July Gemini sample captions, so undo can put them back.
 --   4. photo_ai_vocab: every code with its list and its words (generated from api/_describe_choices.js), for search.
 --   5. trigger project_photos_ai_guard: a signed-in app session can never set the ai_* columns.
@@ -69,9 +72,11 @@ comment on column public.companycam_photos.ai_choices is
 comment on column public.companycam_photos.ai_model is
   'Model that chose ai_choices. Null = not described by the Haiku job (the July Gemini sample rows are null).';
 
--- 2a. the lists, generated from api/_describe_choices.js (the route's own copy of them), and the sentence
---     builder. Pure functions: the CHECKs call them, so a list holds for good once this file has run; a list
---     changed later needs this file run again (it replaces these functions; the CHECKs are re-validated below).
+-- 2a. the lists, generated from api/_describe_choices.js (the route's own copy of them), the models the job prices
+--     (generated from PRICES in api/_describe.js), and the sentence builder. Pure functions: the CHECKs call them, so
+--     a list holds for good once this file has run. A list changed later needs this file run again: it replaces these
+--     functions, then 2b rebuilds every stored sentence with the new words and re-makes and re-validates both CHECKs
+--     over every row (VALIDATE alone would not: a CHECK already validated is never checked again).
 --@@LISTS@@
 
 -- a code -> its fixed words ('' for a code that adds none); null for a code not in the list
@@ -203,37 +208,61 @@ end
 $fn$;
 
 -- 2b. the CHECKs. Any text in ai_description (the job's, or a July Gemini caption with ai_model null): no digits, no
---     Insurance / Retail in its letters, printable ASCII, 3-600 characters. What the job writes (ai_model set): its
---     choices are one stored answer and the description is exactly the sentence built from them. Choices only with
---     a model.
+--     Insurance / Retail in its letters, printable ASCII, 3-600 characters. What the job writes (ai_model set): the
+--     model is one this job prices (photo_ai_models, generated from PRICES in api/_describe.js), its choices are one
+--     stored answer and the description is exactly the sentence built from them. Choices only with a model.
+--     Every run of this file re-makes both CHECKs and re-checks every row, so a run after a list change really holds
+--     the rows already stored to the new lists (a CHECK that is already validated is never checked again by VALIDATE,
+--     and the list functions above were just replaced under it):
+--       1. a stored row whose model or choices the lists no longer hold (a code or a model removed or renamed) stops
+--          the file here, naming the count: those rows need undo_descriptions, or a reviewed migration, first;
+--       2. both CHECKs are dropped (only these two, which this file made), every stored Haiku sentence is rebuilt from
+--          its own stored choices with the current words (photo_ai_sentence; nothing else in the row changes; a July
+--          caption, ai_model null, is never touched), and both CHECKs are added again and VALIDATED over every row.
 do $rules$
+declare v_n int; v_pp int; v_cc int;
 begin
-  if not exists (select 1 from pg_constraint where conname = 'project_photos_ai_rules'
-                   and conrelid = 'public.project_photos'::regclass) then
-    alter table public.project_photos add constraint project_photos_ai_rules check (
-      (ai_description is null or (
-         ai_description !~ '[0-9]'
-         and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
-         and ai_description ~ '^[ -~]+$'
-         and length(ai_description) between 3 and 600))
-      and (ai_model is null or (
-         public.photo_ai_choices_ok(ai_choices)
-         and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
-      and (ai_choices is null or ai_model is not null)) not valid;
+  select count(*) into v_n from (
+    select ai_model, ai_choices from public.project_photos where ai_model is not null
+    union all
+    select ai_model, ai_choices from public.companycam_photos where ai_model is not null) s
+   where not (s.ai_model = any(public.photo_ai_models())) or not public.photo_ai_choices_ok(s.ai_choices);
+  if v_n > 0 then
+    raise exception 'photo_describe: % stored description(s) hold a model or a choice code these lists no longer have; nothing was changed. Take them back first (photo_describe_undo_descriptions.sql) or migrate them in a reviewed change, then run this file again', v_n;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'companycam_photos_ai_rules'
-                   and conrelid = 'public.companycam_photos'::regclass) then
-    alter table public.companycam_photos add constraint companycam_photos_ai_rules check (
-      (ai_description is null or (
-         ai_description !~ '[0-9]'
-         and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
-         and ai_description ~ '^[ -~]+$'
-         and length(ai_description) between 3 and 600))
-      and (ai_model is null or (
-         public.photo_ai_choices_ok(ai_choices)
-         and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
-      and (ai_choices is null or ai_model is not null)) not valid;
+  alter table public.project_photos drop constraint if exists project_photos_ai_rules;
+  alter table public.companycam_photos drop constraint if exists companycam_photos_ai_rules;
+  update public.project_photos set ai_description = public.photo_ai_sentence(ai_choices)
+   where ai_model is not null and ai_description is distinct from public.photo_ai_sentence(ai_choices);
+  get diagnostics v_pp = row_count;
+  update public.companycam_photos set ai_description = public.photo_ai_sentence(ai_choices)
+   where ai_model is not null and ai_description is distinct from public.photo_ai_sentence(ai_choices);
+  get diagnostics v_cc = row_count;
+  if v_pp + v_cc > 0 then
+    raise notice 'photo_describe: % stored sentence(s) rebuilt from their choices with the current words (Perch %, CompanyCam %)', v_pp + v_cc, v_pp, v_cc;
   end if;
+  alter table public.project_photos add constraint project_photos_ai_rules check (
+    (ai_description is null or (
+       ai_description !~ '[0-9]'
+       and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+       and ai_description ~ '^[ -~]+$'
+       and length(ai_description) between 3 and 600))
+    and (ai_model is null or (
+       ai_model = any(public.photo_ai_models())
+       and public.photo_ai_choices_ok(ai_choices)
+       and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
+    and (ai_choices is null or ai_model is not null)) not valid;
+  alter table public.companycam_photos add constraint companycam_photos_ai_rules check (
+    (ai_description is null or (
+       ai_description !~ '[0-9]'
+       and lower(regexp_replace(ai_description, '[^A-Za-z]', '', 'g')) !~ '(insurance|retail)'
+       and ai_description ~ '^[ -~]+$'
+       and length(ai_description) between 3 and 600))
+    and (ai_model is null or (
+       ai_model = any(public.photo_ai_models())
+       and public.photo_ai_choices_ok(ai_choices)
+       and ai_description is not distinct from public.photo_ai_sentence(ai_choices)))
+    and (ai_choices is null or ai_model is not null)) not valid;
 end
 $rules$;
 alter table public.project_photos validate constraint project_photos_ai_rules;
@@ -369,8 +398,9 @@ revoke all on sequence public.photo_ai_batches_id_seq from public, anon, authent
 --    enough: a batch left in flight while the job was off (more than 26 hours) would otherwise be sent again and
 --    paid twice. A CompanyCam photo is listed whatever its sources: photo_ai_claim lists them, and a photo with none
 --    left is given up as 'no source'.
---    marked: put back after a batch with many 'invalid request' results (soft_rule 'request error'):
---    photo_ai_claim takes at most one such photo per batch
+--    marked: put back after a batch with many 'invalid request' results of one kind, or after a test call that
+--    refused every photo it tried for its image (soft_rule 'request error' or 'image unreadable'): photo_ai_claim
+--    takes at most one such photo per batch
 create or replace function public.photo_ai_open_ledger(p_ledger bigint)
 returns boolean
 language sql
@@ -389,7 +419,7 @@ create or replace view public.photo_ai_work with (security_invoker = true) as
   select 'pp'::text as source, p.id::text as photo_id, p.project_id::text as project_key,
          p.created_at as arrived_at, p.created_at as order_at,
          coalesce(q.attempts, 0)::int as attempts, q.last_rule,
-         coalesce(q.soft_rule = 'request error', false) as marked
+         coalesce(q.soft_rule in ('request error', 'image unreadable'), false) as marked
     from public.project_photos p
     left join public.photo_ai_queue q on q.source = 'pp' and q.photo_id = p.id::text
    where p.ai_model is null
@@ -400,7 +430,7 @@ create or replace view public.photo_ai_work with (security_invoker = true) as
           and not public.photo_ai_open_ledger(q.ledger_id)))
   union all
   select 'cc'::text, c.id, c.project_id, c.synced_at, c.captured_at,
-         coalesce(q.attempts, 0)::int, q.last_rule, coalesce(q.soft_rule = 'request error', false)
+         coalesce(q.attempts, 0)::int, q.last_rule, coalesce(q.soft_rule in ('request error', 'image unreadable'), false)
     from public.companycam_photos c
     left join public.photo_ai_queue q on q.source = 'cc' and q.photo_id = c.id
    where c.ai_model is null
@@ -562,9 +592,10 @@ begin
     end if;
   end if;
 
-  -- at most ONE photo per batch that was put back after a batch with many 'invalid request' results (marked), and
-  -- it goes last (the one-off test call uses the first): a few images Anthropic cannot process never come back
-  -- together, and each is given up if it is refused again (api/_describe.js requestErrorVerdict)
+  -- at most ONE photo per batch that was put back after a batch with many 'invalid request' results of one kind, or
+  -- after a test call that refused every photo it tried for its image (marked), and it goes last (the one-off test
+  -- call uses the first): a few images Anthropic cannot process never come back together, and each is given up if it
+  -- is refused again (api/_describe.js requestErrorVerdict, probeAside)
   select coalesce(jsonb_agg(jsonb_build_object('source', y.source, 'id', y.photo_id, 'attempts', y.attempts,
                   'last_rule', y.last_rule)), '[]'::jsonb) into v_one
     from (select w.* from public.photo_ai_work w where w.marked
@@ -612,12 +643,12 @@ begin
           and not public.photo_ai_open_ledger(q.ledger_id)
       returning q.source, q.photo_id, q.attempts, q.last_rule, q.soft_rule
     )
-    -- r: true = put back before after a batch with many 'invalid request' results (the route gives it up if the
-    -- test call refuses it again on its own)
+    -- r: true = put back before as marked (soft_rule 'request error' or 'image unreadable'): the route gives it up if
+    -- it is refused as invalid again on its own, in a batch or at the test call
     -- in the order chosen above (the one-off test call uses the first photo)
     select coalesce(jsonb_agg(jsonb_build_object('source', up.source, 'id', up.photo_id,
                     'attempts', up.attempts, 'last_rule', up.last_rule)
-                    || case when up.soft_rule = 'request error' then '{"r": true}'::jsonb else '{}'::jsonb end
+                    || case when up.soft_rule in ('request error', 'image unreadable') then '{"r": true}'::jsonb else '{}'::jsonb end
                     order by want.o), '[]'::jsonb)
       into v_got from up join want on want.s = up.source and want.i = up.photo_id;
   end if;
@@ -678,10 +709,12 @@ end
 $fn$;
 
 -- unclaim: 'release' puts a photo back with no try used (not fetched in time, nothing sent);
--- 'transient' is a soft failure (the image host errored or timed out: see photo_ai_soft_fail);
+-- 'transient' is a soft failure (the image host errored or timed out; or, rule 'image unreadable', the one-off test
+-- call refused every photo it tried for its image and nothing proved the request: see photo_ai_soft_fail);
 -- 'fetch_failed' uses one try (the image is missing or could not be read); two tries and it is given up.
 -- 'final' gives the photo up now (the one-off test call was refused as invalid for this one image, and a call
--- with another photo then passed: as in a batch, an 'invalid request' for one photo is final for it).
+-- with another photo then passed, or it was refused so for the second time: as in a batch, an 'invalid request'
+-- for one photo is final for it).
 create or replace function public.photo_ai_unclaim(p jsonb)
 returns jsonb
 language plpgsql
@@ -806,15 +839,19 @@ begin
   if v_spent + v_held + v_res > s.cap_usd then
     return jsonb_build_object('ok', false, 'error', 'cap', 'spent_usd', v_spent, 'reserved_usd', v_held, 'cap_usd', s.cap_usd);
   end if;
+  -- only a model the job prices (photo_ai_models): photo_ai_batch_collect writes this row's model into the photo rows
+  if p->>'model' is null or not (p->>'model' = any(public.photo_ai_models())) then
+    return jsonb_build_object('ok', false, 'error', 'bad model');
+  end if;
   insert into public.photo_ai_batches (kind, status, n, items, model, reserved_usd, key_tag)
-  values (p->>'kind', 'pending', v_n, '[]'::jsonb, left(p->>'model', 60), v_res,
+  values (p->>'kind', 'pending', v_n, '[]'::jsonb, p->>'model', v_res,
           case when p->>'key_tag' ~ '^[0-9a-f]{8}$' then p->>'key_tag' end)
   returning id into v_id;
-  -- r: true marks a photo put back after a batch with many 'invalid request' results (its soft_rule): if it is
-  -- refused as invalid again, that is its own problem (final for it), not a reason to pause again
+  -- r: true marks a photo put back as marked (its soft_rule 'request error' or 'image unreadable'): if it is refused
+  -- as invalid again, that is its own problem (final for it), not a reason to pause again
   select coalesce(jsonb_agg(jsonb_build_object('s', e.v->>'s', 'id', e.v->>'id', 'a', (e.v->>'a')::int,
            'c', (e.v->>'s') || '-' || (e.v->>'id') || '-a' || ((e.v->>'a')::int)::text || '-l' || v_id::text)
-           || case when q.soft_rule = 'request error' then '{"r": true}'::jsonb else '{}'::jsonb end order by e.o), '[]'::jsonb)
+           || case when q.soft_rule in ('request error', 'image unreadable') then '{"r": true}'::jsonb else '{}'::jsonb end order by e.o), '[]'::jsonb)
     into v_items
     from jsonb_array_elements(p->'items') with ordinality as e(v, o)
     left join public.photo_ai_queue q on q.source = e.v->>'s' and q.photo_id = e.v->>'id';
@@ -1053,7 +1090,12 @@ begin
   if not found then return jsonb_build_object('ok', false, 'error', 'no such batch'); end if;
   if b.status = 'collected' then return jsonb_build_object('ok', true, 'already', true); end if;
   if b.status <> 'collecting' then return jsonb_build_object('ok', false, 'error', 'not collecting'); end if;
-  if v_model is null or v_model !~ '^[a-z][a-z0-9.-]{2,40}$' then return jsonb_build_object('ok', false, 'error', 'bad model'); end if;
+  -- the model written into the photo rows: only one the job prices (photo_ai_models, generated from PRICES in
+  -- api/_describe.js), and only the one this batch was opened for. The CHECKs hold ai_model to the same list for
+  -- any writer.
+  if v_model is null or not (v_model = any(public.photo_ai_models())) or v_model is distinct from b.model then
+    return jsonb_build_object('ok', false, 'error', 'bad model');
+  end if;
   if v_cost is null or v_cost < 0 or v_cost > 100 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
   v_first := array(select (x->>'s') || ' ' || (x->>'id') from jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) as x
                     where (x->>'a') = '1');
@@ -1190,7 +1232,8 @@ declare v_cost numeric := greatest(coalesce((p->>'cost_usd')::numeric, 0), 0);
 begin
   if v_cost > 5 then return jsonb_build_object('ok', false, 'error', 'bad cost'); end if;
   insert into public.photo_ai_batches (kind, status, n, model, cost_usd, usage, note, created_at, collected_at, deleted_at)
-  values ('probe', 'collected', 1, left(p->>'model', 60), v_cost, p->'usage', left(p->>'note', 300), now(), now(), now());
+  values ('probe', 'collected', 1, case when p->>'model' = any(public.photo_ai_models()) then p->>'model' end,
+          v_cost, p->'usage', left(p->>'note', 300), now(), now(), now());
   if coalesce((p->>'ok')::boolean, false) then
     update public.photo_ai_state set probe_ok = true, updated_at = now(), updated_by = 'describer' where id = 1;
   end if;
@@ -1199,7 +1242,8 @@ end
 $fn$;
 
 -- grants: the RPCs to service_role only; the internal helpers to nobody (only the security-definer functions above
--- call them). The list helpers and the sentence builder (photo_ai_codes ... photo_ai_sentence) are the exception:
+-- call them). The list helpers, the model list and the sentence builder (photo_ai_codes ... photo_ai_sentence,
+-- photo_ai_models) are the exception:
 -- the CHECKs call them, and Postgres checks EXECUTE for whoever writes a photo row (an app session adding a photo,
 -- the CompanyCam mirror), so they stay callable by every role. They are pure: they read no table and only return the
 -- fixed lists (the same words photo_ai_vocab shows staff).
@@ -1221,7 +1265,8 @@ begin
   end loop;
   foreach f in array array[
     'photo_ai_fields(text)', 'photo_ai_codes(text)', 'photo_ai_phrases(text)', 'photo_ai_cap(text)', 'photo_ai_none(text)',
-    'photo_ai_phrase(text, text)', 'photo_ai_join(text[])', 'photo_ai_choices_ok(jsonb)', 'photo_ai_sentence(jsonb)']
+    'photo_ai_phrase(text, text)', 'photo_ai_join(text[])', 'photo_ai_choices_ok(jsonb)', 'photo_ai_sentence(jsonb)',
+    'photo_ai_models()']
   loop
     execute format('grant execute on function public.%s to public', f);
   end loop;
@@ -1229,7 +1274,8 @@ end
 $grants$;
 
 -- 9. self-test on this database, inside a block that is always rolled back: claim two waiting photos,
---    open a batch (each custom_id must carry the ledger id), mark it sent, take it, collect one good answer and two
+--    open a batch (each custom_id must carry the ledger id), mark it sent, take it, refuse a collect with a model the job
+--    does not price, collect one good answer and two
 --    bad ones (a choice not in its list; a sentence that is not the one built from the choices), and check that the
 --    good one wrote ONLY the description columns, its sentence exactly as built, and the bad ones wrote nothing.
 do $selftest$
@@ -1237,6 +1283,7 @@ declare
   r jsonb; v_items jsonb; v_a jsonb; v_b jsonb; v_led bigint; v_before text; v_after text; v_desc text;
   v_good jsonb := '--@@SELFTEST_CHOICES@@'::jsonb;
   v_text text := '--@@SELFTEST_TEXT@@';
+  v_model text := (public.photo_ai_models())[1];
 begin
   begin
     update public.photo_ai_state set mode = 'pilot' where id = 1;   -- undone with the rest of this block
@@ -1254,7 +1301,7 @@ begin
         select md5((to_jsonb(x) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text) into v_before
           from public.project_photos x where id::text = v_a->>'id';
       end if;
-      r := public.photo_ai_batch_open(jsonb_build_object('kind', 'pilot', 'model', 'claude-haiku-5-5', 'reserved_usd', 0.001,
+      r := public.photo_ai_batch_open(jsonb_build_object('kind', 'pilot', 'model', v_model, 'reserved_usd', 0.001,
              'items', (select jsonb_agg(jsonb_build_object('s', e->>'source', 'id', e->>'id', 'a', 1))
                          from jsonb_array_elements(v_items) e)));
       v_led := (r->>'ledger_id')::bigint;
@@ -1273,7 +1320,11 @@ begin
       if public.photo_ai_sentence(v_good) is distinct from v_text then
         raise exception 'self-test: the database builds a different sentence from the route''s';
       end if;
-      r := public.photo_ai_batch_collect(jsonb_build_object('ledger_id', v_led, 'model', 'claude-haiku-5-5', 'cost_usd', 0.0002,
+      if (public.photo_ai_batch_collect(jsonb_build_object('ledger_id', v_led, 'model', 'not-a-model', 'cost_usd', 0))->>'error')
+         is distinct from 'bad model' then
+        raise exception 'self-test: the writer took a model the job does not price';
+      end if;
+      r := public.photo_ai_batch_collect(jsonb_build_object('ledger_id', v_led, 'model', v_model, 'cost_usd', 0.0002,
              'outcomes', jsonb_build_array(
                jsonb_build_object('source', v_a->>'source', 'id', v_a->>'id', 'ok', true, 'text', v_text, 'choices', v_good),
                jsonb_build_object('source', v_b->>'source', 'id', v_b->>'id', 'ok', true,
@@ -1283,19 +1334,19 @@ begin
       end if;
       if v_a->>'source' = 'cc' then
         select md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text), c.ai_description
-          into v_after, v_desc from public.companycam_photos c where id = v_a->>'id' and ai_model = 'claude-haiku-5-5';
+          into v_after, v_desc from public.companycam_photos c where id = v_a->>'id' and ai_model = v_model;
       else
         select md5((to_jsonb(x) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_described_at')::text), x.ai_description
-          into v_after, v_desc from public.project_photos x where id::text = v_a->>'id' and ai_model = 'claude-haiku-5-5';
+          into v_after, v_desc from public.project_photos x where id::text = v_a->>'id' and ai_model = v_model;
       end if;
       if v_after is null or v_after <> v_before then
         raise exception 'self-test: the write changed a column outside the description columns';
       end if;
       if v_desc is distinct from v_text then raise exception 'self-test: the stored sentence is not the built one'; end if;
-      if (public.photo_ai_batch_collect(jsonb_build_object('ledger_id', v_led, 'model', 'claude-haiku-5-5', 'cost_usd', 0))->>'already') is distinct from 'true' then
+      if (public.photo_ai_batch_collect(jsonb_build_object('ledger_id', v_led, 'model', v_model, 'cost_usd', 0))->>'already') is distinct from 'true' then
         raise exception 'self-test: a second collect was not a no-op';
       end if;
-      raise notice 'self-test passed (claim, open with the ledger id in each custom_id, sent, one collector, one write of the description columns only, the sentence as built, a bad choice refused, idempotent collect)';
+      raise notice 'self-test passed (claim, open with the ledger id in each custom_id, sent, one collector, a model it does not price refused, one write of the description columns only, the sentence as built, a bad choice refused, idempotent collect)';
     end if;
     raise exception using message = 'photo_describe self-test rollback', errcode = 'P0001';
   exception when sqlstate 'P0001' then
@@ -1329,9 +1380,12 @@ begin
   select count(*) into v_n from public.companycam_photos;
   select count(*) into v_b from _pd_before_cc;
   if v_n <> v_b then raise exception 'companycam_photos rows % -> %', v_b, v_n; end if;
+  -- a July caption (ai_model null) is never touched; a sentence the job stored may only have been rebuilt from its own
+  -- choices (2b; the CHECK, validated again above, holds it to exactly that); no timestamp changes
   select count(*) into v_n from public.companycam_photos c join _pd_before_cc b on b.id = c.id
    where b.h <> md5((to_jsonb(c) - 'ai_description' - 'ai_choices' - 'ai_model' - 'ai_captioned_at')::text)
-      or c.ai_description is distinct from b.ai_description or c.ai_captioned_at is distinct from b.ai_captioned_at;
+      or (c.ai_model is null and c.ai_description is distinct from b.ai_description)
+      or c.ai_captioned_at is distinct from b.ai_captioned_at;
   if v_n <> 0 then raise exception '% companycam_photos rows changed', v_n; end if;
 
   select count(*) into v_n from public.photo_ai_gemini_backup;
@@ -1341,17 +1395,19 @@ begin
   select count(*) into v_n from public.photo_ai_vocab;
   if v_n <> --@@VOCAB_COUNT@@ then raise exception 'choice list has % rows, expected --@@VOCAB_COUNT@@', v_n; end if;
 
-  -- an older CHECK of the same name is never replaced by this file (it adds one only when none exists), so a weaker
-  -- one left behind stops the setup here
+  -- 2b re-made both CHECKs in this run and validated them over every row: each must be there, validated, and hold the
+  -- model list, the lists, the sentence and the text rules
   select count(*) into v_n from pg_constraint
    where conname in ('project_photos_ai_rules', 'companycam_photos_ai_rules') and convalidated
+     and pg_get_constraintdef(oid) like '%photo_ai_models()%'
      and pg_get_constraintdef(oid) like '%photo_ai_sentence(ai_choices)%'
      and pg_get_constraintdef(oid) like '%photo_ai_choices_ok(ai_choices)%'
      and pg_get_constraintdef(oid) like '%[0-9]%'
      and pg_get_constraintdef(oid) like '%(insurance|retail)%';
   if v_n <> 2 then
-    raise exception 'both rule CHECKs must exist, be validated, check the lists and compare the sentence (found %); an older copy stays until it is dropped by hand', v_n;
+    raise exception 'both rule CHECKs must exist, be validated, check the model and the lists and compare the sentence (found %)', v_n;
   end if;
+  if (select count(*) from (select unnest(public.photo_ai_models())) m) = 0 then raise exception 'no model in photo_ai_models'; end if;
   if not exists (select 1 from pg_trigger where tgname = 'project_photos_ai_guard' and not tgisinternal) then
     raise exception 'guard trigger missing';
   end if;
@@ -1375,7 +1431,7 @@ begin
       raise exception '% is callable by an app session', f;
     end if;
   end loop;
-  foreach f in array array['photo_ai_choices_ok(jsonb)', 'photo_ai_sentence(jsonb)', 'photo_ai_phrase(text, text)'] loop
+  foreach f in array array['photo_ai_choices_ok(jsonb)', 'photo_ai_sentence(jsonb)', 'photo_ai_phrase(text, text)', 'photo_ai_models()'] loop
     if not has_function_privilege('authenticated', 'public.' || f, 'execute') then
       raise exception '% must stay callable by app sessions (the CHECKs call it when they add a photo)', f;
     end if;

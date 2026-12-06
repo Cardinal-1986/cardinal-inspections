@@ -137,8 +137,9 @@ test('2. errored / expired / canceled come back with no try used (a wait instead
   assert.deepEqual(await w.leakReport(), []);
 });
 
-test('2b. a run batch that mostly errors pauses the job; many invalid requests put the photos back unused and pause; many unreadable images never pause', async () => {
-  // (a) every request of a 12-photo run batch is overloaded: nothing uses a try, the job pauses with the count
+test('2b. a run batch that mostly errors pauses the job; many invalid requests of one kind (request error, image unreadable) put the photos back with no try used and pause', async () => {
+  // (a) every request of a 12-photo run batch is overloaded: nothing uses a try, the job pauses with the count and
+  //     what the collector did (round 8: from its own counts)
   const w = await world({ seed: { cc: 12, pp: 0, gemini: 0 } });
   await startIn(w, 'run', { batch_n: 12, probe_ok: true });
   w.anthropic.opts.script = Object.fromEntries(w.ids.cc.map(id => [key('cc', id), [errored2, errored2]]));
@@ -146,7 +147,7 @@ test('2b. a run batch that mostly errors pauses the job; many invalid requests p
   say('(a)', r.S.mode, '|', r.S.reason);
   assert.equal(r.S.mode, 'paused');
   assert.equal(r.S.resume_mode, 'run');
-  assert.match(r.S.reason, /^run batch: 12 of 12 requests errored, expired or were canceled \(overloaded_error\); those photos were put back unused$/);
+  assert.match(r.S.reason, /^run batch: 12 of 12 requests errored, expired or were canceled \(overloaded_error\); in this batch 12 went back with no try used, 0 were given up$/);
   const qa = (await w.sql(`select count(*)::int n from public.photo_ai_queue where attempts = 0 and status = 'waiting' and soft_fails = 1`))[0].n;
   assert.equal(qa, 12);
   assert.ok(near(await spent(w), 0));
@@ -160,22 +161,24 @@ test('2b. a run batch that mostly errors pauses the job; many invalid requests p
   const r2 = await w2.runUntilQuiet();
   say('(b)', r2.S.mode, '|', r2.S.reason);
   assert.equal(r2.S.mode, 'paused');
-  assert.match(r2.S.reason, /^run batch: 4 of 20 requests were refused as invalid \(invalid_request_error\)/);
-  const qb = await w2.sql(`select status, attempts, soft_fails from public.photo_ai_queue where photo_id = any($1) order by photo_id`, [bad]);
-  assert.deepEqual(qb.map(x => [x.status, x.attempts, x.soft_fails]), Array(4).fill(['waiting', 0, 1]));
+  assert.match(r2.S.reason, /^run batch: 4 of 20 requests were refused as invalid \(4 request error\)\. So many at once points at the request .*in this batch 4 went back with no try used, 0 were given up/);
+  const qb = await w2.sql(`select status, attempts, soft_fails, soft_rule from public.photo_ai_queue where photo_id = any($1) order by photo_id`, [bad]);
+  assert.deepEqual(qb.map(x => [x.status, x.attempts, x.soft_fails, x.soft_rule]), Array(4).fill(['waiting', 0, 1, 'request error']));
   assert.deepEqual(await w2.leakReport(), []);
 
-  // (c) four images Anthropic could not process in the same kind of batch: each photo's own problem, given up as
-  //     'image unreadable'; the job never pauses and the rest are described
+  // (c) four images Anthropic could not process in the same kind of batch (round 8): so many at once may be the way
+  //     the images are sent, not the photos - they go back with no try used (marked 'image unreadable') and the job
+  //     pauses saying so; nothing is given up
   const w3 = await world({ seed: { cc: 20, pp: 0, gemini: 0 } });
   await startIn(w3, 'run', { batch_n: 20, probe_ok: true });
   const unreadable = w3.ids.cc.slice(0, 4);
   w3.anthropic.opts.script = Object.fromEntries(unreadable.map(id => [key('cc', id), [invalidReq, invalidReq]]));
   const r3 = await w3.runUntilQuiet();
-  say('(c)', r3.S.mode, '| gave up', r3.S.gave_up);
-  assert.equal(r3.S.mode, 'run');
-  const qc = await w3.sql(`select status, attempts, last_rule from public.photo_ai_queue where photo_id = any($1)`, [unreadable]);
-  assert.deepEqual(qc.map(x => [x.status, x.attempts, x.last_rule]), Array(4).fill(['gave_up', 1, 'image unreadable']));
+  say('(c)', r3.S.mode, '|', r3.S.reason);
+  assert.equal(r3.S.mode, 'paused');
+  assert.match(r3.S.reason, /^run batch: 4 of 20 requests were refused as invalid \(4 image unreadable\)\..*in this batch 4 went back with no try used, 0 were given up/);
+  const qc = await w3.sql(`select status, attempts, soft_rule from public.photo_ai_queue where photo_id = any($1)`, [unreadable]);
+  assert.deepEqual(qc.map(x => [x.status, x.attempts, x.soft_rule]), Array(4).fill(['waiting', 0, 'image unreadable']));
   assert.deepEqual(await described(w3), { cc: 16, pp: 0 });
 });
 
@@ -548,7 +551,7 @@ test('C2. a host outage ends the fetching for that pass; the photos it reached w
   assert.equal(w.anthropic.calls.length, 0);
 });
 
-test('P. the first test call: an image Anthropic cannot process is given up and the next photo tried, never a pause; a refused request pauses', async () => {
+test('P. the first test call: an image Anthropic cannot process is given up once another photo passes; every photo refused puts them back and pauses; a refused request pauses', async () => {
   // (a) the first photo's image is refused: given up as 'image unreadable', the next is tried and passes, the batch
   //     goes without the first one
   const w = await world({ seed: { cc: 8, pp: 0, gemini: 0 } });
@@ -563,26 +566,31 @@ test('P. the first test call: an image Anthropic cannot process is given up and 
   const g = await w.sql(`select status, attempts, last_rule from public.photo_ai_queue where last_rule = 'image unreadable'`);
   assert.deepEqual(g.map(x => [x.status, x.attempts]), [['gave_up', 1]]);
 
-  // (b) every photo tried is refused for its image (probeTries of them): each given up, nothing sent, NO pause; the
-  //     next pass tries other photos
+  // (b) every photo tried is refused for its image (probeTries of them): nothing proved the request, so that may be the
+  //     request - round 8: none is given up; each goes back with no try used (marked 'image unreadable'), nothing is
+  //     sent and the job pauses saying so. After the resume the photos never refused go first, a marked one last
   const w2 = await world({ seed: { cc: 8, pp: 0, gemini: 0 } });
   await startIn(w2, 'pilot', { pilot_n: 4, probe_ok: false });
   w2.anthropic.opts.probeMode = ['image', 'image', 'image', 'image', 'image', 'image'];
   const b = await w2.tick();
   const Sb = await w2.state();
-  say('(b)', JSON.stringify(b.pilot), '|', Sb.mode);
+  say('(b)', JSON.stringify(b.pilot), '|', Sb.mode, '|', Sb.reason);
   assert.equal(b.pilot.probe, 'each photo tried was refused for its image');
-  assert.equal(b.pilot.probe_gave_up, w2.E.CFG.probeTries);
-  assert.equal(Sb.mode, 'pilot', 'images Anthropic cannot process never pause the job');
+  assert.equal(b.pilot.probe_gave_up, undefined);
+  assert.equal(b.pilot.probe_put_back, w2.E.CFG.probeTries);
+  assert.deepEqual([Sb.mode, Sb.resume_mode], ['paused', 'pilot']);
+  assert.match(Sb.reason, /^the first test call: each of the 3 photos tried was refused as an image Anthropic could not process/);
   assert.equal(w2.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, 0);
   assert.equal((await w2.sql(`select count(*)::int n from public.photo_ai_queue where status = 'claimed'`))[0].n, 0, 'the rest went back');
-  const b2 = await w2.tick();
-  say('(b) next pass', JSON.stringify(b2.pilot));
-  assert.equal(b2.pilot.probe, 'each photo tried was refused for its image');
+  assert.equal((await w2.sql(`select count(*)::int n from public.photo_ai_queue where status = 'waiting' and attempts = 0 and soft_rule = 'image unreadable'`))[0].n,
+               w2.E.CFG.probeTries, 'no try used, marked');
+  await execNotices(w2.db, sqlFile('photo_describe_resume.sql'));
+  await w2.sql(`update public.photo_ai_queue set not_before = now() - interval '1 second' where not_before > now()`);
   w2.anthropic.opts.probeMode = [];
   const b3 = await w2.tick();
+  say('(b) after the resume', JSON.stringify(b3.pilot));
   assert.equal(b3.pilot.probe, 'ok');
-  assert.equal(b3.pilot.submitted, 2, 'the two photos never refused are sent');
+  assert.equal(b3.pilot.submitted, 4, 'three photos never refused and one marked photo (last)');
 
   // (c) the request itself is refused (the answer format, not an image): the job pauses with the reason, nothing is
   //     given up, no try used, nothing sent

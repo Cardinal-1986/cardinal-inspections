@@ -5,7 +5,7 @@
 //   <pkg>/sql/photo_describe_setup.sql          (BEGIN ... COMMIT)  - runs only on Theo's yes
 //   <pkg>/sql/photo_describe_setup.dryrun.sql   (BEGIN ... ROLLBACK) - the dry run Theo sees first
 //   <pkg>/sql/photo_describe_<op>.sql + .dryrun.sql for pause, resume, go_full, stop_after_checks, off,
-//     abandon_unseen, retry_no_source, undo_descriptions, undo_remove
+//     abandon_unseen, retry_no_source, retry_image_unreadable, undo_descriptions, undo_remove
 //   <pkg>/sql/photo_describe_status.sql         (read only, ends ROLLBACK)
 //   <repo>/photo_describe.sql                   (the repo copy of the setup, with the undo steps as comments)
 //   <repo>/photo_describe.dryrun.sql            (the same text, byte for byte, except that the one COMMIT is an error
@@ -41,6 +41,13 @@ for (const f of ch.FIELDS) {
 }
 for (const f of ch.MANY_FIELDS) if (!(Number.isInteger(ch.CAPS[f]) && ch.CAPS[f] >= 1)) throw new Error('no cap for ' + f);
 for (const [f, c] of Object.entries(ch.NONE)) if (!ch.CODES[f].includes(c)) throw new Error('none code not in ' + f);
+// the models the job prices: the only values ai_model may hold (the CHECKs, photo_ai_batch_open and _collect)
+const MODELS = Object.keys(engine.PRICES);
+if (!MODELS.length) throw new Error('no model in PRICES');
+for (const m of MODELS) {
+  if (!/^[a-z][a-z0-9.-]{2,40}$/.test(m)) throw new Error('bad model name ' + m);
+  if (/insurance|retail/.test(m.replace(/[^a-z]/g, ''))) throw new Error('banned word in model ' + m);
+}
 
 const arr = list => 'array[' + list.map(q).join(', ') + ']::text[]';
 const caseOf = (fields, val) => '  select case p_field\n' +
@@ -60,7 +67,10 @@ const LISTS_SQL = [
      "a field's fixed words, one per code in the same order ('' = the code adds no words)"),
   fn('photo_ai_cap', 'integer', caseOf(ch.MANY_FIELDS, f => String(ch.CAPS[f])), 'the most codes a list field keeps'),
   fn('photo_ai_none', 'text', caseOf(Object.keys(ch.NONE), f => q(ch.NONE[f])),
-     'a list field\'s "nothing here" code, which is only ever stored alone (null = the field has none)')
+     'a list field\'s "nothing here" code, which is only ever stored alone (null = the field has none)'),
+  '-- the models the job prices (PRICES in api/_describe.js): the only values ai_model may hold on either photo table\n' +
+  'create or replace function public.photo_ai_models()\nreturns text[]\nlanguage sql\nimmutable\nparallel safe\n' +
+  'set search_path = public, pg_temp\nas $fn$\n  select ' + arr(MODELS) + '\n$fn$;\n'
 ].join('\n');
 
 const vocabRows = [];
@@ -180,7 +190,7 @@ function put(file, text) {
 }
 
 const OPS = ['pause', 'resume', 'go_full', 'stop_after_checks', 'off', 'abandon_unseen', 'retry_no_source',
-                    'undo_descriptions', 'undo_remove'];
+             'retry_image_unreadable', 'undo_descriptions', 'undo_remove'];
 put(path.join(OUT, 'photo_describe_setup.sql'), wrap(setup, 'photo_describe_setup', 'commit'));
 put(path.join(OUT, 'photo_describe_setup.dryrun.sql'), wrap(setup, 'photo_describe_setup', 'dry'));
 for (const op of OPS) {

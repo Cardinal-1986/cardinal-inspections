@@ -189,7 +189,8 @@ test('judgeLine: an image Anthropic cannot process is final for that photo; anot
   const line = (inner) => ({ custom_id: 'cc-1-a1-l1', result: { type: 'errored', error: { type: 'error', error: inner } } });
   assert.deepEqual(E.judgeLine(line({ type: 'invalid_request_error', message: 'Could not process image' })),
     { custom_id: 'cc-1-a1-l1', kind: 'errored', errType: 'invalid_request_error', ok: false, rule: 'image unreadable', retry: false });
-  assert.equal(E.judgeLine(line({ type: 'invalid_request_error', message: 'messages.0.content.0.image.source.base64: invalid base64 data' })).rule, 'image unreadable');
+  // round 8: a message that names a path in the request is about the request's shape, whatever image it mentions
+  assert.equal(E.judgeLine(line({ type: 'invalid_request_error', message: 'messages.0.content.0.image.source.base64: invalid base64 data' })).rule, 'request error');
   assert.equal(E.judgeLine(line({ type: 'invalid_request_error', message: 'max_tokens: too large' })).rule, 'request error');
   assert.equal(E.judgeLine(line({ type: 'invalid_request_error', message: 'output_config.format.schema: too many enum values' })).rule, 'request error');
   const s = E.judgeLine(line({ type: 'api_error', message: 'Internal' }));

@@ -3,15 +3,18 @@
 // storage). Fake data only: every name, street and word below is made up.
 //   G1  'invalid request' results that are not about the image have a memory: a photo put back after a batch with
 //       many of them comes back in a later batch on its own (at most one per claim), and is given up if it is refused
-//       again; the share clause (2 or more over 5%) needs a batch of at least 10. Round 7: an image Anthropic cannot
-//       process ('Could not process image') is that photo's own, given up as 'image unreadable', never a pause (G1e)
+//       again; the share clause (2 or more over 5%) needs a batch of at least 10. Round 8: images Anthropic cannot
+//       process ('Could not process image') are counted the same way on their own (G1e): one is that photo's own,
+//       given up as 'image unreadable'; many at once go back with no try used and pause
 //   G2  (retired in round 7 with the free-text filters)
-//   G3  the one-off test call: a photo refused for its image is given up as 'image unreadable' and the next is tried;
-//       any other refusal (the model, the format, the request) pauses at once
+//   G3  the one-off test call: a photo refused for its image is set aside and the next is tried; given up as 'image
+//       unreadable' once one passes; if every one tried is refused, they go back with no try used and the job pauses
+//       (round 8, G3c); any other refusal (the model, the format, the request) pauses at once
 //   G4  'off' still deletes at Anthropic the batches whose answers are stored; undo_remove refuses while a batch
 //       is still there, and pause (from off as well) lets the passes collect and delete it
 //   G5  ANTHROPIC_BASE_URL is ignored in production
-//   G6  a NULL inside the choices is refused by both CHECKs; an older, weaker CHECK of the same name stops the setup
+//   G6  a NULL inside the choices is refused by both CHECKs; an older, weaker CHECK of the same name is replaced by a
+//       re-run of the setup (round 8: it re-makes both its CHECKs every time)
 //   G7  a results download that breaks off partway is a soft failure; a batch past 29 days whose results cannot be
 //       downloaded is gone
 //   G9  (retired in round 7 with the free-text filters)
@@ -61,7 +64,7 @@ test('G1. two requests refused as invalid (not for the image) in a small batch p
   say('pauses:', pauses.length, '|', pauses[0]);
   say('the two photos:', JSON.stringify(q));
   assert.equal(pauses.length, 1, 'paused once, not again and again');
-  assert.match(pauses[0], /requests were refused as invalid .*Not about the images .*the request itself may be wrong/);
+  assert.match(pauses[0], /^run batch: 2 of 12 requests were refused as invalid \(2 request error\)\. So many at once points at the request .*in this batch 2 went back with no try used, 0 were given up\. Check the build, then resume/);
   assert.deepEqual(q.map(r => [r.status, r.last_rule]), [['gave_up', 'request error'], ['gave_up', 'request error']]);
   // each came back in a batch of its own (never the two together)
   const together = await n(w, `select count(*)::int n from public.photo_ai_batches b
@@ -120,18 +123,21 @@ test('G1d. photo_ai_claim takes at most one photo put back as "request error", a
   }
 });
 
-test('G1e. round 7: a batch where many images cannot be processed never pauses; each is given up once as image unreadable', async () => {
+test('G1e. round 8: a batch where many images cannot be processed pauses once (they go back with no try used); after the resume each comes back on its own and is given up if refused again', async () => {
   const w = await world({ seed: { cc: 30, pp: 0, gemini: 0 } });
   const bad = w.ids.cc.slice(0, 12);
   w.anthropic.opts.script = Object.fromEntries(bad.map(id => ['cc-' + id, [invalidReq, invalidReq]]));
   await startIn(w, 'run', { batch_n: 30, probe_ok: true });
-  const end = await w.runUntilQuiet(20);
+  const pauses = await settle(w, bad, 80);
   const q = await w.sql(`select status, attempts, last_rule from public.photo_ai_queue where photo_id = any($1)`, [bad]);
-  say('mode', end.S.mode, '| the twelve:', JSON.stringify([...new Set(q.map(r => r.status + '/' + r.attempts + '/' + r.last_rule))]));
-  assert.equal(end.S.mode, 'run', String(end.S.reason));
+  say('pauses', pauses.length, '|', pauses[0], '| the twelve:', JSON.stringify([...new Set(q.map(r => r.status + '/' + r.attempts + '/' + r.last_rule))]));
+  assert.equal(pauses.length, 1, 'one pause, not one per batch');
+  assert.match(pauses[0], /^run batch: 12 of 30 requests were refused as invalid \(12 image unreadable\)\..*in this batch 12 went back with no try used, 0 were given up/);
   assert.ok(q.every(r => r.status === 'gave_up' && r.attempts === 1 && r.last_rule === 'image unreadable'), JSON.stringify(q));
   assert.equal(await n(w, `select count(*)::int n from public.companycam_photos where ai_model is not null`), 18);
-  for (const id of bad) assert.equal(w.anthropic.sentPerPhoto.get('cc-' + id), 1, 'sent once, never again');
+  for (const id of bad) assert.equal(w.anthropic.sentPerPhoto.get('cc-' + id), 2, 'sent twice: once with the others, once on its own');
+  const marked = await w.sql(`select items from public.photo_ai_batches where kind = 'run' order by id`);
+  assert.ok(marked.slice(1).every(r => r.items.filter(x => x.r).length <= 1), 'at most one marked photo per later batch');
 });
 
 // ------------------------------------------------------------------------------------------------ G2
@@ -193,24 +199,29 @@ test('G3b. the test call refused for anything but the image pauses at once, nami
   assert.equal(w.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, 0);
 });
 
-test('G3c. the test call refused for the image of every photo tried: each is given up as image unreadable, nothing is sent, no pause', async () => {
+test('G3c. round 8: the test call refused for the image of every photo tried: none is given up, each goes back with no try used (marked), nothing is sent, the job pauses', async () => {
   const w = await world({ seed: { cc: 5, pp: 0, gemini: 0 } });
   await startIn(w, 'run', { batch_n: 10, probe_ok: false });
   const f = probeRefuses(w, () => true, 'Could not process image');
   const out = await w.tick({ fetch: f });
   const S = await w.state();
-  const q = await w.sql(`select status, attempts, last_rule from public.photo_ai_queue order by status`);
-  say('pass:', JSON.stringify(out.run), '| queue:', JSON.stringify(q));
-  assert.equal(S.mode, 'run', String(S.reason));
+  const q = await w.sql(`select status, attempts, soft_rule from public.photo_ai_queue order by status`);
+  say('pass:', JSON.stringify(out.run), '| queue:', JSON.stringify(q), '|', S.reason);
+  assert.deepEqual([S.mode, S.resume_mode], ['paused', 'run']);
+  assert.match(S.reason, /each of the 3 photos tried was refused as an image Anthropic could not process \(image unreadable\)\. 3 went back with no try used and 0 were given up/);
   assert.equal(f.seen.length, E.CFG.probeTries);
   assert.equal(out.run.probe, 'each photo tried was refused for its image');
-  assert.equal(out.run.probe_gave_up, E.CFG.probeTries);
-  assert.equal(q.filter(r => r.status === 'gave_up' && r.last_rule === 'image unreadable').length, E.CFG.probeTries);
-  assert.ok(q.filter(r => r.status !== 'gave_up').every(r => r.attempts === 0), 'the photos not tried use no try');
+  assert.equal(out.run.probe_put_back, E.CFG.probeTries);
+  assert.equal(q.filter(r => r.status === 'gave_up').length, 0, 'nothing given up');
+  assert.equal(q.filter(r => r.soft_rule === 'image unreadable').length, E.CFG.probeTries);
+  assert.ok(q.every(r => r.attempts === 0), 'no try used');
   assert.equal(w.anthropic.calls.filter(c => c.startsWith('POST /v1/messages/batches')).length, 0);
-  // the next pass tries the others; they are fine: a batch goes
+  // after the resume the photos never refused go first (a marked one last); they are fine: a batch goes
+  await resume(w);
+  await skipWaits(w);
   const out2 = await w.tick();
-  assert.equal(out2.run.submitted, 5 - E.CFG.probeTries);
+  assert.equal(out2.run.probe, 'ok');
+  assert.equal(out2.run.submitted, 5 - E.CFG.probeTries + 1);
 });
 
 // ------------------------------------------------------------------------------------------------ G4
@@ -322,18 +333,30 @@ test('G6. a NULL inside the choices is refused by both CHECKs, from any writer; 
   assert.deepEqual([col.written, col.database_refused], [0, 1]);
 });
 
-test('G6b. the setup refuses to carry on over an older, weaker rule CHECK of the same name (it never drops one itself)', async () => {
+test('G6b. round 8: a re-run of the setup re-makes its own two rule CHECKs, so an older, weaker one of the same name is replaced; it drops no other constraint', async () => {
   const db = await makeDb();
   await seed(db, { cc: 1, pp: 0, gemini: 0 });
   await db.exec(sqlFile('photo_describe_setup.sql'));
   await db.exec(`alter table public.companycam_photos drop constraint companycam_photos_ai_rules;
                  alter table public.companycam_photos add constraint companycam_photos_ai_rules
                    check (ai_model is null or ai_description is not distinct from public.photo_ai_sentence(ai_choices))`);
-  await assert.rejects(db.exec(sqlFile('photo_describe_setup.dryrun.sql')), /both rule CHECKs must exist, be validated, check the lists and compare the sentence \(found 1\)/);
-  await db.exec('rollback');
+  const notices = await execNotices(db, sqlFile('photo_describe_setup.sql'));
+  assert.ok(notices.includes('photo_describe checks passed'));
+  const defs = (await db.query(`select conname, convalidated, pg_get_constraintdef(oid) d from pg_constraint
+                                 where conname in ('project_photos_ai_rules', 'companycam_photos_ai_rules') order by 1`)).rows;
+  assert.equal(defs.length, 2);
+  for (const c of defs) {
+    assert.equal(c.convalidated, true, c.conname);
+    for (const part of ['photo_ai_models()', 'photo_ai_choices_ok(ai_choices)', 'photo_ai_sentence(ai_choices)', '[0-9]', '(insurance|retail)']) {
+      assert.ok(c.d.includes(part), c.conname + ' lacks ' + part);
+    }
+  }
+  // the only constraints the setup drops are its own two rule CHECKs
   const NL = String.fromCharCode(10);
   const statements = sqlFile('photo_describe_setup.sql').split(NL).filter(l => !l.trim().startsWith('--')).join(NL);
-  assert.ok(!/drop constraint/i.test(statements), 'the setup drops no constraint');
+  const drops = [...statements.matchAll(/drop constraint if exists ([a-z_]+)/gi)].map(m => m[1]).sort();
+  assert.deepEqual(drops, ['companycam_photos_ai_rules', 'project_photos_ai_rules']);
+  assert.equal((statements.match(/drop constraint/gi) || []).length, 2);
 });
 
 // ------------------------------------------------------------------------------------------------ G7

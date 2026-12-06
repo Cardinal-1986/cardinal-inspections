@@ -57,9 +57,10 @@ function writes only these columns:
 - `project_photos.ai_description`, `ai_choices`, `ai_model` and `ai_described_at`.
 
 What guards those columns is the database: a CHECK on each photo table, for any writer. A row the job wrote (with
-`ai_model` set) must hold choices that are one valid answer (every field, each code in its list, in list order, no
-more than each list allows), and its description must be **exactly** the sentence the database builds from those
-choices itself. Any text in the column (the 107 July Gemini captions included) must be printable ASCII, 3-600
+`ai_model` set) must name a model the job prices (`photo_ai_models()`, made from the price list in `api/_describe.js`:
+today only `claude-haiku-5-5`), must hold choices that are one valid answer (every field, each code in its list, in
+list order, no more than each list allows), and its description must be **exactly** the sentence the database builds
+from those choices itself. Any text in the column (the 107 July Gemini captions included) must be printable ASCII, 3-600
 characters, with no digit and never Insurance or Retail in its letters. The route holds the Supabase service-role
 key, which could write any column of any table: only the route's code keeps it to the `photo_ai_*` functions. A bug
 in the route could write elsewhere; it could not store a description that breaks the CHECK.
@@ -93,9 +94,15 @@ also checks the projected total, and it pauses itself if either would pass the c
 - An answer outside the lists or cut off (`malformed`, `cut off`): the format makes this impossible short of a bug;
   the photo is sent once more, the same request.
 - A refusal by the model (`refused`): final for that photo, no retry.
-- An image Anthropic cannot process ("Could not process image": `image unreadable`): final for that photo. It never
-  pauses the job, however many there are.
-- Any other invalid request (`request error`): final for that photo; many in one batch pause the job (see E).
+- An image Anthropic cannot process ("Could not process image": `image unreadable`): final for that photo when it is
+  alone. Many in one batch (3 or more, or 2 or more that are over 5% of a batch of 10 or more) may be the way the
+  images are sent, not the photos: they go back with no try used and the job pauses (see E). A refusal that names a
+  place in the request (`messages.0.content.0.image.source...: ...`) is about the request, not one image: it counts
+  as a `request error`.
+- Any other invalid request (`request error`): final for that photo; many in one batch go back with no try used and
+  pause the job, the same way (see E).
+- A photo put back that way is marked: it comes back later, at most one per batch, and if it is refused again on its
+  own it is given up. Nothing is billed for an invalid request.
 - A server error, an expired or canceled request: no try used, the photo comes back later.
 
 Who does what: **[PC]** is this office PC (Claude Code), **[Theo]** is Theo, **[Auto]** is the cron on its own,
@@ -145,9 +152,18 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
      - `self-test passed (...)`
      - `photo_describe checks passed`
    - The checks compare 246 sentences built by the database with the ones the route builds; any difference stops it.
-   - It never drops a CHECK itself. If it stops with `both rule CHECKs must exist, be validated, check the lists and
-     compare the sentence (found 1)`, an older, weaker copy of `*_ai_rules` is in place from an earlier run. Nothing
-     changed (the error rolls everything back). Stop and tell Theo; dropping that constraint is a separate yes.
+   - Each run re-makes its own two CHECKs (`project_photos_ai_rules`, `companycam_photos_ai_rules`; it drops no
+     other constraint) and checks them over every row. On a database that already holds descriptions (a run after a
+     change to the lists or their words) it first rebuilds each stored sentence from that row's own stored choices
+     with the current words, and prints `photo_describe: N stored sentence(s) rebuilt ...`. Nothing else in a row
+     changes, and a July caption is never touched.
+   - Because of those two `alter table ... drop constraint` lines, the repo's `MIGRATIONS.md` (generated) marks
+     `photo_describe.sql` and its dry run **DESTRUCTIVE**. They delete no row and drop nothing else: both CHECKs are
+     added back, and validated, in the same transaction.
+   - If it stops with `photo_describe: N stored description(s) hold a model or a choice code these lists no longer
+     have; nothing was changed`, the change removed or renamed a code (or a model) that stored rows still hold. Nothing
+     changed (the error rolls everything back). Stop and tell Theo: those rows need undo level 1 first (H, steps 16-17), or a
+     reviewed migration, before the new lists can go in.
 
    Show Theo those two lines.
 6. **[Theo]** One word to run it, e.g. "run photo SQL".
@@ -176,9 +192,12 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
    2. **One test call.** A normal call (about $0.0003) proves the request shape. Right before it, the job checks
       again, under a lock, that it is still in the same mode and within the cap, so a pause or "off" given while
       it was reading images always wins.
-      - If Anthropic cannot process that photo's image, the photo is given up (`image unreadable`) and the next one
-        is tried, up to 3. That never pauses the job. If all 3 are refused for their image, nothing is sent that pass
-        and the next pass tries other photos.
+      - If Anthropic cannot process that photo's image, the photo is set aside and the next one is tried, up to 3.
+        Once one passes, the ones set aside are given up (`image unreadable`).
+      - If all 3 are refused for their image, nothing proved the request, and three in a row is more likely the way
+        the image is sent than three bad photos: none is given up, each goes back with no try used (marked), nothing
+        is sent, and the job **pauses** with `the first test call: each of the 3 photos tried was refused as an image
+        Anthropic could not process ...`. A photo already put back once that is refused again on its own is given up.
       - Any other refusal (the model, the answer format, the key, the size of the request) **pauses** at once: the
         request itself is wrong, whatever the photo. **[PC]** reads the Vercel log line, fixes, resumes.
    3. **Pilot.** One batch of those 200 photos, about $0.04. It usually comes back within minutes, and at most within
@@ -257,12 +276,19 @@ a second pair of eyes on the 30-photo sample in step 9, the PC can send the samp
       both tries used the photo is given up.
     - If more than half of a pass's image fetches fail (8 or more), the pass stops fetching: the host is down. The
       photos it did not reach go back untouched.
-    - An image Anthropic cannot process (`image unreadable`) is final for that photo and **never** pauses the job.
-    - Any other "invalid request" for one photo is final for that photo too (`request error`). Three or more in one
-      batch (or, in a batch of 10 or more, two or more that are over 5% of it) mean the request itself may be wrong:
-      those photos go back unused and the job pauses. After the resume each comes back in a later batch **on its own**
-      (at most one per batch), and one that is refused again is given up with no new pause.
-    - A run batch where more than half the requests errored, expired or were canceled pauses the job.
+    - An "invalid request" for one photo is final for that photo: `image unreadable` (Anthropic could not process its
+      image) or `request error` (anything else, or a refusal that names a place in the request). Each kind is counted
+      on its own: three or more of one kind in one batch (or, in a batch of 10 or more, two or more that are over 5%
+      of it) mean the request itself may be wrong (a build that sends every image wrongly makes every image
+      "unreadable"): those photos go back with **no try used** and the job pauses. After the resume each comes back in
+      a later batch **on its own** (at most one per batch), and one that is refused again is given up with no new
+      pause.
+    - A run batch where more than half the requests errored, expired or were canceled pauses the job. A photo refused
+      on its own (above) is not counted in that half.
+    - Every run-batch pause reason ends with what the collector actually did with that batch: `in this batch N went
+      back with no try used, K were given up`.
+    - Photos given up as `image unreadable` can be queued again after a fix (a new build that sends images
+      differently): `photo_describe_retry_image_unreadable.sql` (dry run first, Theo's word; see G).
     - **The run checks its own answers.** Before each batch it looks at the latest run batches since the job last
       changed mode (a resume, a pause, a switch), newest first, until they hold at least 10 FIRST answers (photos
       sent for the first time; each batch's ledger counts hold `first_answered` and `first_stored`). If fewer than
@@ -334,6 +360,7 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 | Off | `photo_describe_off.sql` | Sends and collects nothing. It still deletes at Anthropic each batch whose answers are already stored (free). Batches in flight are not read: to have them collected and deleted, pause instead. Their photos stay with them, so they are never sent twice. |
 | Abandon unseen | `photo_describe_abandon_unseen.sql` | Only after `Anthropic cannot see a batch this job sent` when the key that sent it is never coming back: closes those batches as gone (reserved amount counted as spent), photos back with no try used. Then resume. |
 | Retry no source | `photo_describe_retry_no_source.sql` | Queues again, with two fresh tries, the photos given up as `no source` (after `cc/` copies were made). |
+| Retry image unreadable | `photo_describe_retry_image_unreadable.sql` | Queues again, with two fresh tries, the photos given up as `image unreadable` (after a fix to the way images are sent). Nothing was billed for them. Any still refused are given up again on their own, or, many at once, go back with no try used and pause the job. |
 
 - A switch always wins over a pass that is already running: the job changes its own mode only from the mode it
   started the pass in, checked under a lock, and reads "stop after checks" at the moment it would move on.
@@ -401,9 +428,10 @@ Use the SQL files. They work at once, and each has a `.dryrun.sql` that changes 
 |---|---|---|
 | `dry run: only N of M images could be read` | CompanyCam's image links or storage changed, or (after `cdn_until`) most photos have no copy left. | [PC] check one link by hand; fix the allow-list in `api/_describe.js` (new build), or make the `cc/` copies. |
 | `dry run: estimated $X passes the $30 cap` | Images are bigger than expected. | [PC] report to Theo; nothing was spent. |
-| `the first test call was refused (HTTP 4xx ...)` | The key cannot use `claude-haiku-5-5`, or the request shape changed (with `: the request itself is wrong, not an image` for a 400). A photo refused for its image never pauses: it is given up as `image unreadable`. | [PC] read the Vercel log line, fix, resume. |
-| `run batch: N of M requests errored, expired or were canceled (...)` | Anthropic trouble (overloaded, outage). The photos went back unused. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. |
-| `run batch: N of M requests were refused as invalid (...)` | Not about the images (those are given up one by one as `image unreadable`): the request itself may be wrong (a change at Anthropic, or a bug). The photos went back unused. | [PC] read the Vercel log. Resume: each comes back in a later batch on its own and is given up if refused again, with no new pause. If the next batches are refused as invalid too: fix (new build), resume. |
+| `the first test call was refused (HTTP 4xx ...)` | The key cannot use `claude-haiku-5-5`, or the request shape changed (with `: the request itself is wrong, not an image` for a 400). | [PC] read the Vercel log line, fix, resume. |
+| `the first test call: each of the 3 photos tried was refused as an image Anthropic could not process ...` | Three photos in a row refused for their image, and no call passed to prove the request: more likely the way the image is sent (a build or a change at Anthropic) than three bad photos. They went back with no try used (the reason gives the counts; one refused before is given up). Nothing was sent. | [PC] read the Vercel log; check the image part of the request (new build if needed); resume. The resume tries photos never refused first; each marked photo comes back later on its own and is given up if refused again. If the same pause comes back at once with new photos, it is the request: fix before resuming again. |
+| `run batch: N of M requests errored, expired or were canceled (...); in this batch ...` | Anthropic trouble (overloaded, outage). The photos counted went back with no try used; the reason says how many, and how many of the batch were given up for their own reasons. | [PC] check the Anthropic status page and the Vercel log; resume when it is over. |
+| `run batch: N of M requests were refused as invalid (K request error, J image unreadable). So many at once ...` | Many requests of one kind refused as invalid in one batch: the request itself may be wrong (a change at Anthropic, or a bug, for instance in the way the images are sent). Those photos went back with no try used (the reason ends with the collector's counts). | [PC] read the Vercel log. Resume: each comes back in a later batch on its own and is given up if refused again, with no new pause. If the next batches are refused as invalid too: fix (new build), resume; after a fix, `photo_describe_retry_image_unreadable.sql` queues again any given up as `image unreadable` meanwhile. |
 | `pilot: only N of M answers were stored (most often: <rule>)` | Many refusals, or answers outside the lists (a bug or a change in the format). | [PC] status.sql: which rule; fix (new build), resume. The resume sends a **new pilot** of photos not tried yet (about $0.04); the run starts only if that one passes. |
 | `pilot: N of M answers could not tell what the photo is (view or subject other)` | The images are too small or dark, or the lists do not fit these photos. | [PC] status.sql: the code counts and the samples; tell Theo; adjust the lists (new build, `npm run gen`), resume (a new pilot). |
 | `pilot: N of M requests errored` | Anthropic trouble during the pilot. | [PC] resume when it is over (a new pilot). |
@@ -442,6 +470,11 @@ In the repo, `.claude/skills/cardinal-build/scripts/haiku_describe/` (see its RE
     (lost replies, 404s, the SDK, image hosts, gone batches, invalid-request memory, results downloads, undo). The
     free-text cases (banned words, digits, names, street names, number words, plain words) were retired in round 7
     with the free-text filters; each file says which.
+  - `tests/round8.test.mjs`: the round-8 cases: the test call that refuses every image (back with no try used, a
+    pause, nothing lost), which refusals count as one image's, many images refused in a run batch, pause reasons
+    from the collector's own counts, `retry_image_unreadable`, the model list in the CHECKs, and a setup run again
+    after a word change (stored sentences rebuilt, both CHECKs re-made and re-checked) or after a code was removed
+    (stops, nothing changed).
 - `python -X utf8 -I tests/fixtures/make_fixtures.py scan_gps tests/fixtures/scan_gps.jpg` remakes the clean photo
   with "GPS" in its image data, if it is ever lost.
 - `node sql/gen.mjs` regenerates every SQL file, both repo SQL files, `prompt.txt` and `choices.json` from the code.

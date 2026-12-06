@@ -18,7 +18,8 @@ repo's `api/` folder (`photo-describe.js`, `_describe.js`, `_describe_prompt.js`
 for each code, the answer format (an enum-only JSON schema), the sentence builder and the final check. `sql/gen.mjs`
 generates from it the database's list functions, the `photo_ai_vocab` table, 246 sentence cases compared inside the
 setup, and the test cases. The database builds the same sentence step for step (`photo_ai_sentence`) and its CHECK
-refuses any row the job wrote whose sentence is not exactly the one built from its choices.
+refuses any row the job wrote whose sentence is not exactly the one built from its choices. The models `ai_model` may
+hold (`photo_ai_models`) are generated from `PRICES` in `api/_describe.js`.
 
 ## Run the tests
 
@@ -53,6 +54,10 @@ A script outside this folder that imports `api/_describe.js` can use it too:
   (regenerates `sql/*.sql`, the repo's `photo_describe.sql` and `photo_describe.dryrun.sql`, `prompt.txt` and
   `choices.json`), then `npm test`. `tests/drift.test.mjs` fails while they are out of date, and checks that the two
   repo files differ only in their last statement (COMMIT in one, a DRY RUN error and ROLLBACK in the other).
+- On a database that already holds descriptions, running the new setup again rebuilds every stored sentence from its
+  stored choices with the new words and re-makes and re-checks both CHECKs. A change that removes or renames a code
+  (or a model) that stored rows hold stops the setup with nothing changed: take those rows back first (undo level 1)
+  or migrate them in a reviewed change.
 - A change to the sentence builder must be made in `photo_ai_sentence` (`sql/src/setup.body.sql`) too:
   `tests/choices.test.mjs` compares the two on every code and on thousands of random answers, and the setup itself
   stops if any generated case differs.

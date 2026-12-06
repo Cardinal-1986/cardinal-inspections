@@ -39,8 +39,10 @@
 //   job with the reason in plain words. The system prompt (with the schema the API adds in front of it) is marked for
 //   the prompt cache (photo_ai_state.cache_ttl, '5m' unless changed): every photo sends the same text first.
 // - Answers. One that is not the given format (or is cut off) is sent once more as it was; a refusal is final for
-//   that photo. An 'invalid request' about the image itself ("Could not process image") is final for that photo as
-//   'image unreadable', in a batch and at the one-off test call alike, and never pauses the job.
+//   that photo. An 'invalid request' about one image ("Could not process image", with no request path in the
+//   message) is that photo's own problem: final for it as 'image unreadable' when it is alone. Many at once - three
+//   or more in one batch, or every photo the one-off test call tried - may be the request (the way the images are
+//   sent), not the photos: they go back with no try used and the job pauses, as for any other invalid request.
 // - The job checks its own results: a pilot that fails its gate (answers stored, errors, 'could not tell' answers,
 //   projected cost) pauses for a NEW pilot (resume tests the change on photos not tried yet, never the full run); in
 //   the run, when fewer than half of the latest FIRST answers (at least ten, since the job last switched into run)
@@ -48,8 +50,8 @@
 // - Soft failures use no try: an image host that errors or times out, or a batch result that errored on
 //   Anthropic's side, expired or was canceled, puts the photo back with a growing wait (15 minutes doubling
 //   to 2 hours) and counts it; the sixth one in a row uses one of the photo's two tries. A request that
-//   Anthropic calls invalid (not about the image) is final for that photo, unless many in one batch are (then it is
-//   the request, not the photo: they go back unused and the job pauses). An image host is called down only when a
+//   Anthropic calls invalid is final for that photo, unless many of one kind in one batch are (then it may be the
+//   request, not the photo: they go back with no try used, marked, and the job pauses). An image host is called down only when a
 //   pass reached ten or more photos there, half or more failed for good (403, 404, an HTML page), almost none loaded,
 //   AND a photo described before from that host does not load either (or none was described yet). Then those
 //   photos wait 15 minutes or more with no try used (a soft failure: a resume reaches other photos first) and
@@ -123,16 +125,20 @@ export const CFG = {
   runSamples: 5,
   transientStopMin: 8,       // stop fetching for this pass once at least 8 image fetches failed softly AND they are
                              // more than half of the fetches done (a host outage); a few bad photos never stop a pass
-  requestErrorStop: 3,       // this many 'invalid request' results in one batch (or, in a batch of at least runErrorMinN
-                             // requests, two or more that are over errorMax of it) may mean the request is wrong, not the
-                             // photos: those photos go back unused and the job pauses. Only photos not put back that way
-                             // before are counted: one that comes back invalid AGAIN is that photo's own problem (final for
-                             // it, rule 'request error'), and photo_ai_claim sends at most one such photo per batch. A
-                             // single one is that photo's own problem as well: final for it, the job carries on
+  requestErrorStop: 3,       // this many 'invalid request' results of one kind in one batch ('request error', or 'image
+                             // unreadable': each kind counted on its own) - or, in a batch of at least runErrorMinN
+                             // requests, two or more that are over errorMax of it - may mean the request is wrong, not the
+                             // photos: those photos go back with no try used and a run pauses. Only photos not put back that
+                             // way before are counted: one that comes back invalid AGAIN is that photo's own problem (final
+                             // for it), and photo_ai_claim sends at most one such photo per batch. A single one is that
+                             // photo's own problem as well: final for it, the job carries on
   probeTries: 3,             // the one-off test call: a photo refused because of its image (400 invalid_request_error
-                             // "Could not process image", ...) is given up as 'image unreadable' and the next photo is
-                             // tried, up to this many - never a pause. Any other refusal (the model, the schema, the
-                             // request's size, 401, 403, 404, 413) is the request's: the job pauses
+                             // "Could not process image") is set aside and the next photo is tried, up to this many.
+                             // Once one passes, the ones set aside are given up as 'image unreadable'. If every one
+                             // tried is refused for its image, the request may be what is wrong: they go back with no
+                             // try used (marked, so each comes back later on its own) and the job pauses. Any other
+                             // refusal (the model, the schema, the request's size, 401, 403, 404, 413) is the
+                             // request's: the job pauses at once
   runErrorMax: 0.5,          // a run batch where more than half came back errored / expired / canceled pauses the job
   runErrorMinN: 10,          // ... when the batch had at least this many requests
   runPassMin: 0.5,           // the latest run batches since the job last switched into run, newest first until they hold at
@@ -180,15 +186,24 @@ export function judgeMessage(msg) {
   return j.ok ? j : { ok: false, rule: j.rule, retry: !j.final };
 }
 
-// An 'invalid request' answer that is about the image itself ("Could not process image", a bad base64, a media type
-// it will not read): that photo's own problem, final for it as 'image unreadable', and never a reason to pause.
-// Any other invalid request (the model, the schema, the size of the whole request, ...) is the request's.
-export const IMAGE_REFUSAL = /\b(image|images|picture|media|base64|decode|decoded)\b|could not process/i;
+// An 'invalid request' answer that is about ONE image: only Anthropic's own texts for a picture it cannot use ("Could
+// not process image", an image too large, an unsupported image), and only when the message names no request path.
+// A message that names a path in the request ("messages.0.content.0.image.source.base64.media_type: ...",
+// "output_config.format.schema: ...") is how Anthropic words a fault in the request's own shape - a media type, an
+// encoding, a schema it refuses - whatever image it mentions: that is a 'request error', never one photo's problem.
+// (The test call's message reaches here with its digits taken out by redact: "messages.#.content.#...".)
+export const IMAGE_REFUSAL = /could not process image|image (is )?(too large|exceeds)|unsupported image/i;
+export const REQUEST_PATH = /(^|[\s"'`])[a-z_]+(\.[a-z0-9_#]+)+\s*:/i;
+export function imageRefusal(message) {
+  const m = String(message == null ? '' : message);
+  return !REQUEST_PATH.test(m) && IMAGE_REFUSAL.test(m);
+}
 
 // One line of a batch's results JSONL -> {custom_id, kind, ok, ..., usage}
-//   invalid request about the image: final for that photo ('image unreadable'), never counted toward a pause
+//   invalid request about one image: final for that photo ('image unreadable') - unless collectAll finds many in one
+//     batch (requestErrorVerdict), which means the request may be wrong, not the photos
 //   any other invalid request (the request must be changed before it is sent again): final for that photo, no resend -
-//     unless collectAll finds many in one batch, which means the request is wrong, not the photo
+//     unless collectAll finds many in one batch, likewise
 //   any other error (overloaded, api_error, ...), expired, canceled: not billed and safe to send again as it
 //     was, so 'release' - the photo goes back with no try used (counted, with a growing wait)
 export function judgeLine(obj) {
@@ -203,7 +218,7 @@ export function judgeLine(obj) {
     const inner = (e.error && typeof e.error === 'object') ? e.error : e;   // both shapes seen in the docs
     const type = String(inner.type || 'error');
     if (/invalid_request/.test(type)) {
-      if (IMAGE_REFUSAL.test(String(inner.message || ''))) {
+      if (imageRefusal(inner.message)) {
         return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'image unreadable', retry: false };
       }
       return { custom_id: obj.custom_id, kind, errType: type, ok: false, rule: 'request error', retry: false };
@@ -1133,24 +1148,36 @@ async function notVisible(ctx, state, row, status, flags, done) {
   done.push({ ledger_id: row.ledger_id, not_visible: status });
 }
 
-// 'Invalid request' results in one batch. Many of them (requestErrorStop, or - in a batch of at least runErrorMinN
-// requests - two or more over errorMax of it) may mean the request is wrong, not the photos: those photos go back with
-// no try used (release) and a run pauses. Only FRESH ones are counted: a photo put back that way before
-// (photo_ai_batch_take marks it r: true, from its queue soft_rule 'request error') that comes back invalid AGAIN is
-// that photo's own problem - final for it (rule 'request error') and no pause - unless this batch is systemic again on
-// fresh photos alone, when it goes back with the rest. photo_ai_claim sends at most one such photo per batch, so the
-// same few photos never come back together. Changes the outcomes in place.
+// 'Invalid request' results in one batch, of two kinds, each counted on its own: 'request error' (about the request)
+// and 'image unreadable' (Anthropic's text for one picture it cannot use). Many of one kind (requestErrorStop, or - in
+// a batch of at least runErrorMinN requests - two or more over errorMax of it) may mean the request is wrong, not the
+// photos (a build that sends the image block wrongly makes every image "unreadable"): those photos go back with no try
+// used (release, a soft failure whose soft_rule is the kind) and a run pauses. Only FRESH ones are counted: a photo put
+// back that way before (photo_ai_batch_open marks it r: true, from its queue soft_rule 'request error' or 'image
+// unreadable') that comes back invalid AGAIN is that photo's own problem - final for it and no pause - unless this
+// batch is systemic again on fresh photos alone, when it goes back with the rest. photo_ai_claim sends at most one
+// such photo per batch, so the same few photos never come back together. Changes the outcomes in place.
+export const INVALID_RULES = ['request error', 'image unreadable'];
 export function requestErrorVerdict(outcomes, items, n) {
   const again = new Set((items || []).filter(i => i && i.r).map(i => i.s + ' ' + i.id));
-  let fresh = 0, repeat = 0;
+  const by = Object.fromEntries(INVALID_RULES.map(r => [r, { fresh: 0, again: 0 }]));
   for (const o of outcomes || []) {
-    if (o.rule !== 'request error') continue;
-    if (again.has(o.source + ' ' + o.id)) repeat++; else fresh++;
+    const b = by[o.rule];
+    if (!b) continue;
+    if (again.has(o.source + ' ' + o.id)) b.again++; else b.fresh++;
   }
-  const systemic = fresh >= CFG.requestErrorStop ||
-    (n >= CFG.runErrorMinN && fresh >= 2 && fresh / Math.max(1, n) > CFG.errorMax);
-  if (systemic) for (const o of outcomes) if (o.rule === 'request error') { o.release = true; o.retry = true; }
-  return { systemic, fresh, again: repeat };
+  const many = f => f >= CFG.requestErrorStop || (n >= CFG.runErrorMinN && f >= 2 && f / Math.max(1, n) > CFG.errorMax);
+  const rules = INVALID_RULES.filter(r => many(by[r].fresh));
+  for (const o of outcomes || []) if (rules.includes(o.rule)) { o.release = true; o.retry = true; }
+  const sum = k => INVALID_RULES.reduce((t, r) => t + by[r][k], 0);
+  return { systemic: rules.length > 0, rules, fresh: sum('fresh'), again: sum('again'), by };
+}
+
+// The pause reason's tail: what photo_ai_batch_collect did with this batch's photos (its own counts, not a guess).
+function batchFate(col) {
+  const rel = Number((col && col.released) || 0), gave = Number((col && col.gave_up) || 0), later = Number((col && col.retry_later) || 0);
+  return 'in this batch ' + rel + ' went back with no try used, ' + gave + (gave === 1 ? ' was' : ' were') + ' given up' +
+    (later ? ' and ' + later + ' used a try' : '');
 }
 
 export async function collectAll(ctx, state, deadline) {
@@ -1196,7 +1223,9 @@ export async function collectAll(ctx, state, deadline) {
     const parsed = parseResults(rr.lines, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
     const c = parsed.counts;
     const sys = requestErrorVerdict(parsed.outcomes, take.items, c.n);
-    c.request_errors_again = sys.again;
+    c.request_errors_again = sys.by['request error'].again;
+    c.image_unreadable_again = sys.by['image unreadable'].again;
+    if (sys.systemic) c.invalid_put_back = sys.rules.slice();
     const systemic = sys.systemic;
     const col = await rpc(ctx, 'photo_ai_batch_collect', {
       ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
@@ -1206,17 +1235,26 @@ export async function collectAll(ctx, state, deadline) {
     const entry = { ledger_id: row.ledger_id, kind: take.kind, written: col.written || 0, retry_later: col.retry_later || 0,
                     released: col.released || 0, gave_up: col.gave_up || 0, cost_usd: Number(parsed.cost.toFixed(8)) };
     entry.deleted = await deleteAtAnthropic(ctx, { ledger_id: row.ledger_id, batch_id: row.batch_id });
-    // a run batch that went badly pauses the job (the pilot has its own gate)
-    const bad = c.errored + c.expired + c.canceled;
-    if (take.kind === 'run' && (systemic || (c.n >= CFG.runErrorMinN && bad / c.n > CFG.runErrorMax))) {
-      const types = Object.keys(c.error_types).concat(c.expired ? ['expired'] : [], c.canceled ? ['canceled'] : []).join(', ');
+    // a run batch that went badly pauses the job (the pilot has its own gate). "Badly": many invalid requests of one
+    // kind (requestErrorVerdict: they went back with no try used), or more than half of the requests not completed by
+    // Anthropic (an error on its side, expired, canceled: they went back with no try used too). An invalid request
+    // that is one photo's own (a single image Anthropic cannot process, a single request error) was final for that
+    // photo and never counts toward a pause. The reason says what photo_ai_batch_collect actually did (col).
+    const invalid = c.request_errors + c.image_unreadable;
+    const notDone = c.errored - invalid + c.expired + c.canceled;
+    if (take.kind === 'run' && (systemic || (c.n >= CFG.runErrorMinN && notDone / c.n > CFG.runErrorMax))) {
+      const kinds = [c.request_errors ? c.request_errors + ' request error' : null,
+                     c.image_unreadable ? c.image_unreadable + ' image unreadable' : null].filter(Boolean).join(', ');
+      const types = Object.keys(c.error_types).filter(t => !/invalid_request/.test(t))
+        .concat(c.expired ? ['expired'] : [], c.canceled ? ['canceled'] : []).join(', ');
       await setState(ctx, { expect_mode: 'run', mode: 'paused', resume_mode: 'run',
         reason: systemic
-          ? 'run batch: ' + c.request_errors + ' of ' + c.n + ' requests were refused as invalid (' + types + '); those photos ' +
-            'were put back unused. Not about the images (those are given up one by one as image unreadable): the request ' +
-            'itself may be wrong. After a resume each comes back in a later batch on its own and is given up if it is ' +
+          ? 'run batch: ' + invalid + ' of ' + c.n + ' requests were refused as invalid (' + kinds + '). So many at once ' +
+            'points at the request (the way the images or the format are sent), not at each photo: ' + batchFate(col) +
+            '. Check the build, then resume: each comes back in a later batch on its own and is given up if it is ' +
             'refused again'
-          : 'run batch: ' + bad + ' of ' + c.n + ' requests errored, expired or were canceled (' + types + '); those photos were put back unused' });
+          : 'run batch: ' + notDone + ' of ' + c.n + ' requests errored, expired or were canceled (' + (types || 'error') + '); ' +
+            batchFate(col) });
       entry.paused = true;
     }
     done.push(entry);
@@ -1267,9 +1305,10 @@ async function unclaim(ctx, list) {
   if (list.length) await rpc(ctx, 'photo_ai_unclaim', { items: list });
 }
 
-// The one-off test call with one photo: {ok} / {transient} / {imageRefused} (400 invalid_request_error about the image
-// itself: "Could not process image", a bad base64, ...) / {fatal, reason} (any other refusal: the model, the schema,
-// the size of the whole request, 401, 403, 404, 413 - the request is wrong, whatever the photo).
+// The one-off test call with one photo: {ok} / {transient} / {imageRefused} (400 invalid_request_error in Anthropic's
+// words for one picture it cannot use, with no request path: imageRefusal) / {fatal, reason} (any other refusal: the
+// model, the schema, a media type or an encoding the request names by its path, the size of the whole request, 401,
+// 403, 404, 413 - the request is wrong, whatever the photo).
 async function probe(ctx, state, ready) {
   const params = buildParams(state, ready.img);
   const r = await api(ctx, c => c.messages.create(params, { timeout: 30000 }));
@@ -1281,7 +1320,7 @@ async function probe(ctx, state, ready) {
     return { ok: true };
   }
   if (r.status === 0 || r.status === 429 || r.status >= 500) return { ok: false, transient: true };
-  if (r.status === 400 && r.errType === 'invalid_request_error' && IMAGE_REFUSAL.test(String(r.errMsg || ''))) {
+  if (r.status === 400 && r.errType === 'invalid_request_error' && imageRefusal(r.errMsg)) {
     return { ok: false, imageRefused: true };
   }
   return { ok: false, fatal: true, reason: 'the first test call was refused (HTTP ' + r.status + ', ' + (r.errType || 'error') + ')' +
@@ -1289,10 +1328,9 @@ async function probe(ctx, state, ready) {
 }
 
 // The test call goes with the first ready photo. A photo refused because of its image is set aside and the next ready
-// photo is tried, up to CFG.probeTries: those photos are given up as 'image unreadable' (as in a batch), however many
-// there are and whatever the verdict on the next one - an image Anthropic cannot process never pauses the job, so the
-// same few photos can never pause it pass after pass. Any other refusal pauses (fatal); a transient answer tries again
-// on a later pass. Returns the verdict of the last call plus aside (the photos refused for their image).
+// photo is tried, up to CFG.probeTries. Returns the verdict of the last call plus aside (the photos refused for their
+// image); imagesRefused when every call made was refused for its image. What happens to the ones set aside is
+// probeAside's to say.
 async function probeFirst(ctx, state, ready) {
   const aside = [];
   for (let i = 0; i < ready.length && i < CFG.probeTries; i++) {
@@ -1301,6 +1339,28 @@ async function probeFirst(ctx, state, ready) {
     return Object.assign(pr, { aside });
   }
   return { ok: false, imagesRefused: true, aside };
+}
+
+// The photos the test call set aside (refused for their image) -> unclaim items, and how many were given up / put back.
+//   A later call with the same request passed (pr.ok): the refusals were the images' own - given up as 'image
+//     unreadable', as one in a batch is.
+//   The request was refused for something else (pr.fatal): the refusals may have been the request's too - back with no
+//     try used ('release'); the job pauses on the fatal reason.
+//   Otherwise (every call refused for its image, or the last answer was transient) nothing proved the request: a photo
+//     refused for its image for the SECOND time (r: true, put back once already) is given up; the others go back with
+//     no try used as a soft failure 'image unreadable' (transient), which marks them - each comes back later, last in a
+//     claim and at most one per batch - so the same photos can never pause the job pass after pass.
+// Exported for the tests.
+export function probeAside(pr) {
+  const items = [];
+  let gaveUp = 0, putBack = 0;
+  for (const r of pr.aside || []) {
+    const it = { source: r.item.source, id: r.item.id };
+    if (pr.ok || (!pr.fatal && r.item.r)) { items.push(Object.assign(it, { outcome: 'final', rule: 'image unreadable' })); gaveUp++; }
+    else if (pr.fatal) { items.push(Object.assign(it, { outcome: 'release' })); putBack++; }
+    else { items.push(Object.assign(it, { outcome: 'transient', rule: 'image unreadable' })); putBack++; }
+  }
+  return { items, gaveUp, putBack };
 }
 
 async function submit(ctx, S, deadline, spec) {
@@ -1392,20 +1452,33 @@ async function submit(ctx, S, deadline, spec) {
       return Object.assign(out, { error: 'mode changed to ' + String(may.mode) + ' during the pass; nothing sent' });
     }
     const pr = await probeFirst(ctx, S, ready);
-    // the photos refused for their image: given up as 'image unreadable' whatever happens next (never a pause)
-    const unreadable = pr.aside.map(r => ({ source: r.item.source, id: r.item.id, outcome: 'final', rule: 'image unreadable' }));
+    // the photos refused for their image (probeAside: given up only once a later call proved the request, or on their
+    // second refusal; otherwise back with no try used)
+    const aside = probeAside(pr);
     if (!pr.ok) {
       // nothing is sent this pass: the rest go back with no try used
       const set = new Set(pr.aside);
-      await unclaim(ctx, unreadable.concat(ready.filter(r => !set.has(r)).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' }))));
+      await unclaim(ctx, aside.items.concat(ready.filter(r => !set.has(r)).map(r => ({ source: r.item.source, id: r.item.id, outcome: 'release' }))));
       if (pr.fatal) await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode, reason: pr.reason });
+      else if (pr.imagesRefused && aside.putBack) {
+        // every photo tried was refused for its image, and nothing proved the request: that is more likely the request
+        // (the way the image is sent) than so many photos in a row. A paused job sends nothing, so this cannot loop;
+        // the photos wait (marked) and a resume tries other photos first.
+        await setState(ctx, { expect_mode: S.mode, mode: 'paused', resume_mode: S.mode,
+          reason: 'the first test call: each of the ' + pr.aside.length + ' photos tried was refused as an image Anthropic ' +
+                  'could not process (image unreadable). ' + aside.putBack + ' went back with no try used and ' + aside.gaveUp +
+                  (aside.gaveUp === 1 ? ' was' : ' were') + ' given up (refused before). So many in a row points at the request ' +
+                  '(the way the image is sent), not at the photos: check the build, then resume. Each comes back later on ' +
+                  'its own and is given up if it is refused again' });
+      }
       const verdict = pr.fatal ? 'refused' : pr.imagesRefused ? 'each photo tried was refused for its image' : 'try again later';
-      return Object.assign(out, { probe: verdict }, unreadable.length ? { probe_gave_up: unreadable.length } : {});
+      return Object.assign(out, { probe: verdict }, aside.gaveUp ? { probe_gave_up: aside.gaveUp } : {},
+                           aside.putBack ? { probe_put_back: aside.putBack } : {});
     }
     out.probe = 'ok';
     if (pr.aside.length) {
       // the batch goes without them
-      await unclaim(ctx, unreadable);
+      await unclaim(ctx, aside.items);
       const gone = new Set(pr.aside);
       for (let i = ready.length - 1; i >= 0; i--) {
         if (gone.has(ready[i])) { postBytes -= sizeOf.get(ready[i]); ready.splice(i, 1); }

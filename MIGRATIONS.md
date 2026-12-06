@@ -14,7 +14,7 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 
 ⚠️ **33 file(s) are named by no build-log heading**, so their order is unknown and they are listed last. That is not a grep artifact — checked, only one of them appears anywhere in the log's text. Most are documented in `CLAUDE.md` or `FEATURES.md` instead; the `documented in` column says where. **A file marked `NOTHING` is named by no doc at all** — read it before running it.
 
-⚠️ **19 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
+⚠️ **21 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
 
 `replayable` means every statement in the file guards itself (`if not exists` / `if exists` / `or replace` / `on conflict`). A file that is **not** replayable errors on a second run rather than corrupting anything — that is the safe failure, and it is not the same as DESTRUCTIVE.
 
@@ -146,8 +146,8 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 122 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
 | 123 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
 | 124 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
-| 125 | — | `photo_describe.dryrun.sql` | 102 | ✅ | — | FEATURES.md |
-| 126 | — | `photo_describe.sql` | 101 | ✅ | — | FEATURES.md |
+| 125 | — | `photo_describe.dryrun.sql` | 107 | ✅ | **⚠ YES** | FEATURES.md |
+| 126 | — | `photo_describe.sql` | 106 | ✅ | **⚠ YES** | FEATURES.md |
 | 127 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
 | 128 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
 | 129 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
