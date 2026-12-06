@@ -232,6 +232,7 @@ const shown = (p, id) => p.evaluate(i => { const e = document.getElementById(i);
   try {
     await chk('B1', async () => {
       await page.evaluate(() => window.CardinalDispatch.open()); await wait(page, 1600);
+      await page.evaluate(async () => { const _t = document.querySelector('#cr-disp [data-needtog]'); if (_t && _t.getAttribute('aria-expanded') !== 'true') { _t.click(); await new Promise(r => setTimeout(r, 350)); } });   /* 1521: the jobs sit in the 1519 dropdown */
       const r0 = await page.evaluate(() => ({ uch: document.querySelectorAll('#cr-disp .uch').length, grip: document.querySelectorAll('#cr-disp .job .mv').length,
         hint: (document.querySelector('#cr-disp .drail .rl .s') || {}).textContent || '', note: (document.querySelector('#cr-disp .dspnote') || {}).textContent || '' }));
       await click(page, '#cr-disp .uch'); await wait(page, 700);
@@ -270,6 +271,7 @@ const shown = (p, id) => p.evaluate(i => { const e = document.getElementById(i);
     });
     await chk('C3', async () => {
       await page.evaluate(() => window.CardinalDispatch.open()); await wait(page, 1600);
+      await page.evaluate(async () => { const _t = document.querySelector('#cr-disp [data-needtog]'); if (_t && _t.getAttribute('aria-expanded') !== 'true') { _t.click(); await new Promise(r => setTimeout(r, 350)); } });   /* 1521: the jobs sit in the 1519 dropdown */
       await click(page, '#cr-disp .uch'); await wait(page, 600);
       ok(await page.evaluate(() => document.querySelectorAll('#cr-disp .uch.armed').length === 1), 'C3 an admin still arms a Needs-a-crew chip');
       await page.evaluate(() => window.CardinalDispatch.close());

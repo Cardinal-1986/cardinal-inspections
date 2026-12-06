@@ -40,7 +40,12 @@ async function boot(w, h) {
   return { ctx, p };
 }
 /* what the screen is, read the same way every time */
-const state = p => p.evaluate(() => {
+/* 1521: since 1519 the Needs-a-crew jobs sit in a dropdown; read the list with it open, then put it back */
+const state = p => p.evaluate(async () => {
+  const _t = document.querySelector('#cr-disp [data-needtog]'), _was = _t && _t.getAttribute('aria-expanded') === 'true';
+  if (_t && !_was) { _t.click(); await new Promise(r => setTimeout(r, 350)); }
+  const _need = [...document.querySelectorAll('#cr-disp .uch[data-pid]')].map(u => u.getAttribute('data-pid'));
+  const _t2 = document.querySelector('#cr-disp [data-needtog]'); if (_t2 && !_was) { _t2.click(); await new Promise(r => setTimeout(r, 350)); }
   const m = document.getElementById('tskModal'), d = document.getElementById('cr-disp');
   const shown = !!m && getComputedStyle(m).display !== 'none';
   const hit = document.elementFromPoint(Math.round(innerWidth / 2), Math.round(innerHeight / 2));
@@ -48,10 +53,11 @@ const state = p => p.evaluate(() => {
   return { picker: shown, disp: !!d && d.classList.contains('open'), dispBox: !!d && d.getClientRects().length > 0,
     clickLands: hit ? (hit.closest('#tskModal') ? 'picker' : hit.closest('#cr-disp') ? 'dispatch' : (hit.id || hit.className || hit.tagName)) : null,
     crew: crew ? crew.value : null, when: when ? when.value : null,
-    need: [...document.querySelectorAll('#cr-disp .uch[data-pid]')].map(u => u.getAttribute('data-pid')) };
+    need: _need };
 });
 /* arm the first Needs-a-crew job, then tap an empty day on the first crew row; returns what was tapped */
 const armAndPlace = p => p.evaluate(async () => {
+  const _t = document.querySelector('#cr-disp [data-needtog]'); if (_t && _t.getAttribute('aria-expanded') !== 'true') { _t.click(); await new Promise(r => setTimeout(r, 350)); }
   const u = document.querySelector('#cr-disp .uch[data-pid]'); if (!u) return { err: 'no Needs-a-crew job' };
   const pid = u.getAttribute('data-pid'); u.click();
   await new Promise(r => setTimeout(r, 500));
@@ -85,7 +91,7 @@ ok(!tap2.err && c0.picker && c.disp && !c.need.includes(tap2.pid) && onBoard >= 
 await ctx.close();
 
 ({ ctx, p } = await boot(1536, 900));
-const d0 = await p.evaluate(async () => { const q = () => document.querySelector('#cr-disp .uch[data-pid]'); const u = q(); if (!u) return null; const pid = u.getAttribute('data-pid'); u.click();
+const d0 = await p.evaluate(async () => { const _t = document.querySelector('#cr-disp [data-needtog]'); if (_t && _t.getAttribute('aria-expanded') !== 'true') { _t.click(); await new Promise(r => setTimeout(r, 350)); } const q = () => document.querySelector('#cr-disp .uch[data-pid]'); const u = q(); if (!u) return null; const pid = u.getAttribute('data-pid'); u.click();
   await new Promise(r => setTimeout(r, 500)); const u2 = document.querySelector('#cr-disp .uch[data-pid="' + pid + '"]'); u2 && u2.click(); return pid; }); await wait(1500);
 const d = await state(p);
 ok(!!d0 && d.picker && d.disp && d.clickLands === 'picker', 'D  desk: the second tap on an armed job opens the picker over Dispatch', d);

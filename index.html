@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1520<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1521<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -25189,139 +25189,6 @@ function woRow(k, v){
   return '<tr><td class="k">' + k + '</td><td>' + v + '</td></tr>';
 }
 
-/* 889: the roof facts a crew needs, as an "Existing roof" mini-table. Roofing
-   only, and only once the roof has been inspected. The measurement board, tear-off,
-   decking and colours are their own builders below. */
-function woSpecRows(pr, trade){
-  var out = '';
-  var cl = (typeof getChecklist === 'function') ? getChecklist(pr) : null;
-  if(trade === 'Roofing' && cl){
-    out += woRow('Existing roof type', woVal(cl.rooftype));
-    out += woRow('Decking', woVal(cl.decking) +
-             (cl.deckcond ? ' &#183; condition ' + woEsc(cl.deckcond) : ''));
-    if(cl.structure) out += woRow('Structure', woEsc(cl.structure));
-  }
-  return out;
-}
-
-/* 889: a checkbox the crew can tap in the editor — openEditor() runs
-   wireCheckboxes() over every .cbx. data-group makes a set act like radio buttons
-   (exactly one on); omit it for independent ticks. ☑ checked / ☐ empty,
-   matching wireCheckboxes. */
-function woCbx(on, label, group){
-  return '<span class="cbx"' + (group ? ' data-group="' + group + '"' : '') + '>' +
-    (on ? '☑' : '☐') + '</span> ' + woEsc(label);
-}
-
-/* 889: the Roofr board — squares called out big, the rest as a facts table. */
-function woMeasBoard(pr){
-  var ms = (typeof parseCkAll === 'function' ? (parseCkAll(pr).meas || {}) : {});
-  if(!['sq','pitch','ridge','hip','valley','eave','rake'].some(function(k){ return ms[k]; })) return '';
-  var rows = '';
-  [['Pitch','pitch',''],['Ridge','ridge',' lf'],['Hip','hip',' lf'],
-   ['Valley','valley',' lf'],['Eave','eave',' lf'],['Rake','rake',' lf'],
-   ['Step flashing','stepflash',' lf'],['Wall / apron flashing','wall',' lf'],
-   ['Penetrations','penetrations',''],['Waste factor','waste','%']].forEach(function(p){
-    if(ms[p[1]]) rows += woRow(p[0], woEsc(ms[p[1]]) + p[2]);
-  });
-  if(ms.source) rows += woRow('Source', woEsc(ms.source));
-  var big = ms.sq
-    ? '<div style="border:2px solid #C8202E;border-radius:8px;padding:10px 18px;text-align:center;min-width:108px;">' +
-      '<div style="font-size:30pt;font-weight:800;color:#9c1822;line-height:1;">' + woEsc(ms.sq) + '</div>' +
-      '<div style="font-size:8pt;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#666;margin-top:6px;">Squares</div></div>'
-    : '';
-  return '<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin:6px 0 4px;">' +
-    big + '<table class="meta" style="flex:1;min-width:230px;margin:0;">' + rows + '</table></div>';
-}
-
-/* 889: tear-off — which buildings, how many layers (auto), and is there a dish
-   to pull first (auto from the inspection's sat field). */
-function woTearOff(pr){
-  var cl = (typeof getChecklist === 'function') ? getChecklist(pr) : null;
-  var layers = woSelect(['1', '2', '3', '4'], cl && cl.layers);
-  var hasInsp = !!cl;
-  var hasSat = !!(cl && cl.sat);
-  /* 890: three states, matching the paper form. A dish found in the inspection is
-     flagged but the crew picks detach-vs-remove; an inspection with no dish pre-ticks
-     None; with no inspection at all nothing is ticked (never assume). */
-  var sat = woCbx(false, 'Detach & Reset', 'wo-sat') + ' &nbsp; ' +
-            woCbx(false, 'Remove', 'wo-sat') + ' &nbsp; ' +
-            woCbx(hasInsp && !hasSat, 'None', 'wo-sat') +
-            (hasSat ? ' &#8212; <b>dish present' +
-              (cl.sat && cl.sat !== 'Yes' ? ' (' + woEsc(cl.sat) + ')' : '') +
-              ' &#8212; detach/reset or remove before tear-off</b>' : '');
-  return '<table class="meta">' +
-    woRow('Structures', woCbx(true, 'Home', '') + ' &nbsp;&nbsp; ' +
-      woCbx(false, 'Garage', '') + ' &nbsp;&nbsp; ' + woCbx(false, 'Shed', '')) +
-    woRow('Existing layers to remove', layers) +
-    woRow('Satellite dish', sat) +
-  '</table>';
-}
-
-/* 889: decking type from the inspection pre-ticked; re-deck and sheets are the
-   on-site call. */
-var WO_DECK_TYPES = ['OSB', 'Plywood', 'T&G', 'Plank', 'Spaced', 'Cedar shake'];
-function woDeckType(deck){
-  var d = String(deck || '').toLowerCase();
-  if(/osb/.test(d)) return 'OSB';
-  if(/ply/.test(d)) return 'Plywood';
-  if(/t&g|t & g|tongue/.test(d)) return 'T&G';
-  if(/plank/.test(d)) return 'Plank';
-  if(/spac/.test(d)) return 'Spaced';
-  if(/cedar|shake/.test(d)) return 'Cedar shake';
-  return '';
-}
-function woDecking(pr){
-  var cl = (typeof getChecklist === 'function') ? getChecklist(pr) : null;
-  var type = woDeckType(cl && cl.decking);
-  var cond = (cl && cl.deckcond) ? cl.deckcond : '';
-  var types = WO_DECK_TYPES.map(function(t){ return woCbx(t === type, t, 'wo-deck'); }).join(' &nbsp; ');
-  return '<table class="meta">' +
-    woRow('Full re-deck?', woCbx(false, 'Yes', 'wo-redeck') + ' &nbsp;&nbsp; ' + woCbx(false, 'No', 'wo-redeck')) +
-    woRow('Decking type', types) +
-    woRow('Condition at inspection', woSelect(['Good', 'Fair', 'Poor'], cond)) +
-    woRow('Sheets replaced', '<span class="ph">[&nbsp;&nbsp;&nbsp;]</span> sheets') +
-  '</table>';
-}
-
-/* 889: shingle + drip-edge colour. opts.shingle / opts.drip carry the signed
-   contract's selections when the picker found them; blank renders a fill-in so
-   the right colour is written on the ticket either way. */
-function woColors(opts){
-  return '<table class="meta">' +
-    woRow('Shingle color', woColorSelect('occ', opts.shingle)) +
-    woRow('Drip edge color', woColorSelect('trim', opts.drip)) +
-  '</table>' +
-  '<p style="font-size:9pt;color:#666;margin:4px 0 0;">Confirm against the signed contract before ordering — the wrong color is a tear-off.</p>';
-}
-
-/* 890: the New Roof components list from the paper take-off, autofilled from the
-   inspection where it knows: pipe-jack count, which vents were found, bath/kitchen
-   vent counts, pipe boots and step/wall flashing. Ridge-vent length comes off the
-   ridge measurement. Chimney cricket and chimney-flashing size stay fill-in. */
-function woComponents(pr){
-  var cl = (typeof getChecklist === 'function') ? getChecklist(pr) : null;
-  var ms = (typeof parseCkAll === 'function' ? (parseCkAll(pr).meas || {}) : {});
-  var vents = String(cl && cl.vent_types || '').toLowerCase();
-  function has(kw){ return vents.indexOf(kw) !== -1; }
-  function tick(on){ return '<span class="cbx">' + (on ? '&#9745;' : '&#9744;') + '</span>'; }
-  function qty(v){ return (v != null && v !== '') ? woEsc(v) : '<span class="ph">[&nbsp;&nbsp;]</span>'; }
-  var ridgeLen = ms.ridge ? woEsc(ms.ridge) + ' lf' : '<span class="ph">[&nbsp;&nbsp;]</span>';
-  return '<table class="meta">' +
-    woRow('Pipe jacks', qty(cl && cl.jacks)) +
-    woRow('Pipe boots', tick(!!(cl && cl.boot === 'Yes')) + ' &nbsp;&nbsp; qty <span class="ph">[&nbsp;&nbsp;]</span>') +
-    woRow('Box vents / turtles', tick(has('box')) + ' &nbsp;&nbsp; qty <span class="ph">[&nbsp;&nbsp;]</span>') +
-    woRow('Power vent', tick(has('power'))) +
-    woRow('Ridge vent', tick(has('ridge')) + ' &nbsp;&nbsp; length ' + ridgeLen) +
-    woRow('Gable vents', tick(has('gable'))) +
-    woRow('Bath / kitchen vents', qty(cl && cl.bathvents) + ' bath &nbsp;&nbsp; ' + qty(cl && cl.kitchvents) + ' kitchen') +
-    woRow('Step / wall flashing', tick(!!(cl && cl.flash === 'Yes'))) +
-    woRow('Chimney cricket', tick(false)) +
-    woRow('Chimney flashing', woCbx(false, 'S', 'wo-chim') + ' &nbsp; ' +
-      woCbx(false, 'M', 'wo-chim') + ' &nbsp; ' + woCbx(false, 'L', 'wo-chim')) +
-  '</table>';
-}
-
 /* 890: the post-job closeout from the paper form — left-over materials returnable /
    non-returnable, Lot#, and the completed date. Optional (picker toggle). Carries NO
    money by design: crew/production work orders never do. */
@@ -25367,18 +25234,17 @@ function woLaborRows(rates, catalog){
     total:null };
   if(!rates.length) return { html:'<p class="mut">No labor rates recorded for this crew yet.</p>',
     total:null };
-  var total = 0, rows = rates.map(function(r){
+  var rows = rates.map(function(r){
     var item = r.pricing_item_id ? (catalog[r.pricing_item_id] || null) : null;
     var name = item ? item.name : (r.custom_name || 'Line item');
     var unit = item ? (item.unit || '') : (r.custom_unit || '');
     var rate = Number(r.rate);
-    if(isFinite(rate)) total += rate;
     return '<tr><td>' + woEsc(name) + '</td><td>' + woEsc(unit) + '</td>' +
            '<td style="text-align:right">' +
            (isFinite(rate) ? '$' + rate.toLocaleString('en-US') : '&#8212;') + '</td></tr>';
   }).join('');
   return {
-    total: total,
+    total: null,
     html: '<table class="meta"><thead><tr><th>Labor line</th><th>Unit</th>' +
           '<th style="text-align:right">Rate</th></tr></thead><tbody>' + rows + '</tbody></table>' +
           '<p class="mut">Rates are per unit, as agreed with this crew. ' +
@@ -25409,83 +25275,170 @@ function woClient(pr){
   return { name: name, address: addr, phone: phone };
 }
 
-/* 891: a plain document dropdown. contenteditable=false so a tap opens it inside the
-   editable cell; class crsel so it prints flat; data-wo so wireWoFields persists a
-   change on save. Pre-selects `value`, adding it as an option if it is off-list. */
-function woSelect(options, value){
-  var v = (value == null) ? '' : String(value).trim();
-  var list = options.slice();
-  if(v && list.indexOf(v) === -1) list.unshift(v);
-  var html = '<select data-wo class="crsel" contenteditable="false">' +
-    '<option value=""' + (v === '' ? ' selected' : '') + '>&#8212; select &#8212;</option>';
-  list.forEach(function(o){
-    if(o === '') return;
-    html += '<option value="' + woEsc(o) + '"' + (o === v ? ' selected' : '') + '>' + woEsc(o) + '</option>';
-  });
-  return html + '</select>';
+/* 1521 (Book & brief): the crew's copy is one page in the order a crew reads it — when and
+   where, the three facts that cost a tear-off if wrong (squares, colour, layers), the job in
+   plain words, the pay as invoice lines (quantity x their rate), materials, the marked roof
+   map, the photos to take, and the closeout. It replaces the 889-892 paper-form sections
+   (measurement board, tear-off, decking, components, colour dropdowns), which a crew had to
+   read like a take-off sheet. Spanish labels ride beside the English when the booking asks. */
+var WO_PHOTO_STEPS = [
+  'Before you start: front, back and each side of the roof | Antes de empezar: frente, atras y cada lado del techo',
+  'Tear-off: the edge showing all the layers, before they come off | Al quitar: la orilla mostrando todas las capas, antes de quitarlas',
+  'Bare boards: whole roof, plus close-ups of any rot or broken boards | Tablas descubiertas: todo el techo y de cerca cualquier tabla podrida o rota',
+  'New decking down: a sheet showing the nailing | Madera nueva puesta: una hoja mostrando los clavos',
+  'Ice & water: every eave and every valley, BEFORE shingles cover it | Ice & water: cada alero y cada valle, ANTES de cubrirlo con tejas',
+  'Underlayment, drip edge and gutter apron at an eave corner | Membrana, goteron y apron en una esquina del alero',
+  'Ridge vent slot and intake cut, before they are covered | Corte de la ventila de cumbrera y de la entrada de aire, antes de cubrirlos',
+  'Anything removed (antenna, dish, old vents) | Lo que se quito (antena, plato, ventilas viejas)',
+  'Chimney and wall flashing in | Tapajuntas de chimenea y pared puestos',
+  'Valleys finished | Valles terminados',
+  'Finished: front, back, chimney, ridge | Terminado: frente, atras, chimenea, cumbrera',
+  'Clean-up: yard, driveway, magnet sweep done | Limpieza: patio, entrada, iman pasado'
+];
+function woPhotoSteps(list){
+  return (list || WO_PHOTO_STEPS).map(function(s){
+    var p = String(s || '').split('|');
+    return { en: (p[0] || '').trim(), es: (p[1] || '').trim() };
+  }).filter(function(s){ return s.en; });
 }
-
-/* 891: a colour dropdown that reuses the contract's crsel machinery — wireColorSelects
-   fills occ/trim with the live catalogue in the editor and (891) pre-selects the carried
-   contract colour via data-crsel-value. */
-function woColorSelect(kind, value){
-  return '<select class="crsel" data-crsel="' + kind + '" contenteditable="false"' +
-    (value ? ' data-crsel-value="' + woEsc(value) + '"' : '') + '>' +
-    '<option value="">&#8212; select &#8212;</option></select>';
+/* the pay lines a booking carries: [{name, unit, rate, qty}] -> rows + the real total */
+function woPayLines(lines){
+  var total = 0, rows = [];
+  (lines || []).forEach(function(l){
+    var q = Number(l.qty), r = Number(l.rate);
+    if(!(q > 0) || !isFinite(r)) return;
+    var amt = Math.round(q * r * 100) / 100;
+    total += amt;
+    rows.push({ name: l.name, unit: l.unit, rate: r, qty: q, amount: amt });
+  });
+  return { rows: rows, total: Math.round(total * 100) / 100 };
+}
+function woMoney(n){
+  return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: (Math.round(n) === n ? 0 : 2), maximumFractionDigits: 2 });
+}
+function woNum(v){ var n = parseFloat(String(v == null ? '' : v).replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0; }
+function woMaterials(ms, sq){
+  var eave = woNum(ms.eave), rake = woNum(ms.rake), valley = woNum(ms.valley), ridge = woNum(ms.ridge), hip = woNum(ms.hip);
+  var out = [];
+  if(sq > 0){
+    out.push(['Shingles', Math.ceil(sq * 3) + ' bundles (' + sq + ' sq)']);
+    out.push(['Synthetic underlayment', Math.ceil(sq) + ' sq']);
+  }
+  if(eave || valley) out.push(['Ice &amp; water (eaves + valleys)', '~' + Math.ceil(eave + valley) + ' ft']);
+  if(eave || rake) out.push(['Starter', '~' + Math.ceil(eave + rake) + ' ft']);
+  if(rake) out.push(['Drip edge (rakes)', '~' + Math.ceil(rake) + ' ft']);
+  if(eave) out.push(['Gutter apron (eaves)', '~' + Math.ceil(eave) + ' ft']);
+  if(ridge || hip) out.push(['Hip &amp; ridge cap', '~' + Math.ceil(ridge + hip) + ' ft']);
+  if(ridge) out.push(['Ridge vent', '~' + Math.ceil(ridge) + ' ft']);
+  return out;
+}
+/* the marked roof map, printed exactly where the marks were tapped */
+function woMapHtml(map){
+  if(!map || !map.src) return '';
+  var marks = (map.marks || []).map(function(m){
+    return '<span style="position:absolute;left:' + Number(m.x).toFixed(1) + '%;top:' + Number(m.y).toFixed(1) +
+      '%;transform:translate(-50%,-50%);background:' + (m.c || '#C8202E') + ';color:#fff;font:800 9pt Arial,sans-serif;' +
+      'padding:2px 6px;border-radius:5px;white-space:nowrap;border:1.5px solid #fff;">' + woEsc(m.t) + '</span>';
+  }).join('');
+  return '<div class="wo-map" contenteditable="false" style="position:relative;display:inline-block;width:100%;max-width:640px;">' +
+    '<img src="' + woEsc(map.src) + '" alt="Roof map" style="width:100%;display:block;border-radius:6px;">' + marks + '</div>';
 }
 
 function woBody(pr, crew, rates, catalog, opts){
   opts = opts || {};
-  var lab = woLaborRows(rates, catalog);
+  var es = !!opts.spanish;
+  function L(en, sp){ return en + (es && sp ? ' <span style="color:#777;font-weight:600;">/ ' + sp + '</span>' : ''); }
   var isRoof = crew.trade === 'Roofing';
   var _c = woClient(pr);
-  var n = 0;
-  function nsec(t){ n++; return '<h2 class="sec"><span class="num">' + n + '</span>' + t + '</h2>'; }
+  var ms = (typeof parseCkAll === 'function' ? (parseCkAll(pr).meas || {}) : {});
+  var sq = woNum(opts.squares || ms.sq);
+  function tel(p){
+    var d = String(p || '').replace(/[^\d+]/g, '');
+    return d ? '<a href="tel:' + woEsc(d) + '">' + woEsc(p) + '</a>' : woVal('');
+  }
+  function woFact(k, v, sub){
+    return '<td style="border:2px solid #C8202E;border-radius:8px;padding:8px 10px;text-align:center;width:33%;vertical-align:top;">' +
+      '<div style="font-size:8pt;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#666;">' + k + '</div>' +
+      '<div style="font-size:20pt;font-weight:800;color:#9c1822;line-height:1.15;">' + v + '</div>' +
+      (sub ? '<div style="font-size:9pt;color:#555;">' + sub + '</div>' : '') + '</td>';
+  }
+  var maps = _c.address ? ' &nbsp;<a href="https://maps.google.com/?q=' + encodeURIComponent(_c.address) + '">' + L('Open in Maps', 'Abrir mapa') + '</a>' : '';
   var out = '' +
-  '<h2 class="sec">Work Order</h2>' +
+  '<h2 class="sec">' + L('Work Order', 'Orden de trabajo') + ' ' + woEsc(opts.wo_number || '') + '</h2>' +
   '<table class="meta">' +
-    woRow('Work order #', woEsc(opts.wo_number || '')) +
-    woRow('Issued', woEsc(opts.issued || '')) +
-    woRow('Trade', woEsc(crew.trade)) +
-    /* 744: commDate() is the timezone-safe formatter, not the raw stored string. */
-    woRow('Scheduled', opts.scheduled_on ? woEsc(commDate(opts.scheduled_on))
-      : '<input type="date" data-wo contenteditable="false" class="crsel" style="font:inherit;">') +
-  '</table>' +
-  '<p style="font-size:9pt;color:#666;margin:2px 0 8px;">Start and completion dates are <b>weather permitting</b>.</p>' +
-  '<h2 class="sec">Job</h2>' +
-  '<table class="meta">' +
-    woRow('Homeowner', woVal(_c.name)) +
-    woRow('Address', woVal(_c.address)) +
-    woRow('Phone', woVal(_c.phone)) +
-  '</table>' +
-  '<h2 class="sec">Crew</h2>' +
-  '<table class="meta">' +
-    woRow('Company', woVal(crew.legal_name || crew.name)) +
-    woRow('Contact', woVal(crew.contact_name)) +
-    woRow('Phone', woVal(crew.contact_phone)) +
-    woRow('Email', woVal(crew.contact_email)) +
+    woRow(L('Start', 'Inicio'), (opts.scheduled_on ? '<b>' + woEsc(commDate(opts.scheduled_on)) + '</b>' : woVal('')) +
+      ' &nbsp;<span style="font-size:9pt;color:#666;">' + L('weather permitting', 'si el clima lo permite') + '</span>') +
+    woRow(L('Job', 'Trabajo'), '<b>' + woVal(_c.address) + '</b>' + maps) +
+    woRow(L('Homeowner', 'Dueno'), woVal(_c.name) + ' &nbsp; ' + tel(_c.phone)) +
+    woRow(L('Crew', 'Cuadrilla'), woVal(crew.legal_name || crew.name) + (crew.contact_name ? ' &#183; ' + woEsc(crew.contact_name) : '') +
+      ' &nbsp; ' + tel(crew.contact_phone)) +
+    woRow(L('Issued', 'Emitida'), woEsc(opts.issued || '')) +
   '</table>';
 
   if(isRoof){
-    var board = woMeasBoard(pr);
-    if(board) out += nsec('Measurements') + board;
-    out += nsec('Tear-Off') + woTearOff(pr);
-    out += nsec('Decking &amp; Wood Replacement') + woDecking(pr);
-    out += nsec('New Roof &#8212; Components') + woComponents(pr);
-    out += nsec('Colors &#8212; confirm before install') + woColors(opts);
-    var specs = woSpecRows(pr, crew.trade);
-    if(specs) out += nsec('Existing Roof') + '<table class="meta">' + specs + '</table>';
+    out += '<table style="width:100%;border-collapse:separate;border-spacing:6px;margin:8px 0;"><tr>' +
+      woFact(L('Squares', 'Cuadros'), sq > 0 ? woEsc(sq) : woVal(''), ms.pitch ? woEsc(ms.pitch) : '') +
+      woFact(L('Shingle', 'Teja'), woVal(opts.shingle), opts.drip ? L('drip edge', 'goteron') + ': ' + woEsc(opts.drip) : '') +
+      woFact(L('Tear off', 'Quitar'), woVal(opts.layers), L('layers to the boards', 'capas hasta las tablas')) +
+    '</tr></table>';
   }
 
-  out += '<h2 class="sec">Scope of Work</h2>' +
+  out += '<h2 class="sec">' + L('The job', 'El trabajo') + '</h2>' +
   '<div class="descbox">' + (opts.scope ? woEsc(opts.scope).replace(/\n/g, '<br>')
-     : '<span class="ph">[describe exactly what this crew is to do]</span>') + '</div>' +
-  '<h2 class="sec">Labor</h2>' + lab.html +
-  '<h2 class="sec">Notes to Crew</h2>' + woNotes(pr) +
-  ((isRoof && opts.closeout) ? '<h2 class="sec">Post-Job Closeout</h2>' + woCloseout() : '') +
+     : '<span class="ph">[describe exactly what this crew is to do]</span>') + '</div>';
+
+  /* pay: the booking's lines (qty x this crew's rate). No lines -> 556's per-unit list, which
+     also carries the production wording ("handled by the office") when rates were not read. */
+  var pay = woPayLines(opts.lines);
+  if(rates && pay.rows.length){
+    out += '<h2 class="sec">' + L('Pay', 'Pago') + '</h2>' +
+      '<table class="items"><thead><tr><th>' + L('Line', 'Concepto') + '</th><th class="price">' + L('Qty', 'Cant.') +
+      '</th><th class="price">' + L('Rate', 'Tarifa') + '</th><th class="price">' + L('Amount', 'Total') + '</th></tr></thead><tbody>' +
+      pay.rows.map(function(r){
+        return '<tr><td>' + woEsc(r.name) + '</td><td class="price">' + woEsc(r.qty) + ' ' + woEsc(r.unit || '') +
+          '</td><td class="price">' + woMoney(r.rate) + '</td><td class="price">' + woMoney(r.amount) + '</td></tr>';
+      }).join('') +
+      '</tbody><tfoot><tr><td colspan="3" style="text-align:right;font-weight:800;">' + L('Booked total', 'Total reservado') +
+      '</td><td class="price" style="font-weight:800;">' + woMoney(pay.total) + '</td></tr></tfoot></table>' +
+      '<p class="mut">' + L('Anything extra: photo it and call before you do it. Cardinal OKs it, then it is added.',
+        'Algo extra: tome foto y llame antes de hacerlo. Cardinal lo aprueba y se agrega.') + '</p>';
+  }else{
+    out += '<h2 class="sec">' + L('Pay', 'Pago') + '</h2>' + woLaborRows(rates, catalog).html;
+  }
+
+  if(isRoof){
+    var mats = woMaterials(ms, sq);
+    out += '<h2 class="sec">' + L('Materials &amp; delivery', 'Materiales y entrega') + '</h2>' +
+      '<table class="meta">' +
+      (opts.shingle ? woRow(L('Shingle color', 'Color de teja'), '<b>' + woEsc(opts.shingle) + '</b>') : '') +
+      (opts.drip ? woRow(L('Drip edge / apron', 'Goteron / apron'), '<b>' + woEsc(opts.drip) + '</b>') : '') +
+      mats.map(function(m){ return woRow(m[0], m[1]); }).join('') +
+      woRow(L('Delivery', 'Entrega'), '<span class="ph">[day &#183; where to stage it]</span>') +
+      woRow(L('Debris', 'Basura'), woVal(opts.debris)) +
+      '</table>';
+  }
+
+  var map = woMapHtml(opts.map);
+  if(map) out += '<h2 class="sec">' + L('Roof map', 'Mapa del techo') + '</h2>' + map;
+
+  if(isRoof){
+    var steps = woPhotoSteps(opts.photos);
+    /* data-wo-photos is what the crew's phone link (1522) reads to lock Complete until every
+       checkpoint has a photo. Keep it a JSON array of {en, es}. */
+    out += '<h2 class="sec">' + L('Photos to take', 'Fotos que tomar') + '</h2>' +
+      '<p style="font-size:9.5pt;margin:2px 0 6px;">' + L('Take each one before the next step covers it. Found damage? Photo it and call before you fix it.',
+        'Tome cada una antes de que el siguiente paso la tape. Encontro dano? Tome foto y llame antes de repararlo.') + '</p>' +
+      '<ol class="wo-photos" data-wo-photos="' + woEsc(JSON.stringify(steps)) + '" style="margin:0;padding-left:20px;font-size:10pt;">' +
+      steps.map(function(s){ return '<li>' + woEsc(s.en) + (es && s.es ? ' <span style="color:#777;">/ ' + woEsc(s.es) + '</span>' : '') + '</li>'; }).join('') +
+      '</ol>';
+  }
+
+  out += '<h2 class="sec">' + L('Notes to crew', 'Notas') + '</h2>' + woNotes(pr) +
+  ((isRoof && opts.closeout) ? '<h2 class="sec">' + L('Post-job closeout', 'Al terminar') + '</h2>' + woCloseout() : '') +
   '<h2 class="sec">Sign-off</h2>' +
   '<table class="meta">' +
     woRow('Cardinal', '<span class="ph">[signature]</span> &nbsp;&nbsp; Date <span class="ph">[date]</span>') +
+    woRow(woEsc(crew.contact_name || crew.name || 'Crew'), '<span class="ph">[signature]</span> &nbsp;&nbsp; Date <span class="ph">[date]</span>') +
   '</table>';
   return out;
 }
@@ -25550,6 +25503,44 @@ async function woReadContractColors(pr){
   return res;
 }
 
+/* 1521 (Book & brief): the booking sheet. Same modal, same one write path (createWorkOrder),
+   same element ids the Dispatch gates drive (woCrew, woWhen, woScope, woShingle, woDrip,
+   woCloseCk, woGo, woCancel, woErr). It asks only what the crew needs, prices the job in the
+   crew's own lines (admin only - crew rates are Theo's), carries a marked roof map and the
+   photo checkpoints, and "Text to crew" stays off until squares, the shingle colour and the
+   crew's phone are all there. */
+var WO_MAP_TAGS = [['Ridge','#1e88e5'],['Valley','#d84315'],['Steep','#c62828'],['Chimney','#2e7d32'],
+  ['Remove','#6a1b9a'],['Leave it','#6d4c41'],['Note','#37474f']];
+function woShrink(src, max){
+  return new Promise(function(res){
+    var im = new Image();
+    im.onload = function(){
+      try{
+        var k = Math.min(1, (max || 1100) / Math.max(im.naturalWidth || 1, im.naturalHeight || 1));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', 0.78));
+      }catch(_){ res(''); }
+    };
+    im.onerror = function(){ res(''); };
+    im.src = src;
+  });
+}
+async function woStoredMap(pr){
+  /* an aerial or diagram IMAGE kept with the job (Measurements -> meas_docs). PDFs are skipped:
+     nothing here fetches third-party imagery. */
+  try{
+    if(typeof measDb === 'undefined') return '';
+    var docs = await measDb.list(pr.id);
+    for(var i = 0; i < docs.length && i < 6; i++){
+      var d = await measDb.get(docs[i].id);
+      if(d && /^data:image\//.test(String(d.data || ''))) return await woShrink(d.data, 1100);
+    }
+  }catch(_){}
+  return '';
+}
+
 async function openWorkOrderPicker(project, preset){
   /* 843: Crew Dispatch passes the job to crew here; the profile button passes none.
      892: it was wired as addEventListener('click', openWorkOrderPicker), so the CLICK
@@ -25560,7 +25551,7 @@ async function openWorkOrderPicker(project, preset){
   if(!pr) return;
   var m = document.getElementById('tskModal');
   var body = document.getElementById('tskModalBody');
-  document.getElementById('tskModalTitle').textContent = 'New work order';
+  document.getElementById('tskModalTitle').textContent = 'Book & brief';
   body.innerHTML = '<div class="loading">Loading crews…</div>';
   m.style.display = 'flex';
 
@@ -25577,7 +25568,9 @@ async function openWorkOrderPicker(project, preset){
     body.innerHTML = '<p>No crews on file yet. Add one in <b>&#9776; Menu &#8594; Crews</b> first.</p>';
     return;
   }
-  /* grouped by trade, in the order the Crews page uses */
+  var admin = (typeof isAdminUser === 'function' && isAdminUser());
+  var ms = (typeof parseCkAll === 'function' ? (parseCkAll(pr).meas || {}) : {});
+  var cl = (typeof getChecklist === 'function') ? getChecklist(pr) : null;
   var opts = '';
   WO_TRADES.forEach(function(t){
     var inT = crews.filter(function(c){ return c.trade === t; });
@@ -25586,25 +25579,42 @@ async function openWorkOrderPicker(project, preset){
       inT.map(function(c){ return '<option value="' + woEsc(c.id) + '">' + woEsc(c.name) + '</option>'; }).join('') +
       '</optgroup>';
   });
-  var inp = 'style="width:100%;box-sizing:border-box;border:1px solid #ddd6cf;border-radius:7px;' +
-            'padding:9px 11px;font:600 15px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;"';
+  var F = 'font:600 15px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;';
+  function inpS(x){ return 'style="width:100%;box-sizing:border-box;border:1px solid #ddd6cf;border-radius:7px;padding:9px 11px;min-height:44px;' + F + (x || '') + '"'; }
+  var inp = inpS('');
+  function lab(t, extra){ return '<label style="display:block;font:700 11px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#6b5d56;margin:12px 0 3px;' + (extra || '') + '">' + t + '</label>'; }
+  function woStep(t){ return '<div style="font:800 11px \'Segoe UI\',Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#9c1822;margin:18px 0 2px;border-top:1px solid #e6dfd9;padding-top:10px;">' + t + '</div>'; }
+  function half(a, b){ return '<div style="display:flex;gap:10px;"><div style="flex:1;min-width:0;">' + a + '</div><div style="flex:1;min-width:0;">' + b + '</div></div>'; }
+  var layersNow = cl && cl.layers ? String(cl.layers) : '';
   body.innerHTML =
-    '<p class="subnote">One work order per trade. Pick the crew this one is for.</p>' +
-    '<label style="display:block;font:700 11px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#6b5d56;margin-bottom:3px;">Crew</label>' +
-    '<select id="woCrew" ' + inp + '>' + opts + '</select>' +
-    '<label style="display:block;font:700 11px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#6b5d56;margin:12px 0 3px;">Scheduled for</label>' +
-    '<input type="date" id="woWhen" ' + inp + '>' +
-    '<label style="display:block;font:700 11px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#6b5d56;margin:12px 0 3px;">Scope &#8212; what this crew is to do</label>' +
-    '<textarea id="woScope" rows="4" ' + inp + ' placeholder="Tear off to deck, replace rotten sheathing, ice &amp; water at eaves and valleys, OC Duration in Estate Gray…"></textarea>' +
-    '<label style="display:block;font:700 11px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#6b5d56;margin:12px 0 3px;">Shingle color <span style="font-weight:600;color:#6b5d56;">&#8212; carried from the signed contract, edit if needed</span></label>' +
-    '<input type="text" id="woShingle" ' + inp + ' placeholder="e.g. Estate Gray">' +
-    '<label style="display:block;font:700 11px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#6b5d56;margin:12px 0 3px;">Drip edge color</label>' +
-    '<input type="text" id="woDrip" ' + inp + ' placeholder="e.g. White">' +
-    '<label style="display:flex;align-items:center;gap:8px;margin:14px 0 3px;font:600 13px \'Segoe UI\',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#5c534c;">' +
-      '<input type="checkbox" id="woCloseCk" style="width:16px;height:16px;"> Include a post-job closeout checklist (leftover materials)</label>' +
-    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:20px;">' +
+    '<p class="subnote">Ask only what the crew needs. One work order per trade.</p>' +
+    half(lab('Crew', 'margin-top:0;') + '<select id="woCrew" ' + inp + '>' + opts + '</select>',
+         lab('Start', 'margin-top:0;') + '<input type="date" id="woWhen" ' + inp + '>') +
+    woStep('1 &#183; What the crew needs') +
+    half(lab('Squares') + '<input type="text" inputmode="decimal" id="woSq" ' + inp + ' value="' + woEsc(ms.sq || '') + '" placeholder="e.g. 17.8">',
+         lab('Layers to tear off') + '<select id="woLayers" ' + inp + '>' + ['', '1', '2', '3', '4'].map(function(v){
+           return '<option value="' + v + '"' + (v === layersNow ? ' selected' : '') + '>' + (v || '&#8212;') + '</option>'; }).join('') + '</select>') +
+    half(lab('Shingle color') + '<input type="text" id="woShingle" ' + inp + ' placeholder="from the signed contract">',
+         lab('Drip edge color') + '<input type="text" id="woDrip" ' + inp + ' placeholder="e.g. Black">') +
+    half(lab('Debris') + '<select id="woDebris" ' + inp + '><option value="">&#8212;</option><option>Cardinal dumpster</option><option>Crew trailer</option></select>',
+         lab('Crew phone') + '<div id="woPhone" style="' + F + 'padding:11px 2px;"></div>') +
+    (admin ? woStep('2 &#183; Pay lines (their rates, your quantities)') + '<div id="woPay"><div class="loading">Loading rates…</div></div>' : '') +
+    woStep((admin ? '3' : '2') + ' &#183; The job in plain words') +
+    '<textarea id="woScope" rows="5" ' + inp + ' placeholder="Tear off to the boards, deck over spaced boards, ice &amp; water at eaves and valleys, ridge vent…"></textarea>' +
+    woStep('Roof map &#183; tap to mark') +
+    '<div id="woMap"><div class="loading">Looking for an aerial or diagram on this job…</div></div>' +
+    woStep('Photos the crew must take') +
+    '<p class="subnote" style="margin:2px 0 4px;">One per line, English | Spanish. Their Complete stays locked until each has a photo.</p>' +
+    '<textarea id="woPhotos" rows="7" ' + inpS('font-size:13px;') + '>' + woEsc(WO_PHOTO_STEPS.join('\n')) + '</textarea>' +
+    '<label style="display:flex;align-items:center;gap:8px;min-height:44px;margin:10px 0 0;' + F + 'font-size:13px;color:#5c534c;">' +
+      '<input type="checkbox" id="woEs" style="width:18px;height:18px;"> Spanish beside the English</label>' +
+    '<label style="display:flex;align-items:center;gap:8px;min-height:44px;' + F + 'font-size:13px;color:#5c534c;">' +
+      '<input type="checkbox" id="woCloseCk" style="width:18px;height:18px;" checked> Post-job closeout (leftover materials)</label>' +
+    '<div id="woTextWhy" style="font-size:12px;color:#9c5a00;text-align:right;margin-top:10px;min-height:16px;"></div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap;">' +
       '<button class="chipbtn" id="woCancel">Cancel</button>' +
-      '<button class="axbtn" id="woGo">Create</button></div>' +
+      '<button class="chipbtn" id="woGo">Save draft</button>' +
+      '<button class="axbtn" id="woText" disabled>Text to crew</button></div>' +
     '<div id="woErr" style="color:#c8202e;font-size:13px;margin-top:8px;"></div>';
   document.getElementById('woCancel').addEventListener('click', function(){ m.style.display = 'none'; });
   /* 949: the Magnet Board's arm-and-place passes the crew and day it landed
@@ -25614,23 +25624,150 @@ async function openWorkOrderPicker(project, preset){
     if(preset.crew_id){ var pSel = document.getElementById('woCrew'); if(pSel) pSel.value = String(preset.crew_id); }
     if(preset.scheduled_on){ var pWhen = document.getElementById('woWhen'); if(pWhen) pWhen.value = preset.scheduled_on; }
   }
+  function woEl(id){ return document.getElementById(id); }
+  function crewNow(){ return crews.find(function(c){ return String(c.id) === woEl('woCrew').value; }) || null; }
+  var lines = [];
+  function payTotal(){ return woPayLines(lines).total; }
+  function drawPay(){
+    var host = woEl('woPay'); if(!host) return;
+    if(!lines.length){ host.innerHTML = '<p class="subnote">No labor rates on file for this crew yet (Crews &#8594; Labor Rates).</p>'; return; }
+    host.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:13px;">' + lines.map(function(l, i){
+      return '<tr style="border-bottom:1px solid #eee6e0;"><td style="padding:4px 2px;">' + woEsc(l.name) +
+        '<div style="font-size:11px;color:#8a7d76;">' + woMoney(l.rate) + ' / ' + woEsc(l.unit || 'ea') + '</div></td>' +
+        '<td style="width:86px;"><input type="text" inputmode="decimal" data-woq="' + i + '" value="' + (l.qty ? woEsc(l.qty) : '') +
+        '" style="width:80px;min-height:40px;box-sizing:border-box;border:1px solid #ddd6cf;border-radius:7px;text-align:right;' + F + '"></td>' +
+        '<td data-woa="' + i + '" style="width:74px;text-align:right;font-weight:700;">' + (l.qty ? woMoney(Number(l.qty) * l.rate) : '') + '</td></tr>';
+    }).join('') + '<tr><td colspan="2" style="padding:8px 2px;font-weight:800;">Booked total</td><td id="woTotal" style="text-align:right;font-weight:800;">' +
+      woMoney(payTotal()) + '</td></tr></table>';
+  }
+  async function loadPay(){
+    if(!admin) return;
+    lines = [];
+    var c = crewNow(); if(!c){ drawPay(); return; }
+    try{
+      var rr = await sb.from('crew_rates').select('*').eq('crew_id', c.id);
+      var cat = {};
+      var ids = (rr.data || []).map(function(r){ return r.pricing_item_id; }).filter(Boolean);
+      if(ids.length){
+        var pi = await sb.from('pricing_items').select('id,name,unit');
+        ((pi && pi.data) || []).forEach(function(it){ cat[it.id] = it; });
+      }
+      var sqv = woNum(woEl('woSq').value);
+      lines = (rr.data || []).map(function(r){
+        var it = r.pricing_item_id ? cat[r.pricing_item_id] : null;
+        var name = it ? it.name : (r.custom_name || 'Line item'), unit = it ? (it.unit || '') : (r.custom_unit || '');
+        return { name: name, unit: unit, rate: Number(r.rate) || 0,
+                 qty: (unit === 'sq' && /install/i.test(name) && sqv > 0) ? sqv : '' };
+      });
+    }catch(_){ lines = []; }
+    drawPay();
+  }
+  function gate(){
+    var c = crewNow(), why = [];
+    var phone = c ? String(c.contact_phone || '').replace(/\D/g, '') : '';
+    woEl('woPhone').innerHTML = phone.length >= 10 ? woEsc(c.contact_phone) : '<span style="color:#9c5a00;">none on file</span>';
+    if(!(woNum(woEl('woSq').value) > 0)) why.push('squares');
+    if(!woEl('woShingle').value.trim()) why.push('shingle color');
+    if(phone.length < 10) why.push('the crew’s phone');
+    woEl('woText').disabled = why.length > 0;
+    woEl('woTextWhy').textContent = why.length ? 'To text the crew, add ' + why.join(', ') + '.' : '';
+  }
+  /* the roof map: a stored aerial/diagram, or one they attach; tags placed by tapping */
+  var map = { src: '', marks: [] }, tag = WO_MAP_TAGS[0];
+  function woDrawMap(){
+    var host = woEl('woMap'); if(!host) return;
+    var pick = '<label class="chipbtn" style="display:inline-flex;align-items:center;min-height:40px;cursor:pointer;">' +
+      (map.src ? 'Replace image' : 'Attach an aerial or diagram') +
+      '<input type="file" id="woMapFile" accept="image/*" style="display:none;"></label>';
+    if(!map.src){
+      host.innerHTML = '<p class="subnote" style="margin:4px 0 6px;">No aerial or diagram image is stored with this job.</p>' + pick;
+    }else{
+      host.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px;">' + WO_MAP_TAGS.map(function(t){
+        return '<button type="button" data-wotag="' + woEsc(t[0]) + '" style="min-height:40px;padding:0 12px;border-radius:20px;border:2px solid ' + t[1] + ';' +
+          (t === tag ? 'background:' + t[1] + ';color:#fff;' : 'background:#fff;color:' + t[1] + ';') + 'font:700 13px Segoe UI,Arial,sans-serif;">' + woEsc(t[0]) + '</button>';
+      }).join('') + '</div>' +
+      (tag[0] === 'Note' ? '<input type="text" id="woMapNote" ' + inpS('margin-bottom:8px;') + ' placeholder="what the note says, then tap the spot">' : '') +
+      '<div id="woMapPad" style="position:relative;cursor:crosshair;">' + woMapHtml(map) + '</div>' +
+      '<p class="subnote" style="margin:4px 0 6px;">Pick a tag, tap the spot. Tap a tag on the map to take it off.</p>' + pick;
+    }
+    var f = woEl('woMapFile');
+    if(f) f.addEventListener('change', function(){
+      var file = f.files && f.files[0]; if(!file) return;
+      var rd = new FileReader();
+      rd.onload = function(){ woShrink(String(rd.result || ''), 1100).then(function(s){ if(s){ map.src = s; map.marks = []; woDrawMap(); } }); };
+      rd.readAsDataURL(file);
+    });
+  }
+  woEl('woMap').addEventListener('click', function(e){
+    var b = e.target.closest('[data-wotag]');
+    if(b){ tag = WO_MAP_TAGS.find(function(t){ return t[0] === b.getAttribute('data-wotag'); }) || tag; woDrawMap(); return; }
+    var pad = e.target.closest('#woMapPad'); if(!pad) return;
+    var spans = Array.prototype.slice.call(pad.querySelectorAll('.wo-map > span'));
+    var hit = spans.indexOf(e.target);
+    if(hit !== -1){ map.marks.splice(hit, 1); woDrawMap(); return; }
+    var img = pad.querySelector('img'); if(!img) return;
+    var r = img.getBoundingClientRect(); if(!r.width || !r.height) return;
+    var text = tag[0];
+    if(tag[0] === 'Note'){ var n = woEl('woMapNote'); text = (n && n.value.trim()) || ''; if(!text){ if(n) n.focus(); return; } }
+    map.marks.push({ x: Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)),
+                     y: Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100)), t: text, c: tag[1] });
+    woDrawMap();
+  });
+  var payHost = woEl('woPay');
+  if(payHost) payHost.addEventListener('input', function(e){
+    var q = e.target.closest('[data-woq]'); if(!q) return;
+    var i = Number(q.getAttribute('data-woq')); if(!lines[i]) return;
+    lines[i].qty = q.value.trim();
+    var a = payHost.querySelector('[data-woa="' + i + '"]');
+    if(a) a.textContent = woNum(q.value) > 0 ? woMoney(woNum(q.value) * lines[i].rate) : '';
+    var t = woEl('woTotal'); if(t) t.textContent = woMoney(payTotal());
+  });
+  woEl('woCrew').addEventListener('change', function(){ gate(); loadPay(); });
+  ['woSq', 'woShingle'].forEach(function(id){ woEl(id).addEventListener('input', gate); });
+  gate(); loadPay();
+  woStoredMap(pr).then(function(s){ if(s) map.src = s; woDrawMap(); });
   /* 889: prefill the colour fields from the signed contract, if there is one */
   woReadContractColors(pr).then(function(c){
-    var sEl = document.getElementById('woShingle'), dEl = document.getElementById('woDrip');
+    var sEl = woEl('woShingle'), dEl = woEl('woDrip');
     if(sEl && !sEl.value && c.shingle) sEl.value = c.shingle;
     if(dEl && !dEl.value && c.drip) dEl.value = c.drip;
+    if(sEl) gate();
   });
-  document.getElementById('woGo').addEventListener('click', function(){
-    var crew = crews.find(function(c){ return String(c.id) === document.getElementById('woCrew').value; });
+  function woBook(text){
+    var crew = crewNow();
     if(!crew) return;
     createWorkOrder(pr, crew, {
-      scheduled_on: document.getElementById('woWhen').value || null,
-      scope: document.getElementById('woScope').value.trim() || null,
-      shingle: document.getElementById('woShingle').value.trim() || null,
-      drip: document.getElementById('woDrip').value.trim() || null,
-      closeout: !!document.getElementById('woCloseCk').checked,
+      scheduled_on: woEl('woWhen').value || null,
+      scope: woEl('woScope').value.trim() || null,
+      shingle: woEl('woShingle').value.trim() || null,
+      drip: woEl('woDrip').value.trim() || null,
+      squares: woEl('woSq').value.trim() || null,
+      layers: woEl('woLayers').value || null,
+      debris: woEl('woDebris').value || null,
+      lines: admin ? lines.map(function(l){ return { name: l.name, unit: l.unit, rate: l.rate, qty: woNum(l.qty) }; }) : null,
+      map: map.src ? { src: map.src, marks: map.marks.slice() } : null,
+      photos: woEl('woPhotos').value.split('\n'),
+      spanish: !!woEl('woEs').checked,
+      closeout: !!woEl('woCloseCk').checked,
+      text: !!text,
     });
-  });
+  }
+  woEl('woGo').addEventListener('click', function(){ woBook(false); });
+  woEl('woText').addEventListener('click', function(){ if(!woEl('woText').disabled) woBook(true); });
+}
+
+/* 1521: "Text to crew" — the document goes out through the share pipeline every other document
+   uses (api/share serves it read-only; a work order has no signature footer, 889), and the
+   phone's Messages app opens with the link. Marking it sent is what 723's toggle does. */
+async function woTextCrew(id, crew, num){
+  var tel = String(crew.contact_phone || '').replace(/[^+\d]/g, '');
+  var tok = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : window.crUuid4();
+  await db.update(id, { share_token: tok });
+  var url = location.origin + '/api/share?t=' + tok;
+  try{ await sb.from('crew_work_orders').update({ status: 'sent', sent_at: new Date().toISOString(), sent_to: tel }).eq('report_id', id); }catch(_){}
+  try{ await sb.from('crew_work_orders').update({ sent_via: 'link' }).eq('report_id', id); }catch(_){}
+  var body = 'Cardinal work order ' + num + ' ' + String.fromCharCode(8212) + ' everything for the job, the pay and the photos to take: ' + url;
+  if(tel) location.href = 'sms:' + tel + '?&body=' + encodeURIComponent(body);
 }
 
 async function createWorkOrder(pr, crew, opts){
@@ -25658,11 +25795,10 @@ async function createWorkOrder(pr, crew, opts){
     var num = await woNextNumber();
     var issued = new Date().toLocaleDateString('en-US',
       { month:'short', day:'numeric', year:'numeric' });
-    var lab = woLaborRows(rates, catalog);
+    var lab = woPayLines(rates ? opts.lines : null);   /* 1521: qty x rate, admin only */
     var tpl = buildEstimate('WORK <span>ORDER</span>',
       woBody(pr, crew, rates, catalog,
-             { wo_number:num, issued:issued, scheduled_on:opts.scheduled_on, scope:opts.scope,
-               shingle:opts.shingle, drip:opts.drip, closeout:opts.closeout }),
+             Object.assign({}, opts, { wo_number:num, issued:issued })),
       WO_TERMS);
     if(typeof prefillUserInfo === 'function') tpl = prefillUserInfo(tpl);
 
@@ -25696,7 +25832,7 @@ async function createWorkOrder(pr, crew, opts){
       await sb.from('crew_work_orders').insert({
         wo_number: num, crew_id: crew.id, project_id: pr.id, report_id: id,
         status: 'draft', scope: opts.scope || null,
-        amount: (lab.total != null && lab.total > 0) ? lab.total : null,
+        amount: lab.total > 0 ? lab.total : null,
         scheduled_on: opts.scheduled_on || null,
         created_by: (currentUser && currentUser.email) || null,
       });
@@ -25705,6 +25841,7 @@ async function createWorkOrder(pr, crew, opts){
     document.getElementById('tskModal').style.display = 'none';
     await reload();
     await openEditor(id);
+    if(opts.text) await woTextCrew(id, crew, num);   /* 1521 */
   }catch(e){
     if(err) err.textContent = 'Could not create the work order: ' + (e.message || e);
     if(go){ go.disabled = false; go.textContent = 'Create'; }
@@ -48028,6 +48165,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1521, d:'2026-12-06', t:'Book & brief: booking a crew makes a one-page work order', s:'Booking a crew now opens a short sheet that asks only what the crew needs: squares, layers to tear off, shingle and drip edge color (from the signed contract), debris, and the job in plain words. For admins it lists that crew&#8217;s own rates with a quantity box each and a live total, and that total is what the work order records (it used to add up one of each rate). Add an aerial or diagram photo and tap tags onto it (Ridge, Valley, Steep, Chimney, Remove, Leave it, Note); the marks print on the crew&#8217;s copy. The photos the crew must take are listed and editable per job, and Spanish can sit beside the English. The crew&#8217;s copy is one page: when and where, squares, color and layers big, the job, the pay lines, materials, the roof map, the photos to take and the closeout. <b>Text to crew</b> stays off until squares, the shingle color and the crew&#8217;s phone are filled in, then texts them the link.' },
   { b: 1520, d:'2026-12-06', t:'Crew Dispatch: how long each job has waited', s:'Each job in <b>Needs a crew</b> now says how long ago it was sold, for example <b>sold 52 days ago</b> (bold once it passes 30 days). The list runs Habitat first, then the oldest sale first. Jobs brought over from AccuLynx with no real sold date say <b>sold date unknown</b> and sit at the bottom, rather than guessing a date.' },
   { b: 1519, d:'2026-12-06', t:'Crew Dispatch: Needs a crew is a dropdown', s:'The long wall of job chips at the top of <b>Crew Dispatch</b> is now one line: <b>Needs a crew (36)</b> with a chevron. Tap it and the jobs open in a list with a search box (type a name or an address). Tap a job and the list closes; the job sits next to the bar as <b>Booking</b> with an \u2715 to put it back, and the crew grid is right there to tap a day. Tap that job again for the full picker, as before. Nothing about booking itself changed.' },
   { b: 1518, d:'2026-12-04', t:'Inventory for the storage unit', s:'Menu \u203a Daily \u203a Inventory. Every material in the storage unit with a live count, its shelf and a reorder number. Full and opened bundles (and rolls, boxes, coils) are counted apart, and a return can bring back both. Take out, Return and Received each record who, how many and which job, and the count changes by itself. Scan a sticker with the camera to go straight to that item, and print QR stickers for the shelves from the same screen. Theo, Joan and Curtis add items and recount; everyone else takes and returns. Activity lists every move. In the Production yellow.' },
