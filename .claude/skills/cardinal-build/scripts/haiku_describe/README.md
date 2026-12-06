@@ -69,8 +69,11 @@ A script outside this folder that imports `api/_describe.js` can use it too:
 - After a change to `sql/src/setup.body.sql`, measure the lock again: `node --import ./tests/lib/register.mjs
   tests/lockwin.mjs .` (a live-sized stand-in, fake rows; rounds 9 and 10: under 3 seconds on live, from about 12;
   round 11, the exclusive lock held: first apply 2.0 s, an unchanged re-run 0.7 s, a list change 1.0 s, a word change
-  every stored sentence uses 2.5 s, after a queue wait of at most 3 s; it was about 6 minutes for a re-run before),
-  and put the figures in the RUNBOOK (step 5) and the setup's header.
+  every stored sentence uses 2.5 s; it was about 6 minutes for a re-run before; round 12: 1.6, 0.8, 1.1 and 2.5 s,
+  warm, with both tables read in full before the lock and every lock taken at once with NOWAIT, tried for at most
+  3 s, or 10 s while an app write waits on a row the run rebuilt, and never queued), and put the figures in the RUNBOOK (step 5), the setup's header and the repo header in
+  `sql/gen.mjs` (`tests/drift.test.mjs` checks them). `tests/round12.test.mjs` K1 fails if a statement after section 0
+  asks for a lock section 0 did not take.
 
 ## The local dry run
 

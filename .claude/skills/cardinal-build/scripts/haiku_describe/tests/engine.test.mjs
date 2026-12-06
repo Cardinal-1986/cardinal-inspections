@@ -106,8 +106,23 @@ test('2. errored / expired / canceled come back with no try used (a wait instead
     [key('cc', D)]: [canceled, ok()], [key('cc', E1)]: always(errored1), [key('cc', F)]: always(expired),
     [key('cc', G)]: ['MISSING', ok()], [key('cc', H)]: [invalidReq, ok()], [key('cc', I)]: [badRequest, ok()]
   };
-  // the first batch: the four that Anthropic did not complete wait 15 minutes, with no try used
+  // the first batch: the four that Anthropic did not complete wait 15 minutes, with no try used.
+  // Round 12: G's line is missing from Anthropic's own file, so each download of that batch comes down short. A short
+  // file is a failed download (nothing booked, no try used) until the very same one has come down 3 times in a row:
+  // then the batch is settled, G uses a try ('no result') and is booked at its reserved worst case
+  const expireLease = () => w.sql(`update public.photo_ai_batches set lease_until = now() - interval '1 second' where status = 'collecting'`);
   await w.tick(); await w.tick();
+  assert.equal((await w.sql(`select count(*)::int n from public.photo_ai_queue where attempts > 0 or soft_fails > 0`))[0].n, 0,
+               'a short download uses no try and books nothing');
+  assert.ok(near(await spent(w), 0));
+  await expireLease(); await w.tick();
+  await expireLease(); await w.tick();
+  const first = (await w.sql(`select status, reserved_usd, n, (counts->>'no_result')::int no_result, (counts->>'no_result_usd')::float8 no_result_usd
+                                from public.photo_ai_batches where kind = 'run' order by id limit 1`))[0];
+  say('the first batch, settled:', JSON.stringify(first));
+  assert.deepEqual([first.status, first.no_result], ['collected', 1]);
+  const gShare = Math.round(Number(first.reserved_usd) / Number(first.n) * 1e8) / 1e8;
+  assert.ok(near(first.no_result_usd, gShare, 1e-9));
   const q1 = Object.fromEntries((await w.sql(`select photo_id, status, attempts, soft_fails, soft_rule, last_rule,
       not_before > now() + interval '14 minutes' as waits from public.photo_ai_queue`)).map(r => [r.photo_id, r]));
   say('after the first batch:', JSON.stringify([A, C1, D, G, H, I].map(x => q1[x])));
@@ -135,10 +150,11 @@ test('2. errored / expired / canceled come back with no try used (a wait instead
   assert.equal(w.anthropic.sentPerPhoto.get(key('cc', E1)), 12);
   assert.equal(w.anthropic.sentPerPhoto.get(key('cc', F)), 12);
   assert.equal(w.anthropic.retryTexts.length, 0, 'a request is always resent as it was: there is no retry text');
-  // billed only for succeeded answers: 21 in the first batch, then A, B, C, D and G
+  // billed only for succeeded answers: 21 in the first batch, then A, B, C, D and G; and G's missing line in the first
+  // batch at its reserved worst case (round 12: it may have been billed)
   const s = await spent(w);
-  say('cost', s.toFixed(7), 'for', 26, 'succeeded answers');
-  assert.ok(near(s, 26 * PER_REQ));
+  say('cost', s.toFixed(7), 'for', 26, 'succeeded answers and one missing line');
+  assert.ok(near(s, 26 * PER_REQ + gShare));
   assert.equal(end.S.gave_up, 4);
   assert.deepEqual(await w.leakReport(), []);
 });

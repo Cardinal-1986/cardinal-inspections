@@ -227,10 +227,10 @@ const repoHeadFor = (from, realN, dryN) =>
   '--                                transaction (BEGIN; VALIDATE of both CHECKs over every row, under a SHARE UPDATE\n' +
   '--                                EXCLUSIVE lock only; a check; COMMIT). Only after the dry run came back clean and\n' +
   '--                                Theo said yes in chat.\n' +
-  '-- The exclusive lock on the two photo tables: a queue wait of at most 3 s (lock_timeout; past it the file fails and\n' +
-  '-- nothing changes), then held to the first COMMIT, measured on a live-sized stand-in: about 2.0 s on the first apply,\n' +
-  '-- 0.7 s on a re-run with the lists unchanged, 1.0-2.5 s on a re-run after a list change (the reading and rebuilding\n' +
-  '-- of stored sentences runs before the lock, VALIDATE after it). Details under Locks below.\n';
+  '-- The exclusive lock: every lock at once with NOWAIT, never in the queue, tried for at most 3 s (then the file fails\n' +
+  '-- and nothing changes), then held to the first COMMIT, measured on a live-sized stand-in: about 1.6 s on the first apply,\n' +
+  '-- 0.8 s on a re-run with the lists unchanged, 1.1-2.5 s on a re-run after a list change (the full reads, and the\n' +
+  '-- reading and rebuilding of stored sentences, run before the lock, VALIDATE after it). Details under Locks below.\n';
 const sharedLines = nLines(repoHeadFor(0, 0, 0) + GEN + '\nbegin;\n' + setup.trim() + '\n');
 const repoHead = repoHeadFor(sharedLines + 1, nLines(REAL_END), nLines(DRY_END));
 if (nLines(repoHead) !== nLines(repoHeadFor(0, 0, 0))) throw new Error('gen: the repo header changed its line count');

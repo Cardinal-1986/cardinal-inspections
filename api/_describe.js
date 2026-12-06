@@ -183,8 +183,11 @@ export const CFG = {
                              // second 429 in a row (any passes apart, none answered in between) pauses the job, and a
                              // 429 that says the spend limit is reached pauses it at once: neither clears by waiting
   refusalWaveShare: 0.2,     // a batch where more than this share of the results are refusals (the model declined to
-  refusalWaveMin: 3          // describe the photo), and at least this many, is systemic: those photos go back with no
-                             // try used and the job pauses. A single refusal (or a few) stays final for its photo
+  refusalWaveMin: 3,         // describe the photo), and at least this many, is systemic: those photos go back with no
+                             // try used, marked, and the job pauses. A single refusal (or a few) stays final for its
+                             // photo, and so does a marked photo refused again (round 12: only fresh refusals count)
+  shortReadSettle: 3         // round 12: a results file that comes down short (lines missing) is a failed download; only
+                             // the very same short file this many times in a row settles the batch (readCheck)
 };
 
 /// ---------------------------------------------------------------- the answer ------------------------
@@ -1274,12 +1277,21 @@ export function requestErrorVerdict(outcomes, items, n) {
 // one now and then is that photo's own. But more than CFG.refusalWaveShare of a batch's requests refused, and at least
 // CFG.refusalWaveMin of them, is not about each photo: a prompt or model change, a policy change, a broken image step.
 // Then every refused photo goes back with NO try used (release, a soft failure 'refused') and the job pauses (pilot or
-// run). Changes the outcomes in place; returns {wave, refused, n}.
-export function refusalWave(outcomes, n) {
+// run). Round 12: the soft_rule 'refused' marks those photos (photo_ai_work), as an invalid request does: each comes
+// back later, last in a claim and at most one per batch (items r: true). Only FRESH refusals count toward a wave: a
+// marked photo refused AGAIN is that photo's own - final for it (given up), never a new pause - unless the batch is a
+// wave on fresh photos alone, when it goes back with the rest. So the same few photos can never pause a run, or a
+// pilot, pass after pass. Changes the outcomes in place; returns {wave, refused, fresh, again, n}.
+export function refusalWave(outcomes, n, items) {
+  const marked = new Set((items || []).filter(i => i && i.r).map(i => i.s + ' ' + i.id));
   const refused = (outcomes || []).filter(o => o && o.rule === 'refused');
-  const wave = refused.length >= CFG.refusalWaveMin && refused.length / Math.max(1, n) > CFG.refusalWaveShare;
-  if (wave) for (const o of refused) { o.release = true; o.retry = true; }
-  return { wave, refused: refused.length, n };
+  const fresh = refused.filter(o => !marked.has(o.source + ' ' + o.id)).length;
+  const wave = fresh >= CFG.refusalWaveMin && fresh / Math.max(1, n) > CFG.refusalWaveShare;
+  for (const o of refused) {
+    if (wave) { o.release = true; o.retry = true; }
+    else if (marked.has(o.source + ' ' + o.id)) o.retry = false;   // refused again: final for it
+  }
+  return { wave, refused: refused.length, fresh, again: refused.length - fresh, n };
 }
 
 // Results that cannot be downloaded (the batch has ended and this key sees it, but its answers do not come down):
@@ -1301,6 +1313,32 @@ async function downloadsFailing(ctx, state, row, f, why, flags) {
     reason: 'results: ' + what + ' (last: ' + (/^[0-9]{3}$/.test(String(why)) ? 'HTTP ' + why : String(why)) + '). ' +
             'Nothing new is sent while answers cannot be read; the batches stay at Anthropic with their photos (no try ' +
             'used) and every pass tries them again. Check Anthropic\'s status, then resume' });
+}
+
+// Round 12: is a results file whole? Every request of the batch must have its line. An ended batch's file that is
+// empty, or lacks lines, came down short (a download cut off at a line break, an empty body from a proxy or a fault at
+// Anthropic): it is a failed download like any other - nothing is booked from it, no try is used, the batch stays at
+// Anthropic with its photos and its reservation stays held, and the failure counts toward the dlFailStop pause.
+// Settled only when the very same short file (sig: its line count and which requests it answers) has come down
+// CFG.shortReadSettle times in a row: then Anthropic's own file lacks those lines, and each missing request uses a try
+// ('no result') and is booked at its reserved worst case, never $0. An empty file (or one that answers none of this
+// batch's requests) never settles that way. Returns {complete} or {complete: false, why, sig, missing}.
+export function readCheck(lines, parsed, items, requestCounts) {
+  const want = (items || []).length;
+  const outs = (parsed && parsed.outcomes) || [];
+  if (outs.length >= want) return { complete: true };
+  const got = (lines || []).length;
+  const rc = requestCounts || {};
+  const ended = ['succeeded', 'errored', 'canceled', 'expired'].reduce((t, k) => t + (Number(rc[k]) || 0), 0);
+  if (!outs.length) {
+    return { complete: false, missing: want, sig: null,
+             why: got ? 'a results file that answers none of the batch\'s requests' : 'an empty results file' };
+  }
+  const ids = outs.map(o => o.source + ' ' + o.id).sort().join('\n');
+  return { complete: false, missing: want - outs.length,
+           sig: createHash('sha256').update(got + '\n' + ids).digest('hex').slice(0, 16),
+           why: 'a short results file (' + outs.length + ' of ' + want + ' answers' +
+                (ended > got ? '; Anthropic counts ' + ended + ' results' : '') + ')' };
 }
 
 // The pause reason's tail: what photo_ai_batch_collect did with this batch's photos (its own counts, not a guess).
@@ -1356,13 +1394,27 @@ export async function collectAll(ctx, state, deadline) {
     const model = PRICES[take.model] ? take.model : state.model;   // the model the batch was sent to
     const parsed = parseResults(rr.lines, take.items, model, take.kind === 'pilot' ? CFG.pilotSamples : CFG.runSamples);
     const c = parsed.counts;
+    // round 12: an empty or short file is a download that failed, never 'no result' for the photos (see readCheck)
+    const chk = readCheck(rr.lines, parsed, take.items, g.data.request_counts);
+    if (!chk.complete) {
+      const f = await rpc(ctx, 'photo_ai_batch_dl_failed', { ledger_id: row.ledger_id, sig: chk.sig });
+      if (!(chk.sig && f && f.ok && Number(f.same || 0) >= CFG.shortReadSettle)) {
+        done.push({ ledger_id: row.ledger_id, download_failed: chk.why });
+        await downloadsFailing(ctx, state, row, f, chk.why, flags);
+        continue;
+      }
+      // the very same short file, CFG.shortReadSettle times in a row: Anthropic's own file lacks those lines. Settled:
+      // each missing request uses a try ('no result') and is booked at its reserved worst case (photo_ai_batch_collect)
+      c.missing_settled = chk.missing;
+    }
     const sys = requestErrorVerdict(parsed.outcomes, take.items, c.n);
     c.request_errors_again = sys.by['request error'].again;
     c.image_unreadable_again = sys.by['image unreadable'].again;
     if (sys.systemic) c.invalid_put_back = sys.rules.slice();
     const systemic = sys.systemic;
-    const wave = refusalWave(parsed.outcomes, c.n);
+    const wave = refusalWave(parsed.outcomes, c.n, take.items);
     if (wave.wave) c.refusal_wave = true;
+    c.refused_again = wave.wave ? 0 : wave.again;   // marked photos refused again, given up as their own (no wave)
     const col = await rpc(ctx, 'photo_ai_batch_collect', {
       ledger_id: row.ledger_id, model, cost_usd: Number(parsed.cost.toFixed(8)),
       usage: parsed.usage, counts: c, samples: parsed.samples, outcomes: parsed.outcomes
@@ -1875,7 +1927,8 @@ export function qualityCheck(S) {
 //     job had (this batch + all still waiting) if that is fewer: a pilot whose images mostly failed to load, or whose
 //     requests mostly came back unanswered, has too few answers to show anything and is never passed;
 //   parse rate: answers stored / answers Anthropic completed - at least parseMin (the schema makes a well-formed
-//     answer the rule, so a low rate means refusals or a broken build);
+//     answer the rule, so a low rate means refusals or a broken build). A marked photo (put back by an earlier
+//     refusal wave) refused again is its own outcome and left out (round 12; reported as refused_again);
 //   unsure share: stored answers whose view or subject is 'other' - at most unsureMax (the shares of every 'could not
 //     tell' answer are in the report too: stage other, where not_clear, weather not_clear);
 //   not answered: requests Anthropic did not answer - errored, expired, canceled, or with no result line at all - out of
@@ -1897,7 +1950,11 @@ async function pilotGate(ctx, S, P) {
   const passed = Number(c.passed || stored);
   const cost = Number(P.cost_usd || 0);
   const perPhoto = answered ? cost / answered : null;
-  const parseRate = answered ? stored / answered : 0;
+  // round 12: a photo refused before in a refusal wave (marked) and refused again is that photo's own outcome, like an
+  // image Anthropic cannot process: left out of the parse rate (reported on its own), so it cannot fail a new pilot
+  const refusedAgain = Math.min(answered, Number(c.refused_again || 0));
+  const judgedN = answered - refusedAgain;
+  const parseRate = judgedN ? stored / judgedN : 0;
   const unsure = passed ? Number(c.unsure || 0) / passed : 0;
   const unreadable = Number(c.image_unreadable || 0);
   const errored = Math.max(0, Number(c.errored || 0) - unreadable);
@@ -1917,7 +1974,7 @@ async function pilotGate(ctx, S, P) {
   const report = {
     ledger_id: P.ledger_id, photos: n, answered, stored, stored_needed: min.need, pilot_photos: min.planned,
     parse_rate: Number(parseRate.toFixed(3)),
-    refused: Number(c.refused || 0), malformed: Number(c.malformed || 0) + Number(c.cut_off || 0),
+    refused: Number(c.refused || 0), refused_again: refusedAgain, malformed: Number(c.malformed || 0) + Number(c.cut_off || 0),
     image_unreadable: unreadable,
     not_answered: { errored, expired: Number(c.expired || 0), canceled: Number(c.canceled || 0), no_result: noResult },
     unsure_share: Number(unsure.toFixed(3)),
@@ -1940,7 +1997,7 @@ async function pilotGate(ctx, S, P) {
   if (!answered) problems.push('no answers came back');
   if (projected != null && projected > Number(S.cap_usd)) problems.push('projected total ' + money(projected) + ' passes the ' + money(S.cap_usd) + ' cap');
   const top = topRule(addRules({}, c));
-  if (answered && parseRate < CFG.parseMin) problems.push('only ' + stored + ' of ' + answered + ' answers were stored' + (top ? ' (most often: ' + top + ')' : ''));
+  if (answered && parseRate < CFG.parseMin) problems.push('only ' + stored + ' of ' + judgedN + ' answers were stored' + (top ? ' (most often: ' + top + ')' : ''));
   if (passed && unsure > CFG.unsureMax) problems.push(Number(c.unsure || 0) + ' of ' + passed + ' answers could not tell what the photo is (view or subject other)');
   if (errRate > CFG.errorMax) {
     const kinds = [errored ? errored + ' errored' : null, c.expired ? c.expired + ' expired' : null,

@@ -61,8 +61,8 @@ test('the repo copy holds the same setup as the build file; the repo dry run is 
   assert.ok(repo.includes('in lines 1-' + (from - 1) + ' (to the end of the checks'), 'the header names the shared lines');
   assert.ok(repo.includes('photo_describe.dryrun.sql  - lines ' + from + '-' + (from + dryN - 1) + ', ' + dryN + ' lines: '), 'the dry run lines');
   assert.ok(repo.includes('photo_describe.sql         - lines ' + from + '-' + (from + realN - 1) + ', ' + realN + ' lines: '), 'the real lines');
-  assert.match(repo.slice(0, 3000), /a queue wait of at most 3 s \(lock_timeout/);
-  assert.match(repo.slice(0, 3000), /about 2\.0 s on the first apply,\n-- 0\.7 s on a re-run with the lists unchanged/);
+  assert.match(repo.slice(0, 3000), /every lock at once with NOWAIT, never in the queue, tried for at most 3 s/);
+  assert.match(repo.slice(0, 3000), /about 1\.6 s on the first apply,\n-- 0\.8 s on a re-run with the lists unchanged/);
   for (const f of [repo, repoDry, setup, dry]) assert.ok(!f.includes('\r'), 'CRLF in a generated file');
 });
 

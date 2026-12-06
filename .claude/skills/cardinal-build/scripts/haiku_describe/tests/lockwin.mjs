@@ -15,7 +15,10 @@
 // Round 9: first apply under 3 s (2.3 and 2.8 s; about 12 s before); round 10: 2.9 and 2.8 s. Round 11 (6 Dec 2026,
 // 182 codes, live/PGlite 13.9), the exclusive lock held: A 2.0 s, B 0.7 s, C 1.0 s, D 2.5 s; before the lock C 5.6 min,
 // D 11.3 min; section 11 C 7.0 min, D 6.7 min (RUNBOOK step 5). Before round 11 a re-run on a described database
-// held the lock for about 52 s on PGlite, some 6 minutes live.
+// held the lock for about 52 s on PGlite, some 6 minutes live. Round 12 (live/PGlite 14.0; both tables read in full
+// before the lock, 2b-catch-up, every lock taken at once with NOWAIT): held A 1.6 s, B 0.8 s, C 1.1 s, D 2.5 s; before
+// the lock A 1.2 s, B 1.6 s, C 5.4 min, D 13.4 min; section 11 C and D 7.4 min. PGlite's tables are always in memory:
+// these are warm times (a cold first read cost 4.8 s on live, now before the lock).
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
@@ -70,6 +73,7 @@ function marked(sql) {
   const cuts = [
     ['begin;\n', 'start'],
     ['-- 2b-pre. before the lock', 'before the lock: 2b-pre'],
+    ['-- 2b-catch-up', 'before the lock: 2b-catch-up'],
     ['-- 0. the lock:', 'EXCLUSIVE LOCK'],
     ['-- 2b. the CHECKs, under the lock', 'under the lock: 2b'],
     ['-- 3. keep the July', 'under the lock: 3-8'],

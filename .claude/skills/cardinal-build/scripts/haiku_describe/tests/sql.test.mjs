@@ -293,8 +293,13 @@ test('the one write path builds the sentence itself, refuses choices outside the
   assert.equal(await fingerprints(db), before, 'a column outside the description columns changed');
   const again = await svc(db, 'photo_ai_batch_collect', { ledger_id: f.ledger, model: 'claude-haiku-5-5', cost_usd: 9, outcomes: [] });
   assert.equal(again.already, true);
-  const cost = (await db.query(`select cost_usd from public.photo_ai_batches where id = $1`, [f.ledger])).rows[0].cost_usd;
-  assert.equal(Number(cost), 0.0005);
+  // round 12: the request with no result line (g) may have been billed and its usage is unknown: it is booked at its
+  // share of the batch's reserved worst case (reserved_usd / n), never $0
+  const led = (await db.query(`select cost_usd, reserved_usd, n from public.photo_ai_batches where id = $1`, [f.ledger])).rows[0];
+  const share = Math.round(Number(led.reserved_usd) / Number(led.n) * 1e8) / 1e8;
+  assert.ok(share > 0);
+  assert.equal(Number(r.no_result_usd), share);
+  assert.equal(Number(led.cost_usd), Number((0.0005 + share).toFixed(8)));
 });
 
 test('a described photo is marked done; clearing its ai_model later queues it again with two fresh tries', async () => {
