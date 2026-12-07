@@ -66,6 +66,8 @@ const FAKE = () => {
   if (window.__projAdd) window.__projAdd.forEach(p => projects.push(Object.assign({ phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(8) }, p)));   /* perch 16 */
   /* perch 27: each client's salesperson (checklist.lead.assigned[0]); d4 has none */
   if (window.__rep27) Object.entries({ a1: 'rep@cardinal.test', b2: 'crew@cardinal.test', c3: 'nobody27@cardinal.test', e5: 'q27@cardinal.test', f6: 'bad27@cardinal.test' }).forEach(([id, em]) => { const p = projects.find(x => x.id === id); let c = {}; try { c = JSON.parse(p.checklist || '{}') || {}; } catch (e) {} c.lead = { assigned: [em] }; p.checklist = JSON.stringify(c); });
+  /* perch 27c: one of a1's photos taken by a crew member with no team photo, one with no known taker */
+  if (window.__who27c) { Object.assign(photos.find(x => x.id === 'p1'), { created_by: 'crew@cardinal.test', taken_by: null }); Object.assign(photos.find(x => x.id === 'p2'), { created_by: null, taken_by: null }); }
   const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
   /* perch 16, from perch 10a: made-up clients with very long names and addresses, one with no spaces at all, and a crew
@@ -798,7 +800,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27b · the client's circle shows their salesperson; To OK shows a job once · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27c · who took it, a circle on every photo · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -6013,6 +6015,33 @@ CHK27((LD['perch 27 1920'] || {}).av || {}, 'at a computer (1920), the Clients t
       S.past = keep; return ids; });
   }, PHONE19); return (LD['perch 27b took'] || {}).r; })());
   ok(OK27 === 'x1,x3,x4,x5,x6,x7', 'perch 27b: To OK shows one card per address, trade and install month (two bills for one job show once; another trade, month or address still shows; rows with no street are never merged)', OK27); }
+
+/* ==== perch 27c (6 Dec 2026): who took it, a circle on every photo (Theo: "Can you add the circle for salesperson like company cam") ==== */
+const TB27C = () => { const r = {}; ['p0', 'p1', 'p2'].forEach(id => { const t = document.querySelector('#gal .ph[data-ph="' + id + '"]'); if (!t) { r[id] = null; return; }
+  const c = t.querySelector('.tby'), im = c ? c.querySelector('img') : null, cs = c ? getComputedStyle(c) : null, a = c ? c.getBoundingClientRect() : null, b = t.getBoundingClientRect(), e = t.querySelector('em');
+  r[id] = { chip: !!c, img: !!im, src: im ? (im.getAttribute('src') || '').slice(0, 5) : '', txt: c ? c.textContent.trim() : '', hid: c ? c.getAttribute('aria-hidden') : null, pe: cs ? cs.pointerEvents : '',
+    w: a ? Math.round(a.width) : 0, l: a ? Math.round(a.left - b.left) : -1, bt: a ? Math.round(b.bottom - a.bottom) : -1, fs: cs ? parseFloat(cs.fontSize) : 0, label: t.getAttribute('aria-label') || '', emGap: e && a ? Math.round(e.getBoundingClientRect().left - a.right) : null }; });
+  const p1 = document.querySelector('#gal .ph[data-ph="p1"]'); if (p1) { p1.scrollIntoView({ block: 'center' }); const b = p1.getBoundingClientRect(), at = document.elementFromPoint(b.left + 20, b.bottom - 20); r.tap = !!at && !!at.closest('.ph[data-ph="p1"]') && !at.closest('.tby'); }
+  return r; };
+const SC27C = () => { const p = document.getElementById('pick'); return p ? { chips: p.querySelectorAll('.tby').length, imgs: p.querySelectorAll('img').length } : null; };
+const CHK27C = (o, where) => { const r = o.t || {}, a = r.p0 || {}, b = r.p1 || {}, c = r.p2 || {}, sc = o.sc || {};
+  ok(a.chip && a.img && a.src === 'blob:' && a.txt === '' && /, taken by Robin Sample, /.test(a.label) && a.emGap !== null && a.emGap >= 0, 'perch 27c: ' + where + ' a photo taken by a team member with a team photo carries that photo in a circle at its bottom left (the tile says "taken by Robin Sample"; "From phone" sits beside it, not under it)', a);
+  ok(b.chip && !b.img && b.txt === 'CT' && /, taken by Casey Testcrew, /.test(b.label), 'perch 27c: ' + where + ' a photo taken by a team member with no team photo carries their initials (CT)', b);
+  ok(r.p2 && !c.chip && !/taken by/.test(c.label), 'perch 27c: ' + where + ' a photo with no known taker carries no circle', c);
+  ok([a, b].every(x => x.hid === 'true' && x.pe === 'none' && x.w >= 28 && x.w <= 32 && x.l >= 6 && x.l <= 10 && x.bt >= 6 && x.bt <= 10 && x.fs >= 11) && r.tap === true, 'perch 27c: ' + where + ' the circle is about 30px, 8px from the bottom-left corner, hidden from screen readers (the tile says it), text 11px or more, and a tap on it reaches the photo (pointer-events none)', { p0: a, p1: b, tap: r.tap });
+  ok(sc.imgs > 0 && sc.chips === 0, 'perch 27c: ' + where + ' Show a customer carries no taker circles (photos only)', sc); };
+await RUN21('perch 27c 390', { __rep27: 1, __who27c: 1 }, [SEED13], async (pg, o) => {
+  await OPEN19(pg, 'a1'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="p0"] .tby img'), null, 4000); await pg.waitForTimeout(250);
+  o.t = await EV15(pg, TB27C); await EV15(pg, () => { const t = document.querySelector('#gal .ph[data-ph="p0"]'); if (t) t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -60); }); await pg.waitForTimeout(150); await SHOT27(pg, 'p27c-390-photos.png');
+  await EV15(pg, () => window.scrollTo(0, 0)); await pg.click('#showBtn'); await WAITF(pg, () => document.querySelectorAll('#pick .scrow img').length > 0, null, 5000); o.sc = await EV15(pg, SC27C);
+}, PHONE19);
+CHK27C(LD['perch 27c 390'] || {}, 'on a phone (390), a client\'s photos:');
+await RUN21('perch 27c 1920', { __rep27: 1, __who27c: 1 }, [SEED13], async (pg, o) => {
+  await pg.goto(P19 + '?wide'); await READY19(pg); await DESKOPEN16(pg, 'a1'); await WAITF(pg, () => !!document.querySelector('#gal .ph[data-ph="p0"] .tby img'), null, 4000); await pg.waitForTimeout(250);
+  o.t = await EV15(pg, TB27C); await EV15(pg, () => { const t = document.querySelector('#gal .ph[data-ph="p0"]'); if (t) t.scrollIntoView({ block: 'center' }); }); await pg.waitForTimeout(150); await SHOT27(pg, 'p27c-1920-photos.png');
+  await pg.click('#dinfo2 #showBtn'); await WAITF(pg, () => document.querySelectorAll('#pick .scrow img').length > 0, null, 5000); o.sc = await EV15(pg, SC27C);
+}, { vp: { width: 1920, height: 1080 } });
+CHK27C(LD['perch 27c 1920'] || {}, 'at a computer (1920), a client\'s photos:');
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();

@@ -396,6 +396,11 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 /* pointing at a photo shows who took it and when */
 .ph .hov{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;background:linear-gradient(rgba(13,27,42,0),rgba(13,27,42,.8));color:#fff;font:600 12px var(--body);text-align:left;opacity:0;transition:opacity .12s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){ .ph:hover .hov{opacity:1} .ph:hover em{opacity:0} }
+/* perch 27c: who took the photo, a small circle at the tile's bottom left (as CompanyCam does); taps go to the tile */
+.ph .tby{position:absolute;left:8px;bottom:8px;width:30px;height:30px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.95);color:#14202C;font:700 12px/30px var(--body);text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:none}
+.ph .tby + em{left:44px}
+.srow .sth .ph .tby{display:none}
+@media (hover:hover){ .ph:hover .tby{opacity:0} }
 .ph:focus-visible .hov{opacity:1}
 /* the photo viewer with a details panel */
 .sheet.dview{flex-direction:row}
@@ -1045,7 +1050,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 27b · the client's circle shows their salesperson; To OK shows a job once · 2026-12-06";
+var PERCH_BUILD = "perch 27c · who took it, a circle on every photo · 2026-12-06";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1125,6 +1130,12 @@ function repAv(p){ var em = repOf(p), n = staffName(em), pic = n ? picUrl(em) : 
 function whoOf(x){ var em = String(x.created_by || '').trim().toLowerCase(), lp = em.split('@')[0], tb = String(x.taken_by || '').trim();
   if(em && STAFF[em] && (!tb || tb.toLowerCase() === lp)) return String(STAFF[em]);
   var w = tb || lp || 'Someone'; return w.charAt(0).toUpperCase() + w.slice(1); }
+/* perch 27c (Theo 6 Dec, with a CompanyCam screenshot: "Can you add the circle for salesperson like company cam"): a
+   staff photo tile shows who took it - their team photo when the name is theirs, else the name's initials; no known
+   taker, no circle. Show a customer and anything a customer sees never use tile() */
+function takerOf(ph){ return String(ph.created_by || '').trim() || String(ph.taken_by || '').trim() ? whoOf(ph) : ''; }
+function takerAv(ph, n){ var em = String(ph.created_by || '').trim().toLowerCase(), pic = n && em && n === staffName(em) ? picUrl(em) : '';
+  return n ? '<span class="tby" aria-hidden="true">' + (pic ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>' : ''; }
 /* says whether the names changed; never throws */
 function staffSig(o){ return Object.keys(o).sort().map(function(k){ return k + '=' + o[k]; }).join('|'); }
 async function loadStaff(){
@@ -2276,8 +2287,8 @@ function galleryHtml(limitDays){
   if(left) html += '<button class="more" id="earlier">Show ' + Math.min(PAGE, left) + ' earlier photo' + (Math.min(PAGE, left) === 1 ? '' : 's') + ' (' + left + ' more)</button>';
   return html;
 }
-function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '';
-  return '<button class="ph' + selCls(ph.id) + '" data-ph="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + selPk() + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
+function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '', tb = takerOf(ph);
+  return '<button class="ph' + selCls(ph.id) + '" data-ph="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + (tb ? 'taken by ' + tb : whoOf(ph)) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + takerAv(ph, tb) + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + selPk() + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
 function mapsUrl(p){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.address || place(p)); }
 function renderProfile(){
   S.view = 'profile';
