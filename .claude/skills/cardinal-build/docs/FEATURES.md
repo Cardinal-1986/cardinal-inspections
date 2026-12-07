@@ -11244,3 +11244,13 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 |---|---|
 | Header Perch button (camera icon, "Open Perch"), every CRM screen, phone and computer | `#cr-hd2-perch`, an `a.cr-ib` made beside the search lens in cr-hd2 `ensureRibbon()`; link = `#galPerchBtn`'s (`CR_PERCH_URL` or `/perch/`, plus `?p=<currentProject.id>` when a client is open); same tab. Order and icon size in `cr-hd2-lens-styles`; hidden on the client-facing Showcase and OC Colors (`body:has(#cr-show.open, #cr-occ...)`). Gate `gate_1525.mjs` |
 | Phone in a browser tab (430px and under, not installed): the light/dark switch leaves the bar so the portal name fits | `cr-hd2-lens-styles`, `body:not(.standalone) #cr-hd2-bar #cr-dark-toggle`; Menu > Appearance is the switch there; the installed app and computers unchanged |
+
+
+## Build 1529 — City citations (door-knock leads)
+
+| What | Where | Notes |
+|---|---|---|
+| **The screen** | Leads → **City citations** button in `.ljhead` (`#ljCiteBtn`). `#cr-cite` (`cr-cite-styles` + `cr-cite-script`), `window.CardinalCitations` (`open`, `close`, `reload`, `addrKey`, `rows`) | Class-shown like the Rolodex; registered in `hideAllViews()` and `navRestore()` (`'citations'`). No scroll lock, no body observer; the button is one delegated click listener. |
+| **Data** | `city_citations` (`city_citations.sql`) | Public city lists only. Holds address, zip, problem as written, kind, case date, status, list date. Never owner/complainant names, phones or emails. Rows loaded by service role outside the repo. |
+| **Make lead** | `openLeadForm()` prefilled; source `City citation` in `CR_LEAD_SOURCES` | Writes nothing itself; the rep saves the lead the normal way. |
+| **Not a fit** | `dismissed_at` / `dismissed_by` | Hides it for everyone. |

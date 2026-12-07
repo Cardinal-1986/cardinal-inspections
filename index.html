@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1528<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1529<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -4787,6 +4787,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
   <div class="wrap" style="padding-top:16px;">
     <div class="ljhead">
       <h2 class="ljtitle">Leads <span>&amp; Jobs</span></h2>
+      <button type="button" id="ljCiteBtn" class="ljcitebtn" title="Open roof, siding and gutter citations from city lists">City citations</button>
     </div>
     <div class="ljsub">All CRMs &middot; <span id="ljShown">&mdash;</span></div>
     <div class="ljtop">
@@ -13318,7 +13319,7 @@ async function acxDead(pr){
 /* H (#18): the ONE lead-source vocabulary (see patch note above acxSrcOpts) */
 var CR_LEAD_SOURCES = ['Door knock','Referral','Google / website','Yard sign','Repeat customer','Storm canvass','Facebook / social',
   'Commercial','Direct Mailings','Door hanger','Habitat - Dayton','Non Profit','Real-estate','Real-estate: Kitty Hawk',
-  'Roofle','Telemarketing','Truck','Other'];
+  'Roofle','Telemarketing','Truck','City citation','Other'];
 /* other spellings of the same sources (case is matched separately). 1431 (Theo: "Trim duplicate lead
    sources"): Canvasser and the four Internet/Google spellings left the picker; jobs stored under them,
    and under the "Non Proffit" typo, show and count as the source they are. Nothing stored is rewritten. */
@@ -21911,6 +21912,8 @@ function hideAllViews(){
    { id:'cr-tchat', api:window.CardinalTeamChat },
    /* 1518: Inventory - class-shown like the Rolodex; its close(false) also stops the camera. */
    { id:'cr-stk', api:window.CardinalInventory },
+   /* 1529: City citations - class-shown like the Rolodex, closed through its own close(false). */
+   { id:'cr-cite', api:window.CardinalCitations },
    /* 1022: the Line Item Library (admin) and the contract viewer — both are
       class-shown (.open) full-screen views that write the global scroll lock, and
       both were registered in neither hideAllViews nor navRestore, so navigating
@@ -32674,6 +32677,7 @@ function __histPush(st){
         case 'rolodex':         if(window.CardinalRolodex) window.CardinalRolodex.open(); break;   /* 1495 */
         case 'teamchat':        if(window.CardinalTeamChat) window.CardinalTeamChat.open(); break;   /* 1499 */
         case 'inventory':       if(window.CardinalInventory) window.CardinalInventory.open(); break;   /* 1518 */
+        case 'citations':       if(window.CardinalCitations) window.CardinalCitations.open(); break;   /* 1529 */
         case 'suppliers':       if(window.CardinalABC) window.CardinalABC.open(); break;
         /* Build 367: views added after this switch was written. */
         case 'communityHub':    if(window.CardinalCommunityHub) window.CardinalCommunityHub.show(); break;
@@ -48200,6 +48204,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1529, d:'2026-12-07', t:'City citations: door-knock leads from city code lists', s:'Leads has a new <b>City citations</b> button. It lists open roof, siding, gutter and exterior code citations from the cities\u2019 own public lists (Huber Heights and Dayton first), with the problem, the date and the status as of that list. Knock first, then tap <b>Make lead</b>: the New lead form opens with the address filled in and the source set to City citation. <b>Not a fit</b> hides one for everyone. Houses that are already a lead are marked. No owner names or phone numbers are kept.' },
   { b: 1528, d:'2026-12-07', t:'Google maps under Quick Inspection, Crew Dispatch, Punch and Route', s:'These four maps now show Google’s map, with <b>Map</b> and <b>Satellite</b> to pick from at the top right. Pins, colours, pop-ups and the rain radar work as before. Perch also keeps its no-signal copy now when the app updates.' },
   { b: 1527, d:'2026-12-07', t:'Curtis is an admin', s:'Curtis now sees and does what Theo and Joan do in the app, including crew pay when he books a crew. The audit log, the CompanyCam archive and editing the price catalog stay with Theo and Joan.' },
   { b: 1526, d:'2026-12-06', t:'Book & brief warns about crew insurance; no checklist, no Complete', s:'Picking a crew on <b>Book &amp; brief</b> now shows whether their general liability and workers’ comp are on file and current, read from the crew’s <b>Compliance</b> tab. It warns, it does not block. And a crew link whose work order has no photo checklist no longer lets the crew tap Complete with zero photos: it tells them to call Cardinal.' },
@@ -108298,5 +108303,293 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
 })();
 </script>
 
+<style id="cr-cite-styles">
+/* ── City citations (1529) ──────────────────────────────────────────────────
+   Theo, 6 Dec 2026: the Huber Heights violation list "could also feed open roof,
+   siding and gutter citations into Leads as sales leads" — "Love it. Check other
+   cities too" — and he picked option 1: a separate list inside Leads, where a rep
+   taps Make lead after a door knock, so Leads itself never fills with nameless rows.
+
+   Rows come from public city lists (city_citations, loaded by the loader). Each
+   holds an address, the problem as the city wrote it, a date and a status — never
+   a name or a phone number.
+
+   Shell = the Rolodex's (1495): class-shown overlay, navSetView('citations'),
+   popstate close, close(goHome) that hideAllViews() calls with false. NO SCROLL
+   LOCK and NO document.body OBSERVER: the panel is position:fixed inset:0 with its
+   own scroller, and the Leads button is wired by one delegated click listener. */
+#cr-cite{
+  --ct-bg:#0e1013; --ct-card:#16191e; --ct-ink:#eef1f5; --ct-mute:#9aa3ad; --ct-mute2:#bcc3cc;
+  --ct-line:rgba(255,255,255,.12); --ct-btn:#c8202e; --ct-btnink:#ffffff; --ct-chip:#20242b;
+  --ct-ok:#7fd49a; --ct-warn:#f0b54a;
+  display:none; position:fixed; inset:0; z-index:9480; overflow-y:auto;
+  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  background:var(--ct-bg,#0e1013); color:var(--ct-ink,#eef1f5);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+}
+#cr-cite.open{display:block}
+@media (min-width:1100px){ body.cr-lnav-on #cr-cite{left:var(--lnav-w,0px)} }
+#cr-cite .ctw{max-width:860px;margin:0 auto;
+  padding:max(18px,env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom,0px))}
+#cr-cite .cttop{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px}
+#cr-cite .ctback{flex:0 0 auto;width:44px;height:44px;border-radius:11px;cursor:pointer;
+  background:transparent;border:1px solid var(--ct-line,rgba(255,255,255,.12));
+  color:var(--ct-mute2,#bcc3cc);font-size:20px;line-height:1;margin-top:2px;font-family:inherit}
+#cr-cite h1{margin:0;font:700 clamp(26px,6vw,34px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.02em}
+#cr-cite .ctsub{margin:7px 0 0;font:600 11px ui-monospace,'SF Mono',Menlo,monospace;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .ctnote{margin:4px 0 10px;font-size:14px;line-height:1.4;color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .ctchips{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 4px;margin:0 -16px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#cr-cite .ctchips::-webkit-scrollbar{display:none}
+#cr-cite .ctchip{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;
+  background:var(--ct-chip,#20242b);border:1px solid var(--ct-line,rgba(255,255,255,.12));
+  color:var(--ct-mute2,#bcc3cc);font:600 13px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:nowrap}
+#cr-cite .ctchip[aria-pressed="true"]{background:var(--ct-ink,#eef1f5);color:var(--ct-bg,#0e1013);border-color:var(--ct-ink,#eef1f5)}
+#cr-cite .ctlist{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+#cr-cite .ctcard{background:var(--ct-card,#16191e);border:1px solid var(--ct-line,rgba(255,255,255,.12));
+  border-radius:14px;padding:14px}
+#cr-cite .ctaddr{font:700 17px/1.25 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;overflow-wrap:anywhere}
+#cr-cite .ctcity{font-size:14px;color:var(--ct-mute2,#bcc3cc);margin-top:2px}
+#cr-cite .ctprob{font-size:15px;margin-top:8px;line-height:1.35}
+#cr-cite .cttags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#cr-cite .cttag{font:600 12px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;padding:6px 9px;border-radius:999px;
+  border:1px solid var(--ct-line,rgba(255,255,255,.12));color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .cttag.open{color:var(--ct-warn,#f0b54a);border-color:var(--ct-warn,#f0b54a)}
+#cr-cite .cttag.lead{color:var(--ct-ok,#7fd49a);border-color:var(--ct-ok,#7fd49a)}
+#cr-cite .ctacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#cr-cite .ctbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;
+  border-radius:10px;cursor:pointer;font:700 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
+  background:transparent;color:var(--ct-ink,#eef1f5);border:1px solid var(--ct-line,rgba(255,255,255,.12));
+  text-decoration:none;white-space:nowrap}
+#cr-cite .ctbtn.pri{background:var(--ct-btn,#c8202e);border-color:var(--ct-btn,#c8202e);color:var(--ct-btnink,#ffffff)}
+#cr-cite .ctbtn[disabled]{opacity:.55;cursor:default}
+#cr-cite .ctempty{padding:28px 6px;text-align:center;color:var(--ct-mute2,#bcc3cc);font-size:15px;line-height:1.45}
+/* the door on the Leads screen */
+.ljhead .ljcitebtn{margin-left:auto;min-height:44px;padding:0 14px;border-radius:10px;cursor:pointer;
+  background:transparent;border:1px solid var(--rbe-line,rgba(255,255,255,.18));color:var(--rbe-head,#ffffff);
+  font:700 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:nowrap}
+.ljhead:has(.ljcitebtn){display:flex;align-items:center;gap:10px}
+/* Light mode follows the app setting, the 1231 rule. */
+:root[data-theme="rb-light"] #cr-cite{
+  --ct-bg:#f5f6f8; --ct-card:#ffffff; --ct-ink:#161a20; --ct-mute:#5a6472; --ct-mute2:#3d4652;
+  --ct-line:rgba(0,0,0,.14); --ct-btn:#b3261e; --ct-chip:#eef1f5; --ct-ok:#1d7a3e; --ct-warn:#8a5a00;
+}
+:root[data-theme="rb-light"] .ljhead .ljcitebtn{border-color:rgba(0,0,0,.2);color:var(--rbe-head,#161616)}
+</style>
+<script id="cr-cite-script">
+/* 1529: City citations — public code citations for roof, siding, gutter and
+   exterior problems, as door-knock leads. Theo, 6 Dec 2026, option 1: "a separate
+   list in Leads; a rep taps Make lead after a door knock". Nothing here writes to
+   projects: Make lead opens the ordinary New lead form with the address filled
+   in and the source set to "City citation", and the rep saves it the normal way.
+
+   "Already a lead" is worked out from the leads the app has loaded (same house
+   number and street word), so no link column has to be kept in step. The only
+   write is "Not a fit", which hides a row for everyone (dismissed_at/by). */
+(function(){
+'use strict';
+var MOUNT = 'cr-cite';
+var el = null, rows = [], loadErr = null, missing = false, busy = false;
+var st = { kind:'all', city:'all' };
+var KINDS = [ { k:'all', label:'All' }, { k:'roof', label:'Roof' }, { k:'siding', label:'Siding' },
+              { k:'gutters', label:'Gutters' }, { k:'exterior', label:'Exterior' } ];
+function esc(s){
+  return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
+    return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function db(){ return window.sb || window.supa || null; }
+function me(){
+  var e = '';
+  try{ e = (window.my_email && window.my_email()) || ''; }catch(_){}
+  var cu = /** @type {any} */ (window.currentUser);
+  if(!e && cu && cu.email) e = cu.email;
+  return String(e || '').toLowerCase();
+}
+function host(){
+  if(el && el.isConnected) return el;
+  el = document.getElementById(MOUNT);
+  if(!el){
+    el = document.createElement('div');
+    el.id = MOUNT;
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'City citations');
+    document.body.appendChild(el);
+  }
+  if(!el.dataset.wired){ el.addEventListener('click', onClick); el.dataset.wired = '1'; }
+  return el;
+}
+/* "123 N Main St" -> "123 main": house number + first street word that is not a direction. */
+function addrKey(a){
+  var t = String(a || '').toLowerCase().replace(/[.,#]/g, ' ').split(/\s+/).filter(Boolean);
+  if(!t.length || !/^\d+[a-z]?$/.test(t[0])) return '';
+  var i = 1;
+  while(i < t.length && /^(n|s|e|w|ne|nw|se|sw|north|south|east|west)$/.test(t[i])) i++;
+  return t[i] ? t[0] + ' ' + t[i] : '';
+}
+function leadKeys(){
+  var k = {};
+  (window.cacheProjects || []).forEach(function(p){ var x = addrKey(p && (p.street || p.address)); if(x) k[x] = 1; });
+  return k;
+}
+function fmtDate(d){
+  if(!d) return '';
+  var m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(!m) return String(d);
+  var M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1];
+  return M + ' ' + (+m[3]) + ', ' + m[1];
+}
+function fmtMonth(d){
+  var m = String(d || '').match(/^(\d{4})-(\d{2})/);
+  return m ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1] + ' ' + m[1] : '';
+}
+function isOpen(s){ return /open|active|pending|extension/i.test(String(s || '')); }
+function visible(){
+  return rows.filter(function(r){
+    if(r.dismissed_at) return false;
+    if(st.kind !== 'all' && r.kind !== st.kind) return false;
+    if(st.city !== 'all' && r.city !== st.city) return false;
+    return true;
+  });
+}
+function cities(){
+  var c = {}; rows.forEach(function(r){ if(!r.dismissed_at) c[r.city] = (c[r.city] || 0) + 1; });
+  return Object.keys(c).sort();
+}
+function card(r, leads){
+  var isLead = !!leads[addrKey(r.address)];
+  var tags = '<span class="cttag' + (isOpen(r.status) ? ' open' : '') + '">' + esc(r.status || 'Status unknown') +
+    (r.list_date ? ' as of ' + esc(fmtMonth(r.list_date)) : '') + '</span>' +
+    (isLead ? '<span class="cttag lead">Already a lead</span>' : '') +
+    (r.case_no ? '<span class="cttag">Case ' + esc(r.case_no) + '</span>' : '');
+  var q = encodeURIComponent(r.address + ', ' + r.city + ', OH' + (r.zip ? ' ' + r.zip : ''));
+  return '<div class="ctcard" data-id="' + esc(r.id) + '">' +
+    '<div class="ctaddr">' + esc(r.address) + '</div>' +
+    '<div class="ctcity">' + esc(r.city) + (r.zip ? ' ' + esc(r.zip) : '') + '</div>' +
+    '<div class="ctprob">' + esc(r.problem) + (r.case_date ? ' &middot; cited ' + esc(fmtDate(r.case_date)) : '') + '</div>' +
+    '<div class="cttags">' + tags + '</div>' +
+    '<div class="ctacts">' +
+      '<button type="button" class="ctbtn pri" data-act="lead" data-id="' + esc(r.id) + '">Make lead</button>' +
+      '<a class="ctbtn" href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">Map</a>' +
+      '<button type="button" class="ctbtn" data-act="hide" data-id="' + esc(r.id) + '"' + (busy ? ' disabled' : '') + '>Not a fit</button>' +
+    '</div></div>';
+}
+function paint(){
+  var h = host();
+  var list = visible(), leads = leadKeys();
+  var body;
+  if(missing) body = '<div class="ctempty">City citations are not set up yet. The table has not been created.</div>';
+  else if(loadErr) body = '<div class="ctempty">Could not load the list: ' + esc(loadErr) +
+    '<div class="ctacts" style="justify-content:center"><button type="button" class="ctbtn" data-act="retry">Try again</button></div></div>';
+  else if(!rows.length) body = '<div class="ctempty">Loading&hellip;</div>';
+  else if(!list.length) body = '<div class="ctempty">Nothing here for this filter.</div>';
+  else body = list.map(function(r){ return card(r, leads); }).join('');
+  var cs = cities();
+  h.innerHTML = '<div class="ctw">' +
+    '<div class="cttop"><button type="button" class="ctback" data-act="back" aria-label="Back">&#8249;</button>' +
+      '<div><h1>City citations</h1><p class="ctsub">' + list.length + ' shown</p></div></div>' +
+    '<p class="ctnote">Open roof, siding, gutter and exterior citations from the cities\' own public lists. ' +
+      'Knock first; tap Make lead once you have spoken to someone. Statuses are as of each city\'s list, so some may be fixed already.</p>' +
+    '<div class="ctchips" role="group" aria-label="Problem">' + KINDS.map(function(k){
+      return '<button type="button" class="ctchip" data-act="kind" data-k="' + k.k + '" aria-pressed="' + (st.kind === k.k) + '">' + k.label + '</button>';
+    }).join('') + '</div>' +
+    (cs.length > 1 ? '<div class="ctchips" role="group" aria-label="City">' +
+      ['all'].concat(cs).map(function(c){
+        return '<button type="button" class="ctchip" data-act="city" data-k="' + esc(c) + '" aria-pressed="' + (st.city === c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>';
+      }).join('') + '</div>' : '') +
+    '<div class="ctlist">' + body + '</div></div>';
+}
+async function load(){
+  loadErr = null; missing = false;
+  paint();
+  try{
+    var cl = db();
+    if(!cl) throw new Error('not signed in');
+    var res = await cl.from('city_citations')
+      .select('id,city,case_no,address,zip,problem,kind,case_date,status,list_date,dismissed_at')
+      .is('dismissed_at', null).order('case_date', { ascending:false }).limit(2000);
+    if(res.error){
+      if(/does not exist|could not find the table|42P01|PGRST205/i.test(String(res.error.code || '') + ' ' + String(res.error.message || ''))) missing = true;
+      else loadErr = res.error.message || 'error';
+      rows = [];
+    } else rows = res.data || [];
+  }catch(e){ loadErr = (e && e.message) || String(e); rows = []; }
+  paint();
+}
+function find(id){ for(var i = 0; i < rows.length; i++) if(String(rows[i].id) === String(id)) return rows[i]; return null; }
+async function hide(id){
+  var r = find(id); if(!r || busy) return;
+  busy = true; paint();
+  try{
+    var res = await db().from('city_citations')
+      .update({ dismissed_at:new Date().toISOString(), dismissed_by:me() || null, updated_at:new Date().toISOString() })
+      .eq('id', r.id).select('id');
+    if(res.error) throw res.error;
+    if(!res.data || !res.data.length) throw new Error('not saved');
+    r.dismissed_at = new Date().toISOString();
+  }catch(e){ if(typeof window.crTell === 'function') window.crTell('Could not hide it: ' + ((e && e.message) || e)); }
+  busy = false; paint();
+}
+function setVal(id, v){ var f = document.getElementById(id); if(f){ /** @type {any} */ (f).value = v; } }
+function makeLead(id){
+  var r = find(id); if(!r) return;
+  close(false);
+  if(typeof window.openLeadsView === 'function'){ try{ window.openLeadsView(); }catch(_){} }
+  if(typeof window.openLeadForm !== 'function') return;
+  window.openLeadForm();
+  setVal('ldStreet', r.address);
+  setVal('ldCity', r.city);
+  if(r.zip) setVal('ldZip', r.zip);
+  setVal('ldState', 'OH');
+  setVal('ldSource', 'City citation');
+  setVal('ldNotes', 'City citation: ' + r.problem + (r.case_date ? ', cited ' + fmtDate(r.case_date) : '') +
+    (r.case_no ? ' (case ' + r.case_no + ')' : '') + '. Status ' + (r.status || 'unknown') +
+    (r.list_date ? ' as of the ' + fmtMonth(r.list_date) + ' list' : '') + '.');
+}
+function onClick(ev){
+  var t = /** @type {Element} */ (ev.target).closest('[data-act]');
+  if(!t) return;
+  var a = t.getAttribute('data-act');
+  if(a === 'back'){ close(); return; }
+  if(a === 'retry'){ load(); return; }
+  if(a === 'kind'){ st.kind = t.getAttribute('data-k') || 'all'; paint(); return; }
+  if(a === 'city'){ st.city = t.getAttribute('data-k') || 'all'; paint(); return; }
+  if(a === 'hide'){ hide(t.getAttribute('data-id')); return; }
+  if(a === 'lead'){ makeLead(t.getAttribute('data-id')); return; }
+}
+function open(){
+  var h = host();
+  if(typeof window.hideAllViews === 'function'){ try{ window.hideAllViews(); }catch(_){} }
+  h.classList.add('open');
+  h.scrollTop = 0;
+  if(typeof window.navSetView === 'function'){ try{ window.navSetView('citations'); }catch(_){} }
+  load();
+}
+/* close(goHome): hideAllViews() calls this with false while it is navigating elsewhere. */
+function close(goHome){
+  var h = host();
+  h.classList.remove('open');
+  if(goHome !== false && typeof window.openLeadsView === 'function'){ try{ window.openLeadsView(); }catch(_){} }
+}
+window.addEventListener('popstate', function(ev){
+  var v = ev.state && ev.state.view;
+  var h = document.getElementById(MOUNT);
+  if(v !== 'citations' && h && h.classList.contains('open')) h.classList.remove('open');
+});
+/* the door on the Leads screen: one delegated listener, no observer */
+document.addEventListener('click', function(ev){
+  var b = ev.target && /** @type {Element} */ (ev.target).closest && /** @type {Element} */ (ev.target).closest('#ljCiteBtn');
+  if(b){ ev.preventDefault(); open(); }
+});
+window.CardinalCitations = Object.assign(window.CardinalCitations || {}, {
+  open : open,
+  close: close,
+  reload: load,
+  addrKey: addrKey,
+  rows: function(){ return rows.slice(); }
+});
+})();
+</script>
 </body>
 </html>
