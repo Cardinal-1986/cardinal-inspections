@@ -141,7 +141,7 @@ setTimeout(async () => {
     // C7 the module adds no scroll lock and no body observer; colours carry fallbacks; no names selected
     const blk = html.slice(html.indexOf('<script id="cr-cite-script">'), html.indexOf('</script>', html.indexOf('<script id="cr-cite-script">')));
     check('C7 no document.body.style.overflow writer and no MutationObserver in the module', blk.length > 1000 && !/body\.style\.overflow/.test(blk) && !/MutationObserver/.test(blk));
-    check('C7 the select names no owner, name, phone or email column', /\.select\('id,city,case_no,address,zip,problem,kind,case_date,status,list_date,dismissed_at'\)/.test(blk) && !/owner|phone|email/i.test((blk.match(/\.select\('[^']*'\)/) || [''])[0]));
+    check('C7 the select names no owner, name, phone or email column', /\.select\('id,(?:ukey,)?city,case_no,address,zip,problem,kind,case_date,status,list_date,dismissed_at'\)/.test(blk) && !/owner|phone|email/i.test((blk.match(/\.select\('[^']*'\)/) || [''])[0]));
     const css = html.slice(html.indexOf('<style id="cr-cite-styles">'), html.indexOf('</style>', html.indexOf('<style id="cr-cite-styles">')));
     const refs = css.match(/var\(--ct-[a-z0-9]+[^)]*\)/g) || [];
     check('C7 every --ct- colour reference carries a literal fallback', refs.length > 25 && refs.every(r => /,\s*(#|rgba?\()/.test(r)), refs.filter(r => !/,\s*(#|rgba?\()/.test(r)).join(' '));

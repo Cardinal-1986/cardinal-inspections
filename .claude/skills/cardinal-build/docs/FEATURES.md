@@ -11254,3 +11254,12 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | **Data** | `city_citations` (`city_citations.sql`) | Public city lists only. Holds address, zip, problem as written, kind, case date, status, list date. Never owner/complainant names, phones or emails. Rows loaded by service role outside the repo. |
 | **Make lead** | `openLeadForm()` prefilled; source `City citation` in `CR_LEAD_SOURCES` | Writes nothing itself; the rep saves the lead the normal way. |
 | **Not a fit** | `dismissed_at` / `dismissed_by` | Hides it for everyone. |
+
+## Build 1532 — Door score + house screen on City citations (canvass houses only)
+
+| What | Where | Notes |
+|---|---|---|
+| **Score on the list** | `cr-cite-script`: `scores` (by `ukey`), `scoreOf()`, `visible()` sorts best first | Tag "Door 7.2 · Knock", test-house tag, last knock tag, and a **House** button on scored cards only. Unscored rows keep their place at the bottom. If `door_scores` / `door_knocks` are missing the list behaves exactly like 1529. |
+| **House screen** | `house(r)` in `cr-cite-script`, `st.house`; data-act `house` / `list` | Score, band, bracket (unknown roof age or no sale on file run 2-10), test-house banner, **At the door** buttons, the **five questions** (storm, roof age, our jobs nearby, new owner, job size), **More detail** (county card, hail list, nearest jobs, roof sheet line, the rules). Only canvass houses: this module only holds city citations. Company, phone and referral leads never get a score (Theo, 7 Dec). |
+| **Knocks** | `door_knocks` (`door_scores.sql`); `knock()` / `unknock()` | Not home / Talked / Come back / Not interested / Appointment. Saved with the score, parts and test flag at that moment, for tuning. Undo = the rep's own newest knock. RLS: insert as yourself, delete own or admin. |
+| **Scores** | `door_scores` (`door_scores.sql`), loaded by `roof-sheet/door_batch.py` + `door_load.py` on the PC | Proposed rules: storm 35, roof age 35, our jobs 20, new owner 10, each part 2-10; skip <5, maybe 5-6.9, knock 7-8.9, first 9+; 1 in 10 a test house (fixed by ukey hash). Facts carry job street addresses, so the load SQL never goes in the repo. No owner names. Hail is a reason to look, not proof. |

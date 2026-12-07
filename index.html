@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1531<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1532<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48216,6 +48216,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1532, d:'2026-12-07', t:'Door score on city citation houses', s:'Leads \u203a City citations now sorts the houses by a <b>door score</b> and each card has a <b>House</b> button. The house screen shows the score, the five questions (storm, roof age, our jobs nearby, new owner, job size), More detail, and buttons to log what happened at the door. The score is a proposal and only appears on canvass houses from the city lists, never on company, phone or referral leads. Hail is a reason to look, not proof.' },
   { b: 1531, d:'2026-12-07', t:'Perch has its own address', s:'The gold Perch button, the menu\u2019s Perch row and the album\u2019s Open in Perch now open <b>perch.cardinalroster.com</b>. Sign in to Perch once there. On a phone, open it in the browser and Add to Home Screen to get Perch as its own app. The old address still works.' },
   { b: 1530, d:'2026-12-07', t:'Crew links: job day, an end date, and Turn off', s:'The link a crew gets from <b>Text to crew</b> still opens as soon as it is sent, so they can read the job ahead. Photos and <b>Complete</b> now open on the scheduled day. The link stops opening 7 days after the job is completed. A work order with a live crew link has <b>Turn off crew link</b> in its row; texting the crew again sends a new link. Giving the job to another crew already ends the old crew\u2019s link.' },
   { b: 1529, d:'2026-12-07', t:'City citations: door-knock leads from city code lists', s:'Leads has a new <b>City citations</b> button. It lists open roof, siding, gutter and exterior code citations from the cities\u2019 own public lists (Huber Heights and Dayton first), with the problem, the date and the status as of that list. Knock first, then tap <b>Make lead</b>: the New lead form opens with the address filled in and the source set to City citation. <b>Not a fit</b> hides one for everyone. Houses that are already a lead are marked. No owner names or phone numbers are kept.' },
@@ -108379,6 +108380,33 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
 #cr-cite .ctbtn.pri{background:var(--ct-btn,#c8202e);border-color:var(--ct-btn,#c8202e);color:var(--ct-btnink,#ffffff)}
 #cr-cite .ctbtn[disabled]{opacity:.55;cursor:default}
 #cr-cite .ctempty{padding:28px 6px;text-align:center;color:var(--ct-mute2,#bcc3cc);font-size:15px;line-height:1.45}
+/* 1532: door score + house screen */
+#cr-cite .cttag.ds-first,#cr-cite .cttag.ds-knock{color:var(--ct-ok,#7fd49a);border-color:var(--ct-ok,#7fd49a)}
+#cr-cite .cttag.ds-maybe{color:var(--ct-warn,#f0b54a);border-color:var(--ct-warn,#f0b54a)}
+#cr-cite .dsh1{font:700 clamp(22px,5.4vw,30px)/1.1 Georgia,'Times New Roman',serif;overflow-wrap:anywhere}
+#cr-cite .dsh2{margin:22px 0 4px;font:600 12px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .dsscore{display:flex;align-items:center;gap:16px;margin-top:14px;padding:14px;border-radius:14px;
+  background:var(--ct-card,#16191e);border:1px solid var(--ct-line,rgba(255,255,255,.12))}
+#cr-cite .dsnum{font:700 46px/1 Georgia,'Times New Roman',serif}
+#cr-cite .dsband{font:700 20px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-cite .dsscore.ds-first .dsband,#cr-cite .dsscore.ds-knock .dsband{color:var(--ct-ok,#7fd49a)}
+#cr-cite .dsscore.ds-maybe .dsband{color:var(--ct-warn,#f0b54a)}
+#cr-cite .dstest{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px dashed var(--ct-warn,#f0b54a);font-size:14px;line-height:1.4}
+#cr-cite .dsmute{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .dsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:8px}
+#cr-cite .dstile{background:var(--ct-card,#16191e);border:1px solid var(--ct-line,rgba(255,255,255,.12));border-radius:14px;padding:14px}
+#cr-cite .dshead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#cr-cite .dsq{font:700 16px/1.25 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-cite .dsbadge{flex:0 0 auto;font:700 11px/1 ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.08em;padding:6px 8px;border-radius:999px;
+  border:1px solid var(--ct-line,rgba(255,255,255,.12));color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .dsans{margin-top:6px;font-size:15px;line-height:1.35}
+#cr-cite .dsbody{margin-top:6px;font-size:14px;line-height:1.4;color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .dspart{margin-top:8px;font:600 12px ui-monospace,'SF Mono',Menlo,monospace;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .dslist{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+#cr-cite .dslink{min-height:44px;padding:0 8px;background:transparent;border:0;color:var(--ct-ink,#eef1f5);text-decoration:underline;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;cursor:pointer}
+#cr-cite .dsmore{margin-top:16px;background:var(--ct-card,#16191e);border:1px solid var(--ct-line,rgba(255,255,255,.12));border-radius:14px;padding:4px 14px 14px}
+#cr-cite .dsmore summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font:700 15px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-cite .dsmore h3{margin:14px 0 2px;font:700 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
 /* the door on the Leads screen */
 .ljhead .ljcitebtn{margin-left:auto;min-height:44px;padding:0 14px;border-radius:10px;cursor:pointer;
   background:transparent;border:1px solid var(--rbe-line,rgba(255,255,255,.18));color:var(--rbe-head,#ffffff);
@@ -108405,7 +108433,10 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
 'use strict';
 var MOUNT = 'cr-cite';
 var el = null, rows = [], loadErr = null, missing = false, busy = false;
-var st = { kind:'all', city:'all' };
+var st = { kind:'all', city:'all', house:null };
+/* 1532: door scores (one per citation, by ukey) and knocks (newest first, by citation id). Both optional:
+   if either table is missing the list works exactly as before. */
+var scores = {}, knocks = {};
 var KINDS = [ { k:'all', label:'All' }, { k:'roof', label:'Roof' }, { k:'siding', label:'Siding' },
               { k:'gutters', label:'Gutters' }, { k:'exterior', label:'Exterior' } ];
 function esc(s){
@@ -108465,8 +108496,9 @@ function visible(){
     if(st.kind !== 'all' && r.kind !== st.kind) return false;
     if(st.city !== 'all' && r.city !== st.city) return false;
     return true;
-  });
+  }).sort(function(a, b){ return scoreOf(b) - scoreOf(a); });
 }
+function scoreOf(r){ var x = r && r.ukey && scores[r.ukey]; return x ? +x.score : -1; }
 function cities(){
   var c = {}; rows.forEach(function(r){ if(!r.dismissed_at) c[r.city] = (c[r.city] || 0) + 1; });
   return Object.keys(c).sort();
@@ -108477,6 +108509,11 @@ function card(r, leads){
     (r.list_date ? ' as of ' + esc(fmtMonth(r.list_date)) : '') + '</span>' +
     (isLead ? '<span class="cttag lead">Already a lead</span>' : '') +
     (r.case_no ? '<span class="cttag">Case ' + esc(r.case_no) + '</span>' : '');
+  var ds = r.ukey && scores[r.ukey];
+  if(ds) tags = '<span class="cttag ds-' + esc(ds.band) + '">Door ' + esc(Number(ds.score).toFixed(1)) + ' &middot; ' + esc(BAND[ds.band] || ds.band) + '</span>' +
+    (ds.test_house ? '<span class="cttag">Test house</span>' : '') + tags;
+  var lk = (knocks[r.id] || [])[0];
+  if(lk) tags += '<span class="cttag">Knocked: ' + esc(RESULT[lk.result] || lk.result) + ', ' + esc(fmtShort(lk.created_at)) + '</span>';
   var q = encodeURIComponent(r.address + ', ' + r.city + ', OH' + (r.zip ? ' ' + r.zip : ''));
   return '<div class="ctcard" data-id="' + esc(r.id) + '">' +
     '<div class="ctaddr">' + esc(r.address) + '</div>' +
@@ -108484,6 +108521,7 @@ function card(r, leads){
     '<div class="ctprob">' + esc(r.problem) + (r.case_date ? ' &middot; cited ' + esc(fmtDate(r.case_date)) : '') + '</div>' +
     '<div class="cttags">' + tags + '</div>' +
     '<div class="ctacts">' +
+      (ds ? '<button type="button" class="ctbtn" data-act="house" data-id="' + esc(r.id) + '">House</button>' : '') +
       '<button type="button" class="ctbtn pri" data-act="lead" data-id="' + esc(r.id) + '">Make lead</button>' +
       '<a class="ctbtn" href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">Map</a>' +
       '<button type="button" class="ctbtn" data-act="hide" data-id="' + esc(r.id) + '"' + (busy ? ' disabled' : '') + '>Not a fit</button>' +
@@ -108491,6 +108529,7 @@ function card(r, leads){
 }
 function paint(){
   var h = host();
+  if(st.house){ var hr = find(st.house); if(hr && hr.ukey && scores[hr.ukey]){ h.innerHTML = house(hr); return; } st.house = null; }
   var list = visible(), leads = leadKeys();
   var body;
   if(missing) body = '<div class="ctempty">City citations are not set up yet. The table has not been created.</div>';
@@ -108521,15 +108560,170 @@ async function load(){
     var cl = db();
     if(!cl) throw new Error('not signed in');
     var res = await cl.from('city_citations')
-      .select('id,city,case_no,address,zip,problem,kind,case_date,status,list_date,dismissed_at')
+      .select('id,ukey,city,case_no,address,zip,problem,kind,case_date,status,list_date,dismissed_at')
       .is('dismissed_at', null).order('case_date', { ascending:false }).limit(2000);
     if(res.error){
       if(/does not exist|could not find the table|42P01|PGRST205/i.test(String(res.error.code || '') + ' ' + String(res.error.message || ''))) missing = true;
       else loadErr = res.error.message || 'error';
       rows = [];
     } else rows = res.data || [];
+    if(rows.length){
+      scores = {}; knocks = {};
+      try{
+        var sr = await cl.from('door_scores').select('ukey,score,band,parts,facts,test_house').limit(5000);
+        if(!sr.error) (sr.data || []).forEach(function(x){ scores[x.ukey] = x; });
+      }catch(_){}
+      try{
+        var kr = await cl.from('door_knocks').select('id,citation_id,result,by_email,created_at')
+          .order('created_at', { ascending:false }).limit(5000);
+        if(!kr.error) (kr.data || []).forEach(function(x){ (knocks[x.citation_id] = knocks[x.citation_id] || []).push(x); });
+      }catch(_){}
+    }
   }catch(e){ loadErr = (e && e.message) || String(e); rows = []; }
   paint();
+}
+/* ── 1532: the house screen (canvass houses only — this module only ever holds city citations) ──
+   Theo, 7 Dec 2026: "Go" on the CRM build; door score and knock buttons only on canvass houses, never on
+   company, phone or referral leads. Parts and weights are the PROPOSED rules: storm 35%, roof age 35%,
+   our jobs 20%, new owner 10%, each part 2-10. Hail is "a reason to look, not proof". No owner names. */
+var BAND = { skip:'Skip', maybe:'Maybe', knock:'Knock', first:'Knock first' };
+var RESULT = { not_home:'Not home', talked:'Talked', come_back:'Come back', not_interested:'Not interested', appointment:'Appointment' };
+var W = { storm:.35, roof:.35, jobs:.20, owner:.10 };
+var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtShort(d){ var m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + ' ' + MON[+m[2] - 1] : ''; }
+function fmtYm(d){ var m = String(d || '').match(/^(\d{4})-(\d{2})/); return m ? MON[+m[2] - 1] + ' ' + m[1] : ''; }
+function n1(x){ return Math.round(x * 10) / 10; }
+/* the range the score could move to once the unknown parts are known */
+function bracket(ds){
+  var p = ds.parts || {}, f = ds.facts || {}, lo = 0, hi = 0, unk = false;
+  Object.keys(W).forEach(function(k){
+    var open = (k === 'roof' && f.roof && f.roof.kind !== 'known') || (k === 'owner' && f.owner && f.owner.kind === 'no sale on file');
+    /* no sale on file: the county sales file holds 2025-26 sales, so they have owned it 2+ years -> 2 (a landlord) to 7 */
+    if(open){ unk = true; lo += 2 * W[k]; hi += (k === 'owner' ? 7 : 10) * W[k]; } else { lo += (+p[k] || 0) * W[k]; hi += (+p[k] || 0) * W[k]; }
+  });
+  return unk ? [n1(lo), n1(hi)] : null;
+}
+function tile(q, badge, ans, body, part){
+  return '<div class="dstile"><div class="dshead"><div class="dsq">' + q + '</div>' +
+    '<span class="dsbadge">' + badge + '</span></div>' +
+    '<div class="dsans">' + ans + '</div>' + (body ? '<div class="dsbody">' + body + '</div>' : '') +
+    (part != null ? '<div class="dspart">Score part ' + part + ' of 10</div>' : '<div class="dspart">Not scored</div>') + '</div>';
+}
+function hailTxt(e){
+  if(!e) return '';
+  var useSpot = e.spotter_in && e.spotter_mi != null && (+e.spotter_in >= +(e.radar_in || 0));
+  var size = useSpot ? e.spotter_in : e.radar_in, mi = useSpot ? e.spotter_mi : e.radar_mi;
+  return esc(size) + '&Prime; hail ' + (useSpot ? 'reported by a spotter' : 'on radar') + (mi != null ? ', ' + esc(mi) + ' mi away' : '') + ', ' + esc(fmtDate(e.day));
+}
+function house(r){
+  var ds = scores[r.ukey], p = ds.parts || {}, f = ds.facts || {}, cty = f.county || null;
+  var br = bracket(ds), ks = knocks[r.id] || [], mine = me();
+  var q = encodeURIComponent(r.address + ', ' + r.city + ', OH' + (r.zip ? ' ' + r.zip : ''));
+  /* 1 storm */
+  var se = f.storm && f.storm.event, sp = +p.storm;
+  var stormBadge = sp >= 10 ? 'LIKELY' : sp >= 6 ? 'POSSIBLE' : sp >= 4 ? 'OLDER' : 'NONE';
+  var stormAns = se ? esc(cap(se.grade)) + ': ' + hailTxt(se) : 'No 1&Prime;+ hail near it in the last 2 years';
+  var stormBody = (sp === 4 ? 'Only before they bought, or 12&ndash;24 months ago. ' : '') +
+    'Check dents on gutters, downspouts, vents, AC fins and the mailbox, then a 10&times;10 ft test square on the west and south slopes first. ' +
+    'Hits in the test square (bruises or mat fractures, not granule loss alone) count. <b>A reason to look, not proof.</b> ' +
+    'Don&rsquo;t promise coverage or offer to cover the deductible.';
+  /* 2 roof age */
+  var rf = f.roof || {}, roofBadge, roofAns;
+  if(rf.kind === 'known'){ roofBadge = 'KNOWN'; roofAns = 'Roof permit on file: about ' + esc(rf.age) + ' years old'; }
+  else if(cty && cty.yrblt){ roofBadge = 'GUESS'; roofAns = 'Built ' + esc(cty.yrblt) + '; no roof permit on file, so the age is a guess'; }
+  else { roofBadge = 'UNKNOWN'; roofAns = 'No county card matched this address'; }
+  var roofBody = 'Re-roofs here often need no permit. Ask: &ldquo;Do you know how old the roof is?&rdquo;';
+  /* 3 our jobs */
+  var js = (f.jobs && f.jobs.summary) || {}, near = (f.jobs && f.jobs.nearest) || [];
+  var n0 = near[0], w0 = n0 && n0.work && n0.work[0];
+  var jobsAns = (js.within_2_mi || 0) + ' job' + (js.within_2_mi === 1 ? '' : 's') + ' within 2 mi' +
+    (js.within_quarter_mi ? ', ' + js.within_quarter_mi + ' within a quarter mile' : '');
+  var jobsBody = n0 ? 'Nearest: ' + esc(cap(w0 && w0.trade)) + (w0 && w0.month ? ', ' + esc(fmtYm(w0.month)) : '') + ', ' + esc(n0.mi) + ' mi ' + esc(n0.dir || '') + '. Full list in More detail.' : '';
+  /* 4 owner */
+  var ow = (f.owner && f.owner.kind) || '', owBadge = +p.owner >= 10 ? 'NEW' : /company/.test(ow) ? 'COMPANY' : /no sale/.test(ow) ? 'UNKNOWN' : 'OWNED';
+  var owAns = /no sale/.test(ow) ? 'No sale since Jan 2025, so owned 2+ years; could be a landlord' :
+    esc(cap(ow)) + (cty && cty.last_sale ? ' (bought ' + esc(fmtYm(cty.last_sale)) + ')' : '');
+  /* 5 size, not scored */
+  var sqAns = 'Not measured', sqBody = 'Measure with Roofr before quoting.';
+  if(cty && cty.sqft){
+    var st1 = Math.max(1, parseInt(cty.stories, 10) || 1);
+    sqAns = 'About ' + Math.round(cty.sqft / st1 * 1.2 / 100) + ' sq, rough';
+    sqBody = 'From the county size (' + esc(cty.sqft) + ' sq ft, ' + esc(st1) + ' stor' + (st1 === 1 ? 'y' : 'ies') + '). ' + sqBody;
+  }
+  var five = tile('Did a storm hit it?', stormBadge, stormAns, stormBody, p.storm) +
+    tile('Is the roof old?', roofBadge, roofAns, roofBody, p.roof) +
+    tile('Have we worked nearby?', (js.within_2_mi ? 'YES' : 'NO'), jobsAns, jobsBody, p.jobs) +
+    tile('Is it a new owner?', owBadge, owAns, '', p.owner) +
+    tile('How big is the job?', 'ROUGH', sqAns, sqBody, null);
+  /* knock buttons + history */
+  var kb = Object.keys(RESULT).map(function(k){
+    return '<button type="button" class="ctbtn' + (k === 'appointment' ? ' pri' : '') + '" data-act="knock" data-r="' + k + '" data-id="' + esc(r.id) + '"' + (busy ? ' disabled' : '') + '>' + RESULT[k] + '</button>';
+  }).join('');
+  var kh = ks.length ? '<ul class="dslist">' + ks.slice(0, 8).map(function(k, i){
+    var own = mine && String(k.by_email || '').toLowerCase() === mine;
+    return '<li>' + esc(RESULT[k.result] || k.result) + ' &middot; ' + esc(fmtDate(k.created_at)) + (own ? '' : ' &middot; ' + esc(String(k.by_email || '').split('@')[0])) +
+      (own && i === 0 ? ' <button type="button" class="dslink" data-act="unknock" data-k="' + esc(k.id) + '" data-id="' + esc(r.id) + '">Undo</button>' : '') + '</li>';
+  }).join('') + '</ul>' : '<p class="dsmute">Nothing logged yet.</p>';
+  /* more detail */
+  var rec = (f.storm && f.storm.recent) || [];
+  var more = '<details class="dsmore"><summary>More detail</summary>' +
+    '<h3>County card</h3>' + (cty ? '<ul class="dslist">' +
+      (cty.yrblt ? '<li>Built ' + esc(cty.yrblt) + '</li>' : '') +
+      (cty.stories ? '<li>' + esc(cty.stories) + ' stor' + (cty.stories === '1' ? 'y' : 'ies') + (cty.sqft ? ', ' + esc(cty.sqft) + ' sq ft' : '') + '</li>' : '') +
+      '<li>' + (cty.last_sale ? 'Last sale ' + esc(fmtDate(cty.last_sale)) : 'No sale since Jan 2025 (the county sales file starts there)') + (cty.company_owner ? ' &middot; company owner' : '') + '</li>' +
+      '<li>' + (cty.roof_permit_year ? 'Roof permit ' + esc(cty.roof_permit_year) : 'No roof permit on file') + '</li></ul>'
+      : '<p class="dsmute">No county card matched this address.</p>') +
+    '<h3>Hail in the last 2 years</h3>' + (rec.length ? '<ul class="dslist">' + rec.map(function(e){ return '<li>' + esc(cap(e.grade)) + ': ' + hailTxt(e) + '</li>'; }).join('') + '</ul>' : '<p class="dsmute">None 1&Prime;+ nearby.</p>') +
+    '<h3>Our jobs nearby</h3>' + (near.length ? '<ul class="dslist">' + near.map(function(j){
+      return '<li>' + esc(j.street || '') + ' &middot; ' + (j.work || []).map(function(w){ return esc(cap(w.trade)) + (w.month ? ' ' + esc(fmtYm(w.month)) : ''); }).join(', ') + ' &middot; ' + esc(j.mi) + ' mi ' + esc(j.dir || '') + '</li>';
+    }).join('') + '</ul>' : '<p class="dsmute">None within 2 mi.</p>') +
+    '<h3>Roof sheet</h3><p class="dsmute">Not made for this house yet. Ask the office to run one before quoting.</p>' +
+    '<h3>How the score works</h3><p class="dsmute">Proposed rules, each part 2&ndash;10: storm 35%, roof age 35%, our jobs nearby 20%, new owner 10%. ' +
+      'Under 5 skip, 5&ndash;6.9 maybe, 7&ndash;8.9 knock, 9+ knock first. 1 house in 10 is a test house. ' +
+      'Worked out ' + esc(fmtDate(f.as_of)) + ' from county files, NOAA radar and NWS reports, and Cardinal&rsquo;s past jobs.</p>' +
+    '</details>';
+  return '<div class="ctw">' +
+    '<div class="cttop"><button type="button" class="ctback" data-act="list" aria-label="Back to the list">&#8249;</button>' +
+      '<div><h1 class="dsh1">' + esc(r.address) + '</h1><p class="ctsub">' + esc(r.city) + (r.zip ? ' ' + esc(r.zip) : '') + ' &middot; canvass house</p></div></div>' +
+    '<div class="ctprob">City citation: ' + esc(r.problem) + (r.case_date ? ' &middot; cited ' + esc(fmtDate(r.case_date)) : '') + ' &middot; ' + esc(r.status || 'status unknown') + '</div>' +
+    '<div class="dsscore ds-' + esc(ds.band) + '"><div class="dsnum">' + esc(Number(ds.score).toFixed(1)) + '</div>' +
+      '<div><div class="dsband">' + esc(BAND[ds.band] || ds.band) + '</div>' +
+      '<div class="dsmute">Door score, proposed rules' + (br ? ' &middot; could be ' + br[0] + '&ndash;' + br[1] + ' once the unknowns are known' : '') + '</div></div></div>' +
+    (ds.test_house ? '<div class="dstest">Test house: knock it whatever the score. It shows whether the score works.</div>' : '') +
+    '<h2 class="dsh2">At the door</h2><div class="ctacts">' + kb + '</div>' + kh +
+    '<h2 class="dsh2">Five questions</h2><div class="dsgrid">' + five + '</div>' + more +
+    '<div class="ctacts">' +
+      '<button type="button" class="ctbtn pri" data-act="lead" data-id="' + esc(r.id) + '">Make lead</button>' +
+      '<a class="ctbtn" href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">Map</a>' +
+    '</div></div>';
+}
+function cap(s){ s = String(s || ''); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+async function knock(id, result){
+  var r = find(id); if(!r || busy || !RESULT[result]) return;
+  var ds = scores[r.ukey] || null, who = me();
+  if(!who){ if(typeof window.crTell === 'function') window.crTell('Sign in again to log a knock.'); return; }
+  busy = true; paint();
+  try{
+    var res = await db().from('door_knocks')
+      .insert({ citation_id:r.id, result:result, score:ds ? ds.score : null, parts:ds ? ds.parts : null,
+                test_house:ds ? !!ds.test_house : null, by_email:who })
+      .select('id,citation_id,result,by_email,created_at');
+    if(res.error) throw res.error;
+    if(!res.data || !res.data.length) throw new Error('not saved');
+    (knocks[r.id] = knocks[r.id] || []).unshift(res.data[0]);
+  }catch(e){ if(typeof window.crTell === 'function') window.crTell('Could not log it: ' + ((e && e.message) || e)); }
+  busy = false; paint();
+}
+async function unknock(id, kid){
+  var list = knocks[id] || []; if(busy || !list.length || String(list[0].id) !== String(kid)) return;
+  busy = true; paint();
+  try{
+    var res = await db().from('door_knocks').delete().eq('id', kid).select('id');
+    if(res.error) throw res.error;
+    if(!res.data || !res.data.length) throw new Error('not removed');
+    list.shift();
+  }catch(e){ if(typeof window.crTell === 'function') window.crTell('Could not undo it: ' + ((e && e.message) || e)); }
+  busy = false; paint();
 }
 function find(id){ for(var i = 0; i < rows.length; i++) if(String(rows[i].id) === String(id)) return rows[i]; return null; }
 async function hide(id){
@@ -108571,12 +108765,17 @@ function onClick(ev){
   if(a === 'city'){ st.city = t.getAttribute('data-k') || 'all'; paint(); return; }
   if(a === 'hide'){ hide(t.getAttribute('data-id')); return; }
   if(a === 'lead'){ makeLead(t.getAttribute('data-id')); return; }
+  if(a === 'house'){ st.house = t.getAttribute('data-id'); paint(); host().scrollTop = 0; return; }
+  if(a === 'list'){ st.house = null; paint(); return; }
+  if(a === 'knock'){ knock(t.getAttribute('data-id'), t.getAttribute('data-r')); return; }
+  if(a === 'unknock'){ unknock(t.getAttribute('data-id'), t.getAttribute('data-k')); return; }
 }
 function open(){
   var h = host();
   if(typeof window.hideAllViews === 'function'){ try{ window.hideAllViews(); }catch(_){} }
   h.classList.add('open');
   h.scrollTop = 0;
+  st.house = null;
   if(typeof window.navSetView === 'function'){ try{ window.navSetView('citations'); }catch(_){} }
   load();
 }
