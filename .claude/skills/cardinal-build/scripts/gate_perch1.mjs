@@ -394,7 +394,7 @@ ok(await page.locator('.step').count() === 6, 'the bar has six steps');
 ok((await page.locator('.step').allInnerTexts()).join('|') === 'Lead|Inspected|Approved|Scheduled|In progress|Complete', 'the six steps are the settled ones, in order');
 ok(await page.locator('.ph').count() === 50, 'the gallery opens on 50 photos');
 ok(/Photos\s*130/.test(await page.locator('.ghead').innerText()) && /Gallery/.test(await page.locator('.ghead').innerText()), 'the Photos header shows 130 and a Gallery door');
-ok((await page.locator('.acts .act4').allInnerTexts()).map(t => t.trim()).join('|') === 'Call|Directions', 'under the name: Call and Directions (perch 19 (6): Text and Send, not built yet, only for Theo and Joan)');
+ok((await page.locator('.acts .act4').allInnerTexts()).map(t => t.trim()).join('|') === 'Call|Text|Directions', 'under the name: Call, Text and Directions (perch 27d: Text opens Messages; Send, not built yet, only for Theo and Joan)');
 ok((await page.locator('.trio button').allInnerTexts()).map(t => t.trim()).join('|') === 'Job details', 'the status card has Job details (perch 19 (6): Report and Estimate only for Theo and Joan)');
 ok((await page.locator('[data-filt]').allInnerTexts()).join('|') === 'All 130|Before 0|Build 0|After 0|Insp. 0', 'the photo filters are All, Before, Build, After, Insp. (perch 14: each with its count for the whole job)', await page.locator('[data-filt]').allInnerTexts());
 ok(await page.locator('#app [data-soon], #app .soon').count() === 0, 'perch 19 (6): a rep sees no control for a feature not built yet on a client page');
@@ -800,7 +800,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27c · who took it, a circle on every photo · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27d · who took it on every photo; Text works · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -1745,7 +1745,7 @@ ok(!!K1.pal && K1.pal.navy === '#192D43' && K1.pal.ink === '#142334' && K1.pal.p
 ok(!!K1.pal && K1.pal.meta === '#192D43' && MAN.theme_color === '#192D43' && MAN.background_color === '#F5F7FA' && Array.isArray(MAN.icons) && MAN.icons.length > 0, 'perch 14 (1): the theme colour (the phone\'s status bar) is the navy and the app manifest matches (navy theme, light background, the icons unchanged)', { meta: K1.pal && K1.pal.meta, theme: MAN.theme_color, bg: MAN.background_color, icons: (MAN.icons || []).length });
 ok(!!K1.pal && K1.pal.shoot === PRI && K1.cardcam === PRI && K1.send === PRI && SI.btn === PRI && K1.pal.all === 'rgb(9, 103, 210)' && K1.pal.tab === 'rgb(9, 103, 210)' && SI.msg === 'rgb(207, 17, 36)', 'perch 14 (1): the main buttons (Take photo on the bar and on each client card, Send in the chat, Sign in) are blue with white text; links and the tab you are on are blue; an error line is the dark red', { k: K1, si: SI });
 ok(!!K1.pal && K1.pal.chip === 'rgb(235, 239, 245) / rgb(25, 45, 67) / rgb(9, 103, 210)', 'perch 14 (1): a pressed chip is the light fill with navy text and a blue edge', K1.pal && K1.pal.chip);
-ok(K1.acts === 'Call: rgb(25, 45, 67)|Directions: rgb(255, 255, 255)' && !!K1.badge && K1.badge.bg === 'rgb(235, 239, 245)' && K1.badge.fg === 'rgb(77, 90, 104)' && K1.badge.t === '2', 'perch 14 (1): Call is dark navy (never red; perch 19: Text is a Preview for Theo and Joan only); the chat count with every note read is the number in grey (perch 19 (4), after the review: red only for notes from others not read yet)', { acts: K1.acts, badge: K1.badge });
+ok(K1.acts === 'Call: rgb(25, 45, 67)|Text: rgb(25, 45, 67)|Directions: rgb(255, 255, 255)' && !!K1.badge && K1.badge.bg === 'rgb(235, 239, 245)' && K1.badge.fg === 'rgb(77, 90, 104)' && K1.badge.t === '2', 'perch 14 (1): Call is dark navy (never red; perch 19: Text is a Preview for Theo and Joan only); the chat count with every note read is the number in grey (perch 19 (4), after the review: red only for notes from others not read yet)', { acts: K1.acts, badge: K1.badge });
 { const OLD = ['#2C3742', '#F3F1EC', '#FAF9F5', '#1E2328', '#5B646E', '#E7E3DB', '#2F6FB3', '#E0A400', '#D9D5CC', '#C9A227', '#F5B301', '#8A1F1F', '#0B0D0F', '#3A4754', '#C4BDB1', '#2A2F35', '#EAF0F6', 'rgba(30,35,40', 'rgba(17,20,23', 'rgba(11,13,15', 'rgba(44,55,66'], hit = OLD.filter(h => src.toUpperCase().includes(h.toUpperCase()));
   ok(hit.length === 0, 'perch 14 (1): no colour of the old palette is left anywhere in the file (styles, inline styles, map pins, drawings)', hit); }
 await RUN('the colours (computer)', { __more: true }, [], async (pg, k) => {
@@ -1913,21 +1913,21 @@ await RUN('Soon (phone)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
   await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph');
   o.clientSoon = await pg.evaluate(() => [...document.querySelectorAll('#app .soon')].filter(e => e.getClientRects().length).map(e => e.textContent.trim()).join('|')); o.over.client = await pg.evaluate(TAGOVER);
   o.look = await pg.evaluate(() => [...new Set([...document.querySelectorAll('#app .soon')].map(e => { const a = getComputedStyle(e, '::after'); return [getComputedStyle(e).opacity, a.content, a.fontSize, a.opacity].join(' '); }))]);
-  await SAY('.acts .soon >> nth=0', 'text'); await SAY('.acts .soon >> nth=1', 'send'); await SAY('.trio .soon >> nth=0', 'report'); await SAY('.trio .soon >> nth=1', 'estimate');
+  await SAY('.acts .soon >> nth=0', 'send'); await SAY('.trio .soon >> nth=0', 'report'); await SAY('.trio .soon >> nth=1', 'estimate');
   await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vact'); o.over.viewer = await pg.evaluate(TAGOVER);
   await SAY('#viewer .vact.soon >> nth=0', 'vreport'); await SAY('#viewer .vact.soon >> nth=1', 'vshow'); await SAY('#viewer .vact.soon >> nth=2', 'vsend');
 });
 await RUN('Soon (computer)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
   await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#side .mrow'); await WAITF(pg, () => !!window.Perch.state.pv); await DESKOPEN16(pg, 'a1'); await pg.waitForSelector('#gal .ph'); await pg.waitForSelector('#dinfo2 .status'); o.over = { client: await pg.evaluate(TAGOVER) };
-  await SAY('.dacts .soon >> nth=0', 'dtext'); await SAY('.dacts .soon >> nth=1', 'dsend'); await SAY('#dinfo2 .soon >> nth=0', 'dreport');
+  await SAY('.dacts .soon >> nth=0', 'dsend'); await SAY('#dinfo2 .soon >> nth=0', 'dreport');
   await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.over.viewer = await pg.evaluate(TAGOVER); await SAY('#viewer .soon >> nth=0', 'dvreport');
 }, ctx, DESK);
 { const o = LD['Soon (phone)'] || {}, d = LD['Soon (computer)'] || {};
-  const W = { home: 'Coming soon: checklists.', menu1: 'Coming soon: checklists.', menu2: 'Coming soon: showcase.', text: 'Coming soon: texting from the company number.', send: 'Coming soon: sending to the homeowner.', report: 'Coming soon: inspection reports.', estimate: 'Coming soon: estimates.', vreport: 'Coming soon: adding to a report.', vshow: 'Coming soon: showcase.', vsend: 'Coming soon: sending to the homeowner.' };
-  const WD = { dtext: 'Coming soon: texting from the company number.', dsend: 'Coming soon: sending to the homeowner.', dreport: 'Coming soon: inspection reports.', dvreport: 'Coming soon: adding to a report.' };
+  const W = { home: 'Coming soon: checklists.', menu1: 'Coming soon: checklists.', menu2: 'Coming soon: showcase.', send: 'Coming soon: sending to the homeowner.', report: 'Coming soon: inspection reports.', estimate: 'Coming soon: estimates.', vreport: 'Coming soon: adding to a report.', vshow: 'Coming soon: showcase.', vsend: 'Coming soon: sending to the homeowner.' };
+  const WD = { dsend: 'Coming soon: sending to the homeowner.', dreport: 'Coming soon: inspection reports.', dvreport: 'Coming soon: adding to a report.' };
   const bad = Object.keys(W).filter(k => o[k] !== W[k]).map(k => k + ': ' + o[k]).concat(Object.keys(WD).filter(k => d[k] !== WD[k]).map(k => k + ': ' + d[k]));
   ok(bad.length === 0 && !/later update|will land here later/.test(src), 'perch 14 (6): every control not built yet says one thing, "Coming soon: <feature>." (Home, the menu, the client page, the photo viewer, at a computer too); nothing says "comes in a later update"', bad);
-  ok(o.homeSoon === 1 && o.menuSoon === 2 && o.clientSoon === 'Text|Send|Report|Estimate' && !!o.look && o.look.length === 1 && o.look[0] === '1 "Preview" 12px 1', 'perch 14 (6), perch 19 (6): for Theo and Joan no Preview control is hidden (Checklists on Home, Checklists and Showcase in the menu, Text, Send, Report and Estimate on a client); none is faded and the tag reads "Preview" at 12px', { homeSoon: o.homeSoon, menuSoon: o.menuSoon, clientSoon: o.clientSoon, look: o.look }); 
+  ok(o.homeSoon === 1 && o.menuSoon === 2 && o.clientSoon === 'Send|Report|Estimate' && !!o.look && o.look.length === 1 && o.look[0] === '1 "Preview" 12px 1', 'perch 14 (6), perch 19 (6): for Theo and Joan no Preview control is hidden (Checklists on Home, Checklists and Showcase in the menu, Send, Report and Estimate on a client; Text works since perch 27d); none is faded and the tag reads "Preview" at 12px', { homeSoon: o.homeSoon, menuSoon: o.menuSoon, clientSoon: o.clientSoon, look: o.look }); 
   const ov = [].concat(...['home', 'client', 'viewer'].map(k => ((o.over || {})[k] || ['(not measured)']).map(x => 'phone ' + k + ': ' + x)), ...['client', 'viewer'].map(k => ((d.over || {})[k] || ['(not measured)']).map(x => 'computer ' + k + ': ' + x)));
   ok(ov.length === 0, 'perch 14 (6): no Soon tag sits over its control\'s icon, and no Soon icon is faded (Home, a client, the photo viewer; on a phone and at a computer)', ov); }
 
@@ -6042,6 +6042,23 @@ await RUN21('perch 27c 1920', { __rep27: 1, __who27c: 1 }, [SEED13], async (pg, 
   await pg.click('#dinfo2 #showBtn'); await WAITF(pg, () => document.querySelectorAll('#pick .scrow img').length > 0, null, 5000); o.sc = await EV15(pg, SC27C);
 }, { vp: { width: 1920, height: 1080 } });
 CHK27C(LD['perch 27c 1920'] || {}, 'at a computer (1920), a client\'s photos:');
+
+
+/* ==== perch 27d (6 Dec 2026): CompanyCam photos show who took them; Text works; only jpeg/png/webp team photos ==== */
+{ const o = {}; await RUN21('perch 27d', {}, [], async (pg, q) => {
+    await pg.goto(P19); await READY19(pg);
+    q.r = await EV15(pg, () => { const out = {};
+      try { out.sms = [smsHref({ phone: '(937) 555-0100' }), smsHref({ phone: '1-937-555-0100' }), smsHref({ phone: '555' }), smsHref({ phone: '' })].join('|'); } catch (e) { out.sms = 'ERR ' + e; }
+      try { const k = Object.keys(STAFF)[0] || ''; const nm = k ? STAFF[k] : '';
+        out.ccStaff = k ? ccAv({ by: nm }) : 'no-staff'; out.ccGone = ccAv({ by: 'Former Person' }); out.ccNone = ccAv({ by: '' }); out.ccXss = ccAv({ by: '<img src=x onerror=alert(1)>' }); } catch (e) { out.cc = 'ERR ' + e; }
+      try { STAFFPIC['svg@cardinal.test'] = 'data:image/svg+xml;base64,PHN2Zy8+'; out.svg = picUrl('svg@cardinal.test'); delete STAFFPIC['svg@cardinal.test']; } catch (e) { out.svg = 'ERR ' + e; }
+      return out; });
+  }, PHONE19);
+  const r = (LD['perch 27d'] || {}).r || {};
+  ok(r.sms === 'sms:+19375550100|sms:+19375550100||', 'perch 27d: Text opens Messages with the client\'s number (10 or 11 digits); a short or missing number gives no Text button', r.sms);
+  ok(/class="tby"/.test(r.ccGone || '') && />FP</.test(r.ccGone || '') && r.ccNone === '' && !/<img src=x/.test(r.ccXss || '') && (r.ccStaff === 'no-staff' || /class="tby"/.test(r.ccStaff || '')),'perch 27d: a CompanyCam photo shows who took it - someone no longer on the team keeps their initials (FP); no name, no circle; the name is escaped', { gone: r.ccGone, none: r.ccNone, xss: r.ccXss, staff: r.ccStaff });
+  ok(r.svg === '', 'perch 27d: a team photo that is an SVG is not turned into a link on Perch\'s own address (only jpeg, png, webp)', r.svg);
+}
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
