@@ -102,6 +102,7 @@ for (const w of [390, 1440]) {
     try {
       ctx = await boot(w, light);
       const { page, errs } = ctx;
+      if (w === 390) await page.evaluate(() => document.body.classList.add('standalone'));   /* 1525b: phones use the installed app */
       console.log(`-- ${w}px ${tn}`);
       /* A-E on Home in each CRM */
       for (const c of ['retail', 'insurance', 'community']) {
@@ -121,14 +122,18 @@ for (const w of [390, 1440]) {
       /* G: the light/dark switch, browser tab vs the installed app */
       if (w === 390) {
         const DT = () => { const d = document.getElementById('cr-dark-toggle'); return !!d && !!d.closest('#cr-hd2-bar') && getComputedStyle(d).display !== 'none' && d.getBoundingClientRect().width > 0; };
-        ok(await page.evaluate(DT) === false, `G  390 ${tn} browser tab: the light/dark switch is out of the bar (Menu > Appearance)`);
-        await page.evaluate(() => document.body.classList.add('standalone')); await wait(page, 600);
         for (const c of ['retail', 'insurance', 'community']) {
           await showCrm(page, c); await wait(page, 1500);
           const g = await page.evaluate(STATE); const dt = await page.evaluate(DT);
           ok(dt && g.shown && g.onTop && g.clip <= 0, `G  390 ${tn} installed app ${c}: switch and Perch both in the bar, "${g.h1}" not clipped`, { dt, g });
         }
-        await page.evaluate(() => document.body.classList.remove('standalone')); await showCrm(page, 'retail'); await wait(page, 1200);
+        await page.evaluate(() => document.body.classList.remove('standalone')); await wait(page, 600);
+        for (const c of ['retail', 'insurance', 'community']) {
+          await showCrm(page, c); await wait(page, 1500);
+          const g = await page.evaluate(STATE); const dt = await page.evaluate(DT);
+          ok(dt && !g.shown && g.clip <= 0, `G  390 ${tn} browser tab ${c}: build 1339's light/dark switch stays in the bar, Perch steps out (the menu row), "${g.h1}" not clipped`, { dt, g });
+        }
+        await page.evaluate(() => document.body.classList.add('standalone')); await showCrm(page, 'retail'); await wait(page, 1200);
       }
       /* a client profile */
       await page.evaluate(() => { window.showHome(); window.openProject('p1'); }); await wait(page, 2000);
@@ -139,6 +144,9 @@ for (const w of [390, 1440]) {
       ok(to === '/perch/?p=p1', `C  ${w} ${tn} client profile: the click opens this client in Perch (/perch/?p=p1)`, to);
       if (SHOTS && !light && w === 390) await page.screenshot({ path: `${SHOTS}/390_client.png` });
       /* back home: the client is gone from the link */
+      /* 1525b: another screen after a client (currentProject outlives the profile) - the link is Perch's home */
+      await page.evaluate(() => window.showCardinalTruth()); await wait(page, 1500);
+      ok(await CLICK(page) === '/perch/', `C  ${w} ${tn} on the Insurance hub after a client, the link is Perch's home (not the last client)`);
       await page.evaluate(() => window.showHome()); await wait(page, 1200);
       ok(await CLICK(page) === '/perch/', `C  ${w} ${tn} back on Home the link is Perch's home again`);
       /* F: customer-facing screens */
