@@ -53,8 +53,11 @@ self.addEventListener('activate', function(e){
   e.waitUntil(
     caches.keys()
       .then(function(keys){
+        /* 1528: the cache list is shared by the whole site, so Perch's own
+           'perch-*' caches are left alone - deleting them cost Perch its
+           no-signal copy every time this file changed. Perch's worker cleans its own. */
         return Promise.all(keys.map(function(k){
-          return (k === CACHE || k === DATA_CACHE) ? null : caches.delete(k);
+          return (k === CACHE || k === DATA_CACHE || /^perch-/.test(k)) ? null : caches.delete(k);
         }));
       })
       .then(function(){ return self.clients.claim(); })
