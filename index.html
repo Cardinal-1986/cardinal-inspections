@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1524<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1525<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48171,6 +48171,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1525, d:'2026-12-06', t:'Perch is one tap from the top bar', s:'A camera button now sits in the top bar of every CRM screen, beside Search, on a phone and on a computer. On a client\u2019s page it opens that client in Perch; anywhere else it opens Perch\u2019s home. The menu\u2019s Perch row and the Photo Album\u2019s Open in Perch still work.' },
   { b: 1524, d:'2026-12-06', t:'Crew photos land on the job with every other photo', s:'A photo the crew takes from their work order link now saves on the job itself, the same place as every other job photo, so it shows in <b>Perch</b> and the job’s photos with the checkpoint as its caption and the crew as who took it. A roofing checkpoint also fills its spot on the roofing shot list (old roof, decking, underlayment, flashing, ridge, finished), and the crew’s photos count as the crew having started. A retake replaces the earlier photo. Complete still stays locked until every checkpoint has a photo.' },
   { b: 1522, d:'2026-12-06', t:'The crew finishes the work order from their phone', s:'<b>Text to crew</b> now sends the crew their own link. On their phone they see the work order with a <b>Take photo</b> button beside every checkpoint (before start, tear-off edge, bare boards, ice &amp; water, flashing, finished, clean-up and the rest), a box for the actual counts, and <b>Complete</b>, which stays locked until every checkpoint has a photo. Each photo is saved with the work order as it is taken, and the first one moves the job to In progress. Found damage? The page tells them to photo it and call before fixing it. English and Spanish.' },
   { b: 1521, d:'2026-12-06', t:'Book & brief: booking a crew makes a one-page work order', s:'Booking a crew now opens a short sheet that asks only what the crew needs: squares, layers to tear off, shingle and drip edge color (from the signed contract), debris, and the job in plain words. For admins it lists that crew&#8217;s own rates with a quantity box each and a live total, and that total is what the work order records (it used to add up one of each rate). Add an aerial or diagram photo and tap tags onto it (Ridge, Valley, Steep, Chimney, Remove, Leave it, Note); the marks print on the crew&#8217;s copy. The photos the crew must take are listed and editable per job, and Spanish can sit beside the English. The crew&#8217;s copy is one page: when and where, squares, color and layers big, the job, the pay lines, materials, the roof map, the photos to take and the closeout. <b>Text to crew</b> stays off until squares, the shingle color and the crew&#8217;s phone are filled in, then texts them the link.' },
@@ -70985,6 +70986,23 @@ if(_bar && !document.getElementById('cr-hd2-lens')){
   };
   _bar.appendChild(_lens);
 }
+/* 1525 (Theo: "make it easier to get to perch from crm"): Perch, one tap from every
+   CRM screen. Same idempotent shape as the lens; the link is the Photo Album's Open in
+   Perch (galPerchBtn): the open client in Perch, else Perch's home. Same tab, as the
+   drawer row does. */
+if(_bar && !document.getElementById('cr-hd2-perch')){
+  var _perch = document.createElement('a');
+  _perch.id = 'cr-hd2-perch';
+  _perch.className = 'cr-ib';
+  _perch.href = window.CR_PERCH_URL || '/perch/';
+  _perch.title = 'Open Perch';
+  _perch.setAttribute('aria-label', 'Open Perch');
+  _perch.innerHTML = window.CardinalIcons.get('camera');
+  _perch.onclick = function(){
+    _perch.href = (window.CR_PERCH_URL || '/perch/') + (currentProject && currentProject.id ? '?p=' + encodeURIComponent(currentProject.id) : '');
+  };
+  _bar.insertBefore(_perch, document.getElementById('cr-hd2-lens'));
+}
 /* 416: qClock is NOT relocated — Theo dropped the date and time, and the phone's
    own status bar shows the clock two rows above it anyway. The ribbon now carries
    only the project context, and hides itself when there is none. */
@@ -90898,8 +90916,18 @@ body:not(.cr-srch-open) #cr-hd2-srch{ display:none; }
    Home is 9; these sit just after it, on the right, clear of the
    absolutely-centred title. */
 #cr-hd2-bar #cr-hd2-lens,
+#cr-hd2-bar #cr-hd2-perch,
 #cr-hd2-bar .cr-ins-theme{ order:10; }
-#cr-hd2-bar #cr-hd2-lens .cri{ width:18px; height:18px; }
+#cr-hd2-bar #cr-hd2-lens .cri,
+#cr-hd2-bar #cr-hd2-perch .cri{ width:18px; height:18px; }
+/* 1525: a phone in a browser tab keeps the menu and + in the bar, so with Perch added the
+   portal name had 76px and was cut ("Commu"). There the light/dark switch steps out of the
+   bar; Menu > Appearance is the switch on a phone. The installed app (+ and menu in the
+   bottom bar) and every computer keep it in the bar. */
+@media (max-width:430px){ body:not(.standalone) #cr-hd2-bar #cr-dark-toggle{ display:none; } }
+/* 1525: not on the client-facing Blackout screens. On a computer the Showcase and OC Colors
+   sit under the header, so the bar stays in view there; Perch is a staff door. */
+body:has(#cr-show.open, #cr-occ:not([style*="none"])) #cr-hd2-bar #cr-hd2-perch{ display:none; }
 body.cr-srch-open #cr-hd2-bar #cr-hd2-lens{ border-color:var(--hac,#c8202e); color:var(--hac,#c8202e); }
 </style>
 <script id="cr-sat-script">
