@@ -1050,7 +1050,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 27d · who took it on every photo; Text works · 2026-12-06";
+var PERCH_BUILD = "perch 28 · its own address, perch.cardinalroster.com · 2026-12-07";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1653,7 +1653,7 @@ function menuRowsHtml(){
     row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, v === 'past' || v === 'pastjob') +
     (BIN.has ? row(ICON.bin, 'Bin', 'data-go="bin"', null, v === 'bin') : '') +   /* perch 20 (6): only once the bin is there */
     (pv() ? '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="Showcase" aria-disabled="true"') : '') +
-    '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || '/') + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
+    '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || (location.hostname === 'perch.cardinalroster.com' ? 'https://app.cardinalroster.com/' : '/')) + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
       row(ICON.out, 'Sign out', 'data-go="signout"') + '<div class="lab" style="padding-top:8px">' + esc(PERCH_BUILD) + '</div></div>';
 }
 function menuHtml(){ return menuWhoHtml() + menuRowsHtml(); }

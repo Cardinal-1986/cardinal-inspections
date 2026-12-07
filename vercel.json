@@ -39,6 +39,17 @@
       "has": [
         {
           "type": "host",
+          "value": "perch.cardinalroster.com"
+        }
+      ],
+      "destination": "/perch/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
           "value": "presentation.cardinalroster.com"
         }
       ],

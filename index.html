@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>/* 1531 (Theo 7 Dec, "Own address"): the live CRM's Perch doors (header, menu, album) open Perch on its own
+   address, so it installs as its own app; every other host keeps the same-site /perch/ */
+if(!window.CR_PERCH_URL && location.hostname === 'app.cardinalroster.com') window.CR_PERCH_URL = 'https://perch.cardinalroster.com/perch/';
+</script>
 <script>/* resolve theme before first paint: stored choice wins, else follow the OS */
 (function(){var t;try{t=localStorage.getItem('cr-mode');}catch(e){}
 if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';
@@ -4543,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1530<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1531<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48212,6 +48216,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1531, d:'2026-12-07', t:'Perch has its own address', s:'The gold Perch button, the menu\u2019s Perch row and the album\u2019s Open in Perch now open <b>perch.cardinalroster.com</b>. Sign in to Perch once there. On a phone, open it in the browser and Add to Home Screen to get Perch as its own app. The old address still works.' },
   { b: 1530, d:'2026-12-07', t:'Crew links: job day, an end date, and Turn off', s:'The link a crew gets from <b>Text to crew</b> still opens as soon as it is sent, so they can read the job ahead. Photos and <b>Complete</b> now open on the scheduled day. The link stops opening 7 days after the job is completed. A work order with a live crew link has <b>Turn off crew link</b> in its row; texting the crew again sends a new link. Giving the job to another crew already ends the old crew\u2019s link.' },
   { b: 1529, d:'2026-12-07', t:'City citations: door-knock leads from city code lists', s:'Leads has a new <b>City citations</b> button. It lists open roof, siding, gutter and exterior code citations from the cities\u2019 own public lists (Huber Heights and Dayton first), with the problem, the date and the status as of that list. Knock first, then tap <b>Make lead</b>: the New lead form opens with the address filled in and the source set to City citation. <b>Not a fit</b> hides one for everyone. Houses that are already a lead are marked. No owner names or phone numbers are kept.' },
   { b: 1528, d:'2026-12-07', t:'Google maps under Quick Inspection, Crew Dispatch, Punch and Route', s:'These four maps now show Google’s map, with <b>Map</b> and <b>Satellite</b> to pick from at the top right. Pins, colours, pop-ups and the rain radar work as before. Perch also keeps its no-signal copy now when the app updates.' },
