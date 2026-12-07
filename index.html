@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1526<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1527<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -31468,7 +31468,7 @@ var TEAM_ROSTER = [
 /* 1500: a former teammate's sign-in (Theo, 2 Dec 2026: "Take Jerry out completely"). It is on no
    list, picker or @tag; old records keep the email they carry. The Bank Register keeps its tab. */
 var FORMER_TEAM = ['jerry@cardinalrenovations.net'];
-var ADMIN_EMAILS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
+var ADMIN_EMAILS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net', 'curtis@cardinalrenovations.net'];   /* 1527: Curtis is admin (Theo, 7 Dec) */
 var PRODUCTION_EMAILS = ['curtis@cardinalrenovations.net', 'scottie@cardinalrenovations.net'];
 function isAdminUser(){ return TEAM && currentUser && ADMIN_EMAILS.indexOf(currentUser.email) !== -1; }
 function isProductionUser(){ return TEAM && currentUser && PRODUCTION_EMAILS.indexOf(currentUser.email) !== -1; }
@@ -41351,6 +41351,7 @@ return LOAD_PROMISE;
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 var PROD_EMAILS = [
 'curtis@cardinalrenovations.net',
@@ -42548,6 +42549,7 @@ window.CardinalNewBid = {
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 var PROD_EMAILS = [
 'curtis@cardinalrenovations.net',
@@ -45317,6 +45319,7 @@ try{ window.CardinalHealth.print(); }catch(e){}
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 var REQUIREMENTS = [
 { key:'projects',            group:'Core',      purpose:'Client / project records' },
@@ -45863,6 +45866,7 @@ window.CardinalErrors = {
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 function currentEmail(){
 try{
@@ -46229,7 +46233,7 @@ if(integrateWithAdmin() || ++n > 30) clearInterval(iv);
 var ROSTER = [
 { name:'Theo Dorion',         email:'theo@cardinalrenovations.net',    role:'admin'      },
 { name:'Joan Hunt',           email:'joan@cardinalrenovations.net',    role:'admin'      },
-{ name:'Curtis',              email:'curtis@cardinalrenovations.net',  role:'production' },
+{ name:'Curtis',              email:'curtis@cardinalrenovations.net',  role:'admin'      },
 { name:'Scottie Steinbrugge', email:'scottie@cardinalrenovations.net', role:'production' },
 { name:'Nick Hey',            email:'nick@cardinalrenovations.net',    role:'sales'      },
 { name:'Joseph Lehman',       email:'joey@cardinalrenovations.net',    role:'sales'      },
@@ -46242,6 +46246,7 @@ var LAST_SESSIONS = null;
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 function currentEmail(){
 try{
@@ -46500,6 +46505,7 @@ if(integrate() || ++n > 30) clearInterval(iv);
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 function currentEmail(){
 try{
@@ -46885,6 +46891,7 @@ stopWatching : stopWatching,
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 function currentEmail(){
 try{
@@ -48194,6 +48201,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1527, d:'2026-12-07', t:'Curtis is an admin', s:'Curtis now sees and does what Theo and Joan do in the app, including crew pay when he books a crew. The audit log, the CompanyCam archive and editing the price catalog stay with Theo and Joan.' },
   { b: 1526, d:'2026-12-06', t:'Book & brief warns about crew insurance; no checklist, no Complete', s:'Picking a crew on <b>Book &amp; brief</b> now shows whether their general liability and workers’ comp are on file and current, read from the crew’s <b>Compliance</b> tab. It warns, it does not block. And a crew link whose work order has no photo checklist no longer lets the crew tap Complete with zero photos: it tells them to call Cardinal.' },
   { b: 1525, d:'2026-12-06', t:'Perch is one tap from the top bar', s:'A camera button now sits in the top bar of every CRM screen, beside Search, on a phone and on a computer. On a client\u2019s page it opens that client in Perch; anywhere else it opens Perch\u2019s home. It is gold, so it is easy to find. On a phone it is in the installed app\u2019s bar; in a phone\u2019s web browser use the menu\u2019s Perch row. The menu\u2019s Perch row and the Photo Album\u2019s Open in Perch still work.' },
   { b: 1524, d:'2026-12-06', t:'Crew photos land on the job with every other photo', s:'A photo the crew takes from their work order link now saves on the job itself, the same place as every other job photo, so it shows in <b>Perch</b> and the job’s photos with the checkpoint as its caption and the crew as who took it. A roofing checkpoint also fills its spot on the roofing shot list (old roof, decking, underlayment, flashing, ridge, finished), and the crew’s photos count as the crew having started. A retake replaces the earlier photo. Complete still stays locked until every checkpoint has a photo.' },
@@ -49848,7 +49856,7 @@ else autoShow();
 (function(){
 'use strict';
 var selected = new Set();
-var ADMIN_EMAILS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net'];
+var ADMIN_EMAILS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovations.net', 'curtis@cardinalrenovations.net'];   /* 1527: Curtis is admin (Theo, 7 Dec) */
 function isAdmin(){
 var e = ((window.currentUser && window.currentUser.email) || '').toLowerCase();
 return ADMIN_EMAILS.indexOf(e) !== -1;
@@ -50082,6 +50090,7 @@ window.CardinalBulk = { enterMode:enterMode, exitMode:exitMode, toggleMode:toggl
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 function currentEmail(){
 try{
@@ -51290,6 +51299,7 @@ source:'InterNACHI \u2014 Asphalt Composition Shingles, Part 4 by Kenton Shepard
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 function currentEmail(){
 try{
@@ -52590,6 +52600,7 @@ body.standalone .cr-lil-list{padding-bottom:calc(88px + env(safe-area-inset-bott
 var ADMIN_EMAILS = [
 'theo@cardinalrenovations.net',
 'joan@cardinalrenovations.net',
+'curtis@cardinalrenovations.net',
 ];
 var CATEGORIES = ['Roofing', 'Siding', 'Windows', 'Gutters', 'Codes', 'Repair', 'General'];
 var UNITS      = ['', 'SQ', 'LF', 'EA', 'LS'];
@@ -67637,7 +67648,7 @@ var metaStamp = 0;
 var estTot = {};
 var estSig = '';
 var lastSig = '';
-var ADMINS = ['theo@cardinalrenovations.net','joan@cardinalrenovations.net'];
+var ADMINS = ['theo@cardinalrenovations.net','joan@cardinalrenovations.net','curtis@cardinalrenovations.net'];
 var PRODS  = ['curtis@cardinalrenovations.net','scottie@cardinalrenovations.net'];
 function esc(s){
 return String(s == null ? '' : s).replace(/[<>&"']/g, function(c){
