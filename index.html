@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1527<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1528<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -23604,8 +23604,7 @@ async function qiInitMap(){
   }
   if(qiMap){ setTimeout(function(){ qiMap.invalidateSize(); }, 100); return; }
   qiMap = L.map('qiMap').setView([39.7589, -84.1916], 12);   /* Dayton default */
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { maxZoom: 19, attribution: '\u00a9 OpenStreetMap' }).addTo(qiMap);
+  crGTiles(qiMap);   /* 1528: Google's map picture (the pin comes from Google's lookup) */
   qiPin = L.marker([39.7589, -84.1916], { draggable: true }).addTo(qiMap);
   qiPin.on('dragend', function(){ qiReverseGeocode(qiPin.getLatLng()); });
   qiMap.on('click', function(e){ qiPin.setLatLng(e.latlng); qiReverseGeocode(e.latlng); });
@@ -48201,6 +48200,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1528, d:'2026-12-07', t:'Google maps under Quick Inspection, Crew Dispatch, Punch and Route', s:'These four maps now show Google’s map, with <b>Map</b> and <b>Satellite</b> to pick from at the top right. Pins, colours, pop-ups and the rain radar work as before. Perch also keeps its no-signal copy now when the app updates.' },
   { b: 1527, d:'2026-12-07', t:'Curtis is an admin', s:'Curtis now sees and does what Theo and Joan do in the app, including crew pay when he books a crew. The audit log, the CompanyCam archive and editing the price catalog stay with Theo and Joan.' },
   { b: 1526, d:'2026-12-06', t:'Book & brief warns about crew insurance; no checklist, no Complete', s:'Picking a crew on <b>Book &amp; brief</b> now shows whether their general liability and workers’ comp are on file and current, read from the crew’s <b>Compliance</b> tab. It warns, it does not block. And a crew link whose work order has no photo checklist no longer lets the crew tap Complete with zero photos: it tells them to call Cardinal.' },
   { b: 1525, d:'2026-12-06', t:'Perch is one tap from the top bar', s:'A camera button now sits in the top bar of every CRM screen, beside Search, on a phone and on a computer. On a client\u2019s page it opens that client in Perch; anywhere else it opens Perch\u2019s home. It is gold, so it is easy to find. On a phone it is in the installed app\u2019s bar; in a phone\u2019s web browser use the menu\u2019s Perch row. The menu\u2019s Perch row and the Photo Album\u2019s Open in Perch still work.' },
@@ -52438,6 +52438,68 @@ insertMap        : insertMap,
 getKey           : function(){ return API_KEY; },
 isConfigured     : function(){ return !!API_KEY; },
 };
+})();
+</script>
+
+<script id="cr-gtiles">
+/* 1528 (Theo 7 Dec, "1"): Google's map picture under the CRM's four Leaflet maps - Quick Inspection, Crew Dispatch,
+   Punch and Route. Their pins come from Google's address lookup, and Google's rules let Google results show only on a
+   Google map. Only the picture changes: pins, pop-ups, radar and fit-to-screen are the same Leaflet code as before.
+   Map Tiles API: one session per map type per page load (createSession and the copyright lookups are not tile
+   requests); Map and Satellite to pick from; "Google Maps" and Google's copyright line bottom right, as Google asks.
+   Nothing here is cached by the app (sw.js leaves tile.googleapis.com alone). If no session can be had - no key, or
+   Map Tiles API not switched on in Google Cloud - the free map shows, so the pins still have a map under them. */
+(function(){
+  'use strict';
+  var TS = 'https://tile.googleapis.com', mem = {};
+  function session(type, key){
+    if(mem[type]) return mem[type];
+    var body = { mapType: type, language: 'en-US', region: 'US' };
+    if(type === 'roadmap'){ body.scale = 'scaleFactor2x'; body.highDpi = true; }
+    var p = fetch(TS + '/v1/createSession?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function(r){ if(!r.ok) throw new Error('Map Tiles session ' + r.status); return r.json(); })
+      .then(function(j){ if(!j || !j.session) throw new Error('Map Tiles: no session'); return j.session; });
+    mem[type] = p; p.catch(function(){ if(mem[type] === p) delete mem[type]; });
+    return p;
+  }
+  function free(map, ctl){
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    ctl.setPrefix(false); ctl.addAttribution('© OpenStreetMap');
+  }
+  function crGTiles(map){
+    var L = window.L; if(!L || !map) return;
+    var ctl = map.attributionControl || L.control.attribution({ prefix: false }).addTo(map);
+    ctl.setPrefix(false);
+    var M = window.CardinalMaps, gone = false;
+    map.on('unload', function(){ gone = true; });
+    Promise.resolve(M && M.loadConfig ? M.loadConfig() : null).then(function(key){
+      if(!key) throw new Error('no Maps key');
+      return Promise.all([session('roadmap', key), session('satellite', key).catch(function(){ return null; })]).then(function(s){
+        if(gone) return;
+        var mk = function(sess, nz){ return L.tileLayer(TS + '/v1/2dtiles/{z}/{x}/{y}?session=' + encodeURIComponent(sess) + '&key=' + encodeURIComponent(key), { maxZoom: 20, maxNativeZoom: nz }); };
+        var road = mk(s[0], 20), sat = s[1] ? mk(s[1], 19) : null, cur = road, line = '';
+        road.addTo(map);
+        if(sat) L.control.layers({ 'Map': road, 'Satellite': sat }, null, { position: 'topright' }).addTo(map);
+        var t = null, credit = function(){
+          clearTimeout(t); t = setTimeout(function(){
+            if(gone) return;
+            var b = map.getBounds(), ss = cur === sat ? s[1] : s[0];
+            fetch(TS + '/tile/v1/viewport?session=' + encodeURIComponent(ss) + '&key=' + encodeURIComponent(key) + '&zoom=' + Math.round(map.getZoom()) +
+              '&north=' + b.getNorth().toFixed(5) + '&south=' + b.getSouth().toFixed(5) + '&east=' + b.getEast().toFixed(5) + '&west=' + b.getWest().toFixed(5))
+              .then(function(r){ return r.ok ? r.json() : null; })
+              .then(function(j){ var c = j && j.copyright ? String(j.copyright) : ''; if(gone || c === line) return; if(line) ctl.removeAttribution(line); line = c; if(line) ctl.addAttribution(line); })
+              .catch(function(){});
+          }, 400);
+        };
+        ctl.addAttribution('Google Maps');
+        map.on('moveend', credit);
+        map.on('baselayerchange', function(e){ cur = e.layer; credit(); });
+        credit();
+      });
+    }).catch(function(e){ try{ console.warn('[maps] Google map picture unavailable, using the free map:', e && e.message); }catch(_){} if(!gone) free(map, ctl); });
+  }
+  window.crGTiles = crGTiles;
+  window.CardinalMaps = Object.assign(window.CardinalMaps || {}, { gTiles: crGTiles });
 })();
 </script>
 
@@ -92365,7 +92427,7 @@ body.cr-lnav-on #cr-disp{
   function buildMap(){
     var host=el.querySelector('.dspmap'); if(!host || dmap) return;
     dmap=L.map(host, { zoomControl:true, attributionControl:false }).setView([39.7589,-84.1916], 11);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19 }).addTo(dmap);
+    crGTiles(dmap);   /* 1528 */
     dlayer=L.layerGroup().addTo(dmap);
     dUserMoved=false; dmap.on('dragstart zoomstart', function(){ dUserMoved=true; });
     setTimeout(function(){ if(dmap) dmap.invalidateSize(); }, 120);
@@ -94426,7 +94488,7 @@ body.standalone #cr-owner{padding-bottom:calc(88px + env(safe-area-inset-bottom,
     try{ if(typeof qiLoadLeaflet==='function') await qiLoadLeaflet(); }catch(e){}
     if(!window.L){ var n=document.createElement('div'); n.className='pumap-note'; n.textContent='Map unavailable (offline?) — the list still works.'; pane.appendChild(n); return; }
     map=L.map('puMap',{ zoomControl:true, attributionControl:false }).setView([39.7589,-84.1916], 11);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{ maxZoom:19 }).addTo(map);
+    crGTiles(map);   /* 1528 */
     layer=L.layerGroup().addTo(map);
     userMoved=false; map.on('dragstart zoomstart', function(){ userMoved=true; });
     setTimeout(function(){ if(map) map.invalidateSize(); }, 120);
@@ -94815,7 +94877,7 @@ function rtBuildMap(){
     if(!window.L || !el){ rtNoMap(); return; }
     var L = window.L;
     map = L.map('rtMap', { zoomControl:true }).setView([39.7589, -84.1916], 11);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap' }).addTo(map);
+    crGTiles(map);   /* 1528 */
     layer = L.layerGroup().addTo(map);
     setTimeout(function(){ try{ map.invalidateSize(); }catch(_){} rtDraw(); }, 60);
   }, rtNoMap);

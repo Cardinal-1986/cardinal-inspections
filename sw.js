@@ -99,6 +99,8 @@ self.addEventListener('fetch', function(e){
     return;
   }
   if(url.pathname.indexOf('/api/') === 0) return;
+  /* 1528: Google's map pictures and sessions are never kept here (Google's rules: no caching beyond its headers) */
+  if(url.hostname === 'tile.googleapis.com') return;
 
   /* ---- how the app opens ------------------------------------------------
      ONLY '/' is the app shell, and only '/' is served from cache. Build 562:
