@@ -179,7 +179,8 @@ end
 $fn$;
 
 -- the stored sentence, built from one answer exactly as api/_describe_choices.js buildSentence() builds it:
---   <view>[ of <subject>][, <stage>]: <conditions>[ <where>]; <parts>; <colours> <materials>; with <equipment>; <people>; <weather>.
+--   <view>[ of <subject>][, <stage>]: may show <conditions>[ <where>]; <parts>; <colours> <materials>; with <equipment>; <people>; <weather>.
+-- (round 22: 'may show' before the damage words; the stage and where phrases are all '' today)
 -- null when c is not one stored answer (photo_ai_choices_ok)
 create or replace function public.photo_ai_sentence(c jsonb)
 returns text
@@ -205,7 +206,7 @@ begin
                      from jsonb_array_elements_text(c->'conditions') with ordinality as t(x, o)
                     where t.x <> public.photo_ai_none('conditions') order by t.o);
   if cardinality(v_conds) > 0 then
-    v_cl := v_cl || (public.photo_ai_join(v_conds) || case when v_where <> '' then ' ' || v_where else '' end);
+    v_cl := v_cl || ('may show ' || public.photo_ai_join(v_conds) || case when v_where <> '' then ' ' || v_where else '' end);
     v_placed := true;
   elsif c->'conditions' ? public.photo_ai_none('conditions') then
     v_cl := v_cl || public.photo_ai_phrase('conditions', public.photo_ai_none('conditions'));

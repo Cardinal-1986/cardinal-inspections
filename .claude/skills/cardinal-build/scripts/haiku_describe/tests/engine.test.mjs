@@ -84,7 +84,7 @@ test('1. success: dry run -> pilot -> gate -> full run; only the description col
   // what is stored: the model's choices (in list order) and the sentence built from them, nothing else
   const rows = await w.sql(`select ai_description, ai_choices from public.companycam_photos limit 1`);
   assert.deepEqual(rows[0].ai_choices, C.normalizeChoices(GOOD).choices);
-  assert.equal(rows[0].ai_description, 'Ground view of a roof, finished work: no damage seen; shingles and porch roof at the front; black asphalt shingles.');
+  assert.equal(rows[0].ai_description, 'Ground view of a roof: no damage seen; shingles and porch roof; black asphalt shingles.');
 
   for (const [k, n] of w.anthropic.sentPerPhoto) assert.equal(n, 1, k + ' sent ' + n + ' times');
   assert.equal(w.anthropic.sentPerPhoto.size, 36);
@@ -231,7 +231,7 @@ test('3. an answer outside the lists is retried once; a second one stores nothin
   assert.deepEqual(r[V].ai_choices.parts, ['shingles', 'ridge', 'gutter', 'fascia']);
   assert.deepEqual(r[V].ai_choices.conditions, ['granule_loss']);
   assert.equal(r[V].ai_choices.view, 'close_up');
-  assert.equal(r[V].ai_description, 'Close-up of a roof, finished work: granule loss at the front; shingles, ridge, gutter and fascia; black asphalt shingles.');
+  assert.equal(r[V].ai_description, 'Close-up of a roof: may show granule loss; shingles, ridge, gutter and fascia; black asphalt shingles.');
   assert.equal(w.anthropic.retryTexts.length, 0, 'the retry is the same request: no text of the first answer goes back');
   const q = Object.fromEntries((await w.sql(`select photo_id, status, attempts, last_rule from public.photo_ai_queue`)).map(x => [x.photo_id, x]));
   assert.deepEqual([q[Y].status, q[Y].attempts, q[Y].last_rule], ['gave_up', 2, 'malformed']);

@@ -145,17 +145,24 @@ test('the sentence: examples, and the database builds exactly the same one for 3
   const ex = [
     [{ subject: 'roof', view: 'close_up', stage: 'other', where: 'ridge', people: 'none', weather: 'dry',
        parts: ['shingles', 'ridge'], materials: ['asphalt_shingle'], colours: ['brown'], conditions: ['missing_shingles', 'granule_loss'], equipment: [] },
-     'Close-up of a roof: missing shingles and granule loss near the ridge; shingles and ridge; brown asphalt shingles.'],
+     'Close-up of a roof: may show missing shingles and granule loss; shingles and ridge; brown asphalt shingles.'],
     [{ subject: 'house', view: 'aerial', stage: 'finished', where: 'not_clear', people: 'none', weather: 'dry',
        parts: ['ridge_vent', 'gutter', 'downspout'], materials: ['asphalt_shingle'], colours: ['grey'], conditions: ['none_seen'], equipment: [] },
-     'Aerial view of a house, finished work: no damage seen; ridge vent, gutter and downspout; grey asphalt shingles.'],
+     'Aerial view of a house: no damage seen; ridge vent, gutter and downspout; grey asphalt shingles.'],
     [{ subject: 'roof', view: 'on_roof', stage: 'tear_off', where: 'back', people: 'crew_working', weather: 'dry',
        parts: ['deck_boards', 'underlayment'], materials: ['osb'], colours: [], conditions: [], equipment: ['dumpster', 'harness'] },
-     'Rooftop view of a roof, during tear-off: deck boards or sheathing and underlayment at the back; OSB board; with a dumpster and a safety harness; crew at work.'],
+     'Rooftop view of a roof: deck boards or sheathing and underlayment; OSB board; with a dumpster and a safety harness; crew at work.'],
     [{ subject: 'other', view: 'other', stage: 'other', where: 'not_clear', people: 'none', weather: 'not_clear',
-       parts: [], materials: [], colours: [], conditions: [], equipment: [] }, 'Photo.']
+       parts: [], materials: [], colours: [], conditions: [], equipment: [] }, 'Photo.'],
+    [{ subject: 'roof', view: 'on_roof', stage: 'inspection', where: 'whole_roof', people: 'person_present', weather: 'dry',
+       parts: [], materials: [], colours: [], conditions: ['soft_decking'], equipment: [] },
+     'Rooftop view of a roof: may show soft decking.']
   ];
   for (const [c, want] of ex) assert.equal(C.buildSentence(C.normalizeChoices(c).choices), want);
+  // round 22 (Theo 7 Dec): a 60-photo check found the stage, the place on the roof and "a person in view" often wrong,
+  // so they are answered and stored but never written into the sentence
+  for (const f of ['stage', 'where']) assert.ok(C.PHRASES[f].every(w => w === ''), f + ' must add no words');
+  assert.equal(C.phrase('people', 'person_present'), '');
 
   const db = await makeDb();
   await execNotices(db, sqlFile('photo_describe_setup.sql'));

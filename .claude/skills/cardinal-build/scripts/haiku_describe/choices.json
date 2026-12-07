@@ -28,33 +28,33 @@
       "other": "Photo"
     },
     "stage": {
-      "before": "before work",
-      "tear_off": "during tear-off",
-      "deck_repair": "during deck repair",
-      "underlayment": "during underlayment",
-      "install": "during install",
-      "finished": "finished work",
-      "inspection": "at inspection",
-      "delivery": "at material delivery",
-      "cleanup": "during cleanup",
+      "before": "",
+      "tear_off": "",
+      "deck_repair": "",
+      "underlayment": "",
+      "install": "",
+      "finished": "",
+      "inspection": "",
+      "delivery": "",
+      "cleanup": "",
       "other": ""
     },
     "where": {
-      "front": "at the front",
-      "back": "at the back",
-      "left_side": "on the left side",
-      "right_side": "on the right side",
-      "ridge": "near the ridge",
-      "valley": "in a valley",
-      "edge": "at the roof edge",
-      "chimney": "around the chimney",
-      "whole_roof": "across the whole roof",
+      "front": "",
+      "back": "",
+      "left_side": "",
+      "right_side": "",
+      "ridge": "",
+      "valley": "",
+      "edge": "",
+      "chimney": "",
+      "whole_roof": "",
       "not_clear": ""
     },
     "people": {
       "none": "",
       "crew_working": "crew at work",
-      "person_present": "a person in view"
+      "person_present": ""
     },
     "weather": {
       "dry": "",

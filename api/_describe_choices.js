@@ -37,22 +37,25 @@ export const ONE = {
     ['close_up', 'Close-up'], ['attic_or_interior', 'Inside view'], ['measurement', 'Measurement shot'],
     ['other', 'Photo']
   ],
-  // the stage of the job; never a word about claims or who pays
+  // the stage of the job; never a word about claims or who pays. Round 22 (7 Dec, a 60-photo check against the
+  // photos): the stage was clearly right in 28% of answers, so the model still answers it (kept in ai_choices) but
+  // no stage word goes into the sentence.
   stage: [
-    ['before', 'before work'], ['tear_off', 'during tear-off'], ['deck_repair', 'during deck repair'],
-    ['underlayment', 'during underlayment'], ['install', 'during install'], ['finished', 'finished work'],
-    ['inspection', 'at inspection'], ['delivery', 'at material delivery'], ['cleanup', 'during cleanup'],
+    ['before', ''], ['tear_off', ''], ['deck_repair', ''],
+    ['underlayment', ''], ['install', ''], ['finished', ''],
+    ['inspection', ''], ['delivery', ''], ['cleanup', ''],
     ['other', '']
   ],
-  // where on the roof or house the damage (or else the parts) are
+  // where on the roof or house the damage (or else the parts) are. Round 22: wrong or unseen in 31% of answers
+  // ("across the whole roof" on close-ups of one vent), so kept in ai_choices only, never in the sentence.
   where: [
-    ['front', 'at the front'], ['back', 'at the back'], ['left_side', 'on the left side'],
-    ['right_side', 'on the right side'], ['ridge', 'near the ridge'], ['valley', 'in a valley'],
-    ['edge', 'at the roof edge'], ['chimney', 'around the chimney'], ['whole_roof', 'across the whole roof'],
+    ['front', ''], ['back', ''], ['left_side', ''],
+    ['right_side', ''], ['ridge', ''], ['valley', ''],
+    ['edge', ''], ['chimney', ''], ['whole_roof', ''],
     ['not_clear', '']
   ],
-  // never who: only whether people are there
-  people: [['none', ''], ['crew_working', 'crew at work'], ['person_present', 'a person in view']],
+  // never who: only whether people are there. Round 22: 'a person in view' was often the photographer's shadow.
+  people: [['none', ''], ['crew_working', 'crew at work'], ['person_present', '']],
   weather: [['dry', ''], ['wet', 'wet surfaces'], ['snow', 'snow present'], ['not_clear', '']]
 };
 
@@ -187,7 +190,9 @@ export function joinWords(list) {
 
 // The stored sentence, built from normalized choices with fixed templates. The database's photo_ai_sentence() is the
 // same, step for step; tests/choices.test.mjs compares the two on every code and on thousands of random answers.
-//   <view>[ of <subject>][, <stage>]: <conditions>[ <where>]; <parts>; <colours> <materials>; with <equipment>; <people>; <weather>.
+//   <view>[ of <subject>][, <stage>]: may show <conditions>[ <where>]; <parts>; <colours> <materials>; with <equipment>; <people>; <weather>.
+// Round 22: damage the model names is a lead to check, not a finding, so it reads "may show ..."; stage and where
+// phrases are all '' (see ONE), so those steps add nothing today.
 // <where> goes with the conditions; with none, with the parts; with neither, on its own.
 export function buildSentence(c) {
   const p = (f, x) => phrase(f, x);
@@ -196,7 +201,7 @@ export function buildSentence(c) {
   const clauses = [];
   let placed = !where;
   const conds = c.conditions.filter(x => x !== NONE.conditions).map(x => p('conditions', x));
-  if (conds.length) { clauses.push(joinWords(conds) + (where ? ' ' + where : '')); placed = true; }
+  if (conds.length) { clauses.push('may show ' + joinWords(conds) + (where ? ' ' + where : '')); placed = true; }
   else if (c.conditions.includes(NONE.conditions)) clauses.push(p('conditions', NONE.conditions));
   const parts = c.parts.map(x => p('parts', x));
   if (parts.length) { clauses.push(joinWords(parts) + (placed ? '' : ' ' + where)); placed = true; }
