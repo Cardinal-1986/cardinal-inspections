@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1533<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1535<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48219,6 +48219,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1535, d:'2026-12-07', t:'The app no longer stores every outside picture', s:'The app kept a permanent copy of every picture it loaded from another site, such as CompanyCam photos. On one computer that grew to 67 GB. It now keeps only the few code libraries it needs to open with no signal.' },
   { b: 1533, d:'2026-12-07', t:'House report on every lead', s:'A <b>House report</b> tile in the job menu (Sell) opens the house facts for that lead: did a storm hit it, is the roof old, have we worked nearby, how big is the job, and More detail with the county card, hail in the last 2 years, our jobs nearby and the roof sheet. No door score and no knock buttons — those stay on canvass houses. Worked out for every open lead; Back returns to the client.' },
 { b: 1532, d:'2026-12-07', t:'Door score on city citation houses', s:'Leads \u203a City citations now sorts the houses by a <b>door score</b> and each card has a <b>House</b> button. The house screen shows the score, the five questions (storm, roof age, our jobs nearby, new owner, job size), More detail, and buttons to log what happened at the door. The score is a proposal and only appears on canvass houses from the city lists, never on company, phone or referral leads. Hail is a reason to look, not proof.' },
   { b: 1531, d:'2026-12-07', t:'Perch has its own address', s:'The gold Perch button, the menu\u2019s Perch row and the album\u2019s Open in Perch now open <b>perch.cardinalroster.com</b>. Sign in to Perch once there. On a phone, open it in the browser and Add to Home Screen to get Perch as its own app. The old address still works.' },

@@ -235,6 +235,11 @@ self.addEventListener('fetch', function(e){
   }
 
   var sameOrigin = (url.origin === self.location.origin);
+  /* 1535: the forever copy below is for the CDN libraries only. Any other
+     cross-origin GET (CompanyCam pictures, map pictures, weather) goes
+     straight to the network and is never kept: on 6 Dec every CompanyCam
+     picture read was kept here forever, 67 GB on one PC. */
+  if(!sameOrigin && !/^(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)$/.test(url.hostname)) return;
 
   e.respondWith(
     caches.match(req).then(function(hit){
