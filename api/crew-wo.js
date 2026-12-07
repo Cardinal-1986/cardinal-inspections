@@ -192,6 +192,8 @@ export default async function handler(req, res) {
       return;
     }
     if (b.action === 'complete') {
+      // 1526: a work order with no photo checklist must not complete with zero photos
+      if (!steps.length) { res.status(409).json({ error: 'This work order has no photo checklist yet. Call Cardinal. / No tiene lista de fotos. Llame a Cardinal.' }); return; }
       const left = missing(steps, wo.checkpoint_photos);
       if (left.length) { res.status(409).json({ error: left.length + ' checkpoint photo(s) still missing.', missing: left }); return; }
       const now = new Date();

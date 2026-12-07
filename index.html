@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1525<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-06 build 1526<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -25181,6 +25181,25 @@ function woEsc(s){
     return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
+/* 1526: the crew's liability + workers' comp as the crew card's Compliance tab files them (crew_docs),
+   shown on the booking screen. A warning, not a block - Theo decides. docs null = could not read, so say nothing. */
+function woInsLine(c, docs){
+  if(!c || !docs) return '';
+  var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  var bad = [];
+  [['gl', 'liability'], ['wc', 'workers\u2019 comp']].forEach(function(k){
+    var hit = null;
+    docs.forEach(function(r){
+      if(String(r.crew_id) === String(c.id) && r.kind === k[0] && (!hit || String(r.uploaded_at) > String(hit.uploaded_at))) hit = r;
+    });
+    if(!hit) bad.push('no ' + k[1] + ' on file');
+    else if(hit.expires_on && new Date(hit.expires_on + 'T00:00:00') < t0)
+      bad.push(k[1] + ' expired ' + new Date(hit.expires_on + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }));
+  });
+  return bad.length
+    ? '<span style="color:#9c1822;">&#9888; Insurance: ' + woEsc(bad.join(', ')) + '. Check before you send.</span>'
+    : '<span style="color:#2e7d32;">&#10003; Liability and workers\u2019 comp on file</span>';
+}
 /* a blank the crew can see and Production can fill in, rather than a silent gap */
 function woVal(v){
   return (v == null || v === '') ? '<span class="ph">[&nbsp;&nbsp;&nbsp;&nbsp;]</span>' : woEsc(v);
@@ -25560,6 +25579,8 @@ async function openWorkOrderPicker(project, preset){
     var cr = await sb.from('crews').select('*').eq('archived', false).order('name');
     if(cr.error) throw cr.error;
     crews = cr.data || [];
+    var insDocs = null;   /* 1526: read failure shows nothing rather than "missing" */
+    try{ var cdr = await sb.from('crew_docs').select('crew_id,kind,expires_on,uploaded_at'); insDocs = cdr.error ? null : (cdr.data || []); }catch(_){ insDocs = null; }
   }catch(e){
     body.innerHTML = '<p>Could not load crews: ' + woEsc(e.message || e) + '</p>';
     return;
@@ -25598,6 +25619,7 @@ async function openWorkOrderPicker(project, preset){
          lab('Drip edge color') + '<input type="text" id="woDrip" ' + inp + ' placeholder="e.g. Black">') +
     half(lab('Debris') + '<select id="woDebris" ' + inp + '><option value="">&#8212;</option><option>Cardinal dumpster</option><option>Crew trailer</option></select>',
          lab('Crew phone') + '<div id="woPhone" style="' + F + 'padding:11px 2px;"></div>') +
+    '<div id="woIns" style="' + F + 'font-size:13px;margin:6px 0 0;"></div>' +
     (admin ? woStep('2 &#183; Pay lines (their rates, your quantities)') + '<div id="woPay"><div class="loading">Loading rates…</div></div>' : '') +
     woStep((admin ? '3' : '2') + ' &#183; The job in plain words') +
     '<textarea id="woScope" rows="5" ' + inp + ' placeholder="Tear off to the boards, deck over spaced boards, ice &amp; water at eaves and valleys, ridge vent…"></textarea>' +
@@ -25666,6 +25688,7 @@ async function openWorkOrderPicker(project, preset){
     var c = crewNow(), why = [];
     var phone = c ? String(c.contact_phone || '').replace(/\D/g, '') : '';
     woEl('woPhone').innerHTML = phone.length >= 10 ? woEsc(c.contact_phone) : '<span style="color:#9c5a00;">none on file</span>';
+    if(woEl('woIns')) woEl('woIns').innerHTML = woInsLine(c, insDocs);
     if(!(woNum(woEl('woSq').value) > 0)) why.push('squares');
     if(!woEl('woShingle').value.trim()) why.push('shingle color');
     if(phone.length < 10) why.push('the crew’s phone');
@@ -48171,6 +48194,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1526, d:'2026-12-06', t:'Book & brief warns about crew insurance; no checklist, no Complete', s:'Picking a crew on <b>Book &amp; brief</b> now shows whether their general liability and workers’ comp are on file and current, read from the crew’s <b>Compliance</b> tab. It warns, it does not block. And a crew link whose work order has no photo checklist no longer lets the crew tap Complete with zero photos: it tells them to call Cardinal.' },
   { b: 1525, d:'2026-12-06', t:'Perch is one tap from the top bar', s:'A camera button now sits in the top bar of every CRM screen, beside Search, on a phone and on a computer. On a client\u2019s page it opens that client in Perch; anywhere else it opens Perch\u2019s home. It is gold, so it is easy to find. On a phone it is in the installed app\u2019s bar; in a phone\u2019s web browser use the menu\u2019s Perch row. The menu\u2019s Perch row and the Photo Album\u2019s Open in Perch still work.' },
   { b: 1524, d:'2026-12-06', t:'Crew photos land on the job with every other photo', s:'A photo the crew takes from their work order link now saves on the job itself, the same place as every other job photo, so it shows in <b>Perch</b> and the job’s photos with the checkpoint as its caption and the crew as who took it. A roofing checkpoint also fills its spot on the roofing shot list (old roof, decking, underlayment, flashing, ridge, finished), and the crew’s photos count as the crew having started. A retake replaces the earlier photo. Complete still stays locked until every checkpoint has a photo.' },
   { b: 1522, d:'2026-12-06', t:'The crew finishes the work order from their phone', s:'<b>Text to crew</b> now sends the crew their own link. On their phone they see the work order with a <b>Take photo</b> button beside every checkpoint (before start, tear-off edge, bare boards, ice &amp; water, flashing, finished, clean-up and the rest), a box for the actual counts, and <b>Complete</b>, which stays locked until every checkpoint has a photo. Each photo is saved with the work order as it is taken, and the first one moves the job to In progress. Found damage? The page tells them to photo it and call before fixing it. English and Spanish.' },
