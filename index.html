@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1535<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1536<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -33837,6 +33837,7 @@ async function enableNotifications(){
   try{ if(location.hash === '#feedback') window.__crFbLink = '#feedback'; }catch(e){}   /* 1411: cr-fb-script opens it */
   try{ if(/^#teamchat(\/(team|help|ideas))?$/.test(location.hash)) window.__crTcLink = location.hash; }catch(e){}   /* 1499: cr-tchat-script opens it */
   try{ if(/^#stock\/[0-9a-f-]{36}$/i.test(location.hash)) window.__crStkLink = location.hash; }catch(e){}   /* 1518: cr-stk-script opens it */
+  try{ if(/^#house\/[0-9a-f-]{36}$/i.test(location.hash)) window.__crHouseLink = location.hash; }catch(e){}   /* 1534: cr-cite-script opens it */
   try{ if(!/^#(p|e|list)\//.test(location.hash) && !/type=recovery/.test(location.hash) && !/^#(leads|reports|clients|feed|audit|board|me|team|settings)/.test(location.hash) && !/^#(punch$|route\/)/.test(location.hash)){ history.replaceState({ v:'home' }, '', '#h'); } }catch(e){}
   var __restored = false, __restoreTries = 0;
   /* 1299: since 1165 sign-in lands on showHome(), and the wrapper above makes
@@ -48219,6 +48220,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1536, d:'2026-12-07', t:'The full house page', s:'House report now opens the whole page we agreed: a photo of the roof, whose lead it is with Call and Text, talking points for the visit, and five questions (did a storm hit it, before or after they bought; is the roof old, with the sale against nearby sales; have we worked nearby; is it a new owner; how big is the job, lidar against Roofr). More detail has the owner, CRM, our jobs nearby, money and risk. Below it is the roof sheet: the drawing, lidar against Roofr, an order estimate from the Roofr numbers, what to check on site, house and site, and storms on record. Each house has its own link (Copy link). Hail is a reason to look, not proof.' },
   { b: 1535, d:'2026-12-07', t:'The app no longer stores every outside picture', s:'The app kept a permanent copy of every picture it loaded from another site, such as CompanyCam photos. On one computer that grew to 67 GB. It now keeps only the few code libraries it needs to open with no signal.' },
   { b: 1533, d:'2026-12-07', t:'House report on every lead', s:'A <b>House report</b> tile in the job menu (Sell) opens the house facts for that lead: did a storm hit it, is the roof old, have we worked nearby, how big is the job, and More detail with the county card, hail in the last 2 years, our jobs nearby and the roof sheet. No door score and no knock buttons — those stay on canvass houses. Worked out for every open lead; Back returns to the client.' },
 { b: 1532, d:'2026-12-07', t:'Door score on city citation houses', s:'Leads \u203a City citations now sorts the houses by a <b>door score</b> and each card has a <b>House</b> button. The house screen shows the score, the five questions (storm, roof age, our jobs nearby, new owner, job size), More detail, and buttons to log what happened at the door. The score is a proposal and only appears on canvass houses from the city lists, never on company, phone or referral leads. Hail is a reason to look, not proof.' },
@@ -108413,6 +108415,65 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
 #cr-cite .dsmore{margin-top:16px;background:var(--ct-card,#16191e);border:1px solid var(--ct-line,rgba(255,255,255,.12));border-radius:14px;padding:4px 14px 14px}
 #cr-cite .dsmore summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font:700 15px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
 #cr-cite .dsmore h3{margin:14px 0 2px;font:700 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+/* 1534: the full house page (round 10): rep screen + roof sheet on one page, its own link */
+#cr-cite .hpw{padding-top:0}
+#cr-cite .hptabs{position:sticky;top:0;z-index:3;display:flex;gap:8px;margin:0 -16px 6px;padding:max(10px,env(safe-area-inset-top)) 16px 10px;
+  background:var(--ct-bg,#0e1013);border-bottom:1px solid var(--ct-line,rgba(255,255,255,.12));overflow-x:auto;scrollbar-width:none}
+#cr-cite .hptabs::-webkit-scrollbar{display:none}
+#cr-cite .hptabs .ctchip[data-act="hplink"]{margin-left:auto}
+#cr-cite .hptop{display:flex;gap:12px;align-items:flex-start;padding-top:8px}
+#cr-cite .hpimg{flex:0 0 auto;width:72px;height:72px;border-radius:10px;object-fit:cover;display:block}
+#cr-cite .hptopt{flex:1;min-width:0}
+#cr-cite .hpname{font:600 15px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;margin-top:4px}
+#cr-cite .hpcrm{display:flex;gap:10px;align-items:center;margin-top:12px;padding:12px;border-radius:12px;
+  background:rgba(240,181,74,.12);border:1px solid var(--ct-warn,#f0b54a);font-size:14px;line-height:1.4}
+#cr-cite .hpcrm>div:first-child{flex:1;min-width:0}
+#cr-cite .hpcrm b{display:block;font-size:16px}
+#cr-cite .hpcrmb{display:flex;gap:8px;flex:0 0 auto}
+#cr-cite .hpdoor{margin-top:10px;border:1px solid var(--ct-line,rgba(255,255,255,.12));border-left:4px solid var(--ct-btn,#c8202e);border-radius:10px}
+#cr-cite .hpdoor summary{min-height:44px;display:flex;align-items:center;padding:0 12px;cursor:pointer;font:700 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-cite .hpdoor>div{padding:0 12px 12px;font-size:15px;line-height:1.45}
+#cr-cite .hpq{margin-top:12px;padding:14px;border-radius:14px;background:var(--ct-card,#16191e);border:1px solid var(--ct-line,rgba(255,255,255,.12))}
+#cr-cite .hpqh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+#cr-cite .hpans{margin-top:3px;font-size:14px;color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .hpq p{margin:8px 0 0;font-size:14px;line-height:1.45}
+#cr-cite .dsbadge.hp-ok{color:var(--ct-ok,#7fd49a);border-color:var(--ct-ok,#7fd49a)}
+#cr-cite .dsbadge.hp-warn{color:var(--ct-warn,#f0b54a);border-color:var(--ct-warn,#f0b54a)}
+#cr-cite .hpdont{padding:8px 10px;border-radius:8px;background:rgba(200,32,46,.14)}
+#cr-cite .hpsrc{margin-top:10px;font:600 11px ui-monospace,'SF Mono',Menlo,monospace;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .hpnote{margin:8px 0 0;font-size:13px;line-height:1.45;color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .hpsum{margin-left:8px;font-weight:500;font-size:13px;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .hptb{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
+#cr-cite .hptb td,#cr-cite .hptb th{padding:7px 4px;border-bottom:1px solid var(--ct-line,rgba(255,255,255,.12));text-align:left;vertical-align:top}
+#cr-cite .hptb td+td,#cr-cite .hptb th+th{text-align:right}
+#cr-cite .hptb small{display:block;font-size:12px;color:var(--ct-mute,#9aa3ad);font-weight:400}
+#cr-cite .hptb tr.on td{font-weight:800}
+#cr-cite .hpcomp td{font-size:13px}
+#cr-cite .hpdock{position:sticky;bottom:0;display:flex;gap:8px;margin:16px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));
+  background:var(--ct-bg,#0e1013);border-top:1px solid var(--ct-line,rgba(255,255,255,.12))}
+#cr-cite .hpdock .ctbtn{flex:1}
+/* the roof sheet is paper in both themes: it prints and the crew reads it in sun */
+#cr-cite .hppaper{margin-top:22px;padding:16px;border-radius:12px;background:#fbfaf6;color:#1b1f24;scroll-margin-top:70px;
+  --ct-line:rgba(0,0,0,.14); --ct-mute:#5a6472; --ct-mute2:#3d4652}
+#cr-cite .hppaper h3{margin:18px 0 4px;font:700 15px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+#cr-cite .hpptag{font:700 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.12em;color:#8a1520}
+#cr-cite .hpptitle{font:700 24px/1.15 Georgia,'Times New Roman',serif;margin-top:4px}
+#cr-cite .hppsub{font-size:14px;color:#3d4652;margin-top:2px}
+#cr-cite .hpdraw{margin:12px 0 0;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;padding:6px}
+#cr-cite .hpdraw svg{display:block;width:100%;height:auto;max-height:70vh}
+#cr-cite .hpleg{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 4px 2px;font-size:12px;color:#3d4652}
+#cr-cite .hpleg i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+#cr-cite .hpkey{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#efece4;font-weight:700;font-size:14px;line-height:1.4}
+#cr-cite .hpcheck{margin:6px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.4}
+#cr-cite .hpcheck li{padding:6px 0 6px 26px;position:relative;border-bottom:1px solid rgba(0,0,0,.08)}
+#cr-cite .hpcheck li::before{content:'';position:absolute;left:2px;top:8px;width:14px;height:14px;border:1.5px solid #3d4652;border-radius:3px}
+#cr-cite .hpfoot{margin-top:14px;padding-top:10px;border-top:1px solid rgba(0,0,0,.14);font-size:12px;color:#5a6472}
+@media print{
+  body:has(#cr-cite.open .hppaper)>*:not(#cr-cite){display:none!important}
+  #cr-cite.open:has(.hppaper){position:static;overflow:visible;background:#fff}
+  #cr-cite .hptabs,#cr-cite .hpdock,#cr-cite #hpreport{display:none!important}
+  #cr-cite .hppaper{margin:0;border-radius:0}
+}
 /* the door on the Leads screen */
 .ljhead .ljcitebtn{margin-left:auto;min-height:44px;padding:0 14px;border-radius:10px;cursor:pointer;
   background:transparent;border:1px solid var(--rbe-line,rgba(255,255,255,.18));color:var(--rbe-head,#ffffff);
@@ -108780,6 +108841,9 @@ function onClick(ev){
   var a = t.getAttribute('data-act');
   if(a === 'back'){ if(st.client){ st.client = null; host().classList.remove('open'); return; } close(); return; }   /* 1533: back to the client */
   if(a === 'retry'){ load(); return; }
+  if(a === 'hpgo'){ hpGo(t.getAttribute('data-k')); return; }   /* 1534 */
+  if(a === 'hplink'){ hpLink(t.getAttribute('data-id')); return; }
+  if(a === 'hpjob'){ var jid = t.getAttribute('data-id'); st.client = null; host().classList.remove('open'); if(typeof window.openProject === 'function'){ try{ window.openProject(jid); }catch(_){} } return; }
   if(a === 'kind'){ st.kind = t.getAttribute('data-k') || 'all'; paint(); return; }
   if(a === 'city'){ var c = t.getAttribute('data-k') || 'all'; st.city = st.city === c ? 'all' : c; paint(); return; }
   if(a === 'hide'){ hide(t.getAttribute('data-id')); return; }
@@ -108820,80 +108884,349 @@ document.addEventListener('click', function(ev){
 async function openHouse(pr){
   if(!pr || !pr.id) return;
   var h = host();
-  st.client = { pr: pr, row: null, err: null, loading: true };
+  st.client = { pr: pr, row: null, err: null, loading: true, cite: null };
   h.classList.add('open'); h.scrollTop = 0; paint();
   try{
     var cl = db(); if(!cl) throw new Error('not signed in');
-    var res = await cl.from('house_facts').select('project_id,status,facts,computed_at').eq('project_id', pr.id).limit(1);
+    var res = await cl.from('house_facts').select('project_id,status,facts,sheet,computed_at').eq('project_id', pr.id).limit(1);
+    /* 1534: before house_facts_1534.sql has run there is no sheet column; read the rest */
+    if(res.error && /sheet/i.test(String(res.error.message || '')) && /column|42703/i.test(String(res.error.code || '') + ' ' + String(res.error.message || '')))
+      res = await cl.from('house_facts').select('project_id,status,facts,computed_at').eq('project_id', pr.id).limit(1);
     if(!st.client || st.client.pr !== pr) return;
     if(res.error){
       st.client.err = /does not exist|could not find the table|42P01|PGRST205/i.test(String(res.error.code || '') + ' ' + String(res.error.message || '')) ? 'missing' : (res.error.message || 'error');
     } else st.client.row = (res.data && res.data[0]) || null;
   }catch(e){ if(st.client) st.client.err = (e && e.message) || String(e); }
-  if(st.client){ st.client.loading = false; paint(); }
+  if(st.client){ st.client.loading = false; paint(); if(st.client.row && st.client.row.status === 'ok') hpCite(st.client); }
+  if(!h.dataset.hpscroll){ h.addEventListener('scroll', hpScroll, { passive:true }); h.dataset.hpscroll = '1'; }
+}
+/* 1534: the full house page (Theo 7 Dec: "Build it", design = the agreed round 10). One page per lead with its own
+   link (#house/<lead id>): the rep screen on top, the roof sheet below, a pinned House report | Roof sheet switch.
+   Leads from the company, his phone or referrals: no door score, no knock buttons (1533 rule kept). Everything is
+   optional: a lead with no county card, no roof sheet or no Roofr report says so in words. NEVER owner names from the
+   county: the only name on the page is the client's name already in the CRM. Hail is "a reason to look, not proof". */
+function hpNum(x){ var n = Number(x); return isFinite(n) ? n : null; }
+function hpMoney(n){ n = hpNum(n); return n == null ? '' : '$' + Math.round(n).toLocaleString('en-US'); }
+function hpInt(n){ n = hpNum(n); return n == null ? '' : Math.round(n).toLocaleString('en-US'); }
+function hpPct(a, b){ a = hpNum(a); b = hpNum(b); if(a == null || !b) return ''; var d = Math.round((a - b) / b * 100); return d === 0 ? 'same' : (d > 0 ? '+' : '&minus;') + Math.abs(d) + '%'; }
+function hpCk(pr){ try{ return typeof pr.checklist === 'string' ? JSON.parse(pr.checklist || '{}') || {} : (pr.checklist || {}); }catch(_){ return {}; } }
+function hpRoofr(pr){
+  var ck = hpCk(pr), m = ck.meas || {};
+  var src = String(m.source || '');
+  if(!m.sq || (src && !/roofr|hover/i.test(src))) return null;
+  var o = { sq: hpNum(m.sq), pitch: m.pitch || '', ridge: hpNum(m.ridge), hip: hpNum(m.hip), valley: hpNum(m.valley),
+            eave: hpNum(m.eave), rake: hpNum(m.rake), src: /hover/i.test(src) ? 'Hover' : 'Roofr' };
+  if(o.ridge == null && o.hip == null && hpNum(m.ridgehip) != null) o.ridgehip = hpNum(m.ridgehip);
+  return o.sq ? o : null;
+}
+function hpWho(email){
+  if(!email) return '';
+  try{ if(typeof window.displayNameFor === 'function') return window.displayNameFor({ email: String(email) }) || ''; }catch(_){}
+  var l = String(email).split('@')[0]; return l ? l.charAt(0).toUpperCase() + l.slice(1) : '';
+}
+function hpFirst(s){ return String(s || '').trim().split(/\s+/)[0] || ''; }
+function hpDays(a, b){ var x = Date.parse(a), y = Date.parse(b); return isFinite(x) && isFinite(y) ? Math.round((y - x) / 864e5) : null; }
+function hpPitchN(p){ var m = String(p || '').match(/^(\d+(?:\.\d+)?)\s*\/\s*12/); return m ? +m[1] : null; }
+function hpRow(l, v, x){ return '<tr><td>' + l + '</td><td>' + v + '</td>' + (x != null ? '<td>' + x + '</td>' : '') + '</tr>'; }
+function hpSrc(t){ return '<div class="hpsrc">' + t + '</div>'; }
+function hpTile(q, ans, badge, tone, body, src){
+  return '<section class="hpq"><div class="hpqh"><div><div class="dsq">' + q + '</div><div class="hpans">' + ans + '</div></div>' +
+    '<span class="dsbadge hp-' + tone + '">' + badge + '</span></div>' + body + (src ? hpSrc(src) : '') + '</section>';
+}
+/* storms split at the purchase: since they bought vs the seller's time */
+/* the purchase: the county card has 2025-26 sales only; the Auditor's yearly files (money.sale) go back to 2015 */
+function hpBought(f){ return (f.county && f.county.last_sale) || (f.money && f.money.sale && f.money.sale.date) || null; }
+function hpStorms(f){
+  var bought = hpBought(f), rec = (f.storm && f.storm.recent) || [], tor = f.tornado || [];
+  var since = [], before = [];
+  rec.forEach(function(e){ (bought && e.day < bought ? before : since).push({ k:'hail', e:e, day:e.day }); });
+  tor.forEach(function(t){ (bought && t.day < bought ? before : since).push({ k:'tornado', e:t, day:t.day }); });
+  var by = function(a, b){ return a.day < b.day ? 1 : -1; };
+  return { since: since.sort(by), before: before.sort(by), bought: bought };
+}
+function hpStormTxt(x){
+  if(x.k === 'tornado') return 'Tornado (NWS survey), ' + esc(x.e.mi) + ' mi, ' + esc(fmtDate(x.e.day));
+  return esc(cap(x.e.grade)) + ': ' + hailTxt(x.e);
+}
+function hpOrder(sh, rr, cty){
+  /* the order uses Roofr when there is one; lidar alone is marked "check only" */
+  var base = rr ? rr.sq : hpNum(sh.squares); if(!base) return '';
+  var ridge = rr && rr.ridge != null ? rr.ridge : hpNum(sh.ridge_ft) || 0;
+  var hip = rr && rr.hip != null ? rr.hip : hpNum(sh.hip_ft) || 0;
+  var rh = rr && rr.ridgehip != null ? rr.ridgehip : ridge + hip;
+  var valley = rr && rr.valley != null ? rr.valley : hpNum(sh.valley_ft) || 0;
+  var eave = rr && rr.eave != null ? rr.eave : hpNum(sh.eave_ft) || 0;
+  var rake = rr && rr.rake != null ? rr.rake : hpNum(sh.rake_ft) || 0;
+  var hipRoof = hip > ridge, w0 = hipRoof ? 12 : 10;
+  var rows = [10, 12, 15].map(function(w){
+    var s = base * (1 + w / 100), up = Math.ceil(s);
+    return '<tr' + (w === w0 ? ' class="on"' : '') + '><td>' + w + '%' + (w === w0 ? (hipRoof ? ' (hip roof)' : ' (gable roof)') : '') + '</td><td>' + n1(s).toFixed(1) + (up !== n1(s) ? ' &rarr; ' + up : '') + '</td><td>' + up * 3 + '</td></tr>';
+  }).join('');
+  var pick = Math.ceil(base * (1 + w0 / 100));
+  var iwFt = Math.round(eave * 2 + valley), iwSq = n1(iwFt * 3 / 100);
+  var field = Math.max(0, base - iwSq), fieldW = Math.ceil(field * 1.1);
+  var foot = cty && cty.sqft ? Math.round(cty.sqft / Math.max(1, parseInt(cty.stories, 10) || 1)) : (hpNum(sh.outline_plan_sqft) ? Math.round(sh.outline_plan_sqft * 0.85) : null);
+  var nfa = foot ? Math.round(foot / 300 * 144 / 2) : null, rvFt = nfa ? Math.ceil(nfa / 18) : null;
+  var lines = [
+    ['Hip &amp; ridge cap, OC ProEdge (33 ft/bdl)', Math.round(rh) + ' ft &middot; ' + Math.ceil(rh / 33) + ' bdl'],
+    ['Starter, OC Starter Strip Plus (105 ft/bdl)', Math.round(eave + rake) + ' ft &middot; ' + Math.ceil((eave + rake) / 105) + ' bdl'],
+    ['Drip edge, eaves + rakes', Math.round(eave + rake) + ' ft &middot; ' + Math.ceil((eave + rake) / 10) + ' pcs of 10 ft + 1 for laps = ' + (Math.ceil((eave + rake) / 10) + 1)],
+    ['Ice &amp; water, 2 courses at eaves + valleys (2 sq rolls, 36&Prime; &times; 66.7 ft)', iwFt + ' ft &middot; ' + Math.ceil(iwFt * 1.1 / 66.7) + ' rolls with laps'],
+    ['Synthetic underlayment (10 sq rolls), field after ice &amp; water', n1(base).toFixed(1) + ' &minus; ' + iwSq.toFixed(1) + ' = about ' + Math.round(field) + ' sq, ' + fieldW + ' with waste &middot; ' + Math.ceil(fieldW / 10) + ' rolls'],
+    ['Ridge vent, OC VentSure (18 sq in/ft)', rvFt ? Math.min(rvFt, Math.round(ridge) || rvFt) + ' ft needed &middot; ' + Math.ceil(Math.min(rvFt, Math.round(ridge) || rvFt) / 4) + ' pcs of 4 ft' + (ridge && rvFt > ridge ? ' (ridge is only ' + Math.round(ridge) + ' ft: add box vents)' : '') : 'no attic size on file'],
+    ['Tear-off, 1 layer', 'about ' + Math.max(1, Math.round(base * 0.12)) + '&ndash;' + Math.max(2, Math.round(base * 0.18)) + ' tons &middot; ' + (base > 35 ? 40 : base > 22 ? 30 : 20) + ' yd']
+  ];
+  return '<h3>Order estimate (verify on the roof)</h3>' +
+    '<p class="hpkey">' + (rr ? 'ORDER FROM ' + rr.src.toUpperCase() + ': ' + n1(rr.sq).toFixed(1) + ' sq &rarr; ' + pick + ' sq at ' + w0 + '% &middot; ' + pick * 3 + ' bundles. Lidar ' + esc(sh.squares) + ' and the drawing are check only.'
+      : 'NO ROOFR REPORT: these use lidar (' + esc(sh.squares) + ' sq), check only. Upload the Roofr report to the job before ordering.') + '</p>' +
+    '<table class="hptb"><thead><tr><th>Waste</th><th>Squares</th><th>Bundles</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<table class="hptb"><tbody>' + lines.map(function(l){ return hpRow(l[0], l[1]); }).join('') + '</tbody></table>' +
+    '<p class="hpnote">' + (foot ? 'Ventilation: attic about ' + hpInt(foot) + ' sq ft' + (cty && cty.sqft ? ' (county living area on one floor; add the garage if its attic is open to the house)' : ' (from the roof outline)') +
+      ' &divide; 300 = about ' + nfa + ' sq in intake and ' + nfa + ' exhaust; exhaust must not exceed the soffit intake you find. ' : '') +
+      'Ice &amp; water: measure the overhang; one course reaches 24&Prime; past the wall only on a short overhang, so plan 2 courses. Tear-off: check the hauler&rsquo;s weight limit.</p>';
+}
+function hpSheet(pr, row, f, rr){
+  var sh = row.sheet || null, cty = f.county || null, addr = String(pr.address || '');
+  var who = pr.sales_rep ? hpWho(pr.sales_rep) : '';
+  var head = '<div class="hpptag">ROOF SHEET (REPS + CREW ONLY)</div><div class="hpptitle">Roof &amp; House Sheet</div>' +
+    '<div class="hppsub">' + esc(addr) + (who ? ' &middot; ' + esc(who) + '&rsquo;s lead' : '') + '</div>';
+  if(!sh || !sh.squares) return head + '<p class="hpnote">No roof sheet for this house yet. It is measured from the state&rsquo;s lidar for open leads; ' +
+    (sh && sh.error ? 'this one could not be measured (' + esc(sh.error) + '). ' : 'a new lead gets one in the next run. ') + 'Use Roofr for the order.</p>';
+  var chim = sh.chimneys || [];
+  var leg = '<div class="hpleg"><span><i style="border-color:#b8327f"></i>Ridge ' + esc(sh.ridge_ft) + ' ft</span><span><i style="border-color:#c77700"></i>Hip ' + esc(sh.hip_ft) + ' ft</span>' +
+    '<span><i style="border-color:#0a66c2;border-top-style:dashed"></i>Valley ' + esc(sh.valley_ft) + ' ft</span><span><i style="border-color:#22282d"></i>Eave ' + esc(sh.eave_ft) + ' ft' + (rr && rr.eave != null ? ' (' + rr.src + ' ' + esc(rr.eave) + ')' : '') + '</span>' +
+    (hpNum(sh.rake_ft) ? '<span><i style="border-color:#22282d;border-top-style:dashed"></i>Rake ' + esc(sh.rake_ft) + ' ft</span>' : '') + '</div>';
+  var draw = sh.svg ? '<figure class="hpdraw">' + sh.svg + leg + '</figure>' : '';
+  var cmp = '';
+  if(rr){
+    var R = function(l, a, b){ return '<tr><td>' + l + '</td><td>' + (a == null ? '&ndash;' : esc(a)) + '</td><td>' + (b == null ? '&ndash;' : esc(b)) + '</td><td>' + (a == null || b == null ? '' : (l === 'Main pitch' ? (a === b ? 'same' : 'differs') : hpPct(a, b))) + '</td></tr>'; };
+    cmp = '<h3>Roof: lidar vs ' + rr.src + '</h3><table class="hptb"><thead><tr><th></th><th>Lidar</th><th>' + rr.src + '</th><th>Diff</th></tr></thead><tbody>' +
+      R('Squares', hpNum(sh.squares), rr.sq) + R('Main pitch', sh.predominant_pitch || null, rr.pitch || null) +
+      (rr.ridgehip != null ? R('Ridge + hip (ft)', (hpNum(sh.ridge_ft) || 0) + (hpNum(sh.hip_ft) || 0), rr.ridgehip) : R('Ridge (ft)', hpNum(sh.ridge_ft), rr.ridge) + R('Hips (ft)', hpNum(sh.hip_ft), rr.hip)) +
+      R('Valleys (ft)', hpNum(sh.valley_ft), rr.valley) + R('Eaves (ft)', hpNum(sh.eave_ft), rr.eave) + R('Rakes (ft)', hpNum(sh.rake_ft), rr.rake) + '</tbody></table>' +
+      '<p class="hpnote">The drawing and its line lengths are lidar, for layout only. The order below uses ' + rr.src + '.</p>';
+  } else cmp = '<h3>Roof from lidar</h3><table class="hptb"><tbody>' + hpRow('Squares', esc(sh.squares)) + hpRow('Main pitch', esc(sh.predominant_pitch || '')) +
+      hpRow('Faces', esc(sh.facets || '')) + hpRow('Ridge &middot; hip &middot; valley (ft)', esc(sh.ridge_ft) + ' &middot; ' + esc(sh.hip_ft) + ' &middot; ' + esc(sh.valley_ft)) +
+      hpRow('Eave &middot; rake (ft)', esc(sh.eave_ft) + ' &middot; ' + esc(sh.rake_ft)) + '</tbody></table>' +
+      '<p class="hpnote">No Roofr report on this job yet. Lidar&rsquo;s typical miss is 7.6% and 21 of 83 test houses were off by more than 25%: order from Roofr.</p>';
+  var check = ['Overhang depth', 'Layers to tear off', 'Deck: plank, plywood or OSB; sag between rafters', 'Shingle on now: 3-tab or architectural, brand',
+    'Hail hits per 10&times;10 square: N / E / S / W', 'Pipe boots &middot; box vents &middot; skylights (count)', 'Attic: existing intake and exhaust']
+    .concat(chim.length ? chim.map(function(c){ return 'Chimney: height reads ' + esc(c.above_roof_ft) + ' ft above the roof, confirm; cricket if 30&Prime;+ wide'; }) : [])
+    .concat(['Step and counter flashing', 'Gutters: about ' + esc(sh.gutter_ft || sh.eave_ft) + ' ft, 5&Prime; or 6&Prime;, ' + esc(sh.downspouts || '?') + ' downspouts, dents',
+      'Soffit and fascia rot &middot; kick-out flashing', 'Claim photos: front, 4 sides, each slope, each test square with chalk']);
+  var fs = sh.facing_sq || {}, tot = (fs.N || 0) + (fs.E || 0) + (fs.S || 0) + (fs.W || 0);
+  var eh = hpNum(sh.eave_height_ft);
+  var site = '<h3>House &amp; site</h3><table class="hptb"><tbody>' +
+    (cty ? hpRow('Built &middot; stories', esc(cty.yrblt || '?') + ' &middot; ' + esc(cty.stories || '?')) + (cty.sqft ? hpRow('Living area (county)', hpInt(cty.sqft) + ' sq ft') : '') : hpRow('County card', 'none matched')) +
+    (tot ? hpRow('Roof facing N / E / S / W', ['N', 'E', 'S', 'W'].map(function(k){ return Math.round((fs[k] || 0) / tot * 100); }).join(' / ') + '%') : '') +
+    (eh ? hpRow('Eave height', 'about ' + Math.round(eh) + ' ft' + (eh <= 12 ? ', ladder only' : ', two-story setup')) : '') +
+    (hpNum(sh.trees_along_edge_pct) != null ? hpRow('Trees along the roof edge', esc(sh.trees_along_edge_pct) + '%' + (sh.trees_along_edge_pct >= 25 ? ': tarp the beds' : '')) : '') +
+    (f.flood ? hpRow('Flood risk (FEMA zone ' + esc(f.flood.zone || '?') + ')', f.flood.sfha ? 'High: special flood hazard area' : 'Low') : '') + '</tbody></table>';
+  var S = hpStorms(f), all = S.since.concat(S.before);
+  var storms = '<h3>Storms on record</h3>' + (all.length ? '<table class="hptb"><tbody>' + all.map(function(x){
+    return hpRow(x.k === 'tornado' ? 'Tornado, NWS survey' : 'Hail, ' + (x.e.spotter_in && +x.e.spotter_in >= +(x.e.radar_in || 0) ? 'NWS spotter' : 'radar estimate'),
+      esc(fmtDate(x.day)) + (S.bought && x.day < S.bought ? ' &middot; seller&rsquo;s time' : ''));
+  }).join('') + '</tbody></table>' : '<p class="hpnote">No 1&Prime;+ hail or tornado near it in the last 2 years.</p>');
+  return head + draw + cmp + hpOrder(sh, rr, cty) +
+    '<h3>Check on site</h3><ul class="hpcheck">' + check.map(function(c){ return '<li>' + c + '</li>'; }).join('') + '</ul>' +
+    site + storms +
+    '<p class="hpnote">Hail dates are a reason to look, not proof of damage. Measurements are for quoting; confirm on the roof before ordering.</p>' +
+    '<div class="hpfoot">Prepared ' + esc(fmtDate(sh.as_of || f.as_of)) + (sh.lidar ? ' &middot; lidar ' + esc(sh.lidar) : '') + ' &middot; internal, not for the homeowner &middot; (937) 576-6753</div>';
 }
 function clientHouse(c){
   var pr = c.pr, row = c.row, f = (row && row.facts) || {}, cty = f.county || null;
   var addr = String(pr.address || pr.street || '');
   var line1 = addr.split(',')[0], rest = addr.slice(line1.length).replace(/^,\s*/, '');
-  var ck = {}; try{ ck = typeof pr.checklist === 'string' ? JSON.parse(pr.checklist || '{}') : (pr.checklist || {}); }catch(_){ ck = {}; }
+  var ck = hpCk(pr);
   var src = ck && (ck.lead_source || ck.source) ? String(ck.lead_source || ck.source) : '';
-  var head = '<div class="cttop"><button type="button" class="ctback" data-act="back" aria-label="Back to the client">&#8249;</button>' +
-    '<div><h1 class="dsh1">' + esc(line1 || 'No address') + '</h1><p class="ctsub">' + esc(rest) + (rest ? ' &middot; ' : '') + 'house report</p></div></div>' +
+  var back = '<button type="button" class="ctback" data-act="back" aria-label="Back to the client">&#8249;</button>';
+  var head0 = '<div class="cttop">' + back + '<div><h1 class="dsh1">' + esc(line1 || 'No address') + '</h1><p class="ctsub">' + esc(rest) + '</p></div></div>' +
     '<div class="ctprob">' + esc([src, pr.stage].filter(Boolean).join(' · ')) + '</div>';
-  var msg = function(t){ return '<div class="ctw">' + head + '<div class="ctempty">' + t + '</div></div>'; };
+  var msg = function(t){ return '<div class="ctw">' + head0 + '<div class="ctempty">' + t + '</div></div>'; };
   if(c.loading) return msg('Loading&hellip;');
   if(c.err === 'missing') return msg('House reports are not set up yet.');
+  if(c.err === 'notfound') return msg('This lead was not found, or it is not one of yours.');
   if(c.err) return msg('Could not load the house report: ' + esc(c.err));
   if(!row) return msg('No house report for this lead yet. It is worked out for open leads; a new lead gets one shortly after it is saved.');
   if(row.status === 'no_address') return msg('This lead has no street address, so there is no house report. Add the address and it will be worked out.');
   if(row.status === 'no_geocode') return msg('The address could not be found on the map, so there is no house report. Check the address.');
-  var q = encodeURIComponent(addr);
-  /* storm: no score here, so the badge comes from the strongest hail day itself */
-  var se = f.storm && f.storm.event, rec = (f.storm && f.storm.recent) || [];
-  var g = se ? String(se.grade || '') : '';
-  var stormBadge = /confirmed|likely/.test(g) ? 'LIKELY' : se ? 'POSSIBLE' : rec.length ? 'OLDER' : 'NONE';
-  var stormAns = se ? esc(cap(se.grade)) + ': ' + hailTxt(se) : (rec.length ? 'Only smaller or older hail nearby' : 'No 1&Prime;+ hail near it in the last 2 years');
-  var stormBody = 'On the inspection, check dents on gutters, downspouts, vents, AC fins and the mailbox, then a 10&times;10 ft test square on the west and south slopes first. ' +
-    'Hits in the test square (bruises or mat fractures, not granule loss alone) count. <b>A reason to look, not proof.</b> ' +
-    'Don&rsquo;t promise coverage or offer to cover the deductible.';
-  var rf = f.roof || {}, roofBadge, roofAns;
-  if(rf.kind === 'known'){ roofBadge = 'KNOWN'; roofAns = 'Roof permit on file: about ' + esc(rf.age) + ' years old'; }
-  else if(cty && cty.yrblt){ roofBadge = 'GUESS'; roofAns = 'Built ' + esc(cty.yrblt) + '; no roof permit on file, so the age is a guess'; }
-  else { roofBadge = 'UNKNOWN'; roofAns = 'No county card for this address (only Montgomery County is loaded)'; }
-  var js = (f.jobs && f.jobs.summary) || {}, near = (f.jobs && f.jobs.nearest) || [];
-  var n0 = near[0], w0 = n0 && n0.work && n0.work[0];
-  var jobsAns = (js.within_2_mi || 0) + ' job' + (js.within_2_mi === 1 ? '' : 's') + ' within 2 mi' +
-    (js.within_quarter_mi ? ', ' + js.within_quarter_mi + ' within a quarter mile' : '');
-  var jobsBody = n0 ? 'Nearest: ' + esc(cap(w0 && w0.trade)) + (w0 && w0.month ? ', ' + esc(fmtYm(w0.month)) : '') + ', ' + esc(n0.mi) + ' mi ' + esc(n0.dir || '') + '. Good for a "we just did your neighbour" line. Full list in More detail.' : '';
-  var sqAns = 'Not measured', sqBody = 'Measure with Roofr before quoting.';
-  if(cty && cty.sqft){
-    var st1 = Math.max(1, parseInt(cty.stories, 10) || 1);
-    sqAns = 'About ' + Math.round(cty.sqft / st1 * 1.2 / 100) + ' sq, rough';
-    sqBody = 'From the county size (' + esc(cty.sqft) + ' sq ft, ' + esc(st1) + ' stor' + (st1 === 1 ? 'y' : 'ies') + '). ' + sqBody;
+  var sh = row.sheet || null, rr = hpRoofr(pr), money = f.money || null, occ = f.occupancy || null;
+  var today = new Date().toISOString().slice(0, 10), mine = me(), rep = String(pr.sales_rep || '').toLowerCase();
+  var S = hpStorms(f);
+  /* ── top: photo, address, house line ── */
+  var house = [];
+  if(cty){ if(cty.stories) house.push(esc(cty.stories) + ' story'); if(cty.yrblt) house.push(esc(cty.yrblt)); if(cty.sqft) house.push(hpInt(cty.sqft) + ' sq ft'); }
+  if(sh && sh.photo && sh.photo.flight) house.push('aerial ' + esc((String(sh.photo.flight[1] || sh.photo.flight).match(/\d{4}/) || [''])[0]));
+  var top = '<div class="hptop">' + back +
+    (sh && sh.photo && sh.photo.jpg ? '<img class="hpimg" alt="State of Ohio aerial photo of this roof" src="data:image/jpeg;base64,' + esc(sh.photo.jpg) + '">' : '') +
+    '<div class="hptopt"><h1 class="dsh1">' + esc(line1 || 'No address') + '</h1>' +
+    '<div class="hpname">' + esc(pr.name || '') + '</div>' +
+    '<div class="ctsub">' + esc(rest) + (house.length ? ' &middot; ' + house.join(', ') : '') + '</div></div></div>';
+  /* ── the CRM band: whose lead, since when, Call / Text ── */
+  var tel = String(pr.phone || '').replace(/[^0-9+]/g, '');
+  var crm = '<div class="hpcrm"><div><b>' + (rep && rep === mine ? 'Your lead' : rep ? esc(hpWho(rep)) + '&rsquo;s lead' : 'Unassigned lead') + '</b>' +
+    esc(pr.stage || 'Lead') + (src ? ' (' + esc(src) + ')' : '') + (pr.created_at ? ' since ' + esc(fmtShort(pr.created_at)) : '') +
+    (pr.updated_at ? ' &middot; last touch ' + esc(fmtShort(pr.updated_at)) : '') + '</div>' +
+    (tel ? '<div class="hpcrmb"><a class="ctbtn pri" href="tel:' + esc(tel) + '">Call</a><a class="ctbtn" href="sms:' + esc(tel) + '">Text</a></div>' : '') + '</div>';
+  /* ── talking points ── */
+  var lastHail = S.since.filter(function(x){ return x.k === 'hail'; })[0];
+  var mePr = hpFirst(hpWho(mine));
+  var tp = '&ldquo;Hi, it&rsquo;s ' + esc(mePr || 'me') + ' from Cardinal.' +
+    (lastHail ? ' While I&rsquo;m here: radar showed ' + esc(lastHail.e.grade) + ' hail about ' + esc(lastHail.e.radar_mi != null ? lastHail.e.radar_mi : lastHail.e.spotter_mi) + ' mi from here on ' + esc(fmtDate(lastHail.day)) + (S.bought ? ', after you bought' : '') + '.' : '') +
+    (S.bought && hpDays(S.bought, today) < 730 ? ' Did the inspection before you bought say anything about the roof?' : ' Do you know how old the roof is?') + '&rdquo;';
+  var talk = '<details class="hpdoor"><summary>Talking points for the visit &rsaquo;</summary><div>' + tp +
+    '<p class="hpnote">Don&rsquo;t promise coverage, don&rsquo;t offer to cover the deductible, don&rsquo;t speak to the adjuster for them.</p></div></details>';
+  /* ── 1 storm ── */
+  var se = f.storm && f.storm.event, g = se ? String(se.grade || '') : '';
+  var sBadge = /confirmed|likely/.test(g) ? ['LIKELY', 'ok'] : se ? ['POSSIBLE', 'warn'] : (S.since.length || S.before.length) ? ['OLDER', 'mute'] : ['NONE', 'mute'];
+  var sAns = se ? esc(g) + ': ' + (se.radar_in ? 'radar' : 'spotter') + ', ' + esc(fmtDate(se.day)) : (S.before.length ? 'only before they bought' : 'no 1&Prime;+ hail nearby, last 2 years');
+  var sBody = '<p><b>Since they bought:</b> ' + (S.since.length ? S.since.map(hpStormTxt).join(' &middot; ') : 'nothing 1&Prime;+ nearby') + '.</p>' +
+    (S.bought ? '<p><b>Before they bought (seller&rsquo;s):</b> ' + (S.before.length ? S.before.map(hpStormTxt).join(' &middot; ') : 'nothing 1&Prime;+ nearby in the last 2 years') + '.</p>' : '') +
+    '<p><b>Time limits:</b> they vary by policy (prompt notice; often 1&ndash;2 years to sue). Check the Conditions section of their policy.</p>' +
+    '<p><b>Check:</b> dents on gutters, downspouts, vents, AC fins and mailbox, then a 10&times;10 ft test square on the west and south slopes first (storms here usually come from the west or south-west).</p>' +
+    (S.since.length && S.before.length ? '<p><b>Which storm?</b> Dents on metal are hard to date, and spatter marks fade over weeks to months. Ask for the inspection report and photos from before they bought: if the roof was clean then, new marks point to the later storm.</p>' : '') +
+    '<p class="hpdont">Don&rsquo;t promise coverage, don&rsquo;t offer to cover the deductible, don&rsquo;t speak to the adjuster for them. <b>A reason to look, not proof.</b></p>';
+  var t1 = hpTile('Did a storm hit it?', sAns, sBadge[0], sBadge[1], sBody, 'NOAA radar (SWDI) &middot; NWS reports and damage surveys &middot; ' + esc(fmtDate(f.as_of)));
+  /* ── 2 roof age ── */
+  var rf = f.roof || {}, rB, rA, rBody = '';
+  var sale = money && money.sale, comps = (money && money.comps) || [];
+  if(rf.kind === 'known'){ rB = ['KNOWN', 'ok']; rA = 'roof permit on file: about ' + esc(rf.age) + ' years old'; }
+  else if(cty && cty.yrblt){
+    var age0 = +today.slice(0, 4) - cty.yrblt;
+    rB = ['GUESS', 'mute'];
+    if(age0 <= 20){ rA = 'estimated ' + age0 + ' yrs, from the build year'; rBody = '<p>Guess: built ' + esc(cty.yrblt) + ', so likely the first roof, about ' + age0 + ' years old.</p>'; }
+    else { var lo = Math.max(0, age0 - 20), hi = age0 - 15; rA = 'estimated ' + (lo > 25 ? 'over 25' : lo + '&ndash;' + Math.max(lo, hi)) + ' yrs, from the build year';
+      rBody = '<p>Guess: built ' + esc(cty.yrblt) + '; a first roof then lasted 15&ndash;20 years, so it has likely been replaced at least once (younger if replaced twice).</p>'; }
+  } else { rB = ['UNKNOWN', 'mute']; rA = 'no county card for this address'; rBody = '<p>Only Montgomery County is loaded so far.</p>'; }
+  if(S.before.some(function(x){ return x.k === 'hail'; })) rBody += '<p><b>Could be newer:</b> the seller had hail nearby and may have re-roofed on a claim before selling. Our lidar and aerial photo are older than that, so they can&rsquo;t rule it out.</p>';
+  if(sale && sale.ratio && comps.length){
+    var rs = comps.map(function(x){ return x.ratio; }).filter(function(x){ return x; }).sort(function(a, b){ return a - b; });
+    if(rs.length){
+      var lo2 = rs[0], hi2 = rs[rs.length - 1], low = sale.ratio < lo2 - 0.08, high = sale.ratio > hi2 + 0.08;
+      rBody += '<p><b>Sale:</b> it sold for ' + sale.ratio.toFixed(2) + '&times; its county value; the ' + rs.length + ' one-story sales nearby sold for ' + lo2.toFixed(2) + (hi2 !== lo2 ? '&ndash;' + hi2.toFixed(2) : '') + '&times; theirs. ' +
+        (low ? 'So it sold low for its own value: it may have needed work, or it wasn&rsquo;t a normal market sale. Ask.' : high ? 'So it sold high for its own value: it may have been updated (maybe a newer roof). Ask.' : 'In line with nearby sales.') + '</p>';
+    }
   }
-  var four = tile('Did a storm hit it?', stormBadge, stormAns, stormBody, false) +
-    tile('Is the roof old?', roofBadge, roofAns, 'Re-roofs here often need no permit. Ask: &ldquo;Do you know how old the roof is?&rdquo;', false) +
-    tile('Have we worked nearby?', (js.within_2_mi ? 'YES' : 'NO'), jobsAns, jobsBody, false) +
-    tile('How big is the job?', 'ROUGH', sqAns, sqBody, false);
-  var more = '<details class="dsmore"><summary>More detail</summary>' +
-    '<h3>County card</h3>' + (cty ? '<ul class="dslist">' +
-      (cty.yrblt ? '<li>Built ' + esc(cty.yrblt) + '</li>' : '') +
-      (cty.stories ? '<li>' + esc(cty.stories) + ' stor' + (cty.stories === '1' ? 'y' : 'ies') + (cty.sqft ? ', ' + esc(cty.sqft) + ' sq ft' : '') + '</li>' : '') +
-      '<li>' + (cty.last_sale ? 'Last sale ' + esc(fmtDate(cty.last_sale)) : 'No sale since Jan 2025 (the county sales file starts there)') + (cty.company_owner ? ' &middot; company owner' : '') + '</li>' +
-      '<li>' + (cty.roof_permit_year ? 'Roof permit ' + esc(cty.roof_permit_year) : 'No roof permit on file') + '</li></ul>'
-      : '<p class="dsmute">No county card for this address. Only Montgomery County is loaded so far.</p>') +
-    '<h3>Hail in the last 2 years</h3>' + (rec.length ? '<ul class="dslist">' + rec.map(function(e){ return '<li>' + esc(cap(e.grade)) + ': ' + hailTxt(e) + '</li>'; }).join('') + '</ul>' : '<p class="dsmute">None 1&Prime;+ nearby.</p>') +
-    '<h3>Our jobs nearby</h3>' + (near.length ? '<ul class="dslist">' + near.map(function(j){
-      return '<li>' + esc(j.street || '') + ' &middot; ' + (j.work || []).map(function(w){ return esc(cap(w.trade)) + (w.month ? ' ' + esc(fmtYm(w.month)) : ''); }).join(', ') + ' &middot; ' + esc(j.mi) + ' mi ' + esc(j.dir || '') + '</li>';
-    }).join('') + '</ul>' : '<p class="dsmute">None within 2 mi.</p>') +
-    '<h3>Roof sheet</h3><p class="dsmute">Not made for this house yet. Ask the office to run one before quoting.</p>' +
-    '<p class="dsmute">Worked out ' + esc(fmtDate(f.as_of)) + ' from county files, NOAA radar and NWS reports, and Cardinal&rsquo;s past jobs.</p>' +
-    '</details>';
-  return '<div class="ctw">' + head +
-    '<h2 class="dsh2">The house</h2><div class="dsgrid">' + four + '</div>' + more +
-    '<div class="ctacts"><a class="ctbtn" href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">Map</a></div></div>';
+  rBody += '<p><b>Ask:</b> &ldquo;' + (S.bought && hpDays(S.bought, today) < 730 ? 'Did your inspection before you bought say how old the roof is? Did you get a credit for it at closing?' : 'Do you know how old the roof is? Has it ever been replaced?') + '&rdquo;</p>';
+  var t2 = hpTile('Is the roof old?', rA, rB[0], rB[1], rBody, 'County Auditor files &middot; ' + (rf.kind === 'known' ? 'roof permit on file' : 'no roof permit on file (re-roofs here often need none)'));
+  /* ── 3 our jobs ── */
+  var js = (f.jobs && f.jobs.summary) || {}, near = (f.jobs && f.jobs.nearest) || [];
+  var jLine = function(j){ var w = (j.work || [])[0] || {}; return esc(cap(w.trade)) + (w.colour ? ' (' + esc(w.colour) + ')' : '') + ', ' + esc(j.street || '') + ', ' + esc(j.mi) + ' mi' + (w.month ? ', ' + esc(fmtYm(w.month)) : '') + '.'; };
+  var t3 = hpTile('Have we worked nearby?', (js.within_2_mi ? 'confirmed: ' + js.within_2_mi + ' job' + (js.within_2_mi === 1 ? '' : 's') + ' within 2 mi' : 'none within 2 mi'),
+    js.within_2_mi ? 'YES' : 'NO', js.within_2_mi ? 'ok' : 'mute', near.slice(0, 2).map(function(j){ return '<p>' + jLine(j) + '</p>'; }).join(''),
+    'Cardinal past installs &middot; full list in More detail');
+  /* ── 4 new owner ── */
+  var oB, oA, oBody = '';
+  var boughtOn = hpBought(f);
+  if(cty && boughtOn){
+    var dd = hpDays(boughtOn, today), yrs = dd / 365.25;
+    oB = yrs < 1 ? ['YES', 'ok'] : ['NO', 'mute'];
+    oA = (yrs < 1 ? 'confirmed: ' : '') + 'bought ' + esc(fmtDate(boughtOn)) + (yrs < 1 ? ' &middot; new owners often re-roof' : ' (' + (yrs < 2 ? 'about a year' : Math.floor(yrs) + ' years') + ' ago)');
+    if(sale) oBody += '<p>Bought by ' + (sale.buyer === 'company' || cty.company_owner ? 'a company' : 'a person') + (sale.deed ? ', on a ' + esc(sale.deed) : '') + '.' +
+      (occ ? (occ.rental ? ' A registered rental.' : ' Not a registered rental.') : '') + '</p>';
+    if(occ) oBody += '<p><b>Lives there?</b> ' + (occ.owner_occupied || occ.homestead ? 'Yes: the owner-occupancy credit is on the tax bill.' :
+      (yrs < 1.5 ? 'Not known yet. A recent buyer can&rsquo;t get the owner-occupancy credit until the next tax year, so its absence tells us nothing.' : 'No owner-occupancy credit on the tax bill: may be a landlord. Ask.')) + '</p>';
+  } else if(cty){ oB = ['NO', 'mute']; oA = 'no sale on file since 2015'; oBody = '<p>Owned 10+ years, or bought in a way the sales file does not list.' + (occ ? (occ.owner_occupied || occ.homestead ? ' Owner-occupancy credit on the tax bill: they live there.' : occ.rental ? ' A registered rental.' : '') : '') + '</p>'; }
+  else { oB = ['UNKNOWN', 'mute']; oA = 'no county card for this address'; }
+  var t4 = hpTile('Is it a new owner?', oA, oB[0], oB[1], oBody, 'County sales file and tax roll');
+  /* ── 5 size ── */
+  var sA, sB, sBody2 = '';
+  if(sh && sh.squares){
+    var pn = hpPitchN(sh.predominant_pitch);
+    sA = esc(sh.predominant_pitch || '') + ' ' + ((hpNum(sh.hip_ft) || 0) > (hpNum(sh.ridge_ft) || 0) ? 'hip' : 'gable') + ', ' + esc(sh.stories || (cty && cty.stories) || '?') + ' story' + (pn != null ? (pn <= 7 ? ', walkable' : ', steep: harness') : '');
+    sB = Math.round(rr ? rr.sq : sh.squares) + ' SQ';
+    var hipR = (hpNum(sh.hip_ft) || 0) > (hpNum(sh.ridge_ft) || 0), wpc = hipR ? 12 : 10;
+    sBody2 = rr ? '<p>' + rr.src + ' ' + n1(rr.sq).toFixed(1) + ' sq, lidar ' + esc(sh.squares) + ': ' + (hpPct(sh.squares, rr.sq) === 'same' ? 'the same' : 'about ' + Math.abs(Math.round((sh.squares - rr.sq) / rr.sq * 100)) + '% apart') +
+      '. A ' + (hipR ? 'hip' : 'gable') + ' roof orders about ' + Math.ceil(rr.sq * (1 + wpc / 100)) + ' sq.</p>'
+      : '<p>Lidar ' + esc(sh.squares) + ' sq. No Roofr report on the job yet: order from Roofr, not from this.</p>';
+    sBody2 += '<p class="hpnote">Lidar&rsquo;s typical miss is 7.6%, and 21 of 83 test houses were off by more than 25%, so always check against Roofr.</p>';
+  } else if(rr){ sA = rr.src + ' report on the job'; sB = Math.round(rr.sq) + ' SQ'; sBody2 = '<p>No lidar roof sheet for this house yet.</p>'; }
+  else { sA = 'not measured yet'; sB = 'NOT MEASURED'; sBody2 = '<p>Measure with Roofr before quoting.</p>'; }
+  var t5 = hpTile('How big is the job?', sA, sB, sh || rr ? 'ok' : 'mute', sBody2, (rr ? rr.src + ' report &middot; ' : '') + (sh && sh.lidar ? 'Ohio statewide lidar' : 'no lidar sheet') + ' &middot; not scored');
+  /* ── More detail ── */
+  var mon = '';
+  if(money){
+    mon = '<h3>Money</h3><table class="hptb"><tbody>' +
+      (sale ? hpRow('Last sale<small>' + esc(sale.deed || 'deed type not on file') + (sale.seller ? ', ' + (sale.seller === 'company' ? 'company' : 'individual') + ' seller' : '') + '</small>', (sale.price ? hpMoney(sale.price) : 'no price') + ' &middot; ' + esc(fmtDate(sale.date))) : hpRow('Last sale', 'none on file since 2015')) +
+      (money.ppsf ? hpRow('Price per living sq ft<small>county card: grade ' + esc(money.grade || '?') + ', condition ' + esc(money.cond || '?') + (money.basement === false ? ', no basement' : money.basement ? ', basement' : '') + '</small>', '$' + esc(money.ppsf)) : '') +
+      (sale && sale.county_value ? hpRow('County value at the sale' + (sale.ratio ? '<small>sale was ' + sale.ratio.toFixed(2) + '&times; it</small>' : ''), hpMoney(sale.county_value)) : '') + '</tbody></table>' +
+      (comps.length ? '<p class="hpnote">One-story sales in its county neighborhood, last 12 months' + (money.comps_median_ppsf ? ' (median $' + esc(money.comps_median_ppsf) + ' per sq ft of ' + esc(money.comps_n) + ')' : '') + '; price &divide; county value:</p>' +
+        '<table class="hptb hpcomp"><tbody>' + comps.map(function(x){ return '<tr><td>' + esc(fmtYm(x.month)) + ' &middot; built ' + esc(x.yrblt || '?') + ' &middot; ' + hpInt(x.sqft) + ' sq ft' + (x.basement ? ' &middot; basement' : '') + '</td><td>' + hpMoney(x.price) + ' &middot; $' + esc(x.ppsf) + '/sq ft' + (x.ratio ? ' &middot; ' + x.ratio.toFixed(2) + '&times;' : '') + '</td></tr>'; }).join('') + '</tbody></table>'
+        : '<p class="hpnote">No one-story sales in its county neighborhood in the last 12 months.</p>');
+  }
+  var risk = '<h3>Risk</h3><table class="hptb"><tbody>' +
+    hpRow('Flood risk', f.flood ? 'FEMA zone ' + esc(f.flood.zone || '?') + (f.flood.sfha ? ': <b>high</b>, special flood hazard area' : ': low') + (f.flood.panel ? '<small>panel ' + esc(f.flood.panel) + (f.flood.panel_date ? ' (' + esc(fmtDate(f.flood.panel_date)) + ')' : '') + '</small>' : '') : 'not checked') +
+    hpRow('Crime', 'not pulled yet') +
+    hpRow('City citations', '<span data-hpcite>' + (c.cite == null ? 'checking&hellip;' : c.cite.length ? c.cite.map(function(x){ return esc(x.problem || 'citation') + (x.case_date ? ', ' + esc(fmtDate(x.case_date)) : '') + (x.status ? ' (' + esc(x.status) + ')' : ''); }).join('; ') : 'none on file') + '</span><small>we pull Huber Heights and Dayton only</small>') + '</tbody></table>';
+  var more = '<details class="dsmore"><summary>More detail <span class="hpsum">owner, CRM, jobs, money, risk</span></summary>' +
+    '<h3>Owner</h3><table class="hptb"><tbody>' + hpRow('Name in the CRM', esc(pr.name || '')) + (pr.phone ? hpRow('Phone', esc(pr.phone)) : '') + (pr.email ? hpRow('Email', esc(pr.email)) : '') + '</tbody></table>' +
+    '<h3>CRM</h3><table class="hptb"><tbody>' + hpRow('Stage', esc(pr.stage || 'Lead') + (pr.created_at ? ' since ' + esc(fmtDate(pr.created_at)) : '')) + (src ? hpRow('Source', esc(src)) : '') +
+      hpRow('Rep', rep ? esc(hpWho(rep)) : 'unassigned') + (pr.updated_at ? hpRow('Last touch', esc(fmtDate(pr.updated_at))) : '') + '</tbody></table>' +
+    '<h3>Our jobs nearby (' + (js.within_2_mi || 0) + ' within 2 mi)</h3>' + (near.length ? '<table class="hptb"><tbody>' + near.map(function(j){
+      return hpRow(esc(j.street || ''), (j.work || []).map(function(w){ return esc(cap(w.trade)) + (w.colour ? ' (' + esc(w.colour) + ')' : '') + (w.month ? ', ' + esc(fmtYm(w.month)) : ''); }).join('; ') + '<small>' + esc(j.mi) + ' mi ' + esc(j.dir || '') + '</small>');
+    }).join('') + '</tbody></table>' : '<p class="hpnote">None within 2 mi.</p>') +
+    mon + risk +
+    '<p class="hpnote">County Auditor files and tax roll &middot; FEMA flood map &middot; NOAA radar and NWS reports &middot; Cardinal installs &middot; worked out ' + esc(fmtDate(f.as_of)) + '</p></details>';
+  var report = top + crm + talk + t1 + t2 + t3 + t4 + t5 + more;
+  return '<div class="ctw hpw">' +
+    '<nav class="hptabs" aria-label="House page"><button type="button" class="ctchip" data-act="hpgo" data-k="hpreport" aria-pressed="true">House report</button>' +
+    '<button type="button" class="ctchip" data-act="hpgo" data-k="hpsheet" aria-pressed="false">Roof sheet</button>' +
+    '<button type="button" class="ctchip" data-act="hplink" data-id="' + esc(pr.id) + '">Copy link</button></nav>' +
+    '<div id="hpreport">' + report + '</div>' +
+    '<div id="hpsheet" class="hppaper">' + hpSheet(pr, row, f, rr) + '</div>' +
+    '<div class="hpdock"><button type="button" class="ctbtn" data-act="hpgo" data-k="hpsheet">Roof sheet &darr;</button><button type="button" class="ctbtn pri" data-act="hpjob" data-id="' + esc(pr.id) + '">Open job</button></div></div>';
 }
+/* the city citations line in Risk: one small read by house number + street word, after the page paints */
+async function hpCite(c){
+  try{
+    var k = addrKey(c.pr.address || c.pr.street || ''), cl = db();
+    if(!k || !cl){ c.cite = []; return; }
+    var p = k.split(' ');
+    var res = await cl.from('city_citations').select('problem,status,case_date').ilike('address', p[0] + ' %' + p[1] + '%').limit(5);
+    c.cite = res.error ? [] : (res.data || []);
+  }catch(_){ c.cite = []; }
+  if(st.client === c){ var s = host().querySelector('[data-hpcite]'); if(s) s.textContent = c.cite.length ? c.cite.map(function(x){ return (x.problem || 'citation') + (x.case_date ? ', ' + fmtDate(x.case_date) : '') + (x.status ? ' (' + x.status + ')' : ''); }).join('; ') : 'none on file'; }
+}
+/* the switch at the top follows the scroll */
+function hpScroll(){
+  var h = host(); if(!st.client) return;
+  var s = h.querySelector('#hpsheet'); if(!s) return;
+  var on = s.getBoundingClientRect().top < 140;
+  h.querySelectorAll('.hptabs [data-act="hpgo"]').forEach(function(b){ b.setAttribute('aria-pressed', String((b.getAttribute('data-k') === 'hpsheet') === on)); });
+}
+function hpGo(id){
+  var h = host(), t = h.querySelector('#' + id); if(!t) return;
+  if(id === 'hpreport'){ h.scrollTop = 0; return; }
+  h.scrollTop = h.scrollTop + t.getBoundingClientRect().top - 64;
+}
+function hpLink(id){
+  var u = location.origin + location.pathname + '#house/' + id;
+  var done = function(){ var b = host().querySelector('[data-act="hplink"]'); if(b){ b.textContent = 'Link copied'; setTimeout(function(){ if(b.isConnected) b.textContent = 'Copy link'; }, 1800); } };
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(u).then(done, function(){ window.prompt('Copy this link', u); }); return; } }catch(_){}
+  try{ window.prompt('Copy this link', u); }catch(_){}
+}
+/* the page's own link: #house/<lead id> opens it once someone is signed in (the #stock pattern, 1518).
+   A rep reads a lead only when the projects rules let them, so another rep's link says "not found". */
+var hpLinkT = null;
+function hpLinkOpen(){
+  var hs = location.hash || '';
+  if(window.__crHouseLink){ hs = window.__crHouseLink; window.__crHouseLink = ''; }
+  var m = hs.match(/^#house\/([0-9a-f-]{36})$/i); if(!m) return;
+  var id = m[1], tries = 0;
+  clearTimeout(hpLinkT);
+  (function go(){
+    if(!window.currentUser || !db()){ if(++tries < 300) hpLinkT = setTimeout(go, 400); return; }
+    try{ if(/^#house\//i.test(location.hash)) history.replaceState(history.state, '', '#h'); }catch(_){}
+    var pr = (window.cacheProjects || []).filter(function(p){ return p && p.id === id; })[0];
+    if(pr){ openHouse(pr); return; }
+    db().from('projects').select('*').eq('id', id).limit(1).then(function(res){
+      var p = res && !res.error && res.data && res.data[0];
+      if(p) openHouse(p);
+      else { var h = host(); st.client = { pr: { id: id, address: '' }, row: null, err: 'notfound', loading: false }; h.classList.add('open'); paint(); }
+    }, function(){});
+  })();
+}
+window.addEventListener('hashchange', hpLinkOpen);
 window.CardinalCitations = Object.assign(window.CardinalCitations || {}, {
   open : open,
   close: close,
@@ -108902,6 +109235,7 @@ window.CardinalCitations = Object.assign(window.CardinalCitations || {}, {
   rows: function(){ return rows.slice(); },
   openHouse: openHouse   /* 1533 */
 });
+hpLinkOpen();   /* 1534: #house/<lead id> */
 })();
 </script>
 </body>

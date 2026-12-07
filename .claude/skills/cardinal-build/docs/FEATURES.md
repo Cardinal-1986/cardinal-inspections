@@ -11273,3 +11273,14 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | CompanyCam jobs list (menu, under Past jobs) | `renderCcJobs()`, `ccListLoad()`, `CCL` in perch/index.html; `listJobs()` in api/perch-cc.js | Every CompanyCam job with photos, newest first, 40 a page, search by street/town/name. Job names only for admins; others see address, month, photo count. No CRM clients are created |
 | One CompanyCam job | `renderCcJob()` + `ccSecHtml({id:'ccj:<id>'})`; `{cc_id}` in api/perch-cc.js | Same From CompanyCam grid and viewer as a client |
 | A Past job's CompanyCam photos | `renderPastJob()` + `ccSecHtml({id:'pin:<id>'})`; `{install_id}` + `jobAt()` | The one job at the same street and town; none = nothing shown; several = "Find it under CompanyCam jobs" |
+
+## Builds 1533 and 1536 (built as 1534) — House report on every lead, then the full house page (round 10)
+
+| What | Where | Notes |
+|---|---|---|
+| **Door** | job menu (Sell) tile `jt(dbIc('house'), 'House report', '', 'house')` → `CardinalCitations.openHouse(pr)` | 1533. Every lead; no door score, no knock buttons (those are canvass houses only, 1532) |
+| **The page** | `clientHouse(c)` in `cr-cite-script` (1534 replaced 1533's four-tile screen) | Rep screen: aerial photo, address, CRM name, whose lead + Call/Text, talking points, five questions (storm since/before purchase + tornado; roof age + sale vs nearby sales; jobs nearby; new owner: deed, rental, owner-occupancy; size: lidar vs Roofr), More detail (owner from the CRM only, CRM, jobs, money, risk). Then the roof sheet (`hpSheet`, `hpOrder`): drawing, lidar vs Roofr, order estimate (Roofr if `checklist.meas` came from Roofr/Hover, else lidar "check only"), check on site, house & site, storms, footer. Pinned switch House report / Roof sheet / Copy link; dock Roof sheet ↓ / Open job (`window.openProject`). Print prints the sheet only |
+| **Own link** | `#house/<lead id>`: boot keeps it in `window.__crHouseLink`; `hpLinkOpen()` | Opens from `cacheProjects` or one `projects` read; a lead the rep cannot see says "not found, or not one of yours" (RLS) |
+| **Data** | `house_facts` (`house_facts.sql` 1533, `house_facts_1534.sql` adds `sheet jsonb`) | `facts`: county, storm, roof, jobs, owner (1533) + money, occupancy, tornado, flood (1534). `sheet`: lidar measurements, SVG drawing, small aerial JPEG. Loaded on the PC outside the repo: `roof-sheet/house_batch.py`, `house_extra.py`, `run_leads.py`, `house_load.py`, `house_load2.py`. **No county owner or seller names.** New leads: not automatic yet (needs a Spark job) |
+| **Citations line** | `hpCite(c)` | One `city_citations` read by house number + street word (Huber Heights and Dayton only) |
+| **Gate** | `gate_1534.js` | 31 checks; supersedes `gate_1533.js` |

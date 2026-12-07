@@ -1,3 +1,4 @@
+// SUPERSEDED by gate_1534.js (build 1534 replaced the four-question screen). Run this one against 1533 only.
 // jsdom gate for build 1533: the house report on a regular lead (no door score, no knock buttons).
 // Boots the REAL file and drives CardinalCitations.openHouse against a recording mock. Made-up addresses only.
 // Usage: NODE_PATH=<jsdom> node gate_1533.js <index.html>   (point it at 1532 for the negative control: it must go RED, not crash)
