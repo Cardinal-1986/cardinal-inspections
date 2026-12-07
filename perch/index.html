@@ -1045,7 +1045,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 27 · the client's circle shows their salesperson · 2026-12-06";
+var PERCH_BUILD = "perch 27b · the client's circle shows their salesperson; To OK shows a job once · 2026-12-06";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1114,8 +1114,14 @@ function staffName(em){ var k = String(em || '').trim().toLowerCase(); if(!k) re
    this device like STAFF; only a data:image/ source), else their initials; no salesperson: a dash */
 var STAFFPIC = (function(){ try{ var o = JSON.parse(localStorage.getItem('perch.staffpic') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } })();
 function repOf(p){ var a = (ck(p).lead || {}).assigned; return Array.isArray(a) && a[0] ? String(a[0]).trim().toLowerCase() : ''; }
-function repAv(p){ var em = repOf(p), n = staffName(em), pic = String(STAFFPIC[em] || ''), lab = n ? 'Salesperson: ' + n : 'No salesperson';
-  return '<span class="av" role="img" aria-label="' + esc(lab) + '" title="' + esc(lab) + '">' + (!n ? '—' : pic.indexOf('data:image/') === 0 ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>'; }
+/* perch 27b: one short blob: URL per photo, made the first time it is drawn, so a card holds a reference rather than
+   the photo's text; a photo that will not decode shows the initials */
+var PICURL = {};
+function picUrl(em){ var d = String(STAFFPIC[em] || ''), c = PICURL[em]; if(d.indexOf('data:image/') !== 0) return ''; if(c && c.d === d) return c.u;
+  try{ var i = d.indexOf(';base64,'), b = atob(d.slice(i + 8)), a = new Uint8Array(b.length); if(i < 0) return ''; for(var k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
+    var u = URL.createObjectURL(new Blob([a], { type: d.slice(5, i) })); PICURL[em] = { d: d, u: u }; return u; }catch(e){ return ''; } }
+function repAv(p){ var em = repOf(p), n = staffName(em), pic = n ? picUrl(em) : '', lab = n ? 'Salesperson: ' + n : 'No salesperson';
+  return '<span class="av" role="img" aria-label="' + esc(lab) + '" title="' + esc(lab) + '">' + (!n ? '—' : pic ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>'; }
 function whoOf(x){ var em = String(x.created_by || '').trim().toLowerCase(), lp = em.split('@')[0], tb = String(x.taken_by || '').trim();
   if(em && STAFF[em] && (!tb || tb.toLowerCase() === lp)) return String(STAFF[em]);
   var w = tb || lp || 'Someone'; return w.charAt(0).toUpperCase() + w.slice(1); }
@@ -4639,7 +4645,11 @@ function okRowHtml(p){
     '<div class="okbtns"><button class="okask" data-reqphoto="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Requested' : 'Request photo') + '</button>' +
     '<button class="okadd" data-addlib="' + esc(p.id) + '">' + ICON.img + 'Add from library</button></div></div>';
 }
-function okPastRows(){ return (S.past || []).filter(function(r){ return !pastAfter(r); }); }
+/* perch 27b (Theo 6 Dec, "2"): two crew bills for one job are two past-job records (each keeps its own pay line); the
+   list shows that job once - one card per address, trade and install month */
+function okPastRows(){ var seen = {}; return (S.past || []).filter(function(r){ if(pastAfter(r)) return false;
+  var k = [String(r.street || '').toLowerCase().replace(/[^a-z0-9]/g, ''), String(r.city || '').toLowerCase(), r.trade || '', String(r.install_date || '').slice(0, 7)].join('|');
+  if(!String(r.street || '').trim()) return true; if(seen[k]) return false; seen[k] = 1; return true; }); }
 function okPastHtml(){
   if(S.past == null) return S.pastErr ? failHtml('past', S.pastErr) : '<div class="card okmore" aria-busy="true">Past jobs without a finished photo · loading…</div>';
   var r = okPastRows();

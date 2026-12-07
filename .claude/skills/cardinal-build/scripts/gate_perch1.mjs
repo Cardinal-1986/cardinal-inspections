@@ -798,7 +798,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27 · the client's circle shows their salesperson · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27b · the client's circle shows their salesperson; To OK shows a job once · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -5976,11 +5976,11 @@ const AV27 = (sel) => { const r = {}; document.querySelectorAll(sel).forEach(av 
   r[id] = { img: !!im, src: im ? (im.getAttribute('src') || '').slice(0, 24) : '', alt: im ? im.getAttribute('alt') : null, onerr: !!im && im.hasAttribute('onerror'), fit: im ? getComputedStyle(im).objectFit : '', fill: !!b && a.width > 20 && Math.abs(b.width - a.width) < 1.5 && Math.abs(b.height - a.height) < 1.5,
     txt: av.textContent.trim(), label: av.getAttribute('aria-label') || '', title: av.getAttribute('title') || '' }; }); r.__xss = !!window.__xss27; return r; };
 const CHK27 = (r, where) => { const a = r.a1 || {}, b = r.b2 || {}, c = r.c3 || {}, d = r.d4 || {}, e = r.e5 || {}, f = r.f6 || {};
-  ok(a.img && a.src.indexOf('data:image/gif') === 0 && a.alt === '' && a.fit === 'cover' && a.fill && a.txt === '' && a.label === 'Salesperson: Robin Sample' && a.title === a.label,
-    'perch 27: ' + where + ' a client whose salesperson has a photo in the team list shows that photo, filling the circle ("Salesperson: Robin Sample")', a);
+  ok(a.img && a.src.indexOf('blob:') === 0 && a.alt === '' && a.fit === 'cover' && a.fill && a.txt === '' && a.label === 'Salesperson: Robin Sample' && a.title === a.label,
+    'perch 27: ' + where + ' a client whose salesperson has a photo in the team list shows that photo (one short blob: link, perch 27b), filling the circle ("Salesperson: Robin Sample")', a);
   ok(!b.img && b.txt === 'CT' && b.label === 'Salesperson: Casey Testcrew' && !c.img && c.txt === 'NO' && c.label === 'Salesperson: Nobody27' && !f.img && f.txt === 'BS' && f.label === 'Salesperson: Bad Sample',
     'perch 27: ' + where + ' a salesperson with no photo shows their initials, not the client\'s (CT, not TB); one not in the team list, the email\'s first part (NO); a photo that is not a data:image is ignored (BS)', { b2: b, c3: c, f6: f });
-  ok(!d.img && d.txt === '—' && d.label === 'No salesperson' && e.img && !e.onerr && !r.__xss && e.label === 'Salesperson: Quinn Sample',
+  ok(!d.img && d.txt === '—' && d.label === 'No salesperson' && !e.onerr && !r.__xss && e.label === 'Salesperson: Quinn Sample',
     'perch 27: ' + where + ' a client with no salesperson shows a dash ("No salesperson"), never the client\'s initials; a photo carrying a quote stays inside its src', { d4: d, e5: e, xss: r.__xss }); };
 await RUN21('perch 27 390', { __rep27: 1 }, [], async (pg, o) => {
   await pg.goto(P19); await READY19(pg); await NAV19(pg, 'list'); await WAITF(pg, () => !!document.querySelector('[data-card="a1"]'), null, 5000);
@@ -5997,6 +5997,22 @@ await RUN21('perch 27 1920', { __rep27: 1 }, [], async (pg, o) => {
   o.av = await EV15(pg, AV27, '.ctable tr[data-pid] .tname .av'); await SHOT27(pg, 'p27-1920-clients.png');
 }, { vp: { width: 1920, height: 1080 } });
 CHK27((LD['perch 27 1920'] || {}).av || {}, 'at a computer (1920), the Clients table:');
+{ /* perch 27b: To OK's past list - two records for one job (same street, city, trade, month) show once; another month, trade or street still shows */
+  const OK27 = (await (async () => { const o = {}; await RUN21('perch 27b took', {}, [], async (pg, q) => {
+    await pg.goto(P19); await READY19(pg);
+    q.r = await EV15(pg, () => { const P = window.Perch; if (!P || !P.state) return null; const S = P.state;
+      const keep = S.past; S.past = [
+        { id: 'x1', street: '9 Test Row Rd', city: 'Testville', trade: 'gutters', install_date: '2026-11-01', photos: [] },
+        { id: 'x2', street: '9 Test Row Rd', city: 'Testville', trade: 'gutters', install_date: '2026-11-01', photos: [] },
+        { id: 'x3', street: '9 Test Row Rd', city: 'Testville', trade: 'roof', install_date: '2026-11-01', photos: [] },
+        { id: 'x4', street: '9 Test Row Rd', city: 'Testville', trade: 'gutters', install_date: '2026-06-01', photos: [] },
+        { id: 'x5', street: '11 Test Row Rd', city: 'Testville', trade: 'gutters', install_date: '2026-11-01', photos: [] },
+        { id: 'x6', street: '', city: 'Testville', trade: 'gutters', install_date: '2026-11-01', photos: [] },
+        { id: 'x7', street: '', city: 'Testville', trade: 'gutters', install_date: '2026-11-01', photos: [] }];
+      let ids = null; try { ids = (typeof okPastRows === 'function' ? okPastRows() : []).map(r => r.id).join(','); } catch (e) { ids = 'ERR ' + e; }
+      S.past = keep; return ids; });
+  }, PHONE19); return (LD['perch 27b took'] || {}).r; })());
+  ok(OK27 === 'x1,x3,x4,x5,x6,x7', 'perch 27b: To OK shows one card per address, trade and install month (two bills for one job show once; another trade, month or address still shows; rows with no street are never merged)', OK27); }
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
