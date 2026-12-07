@@ -83,7 +83,7 @@ const STATE = () => {
   const h1 = document.querySelector('#cr-hd2-mid #brandTitle h1');
   return { exists: true, inBar: !!b.closest('#cr-hd2-bar') && !!b.closest('header.site'), shown: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0,
     onTop: !!top && (top === b || b.contains(top)), w: Math.round(r.width), h: Math.round(r.height), name: b.getAttribute('aria-label'), title: b.title, target: b.target || '',
-    svg: !!b.querySelector('svg'), ink: Math.round(window.__ink(b) * 100) / 100, crm: document.body.dataset.crmHead || document.body.dataset.crm,
+    bg: cs.backgroundColor, svg: !!b.querySelector('svg'), ink: Math.round(window.__ink(b) * 100) / 100, crm: document.body.dataset.crmHead || document.body.dataset.crm,
     clip: h1 ? h1.scrollWidth - h1.clientWidth : null, h1: h1 ? h1.textContent.trim() : null };
 };
 /* click it the way a person does and record where it would go, without leaving the page */
@@ -111,6 +111,7 @@ for (const w of [390, 1440]) {
         ok(s.exists && s.inBar && s.shown && s.onTop, `A  ${w} ${tn} ${c} home: the Perch button is in the header, on screen, on top`, s);
         ok(s.w >= 44 && s.h >= 44 && s.name === 'Open Perch' && s.title === 'Open Perch' && s.svg && s.target === '', `B  ${w} ${tn} ${c}: 44px+ hit area, named Open Perch, drawn icon, same tab`, s);
         ok(s.ink >= 4.5, `D  ${w} ${tn} ${c}: icon ink ${s.ink}:1 on its composited ground (>= 4.5)`, s);
+        ok(s.bg === 'rgb(201, 162, 39)', `H  ${w} ${tn} ${c}: the Perch button is gold (1525c, Theo: "more noticeable")`, s.bg);
         if (w === 390) ok(s.clip !== null && s.clip <= 0, `E  390 ${tn} ${c}: the title "${s.h1}" is not clipped beside it`, s);
         if (c === 'retail') {
           const to = await CLICK(page);
