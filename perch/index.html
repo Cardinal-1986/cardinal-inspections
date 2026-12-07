@@ -75,6 +75,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .client{display:flex;gap:12px;align-items:center;padding:14px 12px 14px 14px;margin:0 0 10px;min-height:76px;position:relative}
 .client .open{position:absolute;inset:0;border:0;background:transparent;border-radius:8px}
 .av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:700 14px var(--body);color:var(--slate)}
+/* perch 27: a salesperson's photo fills the circle */
+.av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .client .mid{flex:1;min-width:0;pointer-events:none}
 .client .l1{display:flex;align-items:baseline;gap:8px}
 .client b{font:700 16px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
@@ -394,6 +396,11 @@ body.has-side .dhome .pslot{width:auto;max-width:none}
 /* pointing at a photo shows who took it and when */
 .ph .hov{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;background:linear-gradient(rgba(13,27,42,0),rgba(13,27,42,.8));color:#fff;font:600 12px var(--body);text-align:left;opacity:0;transition:opacity .12s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){ .ph:hover .hov{opacity:1} .ph:hover em{opacity:0} }
+/* perch 27c: who took the photo, a small circle at the tile's bottom left (as CompanyCam does); taps go to the tile */
+.ph .tby{position:absolute;left:8px;bottom:8px;width:30px;height:30px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.95);color:#14202C;font:700 12px/30px var(--body);text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:none}
+.ph .tby + em{left:44px}
+.srow .sth .ph .tby{display:none}
+@media (hover:hover){ .ph:hover .tby{opacity:0} }
 .ph:focus-visible .hov{opacity:1}
 /* the photo viewer with a details panel */
 .sheet.dview{flex-direction:row}
@@ -1043,7 +1050,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 26b · the Team chat is a pop-up · 2026-12-06';
+var PERCH_BUILD = "perch 27d · who took it on every photo; Text works · 2026-12-06";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1107,19 +1114,44 @@ function thumbOf(path){ var p = String(path || ''); return (!p || /-t\.jpg$/i.te
    kept when it is a real name rather than the email's first part. With no name: the email's first part, capitalised */
 var STAFF = (function(){ try{ var o = JSON.parse(localStorage.getItem('perch.staff') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } })();
 function staffName(em){ var k = String(em || '').trim().toLowerCase(); if(!k) return ''; if(STAFF[k]) return String(STAFF[k]); var w = k.split('@')[0]; return w.charAt(0).toUpperCase() + w.slice(1); }
+/* perch 27 (Theo, 6 Dec: "Make these sales person initials or their photo"): a client's circle shows the salesperson,
+   checklist.lead.assigned[0] (as the CRM's project_assigned_rep): their photo from the team list (STAFFPIC, kept on
+   this device like STAFF; only a data:image/ source), else their initials; no salesperson: a dash */
+var STAFFPIC = (function(){ try{ var o = JSON.parse(localStorage.getItem('perch.staffpic') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } })();
+function repOf(p){ var a = (ck(p).lead || {}).assigned; return Array.isArray(a) && a[0] ? String(a[0]).trim().toLowerCase() : ''; }
+/* perch 27b: one short blob: URL per photo, made the first time it is drawn, so a card holds a reference rather than
+   the photo's text; a photo that will not decode shows the initials */
+var PICURL = {};
+function picUrl(em){ var d = String(STAFFPIC[em] || ''), c = PICURL[em]; if(!/^data:image\/(jpeg|png|webp|gif);base64,/.test(d)) return ''; if(c && c.d === d) return c.u;
+  try{ var i = d.indexOf(';base64,'), b = atob(d.slice(i + 8)), a = new Uint8Array(b.length); for(var k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
+    var u = URL.createObjectURL(new Blob([a], { type: d.slice(5, i) })); PICURL[em] = { d: d, u: u }; return u; }catch(e){ return ''; } }
+function repAv(p){ var em = repOf(p), n = staffName(em), pic = n ? picUrl(em) : '', lab = n ? 'Salesperson: ' + n : 'No salesperson';
+  return '<span class="av" role="img" aria-label="' + esc(lab) + '" title="' + esc(lab) + '">' + (!n ? '—' : pic ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>'; }
 function whoOf(x){ var em = String(x.created_by || '').trim().toLowerCase(), lp = em.split('@')[0], tb = String(x.taken_by || '').trim();
   if(em && STAFF[em] && (!tb || tb.toLowerCase() === lp)) return String(STAFF[em]);
   var w = tb || lp || 'Someone'; return w.charAt(0).toUpperCase() + w.slice(1); }
+/* perch 27c (Theo 6 Dec, with a CompanyCam screenshot: "Can you add the circle for salesperson like company cam"): a
+   staff photo tile shows who took it - their team photo when the name is theirs, else the name's initials; no known
+   taker, no circle. Show a customer and anything a customer sees never use tile() */
+function takerOf(ph){ return String(ph.created_by || '').trim() || String(ph.taken_by || '').trim() ? whoOf(ph) : ''; }
+function takerAv(ph, n){ var em = String(ph.created_by || '').trim().toLowerCase(), pic = n && em && n === staffName(em) ? picUrl(em) : '';
+  return n ? '<span class="tby" aria-hidden="true">' + (pic ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>' : ''; }
+/* perch 27d (Theo 6 Dec: "It should still have who took the photos even if they aren't here"): a CompanyCam photo's
+   circle comes from CompanyCam's photographer name - their team photo when that name is on the team list, else the
+   name's initials, so people no longer on the team still show */
+function ccAv(x){ var n = String(x.by || '').trim(); if(!n) return ''; var em = Object.keys(STAFF).filter(function(k){ return String(STAFF[k]).toLowerCase() === n.toLowerCase(); })[0], pic = em ? picUrl(em) : '';
+  return '<span class="tby" aria-hidden="true">' + (pic ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>'; }
 /* says whether the names changed; never throws */
 function staffSig(o){ return Object.keys(o).sort().map(function(k){ return k + '=' + o[k]; }).join('|'); }
 async function loadStaff(){
   try{
-    var r = await withTimeout(sb.from('team_profiles').select('email,name').limit(300), Math.min(4000, loadMs()));
+    var r = await withTimeout(sb.from('team_profiles').select('email,name,photo').limit(300), Math.min(4000, loadMs()));
     if(!r || r.error || !Array.isArray(r.data)) return false;
-    var o = {}; r.data.forEach(function(x){ var e = x ? String(x.email || '').trim().toLowerCase() : '', n = x ? String(x.name || '').trim() : ''; if(e && n) o[e] = n; });
+    var o = {}, ph = {}; r.data.forEach(function(x){ var e = x ? String(x.email || '').trim().toLowerCase() : '', n = x ? String(x.name || '').trim() : '', f = x ? String(x.photo || '') : ''; if(e && n) o[e] = n; if(e && f.indexOf('data:image/') === 0) ph[e] = f; });
     if(!Object.keys(o).length) return false;
-    var changed = staffSig(o) !== staffSig(STAFF);
+    var changed = staffSig(o) !== staffSig(STAFF) || staffSig(ph) !== staffSig(STAFFPIC);   /* perch 27: a new photo redraws */
     STAFF = o; try{ localStorage.setItem('perch.staff', JSON.stringify(o)); }catch(e){}
+    STAFFPIC = ph; try{ localStorage.setItem('perch.staffpic', JSON.stringify(ph)); }catch(e){}
     return changed;
   }catch(e){ return false; }
 }
@@ -1137,7 +1169,7 @@ function staffRepaint(){
   if(!S.user || document.querySelector('#app .signin')) return;
   paintSide();
   var dw = document.querySelector('#drawer .who'); if(dw) dw.outerHTML = menuWhoHtml();
-  if(S.view === 'home'){ var hh = document.querySelector('#home.dhome .hello h1'), fn = firstName(); if(hh) hh.textContent = greet() + (fn ? ', ' + fn : ''); homePhotosPaint(); }
+  if(S.view === 'home'){ var hh = document.querySelector('#home.dhome .hello h1'), fn = firstName(); if(hh) hh.textContent = greet() + (fn ? ', ' + fn : ''); homePhotosPaint(); todayPaint(); }   /* perch 27: Today's cards */
   else if(S.view === 'list'){ var rw = document.getElementById('rows'); if(rw) rw.innerHTML = rowsHtml(); }
   else if(S.view === 'recents' && !document.getElementById('viewer') && !document.getElementById('pick')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); }
   else if(S.view === 'profile' || S.view === 'gallery'){ var gl = document.getElementById('gal'); if(gl && ((S.view === 'profile' && !isDesk()) || S.gmode !== 'shot')) gl.innerHTML = galleryHtml(); }
@@ -1755,7 +1787,7 @@ function cardHtml(p, line){
   if(tr) bits.push(esc(tr));
   bits.push(ICON.img + mN(p.id));
   return '<div class="card client" data-card="' + esc(p.id) + '"><button class="open" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '"></button>' +
-    '<span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
+    repAv(p) +   /* perch 27 */
     '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
     '<span class="sub">' + esc(place(p) || 'No address yet') + '</span>' +
     '<span class="meta' + (line ? ' ml' : '') + '">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + nnewHtml(p.id) + needPill(p, i, off) + jw(p) + '</span>' +
@@ -1882,7 +1914,7 @@ function tableHtml(){
   return '<table class="ctable"><thead><tr>' + th('az', 'Client') + '<th scope="col">Address</th>' + th('stage', 'Stage') + '<th scope="col">Work</th>' + th('photos', 'Photos', 'num') + th('last', 'Last photo') + th('recent', 'Last change') + '</tr></thead><tbody>' +
     r.slice(0, 500).map(function(p){
       var off = offWord(p), i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, mi = milesTo(p);
-      return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span><span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + nnewHtml(p.id) + jw(p) + '</button></td>' +
+      return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '">' + repAv(p) + '<span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + nnewHtml(p.id) + jw(p) + '</button></td>' +
         '<td>' + esc(place(p) || 'No address yet') + (mi != null ? '<span class="mut"> \u00b7 ' + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi</span>' : '') + '</td>' +
         '<td><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
         '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + mN(p.id) + '</td>' +
@@ -2260,8 +2292,9 @@ function galleryHtml(limitDays){
   if(left) html += '<button class="more" id="earlier">Show ' + Math.min(PAGE, left) + ' earlier photo' + (Math.min(PAGE, left) === 1 ? '' : 's') + ' (' + left + ' more)</button>';
   return html;
 }
-function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '';
-  return '<button class="ph' + selCls(ph.id) + '" data-ph="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + whoOf(ph) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + selPk() + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
+function smsHref(p){ var d = String(p && p.phone || '').replace(/[^0-9]/g, ''); if(d.length === 11 && d.charAt(0) === '1') d = d.slice(1); return d.length === 10 ? 'sms:+1' + d : ''; }
+function tile(ph){ var sh = ph.shot_key ? shotName(ph.shot_key) : '', tb = takerOf(ph);
+  return '<button class="ph' + selCls(ph.id) + '" data-ph="' + esc(ph.id) + '"' + selAttr(ph.id) + ' aria-label="' + esc('Photo' + (sh ? ': ' + sh : '') + ', ' + (tb ? 'taken by ' + tb : whoOf(ph)) + ', ' + fmtTime(ph.taken_at || ph.created_at) + qAria(ph)) + '"><img src="' + esc(ph._thumb || ph._src) + '" data-full="' + esc(ph._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' + takerAv(ph, tb) + (ph.source === 'library' ? '<em>From phone</em>' : '') + qBadge(ph) + selPk() + (isDesk() ? '<span class="hov">' + esc(whoOf(ph) + ' \u00b7 ' + fmtTime(ph.taken_at || ph.created_at)) + '</span>' : '') + '</button>'; }
 function mapsUrl(p){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.address || place(p)); }
 function renderProfile(){
   S.view = 'profile';
@@ -2277,8 +2310,10 @@ function renderProfile(){
     (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(later ? cityLine(p) : (street(p) || place(p))) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') +
     '<div class="acts">' +
       (p.phone ? '<button class="act4 solid" id="call"><span class="o">' + ICON.phone + '</span><span class="lbl">Call</span></button>' : '<span class="act4 nophone"><span class="o">' + ICON.phone + '</span>No phone</span>') +
-      (pv() ? '<button class="act4 solid soon" data-soon="Texting from the company number" aria-disabled="true"><span class="o">' + ICON.text + '</span>Text</button>' +
-      '<button class="act4 soon" data-soon="Sending to the homeowner" aria-disabled="true"><span class="o">' + ICON.send + '</span>Send</button>' : '') +
+      /* perch 27d (Theo 6 Dec, "Yes"): Text opens the phone's own Messages with the client's number; texting from the
+         company number, with replies in the job's chat, is a later build */
+      (smsHref(p) ? '<a class="act4 solid" id="textBtn" href="' + esc(smsHref(p)) + '"><span class="o">' + ICON.text + '</span><span class="lbl">Text</span></a>' : '') +
+      (pv() ? '<button class="act4 soon" data-soon="Sending to the homeowner" aria-disabled="true"><span class="o">' + ICON.send + '</span>Send</button>' : '') +
       (has ? '<a class="act4" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener"><span class="o">' + ICON.nav + '</span>Directions</a>' : '') +
     '</div>' +
     '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
@@ -2304,8 +2339,8 @@ function renderProfileDesk(p){
     '<div class="dname"><h1>' + esc(titleOf(p)) + '</h1>' + pmetaHtml(p) + (has ? '<a class="addr" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + esc(laterOf(p) ? cityLine(p) : place(p)) + ICON.chev + '</a>' : '<span class="addr">No address yet</span>') + '</div>' +
     '<div class="dacts">' + (mw ? '<span class="marking" id="marking">Marking as ' + mw + '</span>' : '') + (p.phone ? '<button class="dbtn solid" id="call">' + ICON.phone + '<span class="lbl">Call</span></button>' : '') +
       '<button class="dbtn" id="chatBtn" data-go="chat">' + ICON.chat + 'Team chat<span class="chatn ' + chatCls() + '">' + chatNum(true) + '</span></button>' +
-      (pv() ? '<button class="dbtn soon" data-soon="Texting from the company number" aria-disabled="true">' + ICON.text + 'Text</button>' +
-      '<button class="dbtn soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button>' : '') +
+      (smsHref(p) ? '<a class="dbtn" id="dtextBtn" href="' + esc(smsHref(p)) + '">' + ICON.text + 'Text</a>' : '') +   /* perch 27d */
+      (pv() ? '<button class="dbtn soon" data-soon="Sending to the homeowner" aria-disabled="true">' + ICON.send + 'Send</button>' : '') +
       (has ? '<a class="dbtn" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') + '</div></div>' +
     '<div class="dinfo2" id="dinfo2">' + deskInfoHtml(p) + '</div>' +
     '<div class="facts">' + fact('Photos', S.lerr.photos ? 'Not loaded yet' : S.pbusy ? 'Loading…' : String(ptot())) + (c.need ? fact('Shot list', c.got + ' of ' + c.need + ' done') : '') + fact('Last photo', last ? ago(last) : 'None yet') + fact('Added today', String(today)) + '</div>' +
@@ -3390,6 +3425,7 @@ function saveLast(){
       ['trades', 'geo', 'stage_since', 'acculynx_import', 'lead_source', 'name_later', 'created_in'].forEach(function(k){ if(c[k] != null) o[k] = c[k]; });
       Object.keys(c).forEach(function(k){ if(/^t_/.test(k)) o[k] = c[k]; });
       if(Array.isArray(c.insp_photos) && c.insp_photos.length) o.insp_photos = [1];
+      var rp = repOf(p); if(rp) o.lead = { assigned: [rp] };   /* perch 27: the salesperson's circle */
       return { id: p.id, name: p.name, address: p.address, street: p.street, city: p.city, state: p.state, zip: p.zip, phone: p.phone, stage: p.stage, updated_at: p.updated_at, created_at: p.created_at, checklist: JSON.stringify(o) }; });
     var meta = {}; Object.keys(S.meta).forEach(function(k){ var m = S.meta[k]; meta[k] = { n: m.n, last: m.last, who: m.who, today: m.today, shots: m.shots, cover: m.cover, after: m.after, cam: m.cam, camLast: m.camLast, camCb: m.camCb, camTb: m.camTb }; });
     localStorage.setItem(lastKey(), JSON.stringify({ at: Date.now(), day: new Date().toDateString(), clients: cl, evidence: S.evidence, meta: meta, appts: S.appts, apptsDay: S.apptsDay || '' }));
@@ -4628,7 +4664,11 @@ function okRowHtml(p){
     '<div class="okbtns"><button class="okask" data-reqphoto="' + esc(p.id) + '"' + (asked ? ' disabled' : '') + '>' + ICON.cam + (asked ? 'Requested' : 'Request photo') + '</button>' +
     '<button class="okadd" data-addlib="' + esc(p.id) + '">' + ICON.img + 'Add from library</button></div></div>';
 }
-function okPastRows(){ return (S.past || []).filter(function(r){ return !pastAfter(r); }); }
+/* perch 27b (Theo 6 Dec, "2"): two crew bills for one job are two past-job records (each keeps its own pay line); the
+   list shows that job once - one card per address, trade and install month */
+function okPastRows(){ var seen = {}; return (S.past || []).filter(function(r){ if(pastAfter(r)) return false;
+  var k = [String(r.street || '').toLowerCase().replace(/[^a-z0-9]/g, ''), String(r.city || '').toLowerCase(), r.trade || '', String(r.install_date || '').slice(0, 7)].join('|');
+  if(!String(r.street || '').trim()) return true; if(seen[k]) return false; seen[k] = 1; return true; }); }
 function okPastHtml(){
   if(S.past == null) return S.pastErr ? failHtml('past', S.pastErr) : '<div class="card okmore" aria-busy="true">Past jobs without a finished photo · loading…</div>';
   var r = okPastRows();
@@ -5726,7 +5766,7 @@ function ccSecHtml(p){
   if(st === 'nojob') return '<div id="ccsec">' + head + '<div class="empty">' + (CC.several ? 'More than one CompanyCam job is at this address. The office can link the right one.' : 'No CompanyCam job found for this address.') + '</div></div>';
   if(!CC.rows.length) return '<div id="ccsec">' + head + (CC.nocopy ? ccNoCopy() : '<div class="empty">No CompanyCam photos for this job.</div>') + '</div>';
   var read = CC.rows.length + (CC.nocopy || 0), more = CC.total > read ? '<p class="ccnote">Only the newest ' + read + ' of ' + CC.total + ' CompanyCam photos are read here.</p>' : '';
-  return '<div id="ccsec">' + head + '<p class="ccnote">Read-only history from CompanyCam: no location and no proof stamp.</p>' + ccNoCopy() + more + '<div class="grid">' + CC.rows.map(function(x){ return '<button type="button" class="ph" data-ccph="' + esc(x.id) + '" aria-label="' + esc('CompanyCam photo' + (x.at ? ', ' + fmtTime(x.at) : '')) + '"><img src="' + esc(x._thumb) + '" data-full="' + esc(x._src) + '" onerror="ccImgErr(this)" alt="" loading="lazy"><em>CompanyCam</em></button>'; }).join('') + '</div></div>';
+  return '<div id="ccsec">' + head + '<p class="ccnote">Read-only history from CompanyCam: no location and no proof stamp.</p>' + ccNoCopy() + more + '<div class="grid">' + CC.rows.map(function(x){ return '<button type="button" class="ph" data-ccph="' + esc(x.id) + '" aria-label="' + esc('CompanyCam photo' + (x.by ? ', taken by ' + x.by : '') + (x.at ? ', ' + fmtTime(x.at) : '')) + '"><img src="' + esc(x._thumb) + '" data-full="' + esc(x._src) + '" onerror="ccImgErr(this)" alt="" loading="lazy">' + ccAv(x) + '<em>CompanyCam</em></button>'; }).join('') + '</div></div>';
 }
 function ccPaint(){ var el = document.getElementById('ccsec'), p = cliOf(S.pid); if(el && p) el.outerHTML = ccSecHtml(p); }
 async function ccLoad(pid){
