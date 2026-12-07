@@ -15,7 +15,8 @@ What it does each run:
      If a city's fetch fails or comes back suspiciously small, that city is left alone (nothing closed).
 
 Writes go through PostgREST with the service key read from an env file (never printed):
-  CITATIONS_ENV (default ~/.config/cardinal/citations.env) with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+  CITATIONS_ENV (default ~/cardinal-inspections/spark/.env, the Visualizer worker's own file) with SUPABASE_URL
+  and SUPABASE_SERVICE_KEY (SUPABASE_SERVICE_ROLE_KEY also accepted).
 
   python3 city_citations_nightly.py --dry     # fetch + parse, print counts, write nothing
   python3 city_citations_nightly.py           # the nightly run
@@ -118,13 +119,13 @@ def fetch_dayton(log):
         if len(f) < 1000: break
         off += 1000
     maxd = max((x['attributes'].get('RECORD_DATE') or 0) for x in feats) if feats else 0
-    list_date = datetime.datetime.utcfromtimestamp(maxd / 1000).date().isoformat() if maxd else None
+    list_date = datetime.datetime.fromtimestamp(maxd / 1000, datetime.timezone.utc).date().isoformat() if maxd else None
     rows, seen = [], set()
     for x in feats:
         a = x['attributes']
         if not a.get('ADDRESS') or not a.get('COMPLAINT_NO') or a['COMPLAINT_NO'] in seen: continue
         seen.add(a['COMPLAINT_NO'])
-        cd = datetime.datetime.utcfromtimestamp(a['RECORD_DATE'] / 1000).date().isoformat() if a.get('RECORD_DATE') else None
+        cd = datetime.datetime.fromtimestamp(a['RECORD_DATE'] / 1000, datetime.timezone.utc).date().isoformat() if a.get('RECORD_DATE') else None
         rows.append(dict(ukey='dayton|' + a['COMPLAINT_NO'], city='Dayton', case_no=a['COMPLAINT_NO'],
                          address=title(a['ADDRESS']), zip=None, problem=a['DESCRIPTION'].replace('DETERIOR...', 'DETERIORATED'),
                          kind='exterior', case_date=cd, status=a['STATUS'], list_date=list_date,
@@ -142,7 +143,7 @@ class DB:
             if line and not line.startswith('#') and '=' in line:
                 k, v = line.split('=', 1); env[k.strip()] = v.strip().strip('"').strip("'")
         self.url = env['SUPABASE_URL'].rstrip('/') + '/rest/v1/city_citations'
-        key = env['SUPABASE_SERVICE_ROLE_KEY']
+        key = env.get('SUPABASE_SERVICE_KEY') or env['SUPABASE_SERVICE_ROLE_KEY']
         self.h = {'apikey': key, 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'}
 
     def call(self, method, qs='', body=None, prefer=None):
@@ -158,13 +159,13 @@ class DB:
         return {r['ukey'] for r in rows}
 
     def upsert(self, rows):
-        now = datetime.datetime.utcnow().isoformat() + 'Z'
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
         for i in range(0, len(rows), 200):
             chunk = [dict(r, updated_at=now) for r in rows[i:i + 200]]
             self.call('POST', '?on_conflict=ukey', chunk, 'resolution=merge-duplicates,return=minimal')
 
     def close(self, ukeys):
-        now = datetime.datetime.utcnow().isoformat() + 'Z'
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
         ukeys = sorted(ukeys)
         for i in range(0, len(ukeys), 100):
             part = ukeys[i:i + 100]
@@ -176,7 +177,7 @@ class DB:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true', help='fetch and parse only; write nothing')
-    ap.add_argument('--env', default=os.environ.get('CITATIONS_ENV', '~/.config/cardinal/citations.env'))
+    ap.add_argument('--env', default=os.environ.get('CITATIONS_ENV', '~/cardinal-inspections/spark/.env'))
     a = ap.parse_args()
     stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
     log = lambda m: print('[%s] %s' % (stamp, m), flush=True)
