@@ -99,7 +99,8 @@ setTimeout(async () => {
     click(host.querySelector('[data-act="kind"][data-k="all"]')); await tick(20);
     click(host.querySelector('[data-act="city"][data-k="Dayton"]')); await tick(20);
     check('C3 the Dayton chip shows only Dayton', cards().length === 2 && cards().every(c => /Dayton/.test(txt(c.querySelector('.ctcity')))));
-    click(host.querySelector('[data-act="city"][data-k="all"]')); await tick(20);
+    click(host.querySelector('[data-act="city"][data-k="Dayton"]')); await tick(20);
+    check('C3 tapping Dayton again shows every city', cards().length === 4, cards().length);
     // C4 Not a fit
     const before = OPS.length;
     click(host.querySelector('[data-act="hide"][data-id="c3"]')); await tick(60);

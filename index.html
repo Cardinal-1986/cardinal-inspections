@@ -108351,9 +108351,10 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
   background:transparent;border:1px solid var(--ct-line,rgba(255,255,255,.12));
   color:var(--ct-mute2,#bcc3cc);font-size:20px;line-height:1;margin-top:2px;font-family:inherit}
 #cr-cite h1{margin:0;font:700 clamp(26px,6vw,34px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.02em}
-#cr-cite .ctsub{margin:7px 0 0;font:600 11px ui-monospace,'SF Mono',Menlo,monospace;
-  letter-spacing:.2em;text-transform:uppercase;color:var(--ct-mute,#9aa3ad)}
-#cr-cite .ctnote{margin:4px 0 10px;font-size:14px;line-height:1.4;color:var(--ct-mute2,#bcc3cc)}
+#cr-cite .ctsub{margin:4px 0 0;font-size:14px;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .ctnote{margin:6px 0 10px;font-size:13px;line-height:1.4;color:var(--ct-mute,#9aa3ad)}
+#cr-cite .ctn{font-weight:500;opacity:.65;margin-left:2px}
+#cr-cite .ctdiv{flex:0 0 1px;align-self:stretch;margin:8px 2px;background:var(--ct-line,rgba(255,255,255,.12))}
 #cr-cite .ctchips{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 4px;margin:0 -16px;
   scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #cr-cite .ctchips::-webkit-scrollbar{display:none}
@@ -108499,6 +108500,13 @@ function visible(){
   }).sort(function(a, b){ return scoreOf(b) - scoreOf(a); });
 }
 function scoreOf(r){ var x = r && r.ukey && scores[r.ukey]; return x ? +x.score : -1; }
+function count(by, v){
+  return rows.filter(function(r){
+    if(r.dismissed_at) return false;
+    if(by === 'kind') return r.kind === v && (st.city === 'all' || r.city === st.city);
+    return r.city === v && (st.kind === 'all' || r.kind === st.kind);
+  }).length;
+}
 function cities(){
   var c = {}; rows.forEach(function(r){ if(!r.dismissed_at) c[r.city] = (c[r.city] || 0) + 1; });
   return Object.keys(c).sort();
@@ -108541,16 +108549,21 @@ function paint(){
   var cs = cities();
   h.innerHTML = '<div class="ctw">' +
     '<div class="cttop"><button type="button" class="ctback" data-act="back" aria-label="Back">&#8249;</button>' +
-      '<div><h1>City citations</h1><p class="ctsub">' + list.length + ' shown</p></div></div>' +
-    '<p class="ctnote">Open roof, siding, gutter and exterior citations from the cities\' own public lists. ' +
-      'Knock first; tap Make lead once you have spoken to someone. Statuses are as of each city\'s list, so some may be fixed already.</p>' +
-    '<div class="ctchips" role="group" aria-label="Problem">' + KINDS.map(function(k){
-      return '<button type="button" class="ctchip" data-act="kind" data-k="' + k.k + '" aria-pressed="' + (st.kind === k.k) + '">' + k.label + '</button>';
-    }).join('') + '</div>' +
-    (cs.length > 1 ? '<div class="ctchips" role="group" aria-label="City">' +
-      ['all'].concat(cs).map(function(c){
-        return '<button type="button" class="ctchip" data-act="city" data-k="' + esc(c) + '" aria-pressed="' + (st.city === c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>';
-      }).join('') + '</div>' : '') +
+      '<div><h1>City citations</h1><p class="ctsub">' + list.length + (list.length === 1 ? ' house' : ' houses') +
+      (Object.keys(scores).length ? ', best doors first' : '') + '</p></div></div>' +
+    '<div class="ctchips" role="group" aria-label="Filter">' + KINDS.filter(function(k){
+      return k.k === 'all' || k.k === st.kind || count('kind', k.k);
+    }).map(function(k){
+      var n = k.k === 'all' ? 0 : count('kind', k.k);
+      return '<button type="button" class="ctchip" data-act="kind" data-k="' + k.k + '" aria-pressed="' + (st.kind === k.k) + '">' +
+        k.label + (n ? ' <span class="ctn">' + n + '</span>' : '') + '</button>';
+    }).join('') +
+    (cs.length > 1 ? '<span class="ctdiv" aria-hidden="true"></span>' + cs.map(function(c){
+      var n = count('city', c);
+      return '<button type="button" class="ctchip" data-act="city" data-k="' + esc(c) + '" aria-pressed="' + (st.city === c) + '">' +
+        esc(c) + (n ? ' <span class="ctn">' + n + '</span>' : '') + '</button>';
+    }).join('') : '') + '</div>' +
+    '<p class="ctnote">From the cities\' public lists; some may be fixed already. Knock first, then Make lead.</p>' +
     '<div class="ctlist">' + body + '</div></div>';
 }
 async function load(){
@@ -108762,7 +108775,7 @@ function onClick(ev){
   if(a === 'back'){ close(); return; }
   if(a === 'retry'){ load(); return; }
   if(a === 'kind'){ st.kind = t.getAttribute('data-k') || 'all'; paint(); return; }
-  if(a === 'city'){ st.city = t.getAttribute('data-k') || 'all'; paint(); return; }
+  if(a === 'city'){ var c = t.getAttribute('data-k') || 'all'; st.city = st.city === c ? 'all' : c; paint(); return; }
   if(a === 'hide'){ hide(t.getAttribute('data-id')); return; }
   if(a === 'lead'){ makeLead(t.getAttribute('data-id')); return; }
   if(a === 'house'){ st.house = t.getAttribute('data-id'); paint(); host().scrollTop = 0; return; }

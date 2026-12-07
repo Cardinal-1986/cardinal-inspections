@@ -1,0 +1,1 @@
+- Filters cleaned up (Theo, 7 Dec, "like Perch"): one scrolling row; problem chips show counts and hide when empty; city chips follow a divider and tap again for all cities; subtitle reads "N houses, best doors first"; the long note is one short line under the row.
