@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1532<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1533<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -13381,6 +13381,7 @@ var DB_ICONS = {
      Install photos = Photos); each has its own now */
   changeorder:'M6 2h7.2L19 7.8V21a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm5 9V8.5h2V11h2.5v2H13v2.5h-2V13H8.5v-2H11z',
   review:'M12 5C6.5 5 2.7 9.2 1.5 12c1.2 2.8 5 7 10.5 7s9.3-4.2 10.5-7C21.3 9.2 17.5 5 12 5zm0 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  house:'M12 2.5L2.6 10.1l1.3 1.6L5 10.8v8.4A1.8 1.8 0 0 0 6.8 21h3.7v-6h3v6h3.7a1.8 1.8 0 0 0 1.8-1.8v-8.4l1.1.9 1.3-1.6L12 2.5z',   /* 1533 */
   install:'M12 2.5L2.6 10.1l1.3 1.6L5 10.8v8.4A1.8 1.8 0 0 0 6.8 21h10.4a1.8 1.8 0 0 0 1.8-1.8v-8.4l1.1.9 1.3-1.6L12 2.5zm-1.2 14.3l5.4-5.6-1.4-1.4-4 4.2-2-2-1.4 1.4 3.4 3.4z',
   walk:'M12 2.5L2.6 10.1l1.3 1.6L5 10.8v8.4A1.8 1.8 0 0 0 6.8 21h10.4a1.8 1.8 0 0 0 1.8-1.8v-8.4l1.1.9 1.3-1.6L12 2.5zm-.3 6.1a3.9 3.9 0 0 1 3 6.4l2.4 2.4-1.4 1.4-2.4-2.4a3.9 3.9 0 1 1-1.6-7.8zm0 2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8z',
   contract:'M6 2h7.2L19 7.8v3.4l-2 2V9h-5V4H7v16h5.6l-.4 2H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM8.5 10.4h5v1.7h-5v-1.7zm0 3.4h4v1.7h-4v-1.7zm12.2-.7l1.6 1.6a.8.8 0 0 1 0 1.1l-1.2 1.2-2.7-2.7 1.2-1.2a.8.8 0 0 1 1.1 0zm-2.4 2.4l2.7 2.7-5.4 5.4H13v-2.7l5.3-5.4z'
@@ -13662,6 +13663,7 @@ function renderAcxOverview(){
       jt(dbIc('estimates'), 'Estimates', '\u2026', 'estimates', 'dbEstN') +
       jt(dbIc('contract'), 'Contracts', crConBadge(docs), 'contracts') +
       jt(dbIc('appts'), 'Appointments', appts, 'appts') +
+      jt(dbIc('house'), 'House report', '', 'house') +   /* 1533 */
       (isAdminUser() ? jt(dbIc('walk'), 'The Walk', '', 'walk') : '') +
       (crIsShowroomOwner() ? jt(dbIc('swatch'), 'Color Studio ↗', '', 'colorstudio') : '') +
     '</div>' +
@@ -13886,6 +13888,7 @@ function renderAcxOverview(){
       }
       else if(act === 'changeorder'){ if(window.CardinalChangeOrder) window.CardinalChangeOrder.open(pr); }   /* 1323 */
       else if(act === 'install'){ if(window.CardinalInstall) window.CardinalInstall.open(pr); }   /* 1331 */
+      else if(act === 'house'){ if(window.CardinalCitations && window.CardinalCitations.openHouse) window.CardinalCitations.openHouse(pr); }   /* 1533: not a tab */
       else if(act === 'walk'){
         if(window.CardinalShowcase && window.CardinalShowcase.openForProject){
           window.CardinalShowcase.openForProject(pr);
@@ -48216,7 +48219,8 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
-  { b: 1532, d:'2026-12-07', t:'Door score on city citation houses', s:'Leads \u203a City citations now sorts the houses by a <b>door score</b> and each card has a <b>House</b> button. The house screen shows the score, the five questions (storm, roof age, our jobs nearby, new owner, job size), More detail, and buttons to log what happened at the door. The score is a proposal and only appears on canvass houses from the city lists, never on company, phone or referral leads. Hail is a reason to look, not proof.' },
+  { b: 1533, d:'2026-12-07', t:'House report on every lead', s:'A <b>House report</b> tile in the job menu (Sell) opens the house facts for that lead: did a storm hit it, is the roof old, have we worked nearby, how big is the job, and More detail with the county card, hail in the last 2 years, our jobs nearby and the roof sheet. No door score and no knock buttons — those stay on canvass houses. Worked out for every open lead; Back returns to the client.' },
+{ b: 1532, d:'2026-12-07', t:'Door score on city citation houses', s:'Leads \u203a City citations now sorts the houses by a <b>door score</b> and each card has a <b>House</b> button. The house screen shows the score, the five questions (storm, roof age, our jobs nearby, new owner, job size), More detail, and buttons to log what happened at the door. The score is a proposal and only appears on canvass houses from the city lists, never on company, phone or referral leads. Hail is a reason to look, not proof.' },
   { b: 1531, d:'2026-12-07', t:'Perch has its own address', s:'The gold Perch button, the menu\u2019s Perch row and the album\u2019s Open in Perch now open <b>perch.cardinalroster.com</b>. Sign in to Perch once there. On a phone, open it in the browser and Add to Home Screen to get Perch as its own app. The old address still works.' },
   { b: 1530, d:'2026-12-07', t:'Crew links: job day, an end date, and Turn off', s:'The link a crew gets from <b>Text to crew</b> still opens as soon as it is sent, so they can read the job ahead. Photos and <b>Complete</b> now open on the scheduled day. The link stops opening 7 days after the job is completed. A work order with a live crew link has <b>Turn off crew link</b> in its row; texting the crew again sends a new link. Giving the job to another crew already ends the old crew\u2019s link.' },
   { b: 1529, d:'2026-12-07', t:'City citations: door-knock leads from city code lists', s:'Leads has a new <b>City citations</b> button. It lists open roof, siding, gutter and exterior code citations from the cities\u2019 own public lists (Huber Heights and Dayton first), with the problem, the date and the status as of that list. Knock first, then tap <b>Make lead</b>: the New lead form opens with the address filled in and the source set to City citation. <b>Not a fit</b> hides one for everyone. Houses that are already a lead are marked. No owner names or phone numbers are kept.' },
@@ -108434,7 +108438,7 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
 'use strict';
 var MOUNT = 'cr-cite';
 var el = null, rows = [], loadErr = null, missing = false, busy = false;
-var st = { kind:'all', city:'all', house:null };
+var st = { kind:'all', city:'all', house:null, client:null };   /* 1533: client = {pr, row, err, loading} */
 /* 1532: door scores (one per citation, by ukey) and knocks (newest first, by citation id). Both optional:
    if either table is missing the list works exactly as before. */
 var scores = {}, knocks = {};
@@ -108537,6 +108541,7 @@ function card(r, leads){
 }
 function paint(){
   var h = host();
+  if(st.client){ h.innerHTML = clientHouse(st.client); return; }   /* 1533 */
   if(st.house){ var hr = find(st.house); if(hr && hr.ukey && scores[hr.ukey]){ h.innerHTML = house(hr); return; } st.house = null; }
   var list = visible(), leads = leadKeys();
   var body;
@@ -108620,7 +108625,7 @@ function tile(q, badge, ans, body, part){
   return '<div class="dstile"><div class="dshead"><div class="dsq">' + q + '</div>' +
     '<span class="dsbadge">' + badge + '</span></div>' +
     '<div class="dsans">' + ans + '</div>' + (body ? '<div class="dsbody">' + body + '</div>' : '') +
-    (part != null ? '<div class="dspart">Score part ' + part + ' of 10</div>' : '<div class="dspart">Not scored</div>') + '</div>';
+    (part === false ? '' : part != null ? '<div class="dspart">Score part ' + part + ' of 10</div>' : '<div class="dspart">Not scored</div>') + '</div>';
 }
 function hailTxt(e){
   if(!e) return '';
@@ -108772,7 +108777,7 @@ function onClick(ev){
   var t = /** @type {Element} */ (ev.target).closest('[data-act]');
   if(!t) return;
   var a = t.getAttribute('data-act');
-  if(a === 'back'){ close(); return; }
+  if(a === 'back'){ if(st.client){ st.client = null; host().classList.remove('open'); return; } close(); return; }   /* 1533: back to the client */
   if(a === 'retry'){ load(); return; }
   if(a === 'kind'){ st.kind = t.getAttribute('data-k') || 'all'; paint(); return; }
   if(a === 'city'){ var c = t.getAttribute('data-k') || 'all'; st.city = st.city === c ? 'all' : c; paint(); return; }
@@ -108788,7 +108793,7 @@ function open(){
   if(typeof window.hideAllViews === 'function'){ try{ window.hideAllViews(); }catch(_){} }
   h.classList.add('open');
   h.scrollTop = 0;
-  st.house = null;
+  st.house = null; st.client = null;
   if(typeof window.navSetView === 'function'){ try{ window.navSetView('citations'); }catch(_){} }
   load();
 }
@@ -108808,12 +108813,93 @@ document.addEventListener('click', function(ev){
   var b = ev.target && /** @type {Element} */ (ev.target).closest && /** @type {Element} */ (ev.target).closest('#ljCiteBtn');
   if(b){ ev.preventDefault(); open(); }
 });
+/* 1533: the house report on a regular lead (Theo 6 Dec: it runs on every new lead; 7 Dec: leads from the company, his
+   phone or referrals get the house facts and the roof sheet, never a door score or knock buttons). Opens over the
+   client page and Back returns to it. house_facts is optional: a missing table or row says so in words. */
+async function openHouse(pr){
+  if(!pr || !pr.id) return;
+  var h = host();
+  st.client = { pr: pr, row: null, err: null, loading: true };
+  h.classList.add('open'); h.scrollTop = 0; paint();
+  try{
+    var cl = db(); if(!cl) throw new Error('not signed in');
+    var res = await cl.from('house_facts').select('project_id,status,facts,computed_at').eq('project_id', pr.id).limit(1);
+    if(!st.client || st.client.pr !== pr) return;
+    if(res.error){
+      st.client.err = /does not exist|could not find the table|42P01|PGRST205/i.test(String(res.error.code || '') + ' ' + String(res.error.message || '')) ? 'missing' : (res.error.message || 'error');
+    } else st.client.row = (res.data && res.data[0]) || null;
+  }catch(e){ if(st.client) st.client.err = (e && e.message) || String(e); }
+  if(st.client){ st.client.loading = false; paint(); }
+}
+function clientHouse(c){
+  var pr = c.pr, row = c.row, f = (row && row.facts) || {}, cty = f.county || null;
+  var addr = String(pr.address || pr.street || '');
+  var line1 = addr.split(',')[0], rest = addr.slice(line1.length).replace(/^,\s*/, '');
+  var ck = {}; try{ ck = typeof pr.checklist === 'string' ? JSON.parse(pr.checklist || '{}') : (pr.checklist || {}); }catch(_){ ck = {}; }
+  var src = ck && (ck.lead_source || ck.source) ? String(ck.lead_source || ck.source) : '';
+  var head = '<div class="cttop"><button type="button" class="ctback" data-act="back" aria-label="Back to the client">&#8249;</button>' +
+    '<div><h1 class="dsh1">' + esc(line1 || 'No address') + '</h1><p class="ctsub">' + esc(rest) + (rest ? ' &middot; ' : '') + 'house report</p></div></div>' +
+    '<div class="ctprob">' + esc([src, pr.stage].filter(Boolean).join(' · ')) + '</div>';
+  var msg = function(t){ return '<div class="ctw">' + head + '<div class="ctempty">' + t + '</div></div>'; };
+  if(c.loading) return msg('Loading&hellip;');
+  if(c.err === 'missing') return msg('House reports are not set up yet.');
+  if(c.err) return msg('Could not load the house report: ' + esc(c.err));
+  if(!row) return msg('No house report for this lead yet. It is worked out for open leads; a new lead gets one shortly after it is saved.');
+  if(row.status === 'no_address') return msg('This lead has no street address, so there is no house report. Add the address and it will be worked out.');
+  if(row.status === 'no_geocode') return msg('The address could not be found on the map, so there is no house report. Check the address.');
+  var q = encodeURIComponent(addr);
+  /* storm: no score here, so the badge comes from the strongest hail day itself */
+  var se = f.storm && f.storm.event, rec = (f.storm && f.storm.recent) || [];
+  var g = se ? String(se.grade || '') : '';
+  var stormBadge = /confirmed|likely/.test(g) ? 'LIKELY' : se ? 'POSSIBLE' : rec.length ? 'OLDER' : 'NONE';
+  var stormAns = se ? esc(cap(se.grade)) + ': ' + hailTxt(se) : (rec.length ? 'Only smaller or older hail nearby' : 'No 1&Prime;+ hail near it in the last 2 years');
+  var stormBody = 'On the inspection, check dents on gutters, downspouts, vents, AC fins and the mailbox, then a 10&times;10 ft test square on the west and south slopes first. ' +
+    'Hits in the test square (bruises or mat fractures, not granule loss alone) count. <b>A reason to look, not proof.</b> ' +
+    'Don&rsquo;t promise coverage or offer to cover the deductible.';
+  var rf = f.roof || {}, roofBadge, roofAns;
+  if(rf.kind === 'known'){ roofBadge = 'KNOWN'; roofAns = 'Roof permit on file: about ' + esc(rf.age) + ' years old'; }
+  else if(cty && cty.yrblt){ roofBadge = 'GUESS'; roofAns = 'Built ' + esc(cty.yrblt) + '; no roof permit on file, so the age is a guess'; }
+  else { roofBadge = 'UNKNOWN'; roofAns = 'No county card for this address (only Montgomery County is loaded)'; }
+  var js = (f.jobs && f.jobs.summary) || {}, near = (f.jobs && f.jobs.nearest) || [];
+  var n0 = near[0], w0 = n0 && n0.work && n0.work[0];
+  var jobsAns = (js.within_2_mi || 0) + ' job' + (js.within_2_mi === 1 ? '' : 's') + ' within 2 mi' +
+    (js.within_quarter_mi ? ', ' + js.within_quarter_mi + ' within a quarter mile' : '');
+  var jobsBody = n0 ? 'Nearest: ' + esc(cap(w0 && w0.trade)) + (w0 && w0.month ? ', ' + esc(fmtYm(w0.month)) : '') + ', ' + esc(n0.mi) + ' mi ' + esc(n0.dir || '') + '. Good for a "we just did your neighbour" line. Full list in More detail.' : '';
+  var sqAns = 'Not measured', sqBody = 'Measure with Roofr before quoting.';
+  if(cty && cty.sqft){
+    var st1 = Math.max(1, parseInt(cty.stories, 10) || 1);
+    sqAns = 'About ' + Math.round(cty.sqft / st1 * 1.2 / 100) + ' sq, rough';
+    sqBody = 'From the county size (' + esc(cty.sqft) + ' sq ft, ' + esc(st1) + ' stor' + (st1 === 1 ? 'y' : 'ies') + '). ' + sqBody;
+  }
+  var four = tile('Did a storm hit it?', stormBadge, stormAns, stormBody, false) +
+    tile('Is the roof old?', roofBadge, roofAns, 'Re-roofs here often need no permit. Ask: &ldquo;Do you know how old the roof is?&rdquo;', false) +
+    tile('Have we worked nearby?', (js.within_2_mi ? 'YES' : 'NO'), jobsAns, jobsBody, false) +
+    tile('How big is the job?', 'ROUGH', sqAns, sqBody, false);
+  var more = '<details class="dsmore"><summary>More detail</summary>' +
+    '<h3>County card</h3>' + (cty ? '<ul class="dslist">' +
+      (cty.yrblt ? '<li>Built ' + esc(cty.yrblt) + '</li>' : '') +
+      (cty.stories ? '<li>' + esc(cty.stories) + ' stor' + (cty.stories === '1' ? 'y' : 'ies') + (cty.sqft ? ', ' + esc(cty.sqft) + ' sq ft' : '') + '</li>' : '') +
+      '<li>' + (cty.last_sale ? 'Last sale ' + esc(fmtDate(cty.last_sale)) : 'No sale since Jan 2025 (the county sales file starts there)') + (cty.company_owner ? ' &middot; company owner' : '') + '</li>' +
+      '<li>' + (cty.roof_permit_year ? 'Roof permit ' + esc(cty.roof_permit_year) : 'No roof permit on file') + '</li></ul>'
+      : '<p class="dsmute">No county card for this address. Only Montgomery County is loaded so far.</p>') +
+    '<h3>Hail in the last 2 years</h3>' + (rec.length ? '<ul class="dslist">' + rec.map(function(e){ return '<li>' + esc(cap(e.grade)) + ': ' + hailTxt(e) + '</li>'; }).join('') + '</ul>' : '<p class="dsmute">None 1&Prime;+ nearby.</p>') +
+    '<h3>Our jobs nearby</h3>' + (near.length ? '<ul class="dslist">' + near.map(function(j){
+      return '<li>' + esc(j.street || '') + ' &middot; ' + (j.work || []).map(function(w){ return esc(cap(w.trade)) + (w.month ? ' ' + esc(fmtYm(w.month)) : ''); }).join(', ') + ' &middot; ' + esc(j.mi) + ' mi ' + esc(j.dir || '') + '</li>';
+    }).join('') + '</ul>' : '<p class="dsmute">None within 2 mi.</p>') +
+    '<h3>Roof sheet</h3><p class="dsmute">Not made for this house yet. Ask the office to run one before quoting.</p>' +
+    '<p class="dsmute">Worked out ' + esc(fmtDate(f.as_of)) + ' from county files, NOAA radar and NWS reports, and Cardinal&rsquo;s past jobs.</p>' +
+    '</details>';
+  return '<div class="ctw">' + head +
+    '<h2 class="dsh2">The house</h2><div class="dsgrid">' + four + '</div>' + more +
+    '<div class="ctacts"><a class="ctbtn" href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">Map</a></div></div>';
+}
 window.CardinalCitations = Object.assign(window.CardinalCitations || {}, {
   open : open,
   close: close,
   reload: load,
   addrKey: addrKey,
-  rows: function(){ return rows.slice(); }
+  rows: function(){ return rows.slice(); },
+  openHouse: openHouse   /* 1533 */
 });
 })();
 </script>

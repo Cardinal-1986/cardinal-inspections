@@ -6,13 +6,13 @@
 python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 ```
 
-`139` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
+`140` `.sql` files at the repo root. **All are applied by hand against Supabase** — nothing in the app or the deploy ever runs one, and `.vercelignore` blanket-excludes `*.sql` so none is ever served.
 
 ## Read this before trusting the order
 
 **The `shipped at` column is the ordering signal, not the git date.** It is the lowest build number in `cardinal_build_log.md` that names the file. Git cannot answer this: PRs on this repo are **squash-merged**, so a file written across five builds lands in one commit, and dozens of early migrations share a single commit date that has nothing to do with when they ran.
 
-⚠️ **34 file(s) are named by no build-log heading**, so their order is unknown and they are listed last. That is not a grep artifact — checked, only one of them appears anywhere in the log's text. Most are documented in `CLAUDE.md` or `FEATURES.md` instead; the `documented in` column says where. **A file marked `NOTHING` is named by no doc at all** — read it before running it.
+⚠️ **35 file(s) are named by no build-log heading**, so their order is unknown and they are listed last. That is not a grep artifact — checked, only one of them appears anywhere in the log's text. Most are documented in `CLAUDE.md` or `FEATURES.md` instead; the `documented in` column says where. **A file marked `NOTHING` is named by no doc at all** — read it before running it.
 
 ⚠️ **22 file(s) drop, delete or truncate something.** They are marked **DESTRUCTIVE** below. Most are one-off repairs against production data that has since been fixed — **replaying one on a live database destroys current rows.** A fresh-database bootstrap must skip every one of them.
 
@@ -135,32 +135,33 @@ python3 .claude/skills/cardinal-build/scripts/migration_manifest.py
 | 111 | — | `delete_empty_test_claims.sql` | 2 | — | **⚠ YES** | **NOTHING** |
 | 112 | — | `design_jobs_achieved.sql` | 2 | ✅ | — | **NOTHING** |
 | 113 | — | `dhrn_partner_name.sql` | 1 | — | — | OPEN_ITEMS.md |
-| 114 | — | `is_staff_policies.sql` | 18 | ✅ | **⚠ YES** | **NOTHING** |
-| 115 | — | `library_counties_entry.sql` | 1 | — | — | **NOTHING** |
-| 116 | — | `materials_cardinal_brands.sql` | 1 | ✅ | — | **NOTHING** |
-| 117 | — | `materials_carvedwood_from_matrix.sql` | 5 | ✅ | **⚠ YES** | **NOTHING** |
-| 118 | — | `materials_mastic_carvedwood.sql` | 1 | — | — | **NOTHING** |
-| 119 | — | `materials_pgpm_trim_coil_gutters.sql` | 3 | ✅ | — | **NOTHING** |
-| 120 | — | `oc_color_wall_fix.sql` | 3 | ✅ | — | **NOTHING** |
-| 121 | — | `oc_colors.sql` | 24 | ✅ | — | **NOTHING** |
-| 122 | — | `oc_colors_from_designer_datasheet.sql` | 2 | — | — | **NOTHING** |
-| 123 | — | `oc_colors_from_duration_datasheet.sql` | 2 | — | — | **NOTHING** |
-| 124 | — | `oc_colors_from_style_board_guide.sql` | 1 | — | — | **NOTHING** |
-| 125 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
-| 126 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
-| 127 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
-| 128 | — | `photo_describe.dryrun.sql` | 181 | ✅ | **⚠ YES** | FEATURES.md |
-| 129 | — | `photo_describe.sql` | 186 | ✅ | **⚠ YES** | FEATURES.md |
-| 130 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
-| 131 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
-| 132 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
-| 133 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
-| 134 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
-| 135 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
-| 136 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
-| 137 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
-| 138 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
-| 139 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
+| 114 | — | `house_facts.sql` | 8 | ✅ | — | **NOTHING** |
+| 115 | — | `is_staff_policies.sql` | 18 | ✅ | **⚠ YES** | **NOTHING** |
+| 116 | — | `library_counties_entry.sql` | 1 | — | — | **NOTHING** |
+| 117 | — | `materials_cardinal_brands.sql` | 1 | ✅ | — | **NOTHING** |
+| 118 | — | `materials_carvedwood_from_matrix.sql` | 5 | ✅ | **⚠ YES** | **NOTHING** |
+| 119 | — | `materials_mastic_carvedwood.sql` | 1 | — | — | **NOTHING** |
+| 120 | — | `materials_pgpm_trim_coil_gutters.sql` | 3 | ✅ | — | **NOTHING** |
+| 121 | — | `oc_color_wall_fix.sql` | 3 | ✅ | — | **NOTHING** |
+| 122 | — | `oc_colors.sql` | 24 | ✅ | — | **NOTHING** |
+| 123 | — | `oc_colors_from_designer_datasheet.sql` | 2 | — | — | **NOTHING** |
+| 124 | — | `oc_colors_from_duration_datasheet.sql` | 2 | — | — | **NOTHING** |
+| 125 | — | `oc_colors_from_style_board_guide.sql` | 1 | — | — | **NOTHING** |
+| 126 | — | `oc_colors_last_three_from_style_boards.sql` | 1 | — | — | **NOTHING** |
+| 127 | — | `oc_colors_swatch_path.sql` | 3 | ✅ | — | **NOTHING** |
+| 128 | — | `oc_evergreen_mist_from_coty_sheet.sql` | 1 | — | — | **NOTHING** |
+| 129 | — | `photo_describe.dryrun.sql` | 181 | ✅ | **⚠ YES** | FEATURES.md |
+| 130 | — | `photo_describe.sql` | 186 | ✅ | **⚠ YES** | FEATURES.md |
+| 131 | — | `revoke_anon_objection_rpcs.sql` | 4 | — | — | **NOTHING** |
+| 132 | — | `showcase_pairs.sql` | 21 | ✅ | — | CLAUDE.md |
+| 133 | — | `staff_only_rls.sql` | 1 | ✅ | — | **NOTHING** |
+| 134 | — | `studio_findings.sql` | 14 | ✅ | — | BUG_CLASSES.md, OPEN_ITEMS.md |
+| 135 | — | `studio_media.sql` | 42 | ✅ | **⚠ YES** | **NOTHING** |
+| 136 | — | `studio_photos.sql` | 5 | ✅ | — | CLAUDE.md, OPEN_ITEMS.md |
+| 137 | — | `studio_private_objects_rls.sql` | 20 | ✅ | — | CLAUDE.md |
+| 138 | — | `visualizer_materials_seed.sql` | 1 | ✅ | — | **NOTHING** |
+| 139 | — | `visualizer_schema.sql` | 49 | ✅ | **⚠ YES** | **NOTHING** |
+| 140 | — | `workmanship_pairs.sql` | 20 | ✅ | — | CLAUDE.md |
 
 ## Rebuilding from empty
 
