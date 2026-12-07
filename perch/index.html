@@ -75,6 +75,8 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .client{display:flex;gap:12px;align-items:center;padding:14px 12px 14px 14px;margin:0 0 10px;min-height:76px;position:relative}
 .client .open{position:absolute;inset:0;border:0;background:transparent;border-radius:8px}
 .av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:700 14px var(--body);color:var(--slate)}
+/* perch 27: a salesperson's photo fills the circle */
+.av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .client .mid{flex:1;min-width:0;pointer-events:none}
 .client .l1{display:flex;align-items:baseline;gap:8px}
 .client b{font:700 16px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
@@ -1043,7 +1045,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = 'perch 26b · the Team chat is a pop-up · 2026-12-06';
+var PERCH_BUILD = "perch 27 · the client's circle shows their salesperson · 2026-12-06";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1107,6 +1109,13 @@ function thumbOf(path){ var p = String(path || ''); return (!p || /-t\.jpg$/i.te
    kept when it is a real name rather than the email's first part. With no name: the email's first part, capitalised */
 var STAFF = (function(){ try{ var o = JSON.parse(localStorage.getItem('perch.staff') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } })();
 function staffName(em){ var k = String(em || '').trim().toLowerCase(); if(!k) return ''; if(STAFF[k]) return String(STAFF[k]); var w = k.split('@')[0]; return w.charAt(0).toUpperCase() + w.slice(1); }
+/* perch 27 (Theo, 6 Dec: "Make these sales person initials or their photo"): a client's circle shows the salesperson,
+   checklist.lead.assigned[0] (as the CRM's project_assigned_rep): their photo from the team list (STAFFPIC, kept on
+   this device like STAFF; only a data:image/ source), else their initials; no salesperson: a dash */
+var STAFFPIC = (function(){ try{ var o = JSON.parse(localStorage.getItem('perch.staffpic') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } })();
+function repOf(p){ var a = (ck(p).lead || {}).assigned; return Array.isArray(a) && a[0] ? String(a[0]).trim().toLowerCase() : ''; }
+function repAv(p){ var em = repOf(p), n = staffName(em), pic = String(STAFFPIC[em] || ''), lab = n ? 'Salesperson: ' + n : 'No salesperson';
+  return '<span class="av" role="img" aria-label="' + esc(lab) + '" title="' + esc(lab) + '">' + (!n ? '—' : pic.indexOf('data:image/') === 0 ? '<img src="' + esc(pic) + '" alt="">' : esc(initials(n))) + '</span>'; }
 function whoOf(x){ var em = String(x.created_by || '').trim().toLowerCase(), lp = em.split('@')[0], tb = String(x.taken_by || '').trim();
   if(em && STAFF[em] && (!tb || tb.toLowerCase() === lp)) return String(STAFF[em]);
   var w = tb || lp || 'Someone'; return w.charAt(0).toUpperCase() + w.slice(1); }
@@ -1114,12 +1123,13 @@ function whoOf(x){ var em = String(x.created_by || '').trim().toLowerCase(), lp 
 function staffSig(o){ return Object.keys(o).sort().map(function(k){ return k + '=' + o[k]; }).join('|'); }
 async function loadStaff(){
   try{
-    var r = await withTimeout(sb.from('team_profiles').select('email,name').limit(300), Math.min(4000, loadMs()));
+    var r = await withTimeout(sb.from('team_profiles').select('email,name,photo').limit(300), Math.min(4000, loadMs()));
     if(!r || r.error || !Array.isArray(r.data)) return false;
-    var o = {}; r.data.forEach(function(x){ var e = x ? String(x.email || '').trim().toLowerCase() : '', n = x ? String(x.name || '').trim() : ''; if(e && n) o[e] = n; });
+    var o = {}, ph = {}; r.data.forEach(function(x){ var e = x ? String(x.email || '').trim().toLowerCase() : '', n = x ? String(x.name || '').trim() : '', f = x ? String(x.photo || '') : ''; if(e && n) o[e] = n; if(e && f.indexOf('data:image/') === 0) ph[e] = f; });
     if(!Object.keys(o).length) return false;
-    var changed = staffSig(o) !== staffSig(STAFF);
+    var changed = staffSig(o) !== staffSig(STAFF) || staffSig(ph) !== staffSig(STAFFPIC);   /* perch 27: a new photo redraws */
     STAFF = o; try{ localStorage.setItem('perch.staff', JSON.stringify(o)); }catch(e){}
+    STAFFPIC = ph; try{ localStorage.setItem('perch.staffpic', JSON.stringify(ph)); }catch(e){}
     return changed;
   }catch(e){ return false; }
 }
@@ -1137,7 +1147,7 @@ function staffRepaint(){
   if(!S.user || document.querySelector('#app .signin')) return;
   paintSide();
   var dw = document.querySelector('#drawer .who'); if(dw) dw.outerHTML = menuWhoHtml();
-  if(S.view === 'home'){ var hh = document.querySelector('#home.dhome .hello h1'), fn = firstName(); if(hh) hh.textContent = greet() + (fn ? ', ' + fn : ''); homePhotosPaint(); }
+  if(S.view === 'home'){ var hh = document.querySelector('#home.dhome .hello h1'), fn = firstName(); if(hh) hh.textContent = greet() + (fn ? ', ' + fn : ''); homePhotosPaint(); todayPaint(); }   /* perch 27: Today's cards */
   else if(S.view === 'list'){ var rw = document.getElementById('rows'); if(rw) rw.innerHTML = rowsHtml(); }
   else if(S.view === 'recents' && !document.getElementById('viewer') && !document.getElementById('pick')){ var y = window.scrollY; renderRecents(); window.scrollTo(0, y); }
   else if(S.view === 'profile' || S.view === 'gallery'){ var gl = document.getElementById('gal'); if(gl && ((S.view === 'profile' && !isDesk()) || S.gmode !== 'shot')) gl.innerHTML = galleryHtml(); }
@@ -1755,7 +1765,7 @@ function cardHtml(p, line){
   if(tr) bits.push(esc(tr));
   bits.push(ICON.img + mN(p.id));
   return '<div class="card client" data-card="' + esc(p.id) + '"><button class="open" data-pid="' + esc(p.id) + '" aria-label="Open ' + esc(p.name || 'client') + '"></button>' +
-    '<span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
+    repAv(p) +   /* perch 27 */
     '<span class="mid"><span class="l1"><b>' + esc(p.name || 'No name') + '</b><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></span>' +
     '<span class="sub">' + esc(place(p) || 'No address yet') + '</span>' +
     '<span class="meta' + (line ? ' ml' : '') + '">' + (line ? esc(line) : bits.join('<span aria-hidden="true">·</span>')) + '</span>' + nnewHtml(p.id) + needPill(p, i, off) + jw(p) + '</span>' +
@@ -1882,7 +1892,7 @@ function tableHtml(){
   return '<table class="ctable"><thead><tr>' + th('az', 'Client') + '<th scope="col">Address</th>' + th('stage', 'Stage') + '<th scope="col">Work</th>' + th('photos', 'Photos', 'num') + th('last', 'Last photo') + th('recent', 'Last change') + '</tr></thead><tbody>' +
     r.slice(0, 500).map(function(p){
       var off = offWord(p), i = stepOf(p, S.evidence[p.id]), m = S.meta[p.id] || {}, mi = milesTo(p);
-      return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '"><span class="av" aria-hidden="true">' + esc(initials(p.name)) + '</span><span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + nnewHtml(p.id) + jw(p) + '</button></td>' +
+      return '<tr data-pid="' + esc(p.id) + '"><td><button class="tname" data-pid="' + esc(p.id) + '">' + repAv(p) + '<span>' + esc(p.name || 'No name') + '</span>' + needPill(p, i, off) + nnewHtml(p.id) + jw(p) + '</button></td>' +
         '<td>' + esc(place(p) || 'No address yet') + (mi != null ? '<span class="mut"> \u00b7 ' + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi</span>' : '') + '</td>' +
         '<td><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
         '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + mN(p.id) + '</td>' +
@@ -3390,6 +3400,7 @@ function saveLast(){
       ['trades', 'geo', 'stage_since', 'acculynx_import', 'lead_source', 'name_later', 'created_in'].forEach(function(k){ if(c[k] != null) o[k] = c[k]; });
       Object.keys(c).forEach(function(k){ if(/^t_/.test(k)) o[k] = c[k]; });
       if(Array.isArray(c.insp_photos) && c.insp_photos.length) o.insp_photos = [1];
+      var rp = repOf(p); if(rp) o.lead = { assigned: [rp] };   /* perch 27: the salesperson's circle */
       return { id: p.id, name: p.name, address: p.address, street: p.street, city: p.city, state: p.state, zip: p.zip, phone: p.phone, stage: p.stage, updated_at: p.updated_at, created_at: p.created_at, checklist: JSON.stringify(o) }; });
     var meta = {}; Object.keys(S.meta).forEach(function(k){ var m = S.meta[k]; meta[k] = { n: m.n, last: m.last, who: m.who, today: m.today, shots: m.shots, cover: m.cover, after: m.after, cam: m.cam, camLast: m.camLast, camCb: m.camCb, camTb: m.camTb }; });
     localStorage.setItem(lastKey(), JSON.stringify({ at: Date.now(), day: new Date().toDateString(), clients: cl, evidence: S.evidence, meta: meta, appts: S.appts, apptsDay: S.apptsDay || '' }));

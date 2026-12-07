@@ -64,6 +64,8 @@ const FAKE = () => {
   if (window.__holdLate) Object.assign(projects.find(p => p.id === 'f6'), { stage: 'OnHold', checklist: JSON.stringify({ t_Approved: iso(30), t_OnHold: iso(5) }) });
   if (window.__extra) for (let i = 0; i < window.__extra; i++) projects.push({ id: 'x' + i, name: 'Test Extra ' + i, address: (100 + i) + ' Sample Rd, Dayton, OH', street: (100 + i) + ' Sample Rd', city: 'Dayton', phone: '', stage: 'Lead', checklist: JSON.stringify({ geo: { lat: 39.80 + i * 0.001, lon: -84.19 } }), updated_at: iso(10 + i) });
   if (window.__projAdd) window.__projAdd.forEach(p => projects.push(Object.assign({ phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(8) }, p)));   /* perch 16 */
+  /* perch 27: each client's salesperson (checklist.lead.assigned[0]); d4 has none */
+  if (window.__rep27) Object.entries({ a1: 'rep@cardinal.test', b2: 'crew@cardinal.test', c3: 'nobody27@cardinal.test', e5: 'q27@cardinal.test', f6: 'bad27@cardinal.test' }).forEach(([id, em]) => { const p = projects.find(x => x.id === id); let c = {}; try { c = JSON.parse(p.checklist || '{}') || {}; } catch (e) {} c.lead = { assigned: [em] }; p.checklist = JSON.stringify(c); });
   const reports = [{ project_id: 'f6', title: 'Estimate - roof' }, { project_id: 'a1', title: 'Contract - roof' }, { project_id: 'g7', title: 'Roof inspection' }];
   projects.push({ id: 'g7', name: 'Test Gum', address: '7 Gum St, Dayton, OH', street: '7 Gum St', city: 'Dayton', phone: '', stage: 'Lead', checklist: '{}', updated_at: iso(7) });
   /* perch 16, from perch 10a: made-up clients with very long names and addresses, one with no spaces at all, and a crew
@@ -216,6 +218,8 @@ const FAKE = () => {
         /* perch 18: the team list (made-up names) with __staff; a task, a reminder due, one not due, a task done and an
            open punch item (made-up text) with __todo, for whoever is signed in */
         if (name === 'team_profiles') rows = window.__staff ? [{ email: 'rep@cardinal.test', name: 'Robin Sample' }, { email: 'crew@cardinal.test', name: window.__staffRS ? 'Rory Sampleton' : 'Casey Testcrew' }, { email: 'theo@cardinalrenovations.net', name: 'Owner Sample' }] : [];
+        /* perch 27: the team list with photos (made-up names): one photo, one without, one not an image, one carrying a quote */
+        if (name === 'team_profiles' && window.__rep27) { const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; rows = [{ email: 'rep@cardinal.test', name: 'Robin Sample', photo: GIF }, { email: 'crew@cardinal.test', name: 'Casey Testcrew', photo: null }, { email: 'bad27@cardinal.test', name: 'Bad Sample', photo: 'javascript:alert(1)' }, { email: 'q27@cardinal.test', name: 'Quinn Sample', photo: GIF + '" onerror="window.__xss27=1' }]; }
         if (name === 'projects' && window.__fewClients) rows = rows.slice(0, window.__fewClients);
         if (name === 'owner_tasks') rows = window.__todo ? [{ id: 't1', title: 'Order the sample boards', done: false, created_by: who() }, { id: 't2', title: 'A task already done', done: true, created_by: who() }, { id: 't3', title: 'Someone else task', done: false, created_by: 'other@cardinal.test' }] : [];
         if (name === 'owner_reminders') rows = window.__todo ? [{ id: 'r1', text: 'Call the supplier back', remind_on: '2020-01-02', done_at: null, created_by: who() }, { id: 'r2', text: 'A reminder not due yet', remind_on: '2999-01-01', done_at: null, created_by: who() }] : [];
@@ -794,7 +798,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === 'perch 26b · the Team chat is a pop-up · 2026-12-06', 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 27 · the client's circle shows their salesperson · 2026-12-06", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -5965,6 +5969,34 @@ await RUN21('perch 26b 1920', F21, [ASKF21], async (pg, o) => {
     'perch 26b: at 1920 the Team chat button opens the pop-up, and closes the Ask drawer that was open (never both at once)', { ask1: o.ask1 && o.ask1.ask, pop: p });
   ok(!x.chat && x.focus === 'chatBtn' && a.chat && a.v === 'Draft at 1920' && a2.ask === 'adrawer' && !a2.chat && !e.chat && e.focus === 'chatBtn',
     'perch 26b: at 1920 Close shuts the pop-up, the draft is kept when it opens again, a click outside shuts it so Ask opens alone, and Esc shuts it', { x, again: a, ask2: a2, esc: e }); }
+
+/* ==== perch 27 (6 Dec 2026): the client's circle shows their salesperson (Theo: "Make these sales person initials or their photo") ==== */
+const SHOT27 = async (pg, nm) => { if (process.env.PERCH_SHOTS) await pg.screenshot({ path: path.join(process.env.PERCH_SHOTS, nm) }).catch(() => {}); };
+const AV27 = (sel) => { const r = {}; document.querySelectorAll(sel).forEach(av => { const h = av.closest('[data-card],tr[data-pid]'), id = h ? (h.getAttribute('data-card') || h.getAttribute('data-pid')) : '?', im = av.querySelector('img'), a = av.getBoundingClientRect(), b = im ? im.getBoundingClientRect() : null;
+  r[id] = { img: !!im, src: im ? (im.getAttribute('src') || '').slice(0, 24) : '', alt: im ? im.getAttribute('alt') : null, onerr: !!im && im.hasAttribute('onerror'), fit: im ? getComputedStyle(im).objectFit : '', fill: !!b && a.width > 20 && Math.abs(b.width - a.width) < 1.5 && Math.abs(b.height - a.height) < 1.5,
+    txt: av.textContent.trim(), label: av.getAttribute('aria-label') || '', title: av.getAttribute('title') || '' }; }); r.__xss = !!window.__xss27; return r; };
+const CHK27 = (r, where) => { const a = r.a1 || {}, b = r.b2 || {}, c = r.c3 || {}, d = r.d4 || {}, e = r.e5 || {}, f = r.f6 || {};
+  ok(a.img && a.src.indexOf('data:image/gif') === 0 && a.alt === '' && a.fit === 'cover' && a.fill && a.txt === '' && a.label === 'Salesperson: Robin Sample' && a.title === a.label,
+    'perch 27: ' + where + ' a client whose salesperson has a photo in the team list shows that photo, filling the circle ("Salesperson: Robin Sample")', a);
+  ok(!b.img && b.txt === 'CT' && b.label === 'Salesperson: Casey Testcrew' && !c.img && c.txt === 'NO' && c.label === 'Salesperson: Nobody27' && !f.img && f.txt === 'BS' && f.label === 'Salesperson: Bad Sample',
+    'perch 27: ' + where + ' a salesperson with no photo shows their initials, not the client\'s (CT, not TB); one not in the team list, the email\'s first part (NO); a photo that is not a data:image is ignored (BS)', { b2: b, c3: c, f6: f });
+  ok(!d.img && d.txt === '—' && d.label === 'No salesperson' && e.img && !e.onerr && !r.__xss && e.label === 'Salesperson: Quinn Sample',
+    'perch 27: ' + where + ' a client with no salesperson shows a dash ("No salesperson"), never the client\'s initials; a photo carrying a quote stays inside its src', { d4: d, e5: e, xss: r.__xss }); };
+await RUN21('perch 27 390', { __rep27: 1 }, [], async (pg, o) => {
+  await pg.goto(P19); await READY19(pg); await NAV19(pg, 'list'); await WAITF(pg, () => !!document.querySelector('[data-card="a1"]'), null, 5000);
+  await WAITF(pg, () => !!document.querySelector('[data-card="a1"] > .av img'), null, 4000); await pg.waitForTimeout(250);
+  o.av = await EV15(pg, AV27, '[data-card] > .av'); await SHOT27(pg, 'p27-390-clients.png');
+  o.kept = await EV15(pg, () => { let k = ''; try { k = localStorage.getItem('perch.last.rep@cardinal.test') || ''; } catch (e) {} let s = {}; try { s = JSON.parse(localStorage.getItem('perch.staffpic') || '{}'); } catch (e) {} return { lead: /assigned[^,]{0,12}rep@cardinal[.]test/.test(k), pic: Object.keys(s).join('|') }; });
+}, PHONE19);
+CHK27((LD['perch 27 390'] || {}).av || {}, 'on a phone (390), the Clients list:');
+{ const k = (LD['perch 27 390'] || {}).kept || {};
+  ok(k.lead && k.pic === 'rep@cardinal.test|q27@cardinal.test', 'perch 27: the photos are kept on this device beside the names (only data:image ones), and the client list kept on this device keeps each salesperson', k); }
+await RUN21('perch 27 1920', { __rep27: 1 }, [], async (pg, o) => {
+  await pg.goto(P19 + '?wide'); await READY19(pg); await NAV19(pg, 'list'); await WAITF(pg, () => !!document.querySelector('.ctable tr[data-pid="a1"]'), null, 5000);
+  await WAITF(pg, () => !!document.querySelector('.ctable tr[data-pid="a1"] .av img'), null, 4000); await pg.waitForTimeout(250);
+  o.av = await EV15(pg, AV27, '.ctable tr[data-pid] .tname .av'); await SHOT27(pg, 'p27-1920-clients.png');
+}, { vp: { width: 1920, height: 1080 } });
+CHK27((LD['perch 27 1920'] || {}).av || {}, 'at a computer (1920), the Clients table:');
 
 ok(errs.length === 0, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ') : ''));
 await browser.close();
