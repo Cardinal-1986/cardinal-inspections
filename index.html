@@ -4543,7 +4543,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1529<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1530<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -12553,7 +12553,7 @@ async function reload(){
          report_id. is_full_access RLS, so a rep reads [] — which is exactly
          who never issues one. Catches to [] like the money tables. */
       (TEAM ? sb.from('crew_work_orders')
-                .select('report_id,status,sent_at,sent_via,sent_to,completed_on')
+                .select('report_id,status,sent_at,sent_via,sent_to,completed_on,crew_token')   /* 1530: crew_token = the crew link is live */
                 .neq('status', 'superseded')
                 .then(function(r){ return (!r.error && r.data) || []; })
                 .catch(function(){ return []; })
@@ -12709,6 +12709,8 @@ function docRowHtml(r){
       (r.signed_at ? '' : '<button class="chipbtn" data-act="toggle" data-id="'+r.id+'">'+toggleLabel+'</button>') +   /* P03.11: as 1392 does in the editor */
       (isWO ? '<button class="chipbtn" data-act="wodone" data-id="'+r.id+'">' +
         (wo && wo.completed_on ? 'Reopen' : 'Mark completed') + '</button>' : '') +
+      /* 1530 (Theo: "Yes on both"): the texted crew link can be switched off; Text to crew again makes a new one */
+      (isWO && wo && wo.crew_token ? '<button class="chipbtn" data-act="wooff" data-id="'+r.id+'" title="The crew\u2019s texted link stops opening. Text to crew again to send a new one.">Turn off crew link</button>' : '') +
       '<button class="chipbtn" data-act="download" data-id="'+r.id+'">Download</button>' +
       (_le ? '' : '<button class="chipbtn" data-act="dup" data-id="'+r.id+'">Duplicate</button>') +   /* E: an estimate duplicates in the builder */
       '<button class="chipbtn danger" data-act="del" data-id="'+r.id+'">Delete</button>' +
@@ -16083,6 +16085,12 @@ async function handleDocAction(e){
         showError('This work order has no dispatch record yet — re-issue it from + New work order.');
         return;
       }
+      await reload(); return;
+    }
+    if(act === 'wooff'){   /* 1530: the crew's link stops opening (api/crew-wo.js finds no row for the old token) */
+      var ro = await sb.from('crew_work_orders').update({ crew_token: null }).eq('report_id', id).select('report_id');
+      if(ro && ro.error){ showError('Could not turn off the crew link: ' + ro.error.message); return; }
+      try{ await db.update(id, { share_token: null }); }catch(_s){}   /* the read-only copy texted beside it */
       await reload(); return;
     }
     if(act === 'download'){
@@ -48204,6 +48212,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1530, d:'2026-12-07', t:'Crew links: job day, an end date, and Turn off', s:'The link a crew gets from <b>Text to crew</b> still opens as soon as it is sent, so they can read the job ahead. Photos and <b>Complete</b> now open on the scheduled day. The link stops opening 7 days after the job is completed. A work order with a live crew link has <b>Turn off crew link</b> in its row; texting the crew again sends a new link. Giving the job to another crew already ends the old crew\u2019s link.' },
   { b: 1529, d:'2026-12-07', t:'City citations: door-knock leads from city code lists', s:'Leads has a new <b>City citations</b> button. It lists open roof, siding, gutter and exterior code citations from the cities\u2019 own public lists (Huber Heights and Dayton first), with the problem, the date and the status as of that list. Knock first, then tap <b>Make lead</b>: the New lead form opens with the address filled in and the source set to City citation. <b>Not a fit</b> hides one for everyone. Houses that are already a lead are marked. No owner names or phone numbers are kept.' },
   { b: 1528, d:'2026-12-07', t:'Google maps under Quick Inspection, Crew Dispatch, Punch and Route', s:'These four maps now show Google’s map, with <b>Map</b> and <b>Satellite</b> to pick from at the top right. Pins, colours, pop-ups and the rain radar work as before. Perch also keeps its no-signal copy now when the app updates.' },
   { b: 1527, d:'2026-12-07', t:'Curtis is an admin', s:'Curtis now sees and does what Theo and Joan do in the app, including crew pay when he books a crew. The audit log, the CompanyCam archive and editing the price catalog stay with Theo and Joan.' },

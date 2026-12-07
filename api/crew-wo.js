@@ -51,13 +51,35 @@ export function missing(steps, photos) {
   const have = new Set((photos || []).map(p => Number(p.i)));
   return steps.map((_, i) => i).filter(i => !have.has(i));
 }
+/* 1530 (Theo 7 Dec, "Go"): the link's life. It reads from the moment it is texted; photos and Complete open on
+   the scheduled day (Dayton's date; no date set = open); it stops opening 7 days after Complete; Turn off in the
+   CRM clears crew_token, and a work order given to another crew is 'superseded' - both end the link outright. */
+const KEEP_DAYS = 7;
+export function today(now) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now || new Date());
+}
+export function opensOn(wo, now) {
+  const d = String((wo && wo.scheduled_on) || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && today(now) < d ? d : '';
+}
+export function linkEnded(wo, now) {
+  if (!wo || wo.status !== 'completed') return false;
+  const at = wo.completed_at ? Date.parse(wo.completed_at) : (wo.completed_on ? Date.parse(wo.completed_on + 'T23:59:59Z') : NaN);
+  return !isNaN(at) && ((now || new Date()).getTime() - at) > KEEP_DAYS * 864e5;
+}
+function niceDay(d) {
+  const p = d.split('-').map(Number), dt = new Date(Date.UTC(p[0], p[1] - 1, p[2], 12));
+  return { en: dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }),
+           es: dt.toLocaleDateString('es-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) };
+}
 function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function panel(t, wo, steps) {
+function panel(t, wo, steps, wait) {
   const done = (wo.checkpoint_photos || []).map(p => Number(p.i));
-  const state = JSON.stringify({ t, steps, done, completed: wo.status === 'completed' }).replace(/</g, '\\u003c');
+  const w = wait ? niceDay(wait) : null;
+  const state = JSON.stringify({ t, steps, done, completed: wo.status === 'completed', wait: w }).replace(/</g, '\\u003c');
   return '<div id="crWoCrew" style="max-width:720px;margin:28px auto 60px;padding:16px;border:2px solid #C8202E;border-radius:12px;' +
     'font:15px/1.45 \'Segoe UI\',-apple-system,Roboto,Arial,sans-serif;color:#1d1d1f;background:#fff;">' +
     '<h2 style="margin:0 0 4px;font-size:20px;">Photos &amp; Complete <span style="color:#777;font-weight:600;">/ Fotos y terminar</span></h2>' +
@@ -73,7 +95,11 @@ function panel(t, wo, steps) {
     '<script>(function(){var S=' + state + ';' +
     'var L=document.getElementById("crWoSteps"),B=document.getElementById("crWoDone"),W=document.getElementById("crWoWhy"),M=document.getElementById("crWoMsg");' +
     'function has(i){return S.done.indexOf(i)!==-1;}' +
-    'function draw(){L.innerHTML="";S.steps.forEach(function(s,i){var li=document.createElement("li");li.style.margin="0 0 10px";' +
+    'function draw(){L.innerHTML="";' +
+    /* 1529: before the job day the checkpoints read as a list - no photo buttons, Complete shut */
+    'if(S.wait&&!S.completed){S.steps.forEach(function(s){var li=document.createElement("li");li.style.margin="0 0 8px";li.textContent=s.en+(s.es?" / "+s.es:"");L.appendChild(li);});' +
+    'B.disabled=true;W.textContent="Photos and Complete open on the job day, "+S.wait.en+". / Las fotos se abren el dia del trabajo, "+S.wait.es+".";return;}' +
+    'S.steps.forEach(function(s,i){var li=document.createElement("li");li.style.margin="0 0 10px";' +
     'li.innerHTML="<div>"+s.en.replace(/</g,"&lt;")+(s.es?" <span style=\\"color:#777\\">/ "+s.es.replace(/</g,"&lt;")+"</span>":"")+"</div>";' +
     'var lab=document.createElement("label");lab.setAttribute("data-step",i);lab.style.cssText="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;margin-top:4px;border-radius:8px;cursor:pointer;font-weight:700;"+(has(i)?"background:#e6f4ea;color:#1e6b34;":"background:#f1ece8;color:#9c1822;");' +
     'lab.textContent=has(i)?"Photo saved / Foto guardada (retake)":"Take photo / Tomar foto";' +
@@ -96,7 +122,7 @@ function panel(t, wo, steps) {
 
 async function rowFor(H, t) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/crew_work_orders?crew_token=eq.${t}` +
-    '&select=id,wo_number,status,report_id,checkpoint_photos,project_id,crew_id&limit=1', { headers: H });
+    '&select=id,wo_number,status,report_id,checkpoint_photos,project_id,crew_id,scheduled_on,completed_at,completed_on&limit=1', { headers: H });
   if (!r.ok) throw new Error('lookup failed');
   const rows = await r.json();
   return rows[0] || null;
@@ -130,7 +156,7 @@ export default async function handler(req, res) {
   const H = { apikey: srk, Authorization: `Bearer ${srk}` };
   try {
     const wo = await rowFor(H, t);
-    if (!wo || CLOSED.indexOf(wo.status) !== -1) {
+    if (!wo || CLOSED.indexOf(wo.status) !== -1 || linkEnded(wo)) {   /* 1529: and 7 days after Complete */
       if (req.method === 'POST') res.status(404).json({ error: 'This work order is no longer open.' });
       else res.status(404).send('This work order link is no longer available. Call Cardinal: 937.576.6753');
       return;
@@ -146,7 +172,7 @@ export default async function handler(req, res) {
       const viewport = '<meta name="viewport" content="width=device-width, initial-scale=1">';
       const fix = '<style>.howto,#restoreVeil,.items-hint{display:none !important}body{max-width:100%;}</style>';
       let page = String(html || '<p>Work order ' + esc(wo.wo_number) + '</p>');
-      const add = panel(t, wo, steps);
+      const add = panel(t, wo, steps, opensOn(wo));
       page = /<head[^>]*>/i.test(page) ? page.replace(/<head[^>]*>/i, m => m + viewport + fix) : viewport + fix + page;
       const at = page.toLowerCase().lastIndexOf('</body>');
       page = at === -1 ? page + add : page.slice(0, at) + add + page.slice(at);
@@ -157,6 +183,12 @@ export default async function handler(req, res) {
 
     const b = (req.body && typeof req.body === 'object') ? req.body : (() => { try { return JSON.parse(req.body || '{}'); } catch (_) { return {}; } })();
     if (wo.status === 'completed') { res.status(409).json({ error: 'Already completed.' }); return; }
+    const wait = opensOn(wo);   /* 1529: photos and Complete open on the scheduled day */
+    if (wait && (b.action === 'photo' || b.action === 'complete')) {
+      const d = niceDay(wait);
+      res.status(409).json({ error: 'Photos and Complete open on the job day, ' + d.en + '. / Las fotos se abren el dia del trabajo, ' + d.es + '.' });
+      return;
+    }
 
     if (b.action === 'photo') {
       const i = Number(b.i);
