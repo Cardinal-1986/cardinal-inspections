@@ -156,7 +156,7 @@ test('the sentence: examples, and the database builds exactly the same one for 3
        parts: [], materials: [], colours: [], conditions: [], equipment: [] }, 'Photo.'],
     [{ subject: 'roof', view: 'on_roof', stage: 'inspection', where: 'whole_roof', people: 'person_present', weather: 'dry',
        parts: [], materials: [], colours: [], conditions: ['soft_decking'], equipment: [] },
-     'Rooftop view of a roof: may show soft decking.']
+     'Rooftop view of a roof: may show rotted decking.']
   ];
   for (const [c, want] of ex) assert.equal(C.buildSentence(C.normalizeChoices(c).choices), want);
   // round 22 (Theo 7 Dec): a 60-photo check found the stage, the place on the roof and "a person in view" often wrong,

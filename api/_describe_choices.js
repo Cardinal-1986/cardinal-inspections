@@ -101,7 +101,9 @@ export const MANY = {
     ['missing_drip_edge', 'missing drip edge'], ['worn_sealant', 'worn sealant'],
     ['moss_algae', 'moss or algae'], ['mold', 'mold'], ['rot', 'rot'], ['water_stain', 'water stains'],
     ['active_leak', 'an active leak or drip'],
-    ['soft_decking', 'soft decking'], ['patched_repair', 'a patched or old repair'],
+    // round 23 (7 Dec): a photo cannot show softness, so the code keeps its name (stored answers stay valid,
+    // no photo is asked again) and now reads "rotted decking"
+    ['soft_decking', 'rotted decking'], ['patched_repair', 'a patched or old repair'],
     ['sagging', 'sagging'], ['hole', 'a hole'], ['rust', 'rust'], ['ice_dam', 'an ice dam'],
     ['standing_water', 'standing water'], ['debris', 'debris'], ['animal_damage', 'animal or nest damage'],
     ['clogged_gutter', 'clogged gutter'],
