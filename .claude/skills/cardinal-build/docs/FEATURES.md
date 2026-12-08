@@ -11286,3 +11286,14 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | **Gate** | `gate_1534.js` | 31 checks; supersedes `gate_1533.js` |
 
 | 1537 | Flat or commercial roofs flagged on the house page | `hpFlat()` beside `hpSheet()`; size tile in `clientHouse()`; `.hpflat` CSS | 50%+ of lidar squares not in a pitched face. gate_1537.js |
+
+## Perch 31 (7 Dec 2026) - the crew link camera (deck page 4: "One link. Every photo stamped.")
+
+| What | Where | Notes |
+|---|---|---|
+| Camera block at the top of the crew link | `panel()` returns `{ top, add }` in api/crew-wo.js; `#crWoCam` after `<body>`, `#crWoCrew` (checkpoints, counts, Complete) where 1522 put it | Address + job type (`jobType(title)`) + client first name (`jobOf()` reads `projects`, `firstName()`); "Your name" (kept on the phone); Take photos / Choose from my phone; black ground, yellow main button, 56-72px targets |
+| Shot list | `nextShot()` in `crewPage()` | "Shot list · N of M" + NEXT SHOT from the work order's own checkpoints (en/es). Warns (skipped shot, retake, no name, no GPS, from phone), never blocks. After the list: extra photos (`{extra:true}`, caption "Crew photo") |
+| Proof stamp | `stampOf()` server-side; `stampNow()` on the phone | taken_at (phone time, sane window 14 days back / 10 min ahead), lat/lng/place_accuracy_m, heading_deg (iPhone `webkitCompassHeading`, Android absolute orientation) into perch 2's columns; received_at stays the `perch_stamp_received` trigger's and is read back. No new columns, no SQL |
+| Phone-picked photos | `source: 'library'` | No stamp whatever the phone sent; Perch already shows "Added from phone · not stamped"; the checkpoint record carries `source:'library'` |
+| Offline queue | `crewPage()`: IndexedDB `cardinal-crew-queue` (memory fallback) | Every photo kept on the phone until Cardinal has it; waiting count, Retry, Save to phone / Remove for refused ones; sends on `online`, on return to the page and every 30 s; `qid` makes a resend land once (server checks the path before saving) |
+| Gate | `gate_perch31.mjs` | 34 checks (route + Chromium page with real IndexedDB, geolocation, compass event, offline/online, close-and-reopen). RED 12 on origin/main's crew-wo.js |
