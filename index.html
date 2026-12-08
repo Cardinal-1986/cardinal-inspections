@@ -4425,7 +4425,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
           <button class="navopt" data-nav="teamchat" data-cri="teamchat lg">Team Chat</button>
           <!-- 1508: Ideas - the quick idea inbox and the board by stage (Theo's Working Genius list,
                ideas 3 and 4). Every desk: an idea's owner may be anyone, Scottie in the field too. -->
-          <button class="navopt" data-nav="ideas" data-cri="flag lg">Ideas</button>
+          <button class="navopt" data-nav="ideas" data-cri="idea lg">Ideas</button>
 
           <div class="navsec">Sell</div>
           <button class="navopt" data-nav="quickinsp" data-cri="camera lg">Quick Inspection</button>
@@ -4556,7 +4556,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
       <span class="cbi" data-go="selfcheck" data-cri="pulse lg">Self Check</span>
       <span class="cbi" data-go="whatsnew" data-cri="sparkle lg">What's New</span>
       <span class="cbi" data-go="feedback" data-cri="chat lg">Team Feedback</span>
-      <span class="cbi" data-go="ideas" data-cri="flag lg">Ideas</span>
+      <span class="cbi" data-go="ideas" data-cri="idea lg">Ideas</span>
       <span class="cbi" data-go="walk" data-cri="pin lg">Field Walkthrough</span>
       <span class="cbi" data-go="itellab" data-cri="flask lg">iTel Lab Results</span>
       <span class="cbi" data-go="medmig" data-cri="camera lg">Migrate Legacy Photos</span>
@@ -25718,7 +25718,9 @@ var CardinalIcons = (function(){
     phone:      "<path d='M6.6 3.5h2.6l1.4 4.2-1.9 1.4a11.6 11.6 0 0 0 6.2 6.2l1.4-1.9 4.2 1.4v2.6a2.1 2.1 0 0 1-2.3 2.1A16.8 16.8 0 0 1 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z'/>",
     rolodex:    "<rect x='3.4' y='7.4' width='17.2' height='10.8' rx='2'/><path d='M8.3 7.4V5.6a1.1 1.1 0 0 1 1.1-1.1h5.2a1.1 1.1 0 0 1 1.1 1.1v1.8M7.2 11.6h5.6M7.2 14.6h9.6M6.4 18.2 5.2 20.6M17.6 18.2l1.2 2.4'/>",
     /* 1499: Team Chat - two speech bubbles */
-    teamchat:   "<path d='M14.8 4.6H5.2A2.2 2.2 0 0 0 3 6.8v6a2.2 2.2 0 0 0 2.2 2.2h1.3v3.2l3.6-3.2h4.7A2.2 2.2 0 0 0 17 12.8v-6a2.2 2.2 0 0 0-2.2-2.2z'/><path d='M17 8.6h1.8A2.2 2.2 0 0 1 21 10.8v5.4a2.2 2.2 0 0 1-2.2 2.2h-.6v2.8l-3.2-2.8H11a2.2 2.2 0 0 1-2-1.3'/>"
+    teamchat:   "<path d='M14.8 4.6H5.2A2.2 2.2 0 0 0 3 6.8v6a2.2 2.2 0 0 0 2.2 2.2h1.3v3.2l3.6-3.2h4.7A2.2 2.2 0 0 0 17 12.8v-6a2.2 2.2 0 0 0-2.2-2.2z'/><path d='M17 8.6h1.8A2.2 2.2 0 0 1 21 10.8v5.4a2.2 2.2 0 0 1-2.2 2.2h-.6v2.8l-3.2-2.8H11a2.2 2.2 0 0 1-2-1.3'/>",
+    /* 1508: Ideas - a light bulb (the flag was already Claims Tracker's, gate_1441 C) */
+    idea:       "<path d='M9 18.2h6M9.8 21h4.4'/><path d='M12 3a6.2 6.2 0 0 0-3.7 11.2c.7.5 1 1.2 1 2v.6h5.4v-.6c0-.8.4-1.5 1-2A6.2 6.2 0 0 0 12 3z'/>"
   };
   function get(name, cls){ return P[name] ? svg(P[name], cls) : ''; }
   /* 686: static markup cannot call get(), and a second pipeline of raw
