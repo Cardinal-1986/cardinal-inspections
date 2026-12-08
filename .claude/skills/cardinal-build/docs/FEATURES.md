@@ -11335,3 +11335,17 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | Order screen | none | No CRM screen orders windows from win_measure sizes (the only reader besides the sheet is `fillWindowCounts`, type counts on the agreements). No index.html change |
 | Gate | `gate_perch33.mjs` (+ `patch_perch33.py`, `perch33_block.js`) | 43 checks in Chromium on gate_perch1's FAKE, then the CRM's own `cr-wms-script` read of what Perch wrote (exact windows, "Needs size" on the two AI-only, NOT MEASURED x2 in the printed sheet). RED 16 of 22 on origin/main. gate_perch32 34/34, gate_perch30 22/22 |
 | Not built (deck p8/p21) | - | AI read of the type now, colour now, grids/glass (only the rough size is read); "What's there" type/glass/tempered on the card; "Going in" set once for all windows (brand Wincore/ProVia/Andersen, type, colour in/out, grids, glass, tempered); 3rd floor (the CRM sheet has 1st/2nd/Basement only); Window N of M paging / "Next window"; the Send button's "N missing" count; the all-jobs Checklists page does not list window-only jobs; windows are not counted in "N of M done" |
+
+### Perch 35 additions (8 Dec 2026) - card design "A+C" and the gaps closed
+
+| What | Where | Notes |
+|---|---|---|
+| One line per window | `winRowHtml()`, `winCardHtml()`; header `.whd` "Windows · N" + amber `.wtodo` "K to measure" | 56px photo, room (bold), floor (grey), size pill: green "✓ 35½ × 47" measured, amber "≈ 36 × 60 · verify" AI only, grey "No size yet". Tap opens it in place (blue outline, `S.winOpen`, one at a time) |
+| Open window | `winCardHtml()` | 1st/2nd/3rd/Basement switch; room box + chips under "Change ▾"; W and H boxes with the AI size as grey placeholder, fractions; What's there; Going in; ◂ Back / Next window ▸ (next unfinished); Retake photo / Remove links |
+| AI reads more | `WIN_Q`, `winRead()` | One /api/analyze call now asks for w, h, type, colour, grids, glass. Each guess fills an empty field only, marked "AI guess" (`x.guess[k]`) until touched |
+| What's there | `now`, `color_now`, `grids_now`, `glass_now`, `tempered` on each window | `now` -> sheet `now`; obscure/tempered -> sheet `glass[]`; colour/grids/glass there now and which values were AI guesses -> notes lines "Perch, there now: ..." / "Perch AI guessed, check: ..." (the sheet has no key for them) |
+| Going in | `d.go` = {brand, type, material, color_in, color_out, grids}; per-window override `x.go` | Top-level `brand` (only if the sheet's is blank), each window's going/same, material, color_in, color_out, grids, blanks only. "Same as now" -> same:true. Note: the CRM sheet's brand chips are Andersen/ProVia only, so Wincore shows as text, and fillWindowCounts counts Andersen/ProVia only |
+| 3rd floor | `winFR()` | The sheet knows floors 1/2/B only (wmsRead turns others into '1'), so a 3rd-floor window is written as floor '2', room "3rd floor · <room>" |
+| Send count | `.wsend` | "Send to estimate · K missing" while a window has no room or no size (AI or measured) |
+| The count | `winList()` in `ckLists()` | The window checklist is one list on the job's "N of M done" and the all-jobs Checklists page: counted once it has a window, or when it is the job's only checklist. Done = every window has a photo, a room and a MEASURED size (AI-only is not done) |
+| Gate | `gate_perch33.mjs` (+ `patch_perch35.py`, `perch35_block.js`, `perch35.css`) | 69 checks; red on origin/main (21 of 27) |

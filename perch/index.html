@@ -935,36 +935,65 @@ a.lrow.ckcrm{text-decoration:none}
 .lrow.ckrow .pill{margin:0;flex:none}
 .lrow.ckrow .pill.all{background:#DDEFE2;color:#14502A}
 .cknote{margin:4px 0 10px;color:var(--muted);font-size:14px}
-/* perch 33: the window checklist. One card per window; an AI size is amber and says "AI estimate, verify" until a measured one replaces it */
-.wsum{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:8px 0;padding:12px 14px;border-radius:8px;background:var(--slate);color:#fff}
-.wsum b{font:800 18px var(--head)}
-.wsum span{font-weight:600;font-size:14px}
-.wcard{margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.wcard .whead{display:flex;align-items:center;gap:8px}
-.wcard .whead b{font:800 17px var(--head)}
-.wcard .wwhere{flex:1;min-width:0;color:var(--muted);font-weight:600;font-size:14px;overflow-wrap:anywhere}
-.wcard .wrm{min-height:44px;padding:0 10px;border:0;background:none;color:var(--red-ink);font:700 14px var(--body)}
-.wcard .wphoto{display:flex;align-items:stretch;gap:8px;margin:8px 0 0}
-.wcard .wphoto .ph{flex:none;width:96px;height:72px;padding:0;border:0;border-radius:8px;overflow:hidden;position:relative}
-.wcard .wphoto .ph img{width:100%;height:100%;object-fit:cover}
-.wcard .wphoto .takeit{flex:1;flex-direction:row;aspect-ratio:auto;min-height:48px;gap:6px;border:0;border-radius:8px;background:var(--primary);color:#fff;font:700 14px var(--body)}
-.wcard .wphoto .takeit svg{width:18px;height:18px}
-.wcard .wl{margin:12px 0 6px;color:var(--muted);font:700 12px var(--body);letter-spacing:.06em;text-transform:uppercase}
-.wcard .wchips{display:flex;flex-wrap:wrap;gap:6px}
-.wcard .wroom{width:100%;box-sizing:border-box;min-height:44px;margin:8px 0 0;padding:0 12px;border:1px solid var(--line);border-radius:8px;font:600 16px var(--body);color:var(--ink);background:var(--card)}
-.wsize{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--bg);color:var(--muted);font-weight:600;font-size:15px}
-.wsize.est{background:var(--amber-bg);color:var(--amber-ink)}
-.wsize.meas{background:#DDEFE2;color:#14502A}
-.wsize b{margin-right:4px;font-weight:800}
-.wcard .wai{display:block;width:100%;min-height:44px;margin:8px 0 0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:700 14px var(--body)}
-.wcard .wai[disabled]{opacity:.7}
+/* perch 33/35: the window checklist, design "A+C" (8 Dec 2026): one line per window, a tap opens it in place */
+.whd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.whd .cksec{margin-right:auto}
+.wtodo{flex:none;padding:4px 12px;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font-weight:700;font-size:14px}
+.wgo{margin:0 0 10px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.wgo summary{display:flex;flex-direction:column;justify-content:center;min-height:52px;cursor:pointer;font-weight:800;font-size:15px}
+.wgo summary small{color:var(--muted);font-weight:600;font-size:13px}
+.wgo[open]{padding-bottom:12px}
+.wcard{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.wcard.open{border:2px solid var(--blue)}
+.wrow{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px 12px;border:0;background:none;text-align:left;color:var(--ink)}
+.wthumb{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--bg);color:var(--muted)}
+.wthumb img{width:100%;height:100%;object-fit:cover}
+.wthumb svg{width:22px;height:22px}
+.wtx{flex:1;min-width:0;display:flex;flex-direction:column}
+.wtx b{font:800 17px var(--head);overflow-wrap:anywhere}
+.wtx small{color:var(--muted);font-weight:600;font-size:14px}
+.wpill{flex:none;padding:5px 10px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}
+.wpill.meas{background:#DDEFE2;color:#14502A}
+.wpill.est{background:var(--amber-bg);color:var(--amber-ink)}
+.wpill.none{background:var(--bg);color:var(--muted)}
+.wbody{padding:0 12px 12px}
+.wbody .wtake{flex-direction:row;width:100%;aspect-ratio:auto;min-height:48px;margin:0 0 10px;gap:6px}
+.wbody .wtake svg{width:18px;height:18px}
+.wseg{display:flex;gap:2px;margin:0 0 10px;padding:3px;border-radius:10px;background:var(--bg)}
+.wseg button{flex:1;min-height:44px;border:0;border-radius:8px;background:none;color:var(--muted);font:600 15px var(--body)}
+.wseg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.wroomrow{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px}
+.wroomrow .wroom{flex:1;min-width:0;min-height:48px;padding:0 12px;border:0;background:none;font:600 16px var(--body);color:var(--ink)}
+.wlink{min-height:44px;padding:0 10px;border:0;background:none;color:var(--blue);font:700 15px var(--body)}
+.wlink.wrm{color:var(--red-ink)}
+.wchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.wl{margin:14px 0 6px;color:var(--muted);font:700 12px var(--body);letter-spacing:.06em;text-transform:uppercase}
+.wl .wdiff{color:var(--amber-ink)}
+.wl .wlink{min-height:32px;padding:0 4px;font-size:13px;text-transform:none;letter-spacing:0}
+.wmeas{display:flex;align-items:center;gap:6px}
+.wbox{flex:1;min-width:0;position:relative}
+.wbox input{width:100%;box-sizing:border-box;min-height:56px;padding:0 34px 0 12px;border:1px solid var(--line);border-radius:10px;font:700 24px var(--body);color:var(--ink)}
+.wbox input::placeholder{color:#A8B0B8}
+.wbox i{position:absolute;right:8px;bottom:8px;color:var(--muted);font:600 12px var(--body);pointer-events:none}
+.wmeas select{flex:none;width:58px;min-height:56px;border:1px solid var(--line);border-radius:10px;font:600 15px var(--body);color:var(--ink)}
+.wx{flex:none;color:var(--muted)}
+.wsize{margin:8px 0 0;color:var(--muted);font-size:14px}
+.wai{display:block;width:100%;min-height:44px;margin:8px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:700 15px var(--body)}
+.wai[disabled]{opacity:.7}
 .werr{margin:8px 0 0;color:var(--red-ink);font-weight:600;font-size:14px}
-.wmeas{display:flex;gap:10px}
-.wmeas label{flex:1;min-width:0;color:var(--muted);font-weight:600;font-size:13px}
-.wmeas label span{display:flex;gap:6px;margin-top:4px}
-.wmeas input{flex:1;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:600 16px var(--body);color:var(--ink);background:var(--card)}
-.wmeas select{flex:none;min-height:44px;border:1px solid var(--line);border-radius:8px;font:600 15px var(--body);color:var(--ink);background:var(--card)}
-.wadd,.wsend{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:0 0 10px;border-radius:8px;font:700 16px var(--body)}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wgrid label{display:flex;flex-direction:column;gap:4px;min-width:0;color:var(--muted);font-weight:600;font-size:13px}
+.wgrid select,.wgrid input{min-height:44px;min-width:0;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font:600 15px var(--body);color:var(--ink)}
+.wguess{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font:700 11px var(--body);font-style:normal}
+.wtemp{display:flex;align-items:center;gap:8px;min-height:44px;margin:4px 0 0;font-weight:600;font-size:15px}
+.wtemp input{width:22px;height:22px}
+.wnav{display:flex;gap:8px;margin:14px 0 0}
+.wnav button{min-height:52px;border-radius:10px;font:700 16px var(--body)}
+.wback{flex:1;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.wback[disabled]{opacity:.45}
+.wnext{flex:2;border:0;background:var(--blue);color:#fff}
+.wlinks{display:flex;justify-content:space-between;margin:6px 0 0}
+.wadd,.wsend{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;font:700 16px var(--body)}
 .wadd{border:1px dashed var(--muted);background:var(--card);color:var(--ink)}
 .wsend{border:0;background:var(--slate);color:#fff}
 .wsend[disabled]{opacity:.5}
@@ -2463,6 +2492,7 @@ function ckLists(p){
     out.forEach(function(b){ b.done = b.got === b.n; }); }
   if(c.structure) out.push({ kind: 'crm', key: 'roof', label: 'Roofing inspection checklist', done: true, at: c.completed_at || '' });
   if(c.general && c.general.roof) out.push({ kind: 'crm', key: 'general', label: 'General inspection checklist', done: true, at: c.general.completed_at || '' });
+  var wl = p ? winList(p, out) : null; if(wl) out.push(wl);   /* perch 35: done = every window has a photo, a room and a measured size */
   return out;
 }
 function ckCount(p){ var L = ckLists(p), miss = []; L.forEach(function(l){ if(l.miss) miss = miss.concat(l.miss); });
@@ -2493,80 +2523,153 @@ function ckHubHtml(p){
   if(url) html += link('<span class="stx">Open this job’s checklists in the Cardinal app</span>');
   return html;
 }
-/* perch 33: THE WINDOW CHECKLIST (deck page 8 "one card per window"; page 21 "Shoot each window. AI reads it."; Theo's
-   rules, 8 Dec 2026). One card per window: a photo (the camera, stamped like every Perch shot, saved on the job with
-   shot_key "win.<id>"), the floor, the room and a size. A size the AI reads from the photo (through /api/analyze, the
-   Cardinal app's own photo AI: no new key, no new provider) is rough, and says "AI estimate, verify" until a measured
-   size is typed; a measured size replaces it.
-   The cards are kept on the job in checklist.perch_windows (the existing checklist column, merged onto a fresh copy).
-   SEND TO ESTIMATE fills the Cardinal app's window measure sheet, checklist.win_measure (index.html build 1513), in that
-   sheet's own shape (winBlank mirrors its wmsBlank): only windows the sheet does not have yet (matched by floor and
-   room), or has with no size. A size the sheet already has is never changed unless the person picks Perch's on the
-   confirm screen. An AI size is NEVER written into the sheet's size fields: it goes into that window's notes as
-   "Perch AI estimate ... NOT measured", so the sheet still says the window needs a size and its printed copy says
-   NOT MEASURED. Nothing can mistake it for a measurement. */
-var WIN_FLOORS = [['1', '1st'], ['2', '2nd'], ['B', 'Basement']];
-var WIN_FLOORN = { '1': '1st floor', '2': '2nd floor', 'B': 'Basement' };
-var WIN_ROOMS = ['Kitchen', 'Living room', 'Bedroom', 'Bath'];
+/* perch 33/35: THE WINDOW CHECKLIST (deck page 8 "one card per window"; page 21 "Shoot each window. AI reads it."; Theo's
+   rules, 8 Dec 2026; perch 35 = card design "A+C" and the gaps closed).
+   ONE LINE PER WINDOW (a 56px photo, the room, the floor, a size pill: green measured, amber "verify" when only the AI
+   has read it, grey none). A tap opens it in place (one open at a time, blue outline): floor, room, the size (W and H
+   boxes with the AI's guess as grey placeholders, typed over with the measured size), WHAT'S THERE (type, colour,
+   grids, glass, tempered: the AI prefills what it can, each marked "AI guess" until touched), GOING IN (set once for
+   the job, any window can differ), Back / Next window, Retake photo, Remove.
+   The photo is a normal Perch shot (camera, stamped) on shot_key "win.<id>". The AI is /api/analyze, the Cardinal
+   app's own photo AI: no new key, no new provider.
+   Kept on the job in checklist.perch_windows. SEND TO ESTIMATE fills the Cardinal app's window measure sheet,
+   checklist.win_measure (index.html build 1513), in that sheet's own shape (winBlank = its wmsBlank): only windows the
+   sheet does not have yet (matched by floor and room), and on a window it has only the fields it left blank. A size
+   it already has is never changed unless the person picks Perch's on the confirm screen. An AI size is NEVER written
+   into the size fields: it goes into notes as "Perch AI estimate ... NOT measured" (the sheet's reader drops keys it
+   does not know, so a flag key would not survive a save there). What has no key on the sheet (the colour and grids
+   there now, the AI's unchecked guesses, a 3rd floor) goes into the room or the notes, so nothing is dropped.
+   3RD FLOOR: the sheet knows 1, 2 and B only (wmsRead turns anything else into '1', and order() lists only those
+   three), so a 3rd-floor window is written as floor '2' with the room "3rd floor · <room>". */
+var WIN_FLOORS = [['1', '1st'], ['2', '2nd'], ['3', '3rd'], ['B', 'Basement']];
+var WIN_FLOORN = { '1': '1st floor', '2': '2nd floor', '3': '3rd floor', 'B': 'Basement' };
+var WIN_ROOMS = ['Kitchen', 'Living room', 'Dining room', 'Bedroom', 'Bath', 'Hall', 'Basement'];
 var WIN_FRACS = ['', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];   /* the sheet's own fractions */
+var WIN_UFRAC = { '1/8': '⅛', '1/4': '¼', '3/8': '⅜', '1/2': '½', '5/8': '⅝', '3/4': '¾', '7/8': '⅞' };
+var WIN_TYPES = ['Double-hung', 'Single-hung', 'Casement', 'Awning', 'Slider (2-lite)', 'Slider (3-lite)', 'Picture', 'Bay', 'Bow', 'Hopper', 'Garden', 'Shape', 'Other'];   /* = the sheet's TYPES */
+var WIN_BRANDS = ['Wincore', 'ProVia', 'Andersen'];
+var WIN_MATS = ['Vinyl', 'Wood', 'Fibrex'];   /* = the sheet's MATS */
+var WIN_GRIDS = ['None', 'Colonial', 'Prairie'];
 var WIN_NOTE = 'Perch AI estimate';
-var WIN_Q = 'This photo shows one window of a house. Estimate the rough opening of that window, width and height in inches, using things of known size in the photo (siding courses, bricks, doors, trim) for scale. Reply with JSON only, like {"w":36,"h":60}. If you cannot tell, reply {"w":null,"h":null}.';
+var WIN_Q = 'This photo shows one window of a house. Reply with JSON only, no other words: {"w":36,"h":60,"type":"Double-hung","color":"white","grids":false,"glass":"clear"}. ' +
+  'w and h: the rough opening of that window in inches, judged from things of known size in the photo (siding courses, bricks, doors, trim). ' +
+  'type: one of ' + WIN_TYPES.join(', ') + '. color: the frame colour in one or two words. grids: true if the glass is divided by grids, else false. glass: "clear" or "obscure". ' +
+  'Use null for anything you cannot tell.';
 var WIN = {}, WINT = {}, WINAI = {};   /* pid -> the cards on this phone; pid -> save timer; window id -> 'busy' or what went wrong */
 function winOn(p){ if(!p) return false; var c = ck(p), t = c.trades;
   return (Array.isArray(t) && t.indexOf('Windows') !== -1) || !!(c.perch_windows && Array.isArray(c.perch_windows.list) && c.perch_windows.list.length) || !!(c.win_measure && typeof c.win_measure === 'object'); }
 function winKey(pid){ return 'perch.win.' + pid; }
-function winData(p){
-  if(WIN[p.id]) return WIN[p.id];
+function winData(p){ return WIN[p.id] || (WIN[p.id] = winRaw(p)); }
+function winRaw(p){   /* read only: the all-jobs count reads it without holding a copy */
   var d = null; try{ d = JSON.parse(localStorage.getItem(winKey(p.id)) || 'null'); }catch(e){}   /* not saved yet: this phone's copy */
   if(!d){ var c = ck(p).perch_windows; d = c && typeof c === 'object' ? JSON.parse(JSON.stringify(c)) : null; }
   if(!d || !Array.isArray(d.list)) d = { list: [] };
-  return (WIN[p.id] = d);
+  if(!d.go || typeof d.go !== 'object') d.go = {};
+  d.list.forEach(function(x){ if(!x.guess || typeof x.guess !== 'object') x.guess = {}; });
+  return d;
 }
 function winId(){ return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function winSz(v, f){ v = String(v == null ? '' : v).trim(); return v ? v + (f ? ' ' + f : '') : ''; }
 function winMeasured(x){ return !!(x && x.m && winSz(x.m.w) && winSz(x.m.h)); }
-function winSizeText(x){ return winMeasured(x) ? winSz(x.m.w, x.m.wf) + ' × ' + winSz(x.m.h, x.m.hf) + ' in.' : x && x.ai ? 'about ' + x.ai.w + ' × ' + x.ai.h + ' in.' : ''; }
-function winSizeLine(x){ return winMeasured(x) ? '<b>Measured</b> ' + esc(winSizeText(x)) : x.ai ? '<b>AI estimate, verify</b> ' + esc(winSizeText(x)) : 'No size yet'; }
-function winPhotos(id){ return shotAll().filter(function(r){ return r.shot_key === 'win.' + id; }); }
+function winSizeText(x){ return winMeasured(x) ? winSz(x.m.w, x.m.wf) + ' × ' + winSz(x.m.h, x.m.hf) + ' in.' : x && x.ai && x.ai.w ? 'about ' + x.ai.w + ' × ' + x.ai.h + ' in.' : ''; }
+function winU(v, f){ return String(v) + (WIN_UFRAC[f] || ''); }
+function winPill(x){ return winMeasured(x) ? '<span class="wpill meas">✓ ' + esc(winU(x.m.w, x.m.wf) + ' × ' + winU(x.m.h, x.m.hf)) + '</span>'
+  : x.ai && x.ai.w ? '<span class="wpill est">≈ ' + esc(x.ai.w + ' × ' + x.ai.h) + ' · verify</span>' : '<span class="wpill none">No size yet</span>'; }
+function winHasPhoto(p, x){ return !!shotHave(p)['win.' + x.id] || (S.pid === p.id && winPhotos(x.id).length > 0); }
+function winPhotos(id){ return S.pid ? shotAll().filter(function(r){ return r.shot_key === 'win.' + id; }) : []; }
+function winDone(p, x){ return !!(winHasPhoto(p, x) && String(x.room || '').trim() && winMeasured(x)); }
+function winMissing(x){ return !String(x.room || '').trim() || (!winMeasured(x) && !(x.ai && x.ai.w)); }
 function winShotLabel(k){ var m = /^win\.(.+)$/.exec(k || ''), d = m && S.pid ? WIN[S.pid] : null; if(!d) return '';
   var i = d.list.map(function(x){ return x.id; }).indexOf(m[1]); return i < 0 ? '' : 'Window ' + (i + 1); }
 function winCountText(p){ var n = winData(p).list.length; return n ? n + (n === 1 ? ' window' : ' windows') : 'Windows'; }
+function winGo(d, x, k){ return x.go && x.go[k] != null ? x.go[k] : (d.go[k] || ''); }
+/* the checklist on the hub's count (ckLists): counted once it has a window, or when it is the job's only checklist */
+function winList(p, out){
+  if(!winOn(p) || p._q) return null; var L = (WIN[p.id] || winRaw(p)).list; if(!L.length && out.length) return null;
+  var got = L.filter(function(x){ return winDone(p, x); }).length;
+  return { kind: 'win', label: 'Window checklist', n: L.length, got: got, done: L.length > 0 && got === L.length };
+}
 
-function winCardHtml(p, x, i){
-  var id = esc(x.id), ph = winPhotos(x.id), cam = !noCam(), meas = winMeasured(x), m = x.m || {};
+function winSel(attr, list, val, blank, label){
+  return '<select ' + attr + ' aria-label="' + esc(label) + '">' + (blank != null ? '<option value="">' + esc(blank) + '</option>' : '') +
+    list.map(function(v){ return '<option value="' + esc(v) + '"' + (v === val ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select>';
+}
+function winSeg(a, list, val, label){ return '<div class="wseg" role="group" aria-label="' + esc(label) + '">' + list.map(function(f){ var v = Array.isArray(f) ? f[0] : f, t = Array.isArray(f) ? f[1] : f;
+  return '<button type="button" data-wact="' + a + '" data-v="' + esc(v) + '" aria-pressed="' + (v === val) + '">' + esc(t) + '</button>'; }).join('') + '</div>'; }
+function winGuess(x, k){ return x.guess && x.guess[k] ? ' <em class="wguess">AI guess</em>' : ''; }
+function winRowHtml(p, x, i){
+  var ph = winPhotos(x.id), open = S.winOpen === x.id;
+  return '<button type="button" class="wrow" data-wact="open" aria-expanded="' + open + '" aria-label="Window ' + (i + 1) + ', ' + esc(x.room || 'room not set') + '">' +
+    '<span class="wthumb">' + (ph.length ? '<img src="' + esc(ph[0]._thumb || ph[0]._src) + '" data-full="' + esc(ph[0]._src) + '" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy">' : ICON.cam) + '</span>' +
+    '<span class="wtx"><b>' + esc(x.room || 'Window ' + (i + 1)) + '</b><small>' + esc(WIN_FLOORN[x.floor] || '') + '</small></span>' + winPill(x) + '</button>';
+}
+function winCardHtml(p, d, x, i){
+  var id = esc(x.id), open = S.winOpen === x.id;
+  if(!open) return '<div class="wcard" data-wid="' + id + '">' + winRowHtml(p, x, i) + '</div>';
+  var ph = winPhotos(x.id), cam = !noCam(), meas = winMeasured(x), m = x.m || {}, ai = x.ai || {};
   var busy = WINAI[x.id] === 'busy', err = WINAI[x.id] && !busy ? WINAI[x.id] : '';
-  var fr = function(k){ return '<select data-wm="' + k + '" aria-label="' + (k === 'wf' ? 'Width' : 'Height') + ', fraction of an inch">' + WIN_FRACS.map(function(f){ return '<option value="' + f + '"' + (f === (m[k] || '') ? ' selected' : '') + '>' + (f || '0') + '</option>'; }).join('') + '</select>'; };
-  var chip = function(a, v, t, on){ return '<button type="button" class="chip" data-wact="' + a + '" data-v="' + esc(v) + '" aria-pressed="' + !!on + '">' + esc(t) + '</button>'; };
-  return '<div class="wcard" data-wid="' + id + '"><div class="whead"><b>Window ' + (i + 1) + '</b><span class="wwhere">' + esc([WIN_FLOORN[x.floor], x.room].filter(Boolean).join(' · ')) + '</span>' +
-      '<button type="button" class="wrm" data-wact="rm">' + (S.winRm === x.id ? 'Tap again to remove' : 'Remove') + '</button></div>' +
-    '<div class="wphoto">' + (ph.length ? tile(ph[0]) : '') + '<button class="takeit" data-shot="win.' + id + '" aria-label="' + (cam ? 'Take' : 'Upload') + ' the photo of window ' + (i + 1) + '">' + (cam ? ICON.cam : ICON.img) + (ph.length ? (cam ? 'Retake' : 'Upload again') : (cam ? 'Take it' : 'Upload')) + '</button></div>' +
-    '<p class="wl">Floor</p><div class="wchips" role="group" aria-label="Floor">' + WIN_FLOORS.map(function(f){ return chip('fl', f[0], f[1], x.floor === f[0]); }).join('') + '</div>' +
-    '<p class="wl"><label for="wroom-' + id + '">Room</label></p><div class="wchips" role="group" aria-label="Room">' + WIN_ROOMS.map(function(r){ return chip('room', r, r, x.room === r); }).join('') + '</div>' +
-    '<input type="text" class="wroom" id="wroom-' + id + '" data-wroom="1" value="' + esc(x.room || '') + '" placeholder="Front bedroom, left…" autocomplete="off">' +
-    '<div class="wsize' + (meas ? ' meas' : x.ai ? ' est' : '') + '" id="wsz-' + id + '">' + winSizeLine(x) + '</div>' +
-    (meas || !ph.length ? '' : '<button type="button" class="wai" data-wact="ai"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Reading the photo…' : x.ai ? 'Read the size again' : 'Read the rough size from the photo') + '</button>') +
+  var fr = function(k){ return winSel('data-wm="' + k + '"', WIN_FRACS.slice(1), m[k] || '', '0', (k === 'wf' ? 'Width' : 'Height') + ', fraction of an inch'); };
+  var tk = function(v){ return '<button type="button" class="chip" data-wact="room" data-v="' + esc(v) + '" aria-pressed="' + (x.room === v) + '">' + esc(v) + '</button>'; };
+  var over = x.go && Object.keys(x.go).length;
+  var html = '<div class="wcard open" data-wid="' + id + '">' + winRowHtml(p, x, i) + '<div class="wbody">' +
+    (ph.length ? '' : '<button class="takeit wtake" data-shot="win.' + id + '">' + (cam ? ICON.cam + 'Take the photo' : ICON.img + 'Upload the photo') + '</button>') +
+    winSeg('fl', WIN_FLOORS, x.floor, 'Floor') +
+    '<div class="wroomrow"><input type="text" class="wroom" id="wroom-' + id + '" data-wx="room" value="' + esc(x.room || '') + '" placeholder="Room, e.g. Front bedroom, left" autocomplete="off" aria-label="Room">' +
+      '<button type="button" class="wlink" data-wact="rooms" aria-expanded="' + !!S.winRooms + '">Change ▾</button></div>' +
+    (S.winRooms ? '<div class="wchips">' + WIN_ROOMS.map(tk).join('') + '</div>' : '') +
+    '<p class="wl">Rough opening, inches</p><div class="wmeas">' +
+      '<span class="wbox"><input type="text" inputmode="numeric" pattern="[0-9]*" data-wm="w" value="' + esc(m.w || '') + '" placeholder="' + esc(ai.w || '') + '" autocomplete="off" aria-label="Width, inches"><i>W in</i></span>' + fr('wf') +
+      '<span class="wx">×</span><span class="wbox"><input type="text" inputmode="numeric" pattern="[0-9]*" data-wm="h" value="' + esc(m.h || '') + '" placeholder="' + esc(ai.h || '') + '" autocomplete="off" aria-label="Height, inches"><i>H in</i></span>' + fr('hf') + '</div>' +
+    '<p class="wsize" id="wsz-' + id + '">' + (meas ? 'Measured.' : ai.w ? 'Grey numbers are the AI’s guess. Type the tape-measure size over them.' : ph.length ? 'Type the measured size, or let the AI read the photo.' : 'Take the photo, or type the measured size.') + '</p>' +
+    (ph.length && !meas ? '<button type="button" class="wai" data-wact="ai"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Reading the photo…' : ai.w ? 'Read the photo again' : 'Read it with AI') + '</button>' : '') +
     (err ? '<p class="werr" role="alert">' + esc(err) + '</p>' : '') +
-    '<p class="wl">Measured, inches</p><div class="wmeas"><label>Width<span><input type="text" inputmode="numeric" pattern="[0-9]*" data-wm="w" value="' + esc(m.w || '') + '" autocomplete="off" aria-label="Measured width, inches">' + fr('wf') + '</span></label>' +
-      '<label>Height<span><input type="text" inputmode="numeric" pattern="[0-9]*" data-wm="h" value="' + esc(m.h || '') + '" autocomplete="off" aria-label="Measured height, inches">' + fr('hf') + '</span></label></div></div>';
+    '<p class="wl">What’s there</p><div class="wgrid">' +
+      '<label><span>Type now' + winGuess(x, 'now') + '</span>' + winSel('data-wx="now"', WIN_TYPES, x.now || '', 'Pick', 'Type now') + '</label>' +
+      '<label><span>Colour now' + winGuess(x, 'color_now') + '</span>' + '<input type="text" data-wx="color_now" value="' + esc(x.color_now || '') + '" placeholder="White" autocomplete="off"></label>' +
+      '<label><span>Grids now' + winGuess(x, 'grids_now') + '</span>' + winSel('data-wx="grids_now"', ['Yes', 'No'], x.grids_now || '', '-', 'Grids now') + '</label>' +
+      '<label><span>Glass' + winGuess(x, 'glass_now') + '</span>' + winSel('data-wx="glass_now"', ['Clear', 'Obscure'], x.glass_now || '', '-', 'Glass now') + '</label></div>' +
+    '<label class="wtemp"><input type="checkbox" data-wx="tempered"' + (x.tempered ? ' checked' : '') + '> Tempered glass</label>' +
+    '<p class="wl">Going in' + (over ? ' · <span class="wdiff">this window differs</span> <button type="button" class="wlink" data-wact="goreset">Same as all windows</button>' : ' · as all windows') + '</p><div class="wgrid">' +
+      '<label>Type' + winSel('data-wo="type"', ['Same as now'].concat(WIN_TYPES), winGo(d, x, 'type'), '-', 'Type going in') + '</label>' +
+      '<label>Material' + winSel('data-wo="material"', WIN_MATS, winGo(d, x, 'material'), '-', 'Material going in') + '</label>' +
+      '<label>Colour in<input type="text" data-wo="color_in" value="' + esc(winGo(d, x, 'color_in')) + '" autocomplete="off"></label>' +
+      '<label>Colour out<input type="text" data-wo="color_out" value="' + esc(winGo(d, x, 'color_out')) + '" autocomplete="off"></label>' +
+      '<label>Grids' + winSel('data-wo="grids"', WIN_GRIDS, winGo(d, x, 'grids'), '-', 'Grids going in') + '</label></div>' +
+    '<div class="wnav"><button type="button" class="wback" data-wact="prev"' + (i ? '' : ' disabled') + '>◂ Back</button><button type="button" class="wnext" data-wact="next">Next window ▸</button></div>' +
+    '<div class="wlinks">' + (ph.length ? '<button type="button" class="wlink" data-shot="win.' + id + '">' + (cam ? 'Retake photo' : 'Upload again') + '</button>' : '<span></span>') +
+      '<button type="button" class="wlink wrm" data-wact="rm">' + (S.winRm === x.id ? 'Tap again to remove' : 'Remove') + '</button></div>' +
+    '</div></div>';
+  return html;
+}
+function winGoHtml(d){
+  var g = d.go;
+  return '<details class="wgo"' + (S.winGoOpen ? ' open' : '') + '><summary>Going in · all windows<small>' + esc([g.brand, g.type, g.material, [g.color_in, g.color_out].filter(Boolean).join(' / '), g.grids && 'grids ' + g.grids.toLowerCase()].filter(Boolean).join(' · ') || 'Brand, type, colour, grids') + '</small></summary>' +
+    '<p class="wl">Brand</p>' + winSeg('brand', WIN_BRANDS, g.brand || '', 'Brand') +
+    '<div class="wgrid">' +
+      '<label>Type' + winSel('data-wg="type"', ['Same as now'].concat(WIN_TYPES), g.type || '', '-', 'Type going in, all windows') + '</label>' +
+      '<label>Material' + winSel('data-wg="material"', WIN_MATS, g.material || '', '-', 'Material going in, all windows') + '</label>' +
+      '<label>Colour in<input type="text" data-wg="color_in" value="' + esc(g.color_in || '') + '" autocomplete="off"></label>' +
+      '<label>Colour out<input type="text" data-wg="color_out" value="' + esc(g.color_out || '') + '" autocomplete="off"></label>' +
+      '<label>Grids' + winSel('data-wg="grids"', WIN_GRIDS, g.grids || '', '-', 'Grids going in, all windows') + '</label></div></details>';
 }
 function winHubHtml(p){
   if(!winOn(p)) return '';
-  var html = '<h2 class="cksec" id="winsec">Windows</h2>';
-  if(p._q) return html + '<div class="empty">This job is still sending. Add its windows once it has.</div>';
-  var d = winData(p), L = d.list, by = {}, wait = false;
-  L.forEach(function(x){ by[x.floor] = (by[x.floor] || 0) + 1; });
+  var html = '<div class="whd" id="winsec"><h2 class="cksec">Windows' + (p._q ? '' : ' · ' + winData(p).list.length) + '</h2>';
+  if(p._q) return html + '</div><div class="empty">This job is still sending. Add its windows once it has.</div>';
+  var d = winData(p), L = d.list, todo = L.filter(function(x){ return !winMeasured(x); }).length, miss = L.filter(winMissing).length, wait = false;
   try{ wait = !!localStorage.getItem(winKey(p.id)); }catch(e){}
-  html += '<div class="wsum"><b>' + esc(winCountText(p)) + '</b><span>' + esc(WIN_FLOORS.filter(function(f){ return by[f[0]]; }).map(function(f){ return WIN_FLOORN[f[0]] + ' ' + by[f[0]]; }).join(' · ') || 'One card per window') + '</span></div>';
-  html += L.map(function(x, i){ return winCardHtml(p, x, i); }).join('');
+  html += (todo ? '<span class="wtodo">' + todo + ' to measure</span>' : '') + '</div>';
+  html += winGoHtml(d) + '<div id="winck">' + L.map(function(x, i){ return winCardHtml(p, d, x, i); }).join('') + '</div>';
   html += '<button type="button" class="wadd" data-wact="add">+ Add a window</button>' +
-    '<button type="button" class="wsend" data-wact="send"' + (L.length ? '' : ' disabled') + '>Send to estimate</button>' +
+    '<button type="button" class="wsend" data-wact="send"' + (L.length ? '' : ' disabled') + '>Send to estimate' + (miss ? ' · ' + miss + ' missing' : '') + '</button>' +
     '<p class="cknote">AI sizes are rough, for the estimate. The installer measures exact after the contract.' + (wait ? ' <b>Saved on this phone; it sends when there is signal.</b>' : '') + '</p>';
   return html;
 }
 function winPaint(focusId){
   if(S.view !== 'gallery' && S.view !== 'profile') return;
   profilePaint();
-  if(focusId){ var e = document.getElementById('wroom-' + focusId); if(e){ try{ e.closest('.wcard').scrollIntoView({ block: 'center' }); }catch(_s){} try{ e.focus({ preventScroll: true }); }catch(_f){} } }
+  var c = focusId ? document.querySelector('.wcard[data-wid="' + String(focusId).replace(/["\\]/g, '') + '"]') : null;
+  if(c){ try{ c.scrollIntoView({ block: 'start' }); window.scrollBy(0, -64); }catch(_s){} var e = c.querySelector('.wroom'); if(e && !e.value) try{ e.focus({ preventScroll: true }); }catch(_f){} }
 }
 function winQueue(p){
   var pid = p.id, d = WIN[pid]; if(!d) return;
@@ -2599,24 +2702,33 @@ async function winSave(pid){
 }
 window.addEventListener('online', function(){ Object.keys(WIN).forEach(function(pid){ try{ if(localStorage.getItem(winKey(pid))) winSave(pid); }catch(e){} }); });
 
-/* the AI's rough opening, read from the window's own photo */
+/* the AI's read of the window's own photo: the rough opening, and what it can tell of the type, colour, grids and glass.
+   A guess only fills a field that is empty, and stays marked "AI guess" until someone touches it */
 async function winRead(p, x){
   var ph = winPhotos(x.id)[0]; if(!ph) return;
   var say = function(t){ var e = new Error(t); e.wsay = 1; return e; };
   WINAI[x.id] = 'busy'; winPaint();
   try{
-    if(navigator.onLine === false) throw say('Reading the size needs signal.');
+    if(navigator.onLine === false) throw say('Reading the photo needs signal.');
     var f = await withTimeout(fetch(ph._src || ph.data), 30000), b = await scale(await f.blob(), 1280, 0.85);
     var b64 = await new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(String(fr.result).split(',')[1] || ''); }; fr.onerror = function(){ rej(new Error('read')); }; fr.readAsDataURL(b); });
-    var tok = await askToken(); if(!tok) throw say('Sign in again to read the size.');
+    var tok = await askToken(); if(!tok) throw say('Sign in again to read the photo.');
     var r = await withTimeout(fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ image: b64, mime: 'image/jpeg', label: 'window', question: WIN_Q }) }), 45000);
     var j = null; try{ j = await r.json(); }catch(e0){}
     if(!r.ok) throw new Error('status ' + r.status);
     var mm = /\{[^{}]*\}/.exec(String((j && j.text) || '')), o = null; try{ o = mm ? JSON.parse(mm[0]) : null; }catch(e1){}
-    var w = o && o.w != null ? Math.round(+o.w) : NaN, h = o && o.h != null ? Math.round(+o.h) : NaN;
-    if(!(w >= 8 && w <= 240 && h >= 8 && h <= 240)) throw say('The AI couldn’t tell the size from this photo. Measure it, or take the photo straight on.');
-    x.ai = { w: w, h: h, at: new Date().toISOString() }; delete WINAI[x.id]; winQueue(p);
-  }catch(e){ WINAI[x.id] = e && e.wsay ? e.message : 'Couldn’t read the size. Try again.'; }
+    if(!o) throw say('The AI couldn’t read this photo. Measure it, or take the photo straight on.');
+    var w = o.w != null ? Math.round(+o.w) : NaN, h = o.h != null ? Math.round(+o.h) : NaN, got = 0;
+    if(w >= 8 && w <= 240 && h >= 8 && h <= 240){ x.ai = { w: w, h: h, at: new Date().toISOString() }; got++; }
+    var g = function(k, v){ if(v == null || v === '') return; got++; if(!x[k]){ x[k] = v; x.guess[k] = true; } };
+    g('now', WIN_TYPES.indexOf(o.type) !== -1 ? o.type : null);
+    g('color_now', typeof o.color === 'string' && /^[a-z][a-z \-]{0,24}$/i.test(o.color.trim()) ? o.color.trim().replace(/^./, function(c){ return c.toUpperCase(); }) : null);
+    g('grids_now', o.grids === true ? 'Yes' : o.grids === false ? 'No' : null);
+    g('glass_now', o.glass === 'clear' ? 'Clear' : o.glass === 'obscure' ? 'Obscure' : null);
+    if(!x.ai && !got) throw say('The AI couldn’t tell anything from this photo. Measure it, or take the photo straight on.');
+    if(!x.ai) WINAI[x.id] = 'The AI couldn’t tell the size from this photo. Measure it.'; else delete WINAI[x.id];
+    winQueue(p);
+  }catch(e){ WINAI[x.id] = e && e.wsay ? e.message : 'Couldn’t read the photo. Try again.'; }
   winPaint();
 }
 
@@ -2625,37 +2737,63 @@ function winNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/\s
 function winBlank(){ return { floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '' }; }   /* = wmsBlank, index.html 1513 */
 function winHas(w){ return !!(w && winSz(w.w) && winSz(w.h)); }
 function winCrmText(w){ return winSz(w.w, w.wf) + ' × ' + winSz(w.h, w.hf) + ' in.'; }
+function winFR(x){ var r = String(x.room || '').trim(); return x.floor === '3' ? { floor: '2', room: '3rd floor · ' + r } : { floor: x.floor, room: r }; }   /* the sheet has no 3rd floor */
 function winAiNote(x){ return WIN_NOTE + ': rough opening about ' + x.ai.w + ' × ' + x.ai.h + ' in. NOT measured, verify before ordering.'; }
-function winNoteSet(notes, line){ var rest = String(notes || '').split('\n').filter(function(l){ return l.indexOf(WIN_NOTE) !== 0; }); if(line) rest.unshift(line); return rest.join('\n').trim(); }
+function winLines(x, aiSize, w){
+  var out = [], there = [];
+  if(aiSize && x.ai && x.ai.w) out.push(winAiNote(x));
+  if(x.color_now) there.push(x.color_now + ' frame');
+  if(x.grids_now) there.push(x.grids_now === 'Yes' ? 'grids' : 'no grids');
+  if(x.glass_now) there.push(x.glass_now.toLowerCase() + ' glass');
+  if(x.tempered) there.push('tempered');
+  if(there.length) out.push('Perch, there now: ' + there.join(', ') + '.');
+  var gs = { now: 'type now', color_now: 'colour now', grids_now: 'grids now', glass_now: 'glass now' }, gk = Object.keys(gs).filter(function(k){ return x.guess && x.guess[k] && x[k] && (k !== 'now' || !w || w.now === x.now); });
+  if(gk.length) out.push('Perch AI guessed, check: ' + gk.map(function(k){ return gs[k]; }).join(', ') + '.');
+  return out;
+}
+function winNoteSet(notes, lines){ var rest = String(notes || '').split('\n').filter(function(l){ return l.indexOf('Perch ') !== 0 && l.indexOf('Perch,') !== 0; }); return lines.concat(rest).join('\n').trim(); }
+/* what Perch would put in a window's sheet fields other than the size and the notes (each one only where the sheet is blank) */
+function winFields(d, x){
+  var t = winGo(d, x, 'type'), o = { now: x.now || '', material: winGo(d, x, 'material'), color_in: winGo(d, x, 'color_in'), color_out: winGo(d, x, 'color_out'), grids: winGo(d, x, 'grids'), glass: [] };
+  if(t === 'Same as now' || (t && t === x.now)){ o.same = true; o.going = ''; } else { o.same = false; o.going = t; }
+  if(x.glass_now === 'Obscure') o.glass.push('Obscure');
+  if(x.tempered) o.glass.push('Tempered');
+  return o;
+}
 function winPlan(list, wm){
   var crm = wm && typeof wm === 'object' && Array.isArray(wm.windows) ? wm.windows : [], used = {}, rows = [], skip = 0;
   list.forEach(function(x, n){
     if(!winNorm(x.room)){ skip++; return; }
-    var at = -1;
+    var fr = winFR(x), at = -1;
     crm.some(function(w, i){ var fl = w && /^(1|2|B)$/.test(w.floor) ? w.floor : '1';
-      if(!used[i] && w && fl === x.floor && winNorm(w.room) === winNorm(x.room)){ at = i; return true; } return false; });
+      if(!used[i] && w && fl === fr.floor && winNorm(w.room) === winNorm(fr.room)){ at = i; return true; } return false; });
     var meas = winMeasured(x), kind, w = at < 0 ? null : crm[at];
     if(at < 0) kind = 'new';
     else { used[at] = 1;
-      if(!winHas(w)) kind = meas ? 'fill' : x.ai ? 'note' : 'none';
+      if(!winHas(w)) kind = meas ? 'fill' : x.ai && x.ai.w ? 'note' : 'none';
       else if(!meas || (winSz(w.w, w.wf) === winSz(x.m.w, x.m.wf) && winSz(w.h, w.hf) === winSz(x.m.h, x.m.hf))) kind = 'have';
       else kind = 'conflict'; }
-    rows.push({ id: x.id, no: n + 1, room: String(x.room).trim(), kind: kind, at: at, est: !meas && !!x.ai, crm: winHas(w) ? winCrmText(w) : '', perch: winSizeText(x) });
+    rows.push({ id: x.id, no: n + 1, room: fr.room, kind: kind, at: at, est: !meas && !!(x.ai && x.ai.w), crm: winHas(w) ? winCrmText(w) : '', perch: winSizeText(x) });
   });
   var k = function(a){ return rows.filter(function(r){ return a.indexOf(r.kind) !== -1; }).length; };
   return { rows: rows, skip: skip, n: rows.length, x: k(['new']), y: k(['have', 'conflict']) };
 }
-function winApply(list, wm, plan, picks){
-  var d0 = new Date(), today = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
+function winApply(d, wm, plan, picks){
+  var list = d.list, d0 = new Date(), today = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
   var out = wm && typeof wm === 'object' ? JSON.parse(JSON.stringify(wm)) : { brand: '', job: '', rep: '', date: today, notes: '', windows: [] };   /* = wmsFresh */
   if(!Array.isArray(out.windows)) out.windows = [];
+  if(!out.brand && d.go && d.go.brand) out.brand = d.go.brand;
   var by = {}; list.forEach(function(x){ by[x.id] = x; });
-  var setM = function(w, x){ w.w = String(x.m.w).replace(/[^0-9]/g, ''); w.wf = x.m.wf || ''; w.h = String(x.m.h).replace(/[^0-9]/g, ''); w.hf = x.m.hf || ''; w.notes = winNoteSet(w.notes, ''); };
-  plan.rows.forEach(function(r){ var x = by[r.id]; if(!x) return;
-    if(r.kind === 'new'){ var b = winBlank(); b.floor = x.floor; b.room = r.room; if(winMeasured(x)) setM(b, x); else if(x.ai) b.notes = winAiNote(x); out.windows.push(b); }
-    else if(r.kind === 'fill') setM(out.windows[r.at], x);
-    else if(r.kind === 'note') out.windows[r.at].notes = winNoteSet(out.windows[r.at].notes, winAiNote(x));
-    else if(r.kind === 'conflict' && picks && picks[r.id] === 'perch') setM(out.windows[r.at], x);
+  var setM = function(w, x){ w.w = String(x.m.w).replace(/[^0-9]/g, ''); w.wf = x.m.wf || ''; w.h = String(x.m.h).replace(/[^0-9]/g, ''); w.hf = x.m.hf || ''; };
+  var fill = function(w, x){ var f = winFields(d, x);   /* only what the sheet left blank */
+    ['now', 'material', 'color_in', 'color_out', 'grids'].forEach(function(k){ if(!String(w[k] || '').trim() && f[k]) w[k] = f[k]; });
+    if(!String(w.going || '').trim() && !w.same && (f.same ? !!(w.now || f.now) : f.going)){ w.same = !!f.same; w.going = f.same ? '' : f.going; }
+    if((!Array.isArray(w.glass) || !w.glass.length) && f.glass.length) w.glass = f.glass.slice(); };
+  plan.rows.forEach(function(r){ var x = by[r.id]; if(!x) return; var w;
+    if(r.kind === 'new'){ w = winBlank(); var fr = winFR(x); w.floor = fr.floor; w.room = fr.room; if(winMeasured(x)) setM(w, x); out.windows.push(w); }
+    else { w = out.windows[r.at]; if(r.kind === 'fill' || (r.kind === 'conflict' && picks && picks[r.id] === 'perch')) setM(w, x); }
+    fill(w, x);
+    w.notes = winNoteSet(w.notes, winLines(x, !winHas(w) && r.est, w));
   });
   out.updated_at = new Date().toISOString(); out.updated_by = myEmail() || null;
   return out;
@@ -2664,7 +2802,8 @@ async function winSendOpen(p){
   if(p._q) return toast('This job is still sending. Try again once it has.');
   if(navigator.onLine === false) return toast('Sending to the estimate needs signal.');
   var c; try{ c = await winCk(p.id); }catch(e){ return toast('Couldn’t reach the Cardinal app. Try again.'); }
-  S.winSend = { pid: p.id, plan: winPlan(winData(p).list, c.win_measure), picks: {}, note: '', busy: false };
+  var wm = c.win_measure;
+  S.winSend = { pid: p.id, plan: winPlan(winData(p).list, wm), brand: wm && wm.brand && winData(p).go.brand && wm.brand !== winData(p).go.brand ? wm.brand : '', picks: {}, note: '', busy: false };
   winSendDraw(p);
 }
 function winSendDraw(p){
@@ -2676,10 +2815,12 @@ function winSendDraw(p){
   if(fill) li.push(fill + (fill === 1 ? ' measured size fills a window' : ' measured sizes fill windows') + ' the Cardinal app has with no size.');
   if(est) li.push(est + (est === 1 ? ' AI estimate goes' : ' AI estimates go') + ' in as a note marked NOT measured. The size stays blank until someone measures.');
   if(P.y) li.push('Sizes already in the Cardinal app stay as they are' + (cf.length ? ', unless you pick Perch’s below.' : '.'));
+  li.push('On windows the Cardinal app already has, only its blank fields are filled.');
+  if(W.brand) li.push('Brand stays ' + W.brand + ' in the Cardinal app.');
   if(P.skip) li.push(P.skip + (P.skip === 1 ? ' window has' : ' windows have') + ' no room yet and ' + (P.skip === 1 ? 'is' : 'are') + ' not sent.');
   el.innerHTML = '<h3>Send to estimate</h3><p class="wline" id="wsendLine">' + P.n + (P.n === 1 ? ' window' : ' windows') + ' → ' + esc(street(p) || p.name || 'this job') + ', ' + P.x + ' new, ' + P.y + ' already measured</p>' +
     (W.note ? '<p class="werr" role="alert">' + esc(W.note) + '</p>' : '') +
-    (li.length ? '<ul class="wfacts">' + li.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
+    '<ul class="wfacts">' + li.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
     cf.map(function(r){ var k = W.picks[r.id];
       return '<div class="wcf" data-wcf="' + esc(r.id) + '"><p><b>Window ' + r.no + ' · ' + esc(r.room) + '</b><br>CRM says ' + esc(r.crm) + ', Perch says ' + esc(r.perch) + '</p><div class="wchips">' +
         '<button type="button" class="chip" data-wpick="crm" data-wid="' + esc(r.id) + '" aria-pressed="' + (k === 'crm') + '">Keep CRM ' + esc(r.crm) + '</button>' +
@@ -2702,7 +2843,7 @@ async function winSendGo(p){
     var c = await winCk(p.id), d = winData(p), plan = winPlan(d.list, c.win_measure);
     if(JSON.stringify(plan) !== JSON.stringify(W.plan)){   /* the sheet changed while this was open: show it again, write nothing */
       W.plan = plan; W.busy = false; W.note = 'The Cardinal app’s sheet changed while this was open. Check the numbers again.'; return winSendDraw(p); }
-    c.win_measure = winApply(d.list, c.win_measure, plan, W.picks);
+    c.win_measure = winApply(d, c.win_measure, plan, W.picks);
     d.sent_at = new Date().toISOString(); d.sent_by = myEmail() || null;
     c.perch_windows = JSON.parse(JSON.stringify(d));
     await winWrite(p, c);
@@ -2719,29 +2860,50 @@ app.addEventListener('click', function(e){
   if(card) d.list.some(function(w, n){ if(w.id === card.dataset.wid){ i = n; return true; } return false; });
   var x = i < 0 ? null : d.list[i];
   if(a === 'send') return winSendOpen(p);
-  if(a === 'add'){ var last = d.list[d.list.length - 1], nx = { id: winId(), floor: last ? last.floor : '1', room: '', ai: null, m: null };
-    d.list.push(nx); S.winRm = null; winQueue(p); return winPaint(nx.id); }
+  if(a === 'add'){ var last = d.list[d.list.length - 1], nx = { id: winId(), floor: last ? last.floor : '1', room: '', ai: null, m: null, guess: {} };
+    d.list.push(nx); S.winOpen = nx.id; S.winRm = null; S.winRooms = false; winQueue(p); return winPaint(nx.id); }
+  if(a === 'brand'){ d.go.brand = d.go.brand === t.dataset.v ? '' : t.dataset.v; S.winGoOpen = true; winQueue(p); return winPaint(); }
   if(!x) return;
+  if(a === 'open'){ S.winOpen = S.winOpen === x.id ? null : x.id; S.winRm = null; S.winRooms = false; return winPaint(S.winOpen); }
+  if(a === 'next' || a === 'prev'){ var j = -1;
+    if(a === 'prev') j = i - 1;
+    else { for(var k = 1; k <= d.list.length && j < 0; k++){ var y = d.list[(i + k) % d.list.length]; if(y !== x && !winDone(p, y)) j = (i + k) % d.list.length; }
+      if(j < 0) j = i + 1 < d.list.length ? i + 1 : -1; }
+    S.winOpen = j >= 0 ? d.list[j].id : null; S.winRm = null; S.winRooms = false; return winPaint(S.winOpen || x.id); }
   if(a === 'ai') return winRead(p, x);
-  if(a === 'rm'){ if(S.winRm !== x.id){ S.winRm = x.id; return winPaint(); } d.list.splice(i, 1); S.winRm = null; winQueue(p); return winPaint(); }
+  if(a === 'rooms'){ S.winRooms = !S.winRooms; return winPaint(); }
+  if(a === 'goreset'){ x.go = null; winQueue(p); return winPaint(); }
+  if(a === 'rm'){ if(S.winRm !== x.id){ S.winRm = x.id; return winPaint(); } d.list.splice(i, 1); S.winRm = null; S.winOpen = null; winQueue(p); return winPaint(); }
   if(a === 'fl') x.floor = t.dataset.v;
-  if(a === 'room') x.room = x.room === t.dataset.v ? '' : t.dataset.v;
+  if(a === 'room'){ x.room = t.dataset.v; S.winRooms = false; }
   S.winRm = null; winQueue(p); winPaint();
 });
-app.addEventListener('input', function(e){
-  var t = e.target; if(!t || !t.closest || !(t.hasAttribute('data-wroom') || t.hasAttribute('data-wm'))) return;
-  var p = S.clients.find(function(x){ return x.id === S.pid; }), card = t.closest('[data-wid]'); if(!p || !card) return;
-  var x = winData(p).list.filter(function(w){ return w.id === card.dataset.wid; })[0]; if(!x) return;
-  if(t.hasAttribute('data-wroom')) x.room = t.value;
+function winInput(e){
+  var t = e.target; if(!t || !t.closest) return;
+  var kx = t.getAttribute('data-wx'), km = t.getAttribute('data-wm'), ko = t.getAttribute('data-wo'), kg = t.getAttribute('data-wg'); if(!kx && !km && !ko && !kg) return;
+  var p = S.clients.find(function(x){ return x.id === S.pid; }); if(!p) return; var d = winData(p);
+  if(kg){ d.go[kg] = t.value; S.winGoOpen = true; winQueue(p); if(e.type === 'change' && t.tagName === 'SELECT') winPaint(); return; }
+  var card = t.closest('[data-wid]'); if(!card) return;
+  var x = d.list.filter(function(w){ return w.id === card.dataset.wid; })[0]; if(!x) return;
+  if(kx){ x[kx] = t.type === 'checkbox' ? t.checked : t.value; if(x.guess) delete x.guess[kx]; var gq = t.closest('label') && t.closest('label').querySelector('.wguess'); if(gq) gq.remove(); }
+  else if(ko){ x.go = x.go || {}; x.go[ko] = t.value; }
   else {
-    var k = t.dataset.wm; x.m = x.m || { w: '', wf: '', h: '', hf: '' };
-    x.m[k] = k === 'w' || k === 'h' ? t.value.replace(/[^0-9]/g, '') : t.value;
-    if(t.value !== x.m[k]) t.value = x.m[k];
+    x.m = x.m || { w: '', wf: '', h: '', hf: '' };
+    x.m[km] = km === 'w' || km === 'h' ? t.value.replace(/[^0-9]/g, '') : t.value;
+    if(t.value !== x.m[km]) t.value = x.m[km];
     if(!x.m.w && !x.m.h && !x.m.wf && !x.m.hf) x.m = null;
-    var sz = document.getElementById('wsz-' + x.id); if(sz){ sz.className = 'wsize' + (winMeasured(x) ? ' meas' : x.ai ? ' est' : ''); sz.innerHTML = winSizeLine(x); }
   }
+  /* the line's own pill, the header's "to measure" and the Send count follow as it is typed */
+  var pill = card.querySelector('.wrow .wpill'); if(pill) pill.outerHTML = winPill(x);
+  var nm = card.querySelector('.wrow .wtx b'); if(nm && kx === 'room') nm.textContent = x.room || 'Window';
+  var todo = d.list.filter(function(w){ return !winMeasured(w); }).length, tp = document.querySelector('#gal .wtodo'), hd = document.querySelector('#gal .whd');
+  if(tp && !todo) tp.remove(); else if(tp) tp.textContent = todo + ' to measure'; else if(todo && hd) hd.insertAdjacentHTML('beforeend', '<span class="wtodo">' + todo + ' to measure</span>');
+  var sb2 = document.querySelector('#gal .wsend'), miss = d.list.filter(winMissing).length; if(sb2) sb2.textContent = 'Send to estimate' + (miss ? ' · ' + miss + ' missing' : '');
+  if(ko && e.type === 'change') return winQueue(p), winPaint();
   winQueue(p);
-});
+}
+app.addEventListener('input', winInput);
+app.addEventListener('change', function(e){ if(e.target && (e.target.tagName === 'SELECT' || e.target.type === 'checkbox')) winInput(e); });
 /* the shot "N shots missing" pointed at: in view once, marked while the page is open */
 function ckFocusSoon(){
   if(!S.ckFocus || S.ckScrolled === S.ckFocus) return;
@@ -2763,7 +2925,7 @@ function renderCkAll(){
     (open.length ? open.map(item).join('') : '<div class="empty">Every checklist is done.</div>') +
     (done.length ? '<button type="button" class="more" id="ckDone" aria-expanded="' + !!S.ckAllDone + '">' + (S.ckAllDone ? 'Hide' : 'Show') + ' ' + done.length + ' done</button>' + (S.ckAllDone ? done.map(item).join('') : '') : '');
   app.innerHTML = '<main class="wrap" id="cklist"><div class="top"><h1>Checklists</h1></div>' +
-    '<p class="cknote">Shot lists start when a job is scheduled. Inspection checklists come from the Cardinal app.</p>' + body + '</main>' + tabbar();
+    '<p class="cknote">Shot lists start when a job is scheduled. Inspection checklists come from the Cardinal app. A window checklist is done when every window has a photo, a room and a measured size.</p>' + body + '</main>' + tabbar();
 }
 /* perch 18 (deck page 8): By shot is one compact row per shot: a tick or an open circle, the name, the photos taken
    for it, or "Missing" and Take on the right (Upload at a computer); "N of M done" on top */
