@@ -56,5 +56,10 @@ if (a > 0 && b > a) {
 } else ok(false, 'profile snippet found');
 ok(count('function(e){' + '\n') >= 0 && /closest\('\[data-c2edit\]'\)[\s\S]{0,60}openProjModal\(currentProject\)/.test(src), 'pencil opens Edit client info');
 ok(/#acxMount > \.acxc2h, #projectView #acxMount > \.acxc2sec\{ order:4; \}/.test(src), 'phone layout keeps it with Location');
+{ // Community: adoptLocation() moves Location onto the community card; the second contact must go with it
+  const i = src.indexOf('function adoptLocation('), j = i < 0 ? -1 : src.indexOf('\nfunction ', i + 10);
+  const body = i < 0 ? '' : src.slice(i, j);
+  ok(/loc\.appendChild\(sec\);[\s\S]{0,400}loc\.appendChild\(c2h\);\s*loc\.appendChild\(c2\);/.test(body), 'Community page carries the card with Location');
+}
 
 console.log(fails ? 'RED ' + fails : 'GREEN'); process.exit(fails ? 1 : 0);

@@ -70395,6 +70395,9 @@ adoptedHomeParent = sec.parentNode;
 adoptedHomeNext = sec.nextSibling;
 loc.innerHTML = '';
 loc.appendChild(sec);
+/* 1538: the Second Contact card rides with Location onto this page; left behind it sat in a hidden .wrap */
+var c2h = document.querySelector('#acxMount > .acxc2h'), c2 = document.querySelector('#acxMount > .acxc2sec');
+if(c2h && c2){ loc.appendChild(c2h); loc.appendChild(c2); }
 try{ window.dispatchEvent(new Event('resize')); }catch(_){}
 }
 /* 707: Work Orders re-homed — CardinalWorkOrders renders its OWN section
