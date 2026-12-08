@@ -11273,7 +11273,7 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | CompanyCam jobs list (menu, under Past jobs) | `renderCcJobs()`, `ccListLoad()`, `CCL` in perch/index.html; `listJobs()` in api/perch-cc.js | Every CompanyCam job with photos, newest first, 40 a page, search by street/town/name. Job names only for admins; others see address, month, photo count. No CRM clients are created |
 | One CompanyCam job | `renderCcJob()` + `ccSecHtml({id:'ccj:<id>'})`; `{cc_id}` in api/perch-cc.js | Same From CompanyCam grid and viewer as a client |
 | A Past job's CompanyCam photos | `renderPastJob()` + `ccSecHtml({id:'pin:<id>'})`; `{install_id}` + `jobAt()` | The one job at the same street and town; none = nothing shown; several = "Find it under CompanyCam jobs" |
-| Records on a CompanyCam job (perch 30b, Theo and Joan only) | `cciLoad()`, `cciHtml()`, `cciRowLine()`, `CCI` in perch/index.html; reads `cc_job_contacts` + `cc_job_records` with the signed-in client (RLS `is_admin()`) | Name, phones (tel: links), email, Completed month + evidence, invoice and crew-labor lines each with its source; money as dollars. Non-admins: no query, nothing shown |
+| Records on a CompanyCam job (perch 34, Theo and Joan only) | `cciLoad()`, `cciHtml()`, `cciRowLine()`, `CCI` in perch/index.html; reads `cc_job_contacts` + `cc_job_records` with the signed-in client (RLS `is_admin()`) | Name, phones (tel: links), email, Completed month + evidence, invoice and crew-labor lines each with its source; money as dollars. Non-admins: no query, nothing shown |
 
 ## Builds 1533 and 1536 (built as 1534) — House report on every lead, then the full house page (round 10)
 

@@ -1044,7 +1044,7 @@ body.sel-on .toast{bottom:calc(176px + env(safe-area-inset-bottom,0px))}   /* pe
 #ccsec .ccshow{width:100%;justify-content:flex-start}
 #ccsec .ccnote{margin:4px 0 8px;color:var(--muted);font-size:13px}
 .binnote{margin:0 0 12px;color:var(--muted);font-size:14px}
-/* perch 30b: a CompanyCam job's records, Theo and Joan only */
+/* perch 34: a CompanyCam job's records, Theo and Joan only */
 .cci{margin:4px 0 14px;padding:12px 14px}.cci h2{font-size:15px;margin:0 0 2px}.cci .ccwho{margin:0 0 8px;color:var(--muted);font-size:12px}
 .cci .ccirow{margin:8px 0 0;font-size:15px;line-height:1.4}.cci .ccirow>b{display:block;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .cci .ccirow a{color:inherit;font-weight:600}.cci small{display:block;color:var(--muted);font-size:12px;line-height:1.35}.ccsub2{display:block;color:var(--muted);font-size:12px;margin-top:2px}
@@ -5918,7 +5918,7 @@ async function ccListLoad(reset){
     if(seq !== CCL.seq) return;
     CCL.rows = (CCL.rows || []).concat((j.jobs || []).filter(function(x){ return x && x.id; }));
     CCL.next = j.next == null ? null : +j.next; CCL.err = '';
-    cciLoad((j.jobs || []).map(function(x){ return x && x.id; }).filter(Boolean));   /* perch 30b: Theo and Joan only */
+    cciLoad((j.jobs || []).map(function(x){ return x && x.id; }).filter(Boolean));   /* perch 34: Theo and Joan only */
   }catch(e){ if(seq !== CCL.seq) return; CCL.err = 'The CompanyCam jobs could not load.'; }
   CCL.busy = false; ccListPaint();
   /* a page whose jobs all had no photos adds nothing: read the next one, so a search never stops on an empty page */
@@ -5954,9 +5954,9 @@ function renderCcJob(){
   S.view = 'ccjob';
   app.innerHTML = '<main class="wrap pjob"><div class="top back"><button class="iconbtn" data-go="ccjobs" aria-label="Back">' + ICON.back + '</button><h1>' + esc(S.ccj.label || 'CompanyCam job') + '</h1></div>' +
     cciHtml(S.ccj.id) + ccSecHtml({ id: 'ccj:' + S.ccj.id }) + '</main>' + tabbar();
-  cciLoad([S.ccj.id]);   /* perch 30b */
+  cciLoad([S.ccj.id]);   /* perch 34 */
 }
-/* ---- perch 30b (Theo, 8 Dec: "Put it into PERCH" + "if the jobs were completed, invoices and crew labor"): who the
+/* ---- perch 34 (Theo, 8 Dec: "Put it into PERCH" + "if the jobs were completed, invoices and crew labor"): who the
    CompanyCam job was for, their phone and email, when it was completed, its invoices and its crew labor, matched from the
    CRM, JobNimbus, AccuLynx and Invoice2go. Theo and Joan only: the two tables answer only them (is_admin), and Perch
    does not even ask for anyone else. Each figure says where it came from; nothing is worked out here ---- */
