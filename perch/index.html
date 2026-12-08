@@ -1050,7 +1050,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 28 · its own address, perch.cardinalroster.com · 2026-12-07";
+var PERCH_BUILD = "perch 29 · CompanyCam photos show without a tap · 2026-12-07";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -5759,7 +5759,7 @@ function ccSecHtml(p){
   if(!ccOk(p)) return '';
   var st = CC.pid === p.id ? CC.st : '';
   if(st === 'none') return '';
-  if(!st) return '<div id="ccsec"><button type="button" class="dbtn ccshow" id="ccShow">' + ICON.img + 'Show CompanyCam photos</button></div>';
+  if(!st){ setTimeout(function(){ if(S.pid === p.id && CC.pid !== p.id) ccLoad(p.id); }, 0); st = 'busy'; }   /* perch 29: loads on open, no tap */
   var head = '<div class="ghead"><h2>From CompanyCam' + (st === 'ok' ? ' <span>' + CC.rows.length + '</span>' : '') + '</h2></div>';
   if(st === 'busy') return '<div id="ccsec">' + head + '<div class="empty">Loading the CompanyCam photos…</div></div>';
   if(st === 'fail') return '<div id="ccsec">' + failHtml('cc', 'CompanyCam photos could not load.') + '</div>';
