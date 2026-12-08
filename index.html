@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1538<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1539<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -18561,11 +18561,20 @@ function openInsuranceEditor(pr, isTypeChange){
     ord_law: ordLaw,   /* 658: tri-state — was !!ordLaw, which had no null */
     notes: notes.trim()
   };
-  updateProjectLead(pr, function(L){
+  /* 1539: the claim record is the one home. Save it FIRST (the card displays the
+     claim row whenever one exists, so a checklist-only save looked lost), then the
+     checklist copy for claim type and notes. */
+  var _ci = window.CardinalInsurance;
+  var _first = (_ci && typeof _ci.save === 'function')
+    ? _ci.save(pr, insObj).catch(function(e){
+        try{ window.toast('Saved to the client, but the claim record did not save: ' + (e && e.message || e), 'error'); }catch(_){}
+      })
+    : Promise.resolve();
+  _first.then(function(){ return updateProjectLead(pr, function(L){
     L.claim_type = 'insurance';
     L.insurance = insObj;
     L.retail = false;
-  }).then(function(){
+  }); }).then(function(){
     auditLog('lead', (isTypeChange ? 'Claim type changed to insurance; ' : '') + 'insurance details saved', pr.id);
   });
 }
@@ -18833,6 +18842,12 @@ document.getElementById('ldSave').addEventListener('click', async function(){
     leadFormModal.style.display = 'none';
     btn.disabled = false; btn.textContent = 'Create Lead';
     var pr = cacheProjects.find(function(x){ return x.id === pid; });
+    /* 1539: an insurance lead gets its claim record now, so it is on every claims
+       list and money total from day one (it used to say "No claim record yet"). */
+    if(pr && lead.insurance && window.CardinalInsurance && typeof window.CardinalInsurance.save === 'function'){
+      try{ await window.CardinalInsurance.save(pr, lead.insurance); }
+      catch(ce){ try{ window.toast('Lead saved, but the claim record did not: ' + (ce && ce.message || ce), 'error'); }catch(_){} }
+    }
     if(pr){
       /* Insurance leads land on the insurance side; retail/unknown open the profile as usual */
       var __scopeF = window.__crPendingScope || null;
@@ -38254,6 +38269,7 @@ function showList() {
           if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
           toast('Saved', 'success');
           modal.remove();
+          try { if (window.CardinalInsurance) await window.CardinalInsurance.refresh(); } catch (_) {}   /* 1539 */
           await loadClaim(c.id);
           renderDetail();
         } else {
@@ -38263,6 +38279,7 @@ function showList() {
           if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
           toast('Claim created', 'success');
           modal.remove();
+          try { if (window.CardinalInsurance) await window.CardinalInsurance.refresh(); } catch (_) {}   /* 1539 */
           showDetail(data.id);
         }
       } catch (e) {
@@ -41257,6 +41274,13 @@ body.standalone .cr-psheet{ padding-bottom:calc(88px + env(safe-area-inset-botto
       paid = (pr2.data || []).reduce(function(s,p){ return s + Number(p.amount || 0); }, 0);
       if(window.crJobMoneyIn) paid += (await window.crJobMoneyIn([pid]))[pid] || 0;   /* 1401: the job's own payments */
     }catch(e){}
+    /* 1539: approved supplements count toward what is owed, the same rule as the
+       claim page's claimMoney() - the two Outstanding figures one tap apart agree. */
+    var suppOk = 0;
+    try{
+      var sr = await window.supa.from('insurance_supplements').select('amount_approved, status').eq('claim_id', claim.id);
+      suppOk = (sr.data || []).reduce(function(s,x){ return s + ((x.status === 'approved' || x.status === 'partial') ? Number(x.amount_approved || 0) : 0); }, 0);
+    }catch(e){}
 
     if(host.dataset.pid !== pid || !host.isConnected) return;
 
@@ -41264,8 +41288,9 @@ body.standalone .cr-psheet{ padding-bottom:calc(88px + env(safe-area-inset-botto
     var acv  = Number(claim.approved_acv || 0);
     var dep  = Number(claim.approved_depreciation != null ? claim.approved_depreciation : (rcv - acv));
     var ded  = Number(claim.deductible || 0);
-    var pct  = rcv > 0 ? Math.min(100, Math.round(paid / rcv * 100)) : 0;
-    var out  = Math.max(0, rcv - paid);
+    var bill = rcv + suppOk;
+    var pct  = bill > 0 ? Math.min(100, Math.round(paid / bill * 100)) : 0;
+    var out  = Math.max(0, bill - paid);
 
     host.classList.remove('empty');
     host.innerHTML =
@@ -41283,7 +41308,7 @@ body.standalone .cr-psheet{ padding-bottom:calc(88px + env(safe-area-inset-botto
       '</div>' +
       '<div class="bar"><i style="width:' + pct + '%;"></i></div>' +
       '<div class="foot">' +
-        '<span>Received <b>' + money(paid) + '</b> of ' + money(rcv) + ' \u00b7 ' + pct + '%</span>' +
+        '<span>Received <b>' + money(paid) + '</b> of ' + money(bill) + ' \u00b7 ' + pct + '%</span>' +
         '<span>Outstanding <b>' + money(out) + '</b></span>' +
       '</div>' +
       '<button type="button" class="go" data-act="open">Open full claim \u203a</button>';
@@ -48277,6 +48302,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1539, d:'2026-12-07', t:'Insurance details have one home', s:'Editing the Insurance Information card now saves to the claim itself, so your change sticks instead of snapping back. New insurance leads get their claim record straight away and show up on every claims list. The Outstanding figure on the client page now counts approved supplements, matching the full claim page.' },
   { b: 1538, d:'2026-12-07', t:'A second contact on every client', s:'New Lead and Edit client info each have an optional Second contact (name, phone, email) for a spouse, tenant or property manager. The client page shows it under Location, with a pencil to change it.' },
   { b: 1537, d:'2026-12-07', t:'Flat and commercial roofs are flagged on the house page', s:'When half or more of a roof is flat (a commercial building or a flat-roof addition), the house page now says so instead of calling it a walkable gable. The size question reads <b>FLAT ROOF</b>, the roof sheet hides the ridge, hip and valley lines (on a flat roof they are seams, not real lines) and drops the shingle order. Get a commercial measure before quoting.' },
   { b: 1536, d:'2026-12-07', t:'The full house page', s:'House report now opens the whole page we agreed: a photo of the roof, whose lead it is with Call and Text, talking points for the visit, and five questions (did a storm hit it, before or after they bought; is the roof old, with the sale against nearby sales; have we worked nearby; is it a new owner; how big is the job, lidar against Roofr). More detail has the owner, CRM, our jobs nearby, money and risk. Below it is the roof sheet: the drawing, lidar against Roofr, an order estimate from the Roofr numbers, what to check on site, house and site, and storms on record. Each house has its own link (Copy link). Hail is a reason to look, not proof.' },
@@ -59393,7 +59419,8 @@ homeowner_name: project.name || null,
 carrier:        f.carrier       != null ? f.carrier       : undefined,
 policy_number:  f.policy_number != null ? f.policy_number : undefined,
 claim_number:   f.claim_number  != null ? f.claim_number  : undefined,
-date_of_loss:   f.date_of_loss  != null ? f.date_of_loss  : undefined,
+/* 1539: DATE column - a typed '3/13/26' would reject the whole row, so only ISO goes */
+date_of_loss:   /^\d{4}-\d{2}-\d{2}$/.test(String(f.date_of_loss || '').trim()) ? String(f.date_of_loss).trim() : undefined,
 coverage_type:  f.coverage_type != null ? f.coverage_type : undefined,
 ord_law:        f.ord_law       != null ? f.ord_law       : undefined,
 deductible:     f.deductible    != null ? n(f.deductible) : undefined,
