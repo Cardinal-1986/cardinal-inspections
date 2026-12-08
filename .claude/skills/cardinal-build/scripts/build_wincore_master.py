@@ -148,7 +148,7 @@ NEW = ['the Wincore® windows and related products specified on the face of this
        "All windows are manufactured by Wincore and carry Wincore's written limited warranty, a copy of which is provided with this",
        'agreement. Contractor passes through, but does not extend or modify, the Wincore manufacturer warranty. Glass breakage',
        'order with Wincore, all selections are final and non-cancellable. Buyer is responsible for obtaining HOA, architectural review, and any',
-       'Wincore products typically ship within ______ weeks; custom colors, sizes, and specialty glass may take longer.']
+       'Wincore products typically ship within 6-8 weeks; custom colors, sizes, and specialty glass may take longer.']
 spans = {}
 for b in p3.get_text('dict')['blocks']:
     for ln in b.get('lines', []):
