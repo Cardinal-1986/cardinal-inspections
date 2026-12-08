@@ -1,13 +1,14 @@
 /* perch 33/35: the window checklist, design "A+C" (8 Dec 2026): one line per window, a tap opens it in place */
 .whd{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .whd .cksec{margin-right:auto}
-.wtodo{flex:none;padding:4px 12px;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font-weight:700;font-size:14px}
-.wgo{margin:0 0 10px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.wtodo{flex:none;color:#5f6a75;font-weight:600;font-size:14px}
+.wgo{margin:0 0 10px;padding:0 14px;border:0;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #e3e7ec}
 .wgo summary{display:flex;flex-direction:column;justify-content:center;min-height:52px;cursor:pointer;font-weight:800;font-size:15px}
 .wgo summary small{color:var(--muted);font-weight:600;font-size:13px}
 .wgo[open]{padding-bottom:12px}
-.wcard{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
-.wcard.open{border:2px solid var(--blue)}
+/* perch 35, look "1 · Quiet" (Theo, 8 Dec): white cards on a thin ring, ink only; the open one a dark ring */
+.wcard{margin:0 0 10px;border:0;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #e3e7ec;overflow:hidden}
+.wcard.open{box-shadow:0 0 0 1.5px #15202b}
 .wrow{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px 12px;border:0;background:none;text-align:left;color:var(--ink)}
 .wthumb{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--bg);color:var(--muted)}
 .wthumb img{width:100%;height:100%;object-fit:cover}
@@ -15,10 +16,11 @@
 .wtx{flex:1;min-width:0;display:flex;flex-direction:column}
 .wtx b{font:800 17px var(--head);overflow-wrap:anywhere}
 .wtx small{color:var(--muted);font-weight:600;font-size:14px}
-.wpill{flex:none;padding:5px 10px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}
-.wpill.meas{background:#DDEFE2;color:#14502A}
-.wpill.est{background:var(--amber-bg);color:var(--amber-ink)}
-.wpill.none{background:var(--bg);color:var(--muted)}
+.wpill{flex:none;text-align:right;font-weight:700;font-size:15px;white-space:nowrap;color:#15202b}
+.wpill small{display:block;font-weight:600;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:#5f6a75}
+.wpill.est{color:#5f6a75;font-style:italic}
+.wpill.est small{color:#b26b00}
+.wpill.none{color:#8a949e}
 .wbody{padding:0 12px 12px}
 .wbody .wtake{flex-direction:row;width:100%;aspect-ratio:auto;min-height:48px;margin:0 0 10px;gap:6px}
 .wbody .wtake svg{width:18px;height:18px}
@@ -47,7 +49,7 @@
 .wgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .wgrid label{display:flex;flex-direction:column;gap:4px;min-width:0;color:var(--muted);font-weight:600;font-size:13px}
 .wgrid select,.wgrid input{min-height:44px;min-width:0;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font:600 15px var(--body);color:var(--ink)}
-.wguess{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font:700 11px var(--body);font-style:normal}
+.wguess{margin-left:4px;color:#5f6a75;font:600 11px var(--body);font-style:normal}
 .wtemp{display:flex;align-items:center;gap:8px;min-height:44px;margin:4px 0 0;font-weight:600;font-size:15px}
 .wtemp input{width:22px;height:22px}
 .wnav{display:flex;gap:8px;margin:14px 0 0}
@@ -58,7 +60,7 @@
 .wlinks{display:flex;justify-content:space-between;margin:6px 0 0}
 .wadd,.wsend{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;font:700 16px var(--body)}
 .wadd{border:1px dashed var(--muted);background:var(--card);color:var(--ink)}
-.wsend{border:0;background:var(--slate);color:#fff}
+.wsend{border:0;background:#15202b;color:#fff}
 .wsend[disabled]{opacity:.5}
 .wsheet .wline{margin:0 0 10px;color:var(--ink);font:800 17px var(--head)}
 .wsheet .wfacts{margin:0 0 12px;padding-left:20px;color:var(--ink);font-size:14px}

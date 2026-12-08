@@ -11,11 +11,12 @@
    checklist.win_measure (index.html build 1513), in that sheet's own shape (winBlank = its wmsBlank): only windows the
    sheet does not have yet (matched by floor and room), and on a window it has only the fields it left blank. A size
    it already has is never changed unless the person picks Perch's on the confirm screen. An AI size is NEVER written
-   into the size fields: it goes into notes as "Perch AI estimate ... NOT measured" (the sheet's reader drops keys it
-   does not know, so a flag key would not survive a save there). What has no key on the sheet (the colour and grids
-   there now, the AI's unchecked guesses, a 3rd floor) goes into the room or the notes, so nothing is dropped.
-   3RD FLOOR: the sheet knows 1, 2 and B only (wmsRead turns anything else into '1', and order() lists only those
-   three), so a 3rd-floor window is written as floor '2' with the room "3rd floor · <room>". */
+   into the size fields: it goes into notes as "Perch AI estimate ... NOT measured", so the sheet's own "Needs size"
+   and NOT MEASURED stay true. NEEDS THE CARDINAL APP AT BUILD 1543 OR LATER: that sheet has a 3rd floor ('3') and
+   keeps color_now / grids_now / glass_now (and any key it does not show). Perch and the app ship from one repo and
+   one deploy, so 1543 is merged first and this after it; an older sheet would file a '3' under the 1st floor and
+   drop the three "now" keys on its next save. Which values were the AI's unchecked guesses has no key, so it goes
+   into the notes. */
 var WIN_FLOORS = [['1', '1st'], ['2', '2nd'], ['3', '3rd'], ['B', 'Basement']];
 var WIN_FLOORN = { '1': '1st floor', '2': '2nd floor', '3': '3rd floor', 'B': 'Basement' };
 var WIN_ROOMS = ['Kitchen', 'Living room', 'Dining room', 'Bedroom', 'Bath', 'Hall', 'Basement'];
@@ -48,8 +49,8 @@ function winSz(v, f){ v = String(v == null ? '' : v).trim(); return v ? v + (f ?
 function winMeasured(x){ return !!(x && x.m && winSz(x.m.w) && winSz(x.m.h)); }
 function winSizeText(x){ return winMeasured(x) ? winSz(x.m.w, x.m.wf) + ' × ' + winSz(x.m.h, x.m.hf) + ' in.' : x && x.ai && x.ai.w ? 'about ' + x.ai.w + ' × ' + x.ai.h + ' in.' : ''; }
 function winU(v, f){ return String(v) + (WIN_UFRAC[f] || ''); }
-function winPill(x){ return winMeasured(x) ? '<span class="wpill meas">✓ ' + esc(winU(x.m.w, x.m.wf) + ' × ' + winU(x.m.h, x.m.hf)) + '</span>'
-  : x.ai && x.ai.w ? '<span class="wpill est">≈ ' + esc(x.ai.w + ' × ' + x.ai.h) + ' · verify</span>' : '<span class="wpill none">No size yet</span>'; }
+function winPill(x){ return winMeasured(x) ? '<span class="wpill meas">' + esc(winU(x.m.w, x.m.wf) + ' × ' + winU(x.m.h, x.m.hf)) + '<small>measured</small></span>'
+  : x.ai && x.ai.w ? '<span class="wpill est">≈ ' + esc(x.ai.w + ' × ' + x.ai.h) + '<small>verify</small></span>' : '<span class="wpill none">—<small>no size</small></span>'; }
 function winHasPhoto(p, x){ return !!shotHave(p)['win.' + x.id] || (S.pid === p.id && winPhotos(x.id).length > 0); }
 function winPhotos(id){ return S.pid ? shotAll().filter(function(r){ return r.shot_key === 'win.' + id; }) : []; }
 function winDone(p, x){ return !!(winHasPhoto(p, x) && String(x.room || '').trim() && winMeasured(x)); }
@@ -209,19 +210,14 @@ async function winRead(p, x){
 
 /* SEND TO ESTIMATE: the plan (pure, so the gate checks it against the sheet's own reader), the confirm screen, the write */
 function winNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim(); }
-function winBlank(){ return { floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '' }; }   /* = wmsBlank, index.html 1513 */
+function winBlank(){ return { floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '', color_now: '', grids_now: '', glass_now: '' }; }   /* = wmsBlank, index.html 1543 */
 function winHas(w){ return !!(w && winSz(w.w) && winSz(w.h)); }
 function winCrmText(w){ return winSz(w.w, w.wf) + ' × ' + winSz(w.h, w.hf) + ' in.'; }
-function winFR(x){ var r = String(x.room || '').trim(); return x.floor === '3' ? { floor: '2', room: '3rd floor · ' + r } : { floor: x.floor, room: r }; }   /* the sheet has no 3rd floor */
+function winFR(x){ return { floor: x.floor, room: String(x.room || '').trim() }; }   /* the sheet has a 3rd floor since 1543 */
 function winAiNote(x){ return WIN_NOTE + ': rough opening about ' + x.ai.w + ' × ' + x.ai.h + ' in. NOT measured, verify before ordering.'; }
 function winLines(x, aiSize, w){
-  var out = [], there = [];
+  var out = [];
   if(aiSize && x.ai && x.ai.w) out.push(winAiNote(x));
-  if(x.color_now) there.push(x.color_now + ' frame');
-  if(x.grids_now) there.push(x.grids_now === 'Yes' ? 'grids' : 'no grids');
-  if(x.glass_now) there.push(x.glass_now.toLowerCase() + ' glass');
-  if(x.tempered) there.push('tempered');
-  if(there.length) out.push('Perch, there now: ' + there.join(', ') + '.');
   var gs = { now: 'type now', color_now: 'colour now', grids_now: 'grids now', glass_now: 'glass now' }, gk = Object.keys(gs).filter(function(k){ return x.guess && x.guess[k] && x[k] && (k !== 'now' || !w || w.now === x.now); });
   if(gk.length) out.push('Perch AI guessed, check: ' + gk.map(function(k){ return gs[k]; }).join(', ') + '.');
   return out;
@@ -229,7 +225,7 @@ function winLines(x, aiSize, w){
 function winNoteSet(notes, lines){ var rest = String(notes || '').split('\n').filter(function(l){ return l.indexOf('Perch ') !== 0 && l.indexOf('Perch,') !== 0; }); return lines.concat(rest).join('\n').trim(); }
 /* what Perch would put in a window's sheet fields other than the size and the notes (each one only where the sheet is blank) */
 function winFields(d, x){
-  var t = winGo(d, x, 'type'), o = { now: x.now || '', material: winGo(d, x, 'material'), color_in: winGo(d, x, 'color_in'), color_out: winGo(d, x, 'color_out'), grids: winGo(d, x, 'grids'), glass: [] };
+  var t = winGo(d, x, 'type'), o = { now: x.now || '', color_now: x.color_now || '', grids_now: x.grids_now || '', glass_now: x.glass_now || '', material: winGo(d, x, 'material'), color_in: winGo(d, x, 'color_in'), color_out: winGo(d, x, 'color_out'), grids: winGo(d, x, 'grids'), glass: [] };
   if(t === 'Same as now' || (t && t === x.now)){ o.same = true; o.going = ''; } else { o.same = false; o.going = t; }
   if(x.glass_now === 'Obscure') o.glass.push('Obscure');
   if(x.tempered) o.glass.push('Tempered');
@@ -240,7 +236,7 @@ function winPlan(list, wm){
   list.forEach(function(x, n){
     if(!winNorm(x.room)){ skip++; return; }
     var fr = winFR(x), at = -1;
-    crm.some(function(w, i){ var fl = w && /^(1|2|B)$/.test(w.floor) ? w.floor : '1';
+    crm.some(function(w, i){ var fl = w && /^(1|2|3|B)$/.test(w.floor) ? w.floor : '1';
       if(!used[i] && w && fl === fr.floor && winNorm(w.room) === winNorm(fr.room)){ at = i; return true; } return false; });
     var meas = winMeasured(x), kind, w = at < 0 ? null : crm[at];
     if(at < 0) kind = 'new';
@@ -261,7 +257,7 @@ function winApply(d, wm, plan, picks){
   var by = {}; list.forEach(function(x){ by[x.id] = x; });
   var setM = function(w, x){ w.w = String(x.m.w).replace(/[^0-9]/g, ''); w.wf = x.m.wf || ''; w.h = String(x.m.h).replace(/[^0-9]/g, ''); w.hf = x.m.hf || ''; };
   var fill = function(w, x){ var f = winFields(d, x);   /* only what the sheet left blank */
-    ['now', 'material', 'color_in', 'color_out', 'grids'].forEach(function(k){ if(!String(w[k] || '').trim() && f[k]) w[k] = f[k]; });
+    ['now', 'color_now', 'grids_now', 'glass_now', 'material', 'color_in', 'color_out', 'grids'].forEach(function(k){ if(!String(w[k] || '').trim() && f[k]) w[k] = f[k]; });
     if(!String(w.going || '').trim() && !w.same && (f.same ? !!(w.now || f.now) : f.going)){ w.same = !!f.same; w.going = f.same ? '' : f.going; }
     if((!Array.isArray(w.glass) || !w.glass.length) && f.glass.length) w.glass = f.glass.slice(); };
   plan.rows.forEach(function(r){ var x = by[r.id]; if(!x) return; var w;

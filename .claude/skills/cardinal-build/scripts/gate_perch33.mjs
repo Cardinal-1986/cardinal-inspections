@@ -24,7 +24,7 @@ if (a < 0 || b < 0) { console.log('FAIL could not find FAKE in gate_perch1.mjs')
 const FAKE = '(' + g1.slice(a + 'const FAKE = '.length, b).trim().replace(/;$/, '') + ')();';
 
 /* the sheet's own blank window (index.html wmsBlank) - the keys every written window must have, no more, no fewer */
-const BLANK = (o) => Object.assign({ floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '' }, o);
+const BLANK = (o) => Object.assign({ floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '', color_now: '', grids_now: '', glass_now: '' }, o);   /* = wmsBlank, index.html 1543 */
 const SHEET = { brand: 'ProVia', job: 'Replacement', rep: 'Test Rep', date: '2026-12-01', notes: 'Ladder on the left side', windows: [
   BLANK({ room: 'Kitchen', side: 'B', now: 'Double-hung', same: true, w: '35', wf: '1/2', h: '47', hf: '' }),
   BLANK({ room: 'Living room', side: 'F', now: 'Picture', same: true }),
@@ -80,7 +80,7 @@ const PHOTO = async (pg, sel) => {
 };
 const ROOMCHIP = async (pg, sel, v) => { await pg.click(sel + ' [data-wact="rooms"]'); await pg.click(sel + ' [data-wact="room"][data-v="' + v + '"]'); };
 const MEAS = async (pg, sel, w, wf, h, hf) => { await pg.fill(sel + ' input[data-wm="w"]', w); await pg.selectOption(sel + ' select[data-wm="wf"]', wf); await pg.fill(sel + ' input[data-wm="h"]', h); await pg.selectOption(sel + ' select[data-wm="hf"]', hf); };
-const AIREAD = async (pg, sel) => { await pg.click(sel + ' [data-wact="ai"]'); await pg.waitForFunction((s) => /verify/.test((document.querySelector(s + ' .wrow .wpill') || {}).innerText || ''), sel, { timeout: 15000 }); };
+const AIREAD = async (pg, sel) => { await pg.click(sel + ' [data-wact="ai"]'); await pg.waitForFunction((s) => /verify/i.test((document.querySelector(s + ' .wrow .wpill') || {}).innerText || ''), sel, { timeout: 15000 }); };
 const SHOT = async (pg, name) => { if (!shots) return; await pg.evaluate(() => toastOff());
   /* the fake database's uploaded photos are a 1-pixel placeholder: show the test photo in their place, for the picture only */
   if (IMGBUF) await pg.evaluate((b) => document.querySelectorAll('#gal .wthumb img').forEach(i => { if (!i.naturalWidth) i.src = 'data:image/jpeg;base64,' + b; }), IMGBUF.toString('base64'));
@@ -100,14 +100,14 @@ await T('cards', async () => {
   const A = await ADD(pg);
   ok(await pg.evaluate(() => document.activeElement && document.activeElement.matches('.wcard.open .wroom')), 'Add a window opens the new window in place with the room box ready');
   await pg.fill(A + ' .wroom', 'Kitchen'); await MEAS(pg, A, '36', '', '48', '');
-  ok(await pill(pg, A) === '✓ 36 × 48', 'a typed size turns its line\'s pill green "✓ W × H" as it is typed', await pill(pg, A));
+  ok(await pill(pg, A) === '36 × 48 MEASURED', 'a typed size shows on its line as "W × H" over MEASURED as it is typed', await pill(pg, A));
   /* B: Living room (from the chips under Change), a photo, the AI's read */
   const B = await ADD(pg);
   ok(JSON.stringify(await openIds(pg)) === JSON.stringify([(await cards(pg))[1]]), 'only one window is open at a time (adding one closes the one before)', await openIds(pg));
   ok(await pg.locator(B + ' [data-wact="room"]').count() === 0, 'the room chips stay hidden until "Change ▾"');
   await ROOMCHIP(pg, B, 'Living room');
   ok(await pg.evaluate((s) => document.querySelector(s + ' .wroom').value, B) === 'Living room' && await txt(pg, B + ' .wrow .wtx b') === 'Living room', 'a room chip under "Change ▾" sets the room', await txt(pg, B + ' .wrow .wtx'));
-  ok(await pg.locator(B + ' [data-wact="ai"]').count() === 0 && await pill(pg, B) === 'No size yet', 'no AI read before the window has a photo; its pill says "No size yet" (grey)', await pill(pg, B));
+  ok(await pg.locator(B + ' [data-wact="ai"]').count() === 0 && await pill(pg, B) === '— NO SIZE', 'no AI read before the window has a photo; its line says "—" over NO SIZE', await pill(pg, B));
   const h3 = await PHOTO(pg, B);
   ok(h3 === 'Window 2', 'Take the photo opens the camera sheet named for the window', h3);
   await pg.waitForFunction(() => window.__calls.inserts.some(x => x.table === 'project_photos' && x.row.project_id === 'w2'), null, { timeout: 15000 });
@@ -117,7 +117,7 @@ await T('cards', async () => {
   await AIREAD(pg, B);
   const ai = await pg.evaluate(() => window.__ai[0]);
   ok(ai && ai.auth === 'Bearer test-token' && ai.img > 100 && /rough opening/.test(ai.q) && /type: one of Double-hung/.test(ai.q) && /frame colour/.test(ai.q) && /grids/.test(ai.q) && /obscure/.test(ai.q) && ai.mime === 'image/jpeg', 'one AI read (/api/analyze, signed in, with the photo) asks for the size, type, colour, grids and glass', ai);
-  ok(await pill(pg, B) === '≈ 36 × 60 · verify', 'an AI-only size is amber "≈ W × H · verify"', await pill(pg, B));
+  ok(await pill(pg, B) === '≈ 36 × 60 VERIFY', 'an AI-only size is "≈ W × H" over VERIFY', await pill(pg, B));
   const ph = await pg.evaluate((s) => [document.querySelector(s + ' input[data-wm="w"]').placeholder, document.querySelector(s + ' input[data-wm="h"]').placeholder, document.querySelector(s + ' input[data-wm="w"]').value], B);
   ok(JSON.stringify(ph) === '["36","60",""]', 'the AI\'s size is the grey placeholder in the W and H boxes, not a value', ph);
   const gs = await pg.evaluate((s) => { const q = (k) => document.querySelector(s + ' [data-wx="' + k + '"]'); return { now: q('now').value, color: q('color_now').value, grids: q('grids_now').value, glass: q('glass_now').value, marks: [...document.querySelectorAll(s + ' .wguess')].length }; }, B);
@@ -126,9 +126,9 @@ await T('cards', async () => {
   await pg.fill(B + ' [data-wx="color_now"]', 'Almond');
   ok(await pg.locator(B + ' .wguess').count() === 3, 'a guess someone changes is no longer marked a guess');
   await MEAS(pg, B, '37', '1/4', '59', '');
-  ok(await pill(pg, B) === '✓ 37¼ × 59', 'a measured size replaces the AI\'s (green, with the fraction)', await pill(pg, B));
+  ok(await pill(pg, B) === '37¼ × 59 MEASURED', 'a measured size replaces the AI\'s (with the fraction)', await pill(pg, B));
   await MEAS(pg, B, '', '', '', '');
-  ok(await pill(pg, B) === '≈ 36 × 60 · verify', 'cleared, the AI estimate (still unverified) comes back', await pill(pg, B));
+  ok(await pill(pg, B) === '≈ 36 × 60 VERIFY', 'cleared, the AI estimate (still unverified) comes back', await pill(pg, B));
   /* C: 2nd floor Bedroom, measured the same as the sheet */
   const C = await ADD(pg);
   await pg.click(C + ' [data-wact="fl"][data-v="2"]'); await ROOMCHIP(pg, C, 'Bedroom'); await MEAS(pg, C, '30', '', '54', '');
@@ -155,7 +155,7 @@ await T('cards', async () => {
   await pg.click('#gal .wcard.open .wrow');
   ok((await openIds(pg)).length === 0, 'tapping the open line closes it: every window one line');
   const lines = await pg.evaluate(() => [...document.querySelectorAll('#gal .wcard')].map(c => c.querySelector('.wrow').innerText.replace(/\s+/g, ' ').trim()));
-  ok(JSON.stringify(lines) === JSON.stringify(['Kitchen 1st floor ✓ 36 × 48', 'Living room 1st floor ≈ 36 × 60 · verify', 'Bedroom 2nd floor ✓ 30 × 54', 'Bath upstairs 2nd floor ✓ 24¼ × 36', 'Window 5 Basement No size yet', 'Hall 2nd floor ≈ 36 × 60 · verify']), 'each window is one line: room, floor, size pill', lines);
+  ok(JSON.stringify(lines) === JSON.stringify(['Kitchen 1st floor 36 × 48 MEASURED', 'Living room 1st floor ≈ 36 × 60 VERIFY', 'Bedroom 2nd floor 30 × 54 MEASURED', 'Bath upstairs 2nd floor 24¼ × 36 MEASURED', 'Window 5 Basement — NO SIZE', 'Hall 2nd floor ≈ 36 × 60 VERIFY']), 'each window is one line: room, floor, size pill', lines);
   if (shots) { await pg.evaluate(() => { window.scrollTo(0, document.getElementById('winsec').getBoundingClientRect().top + scrollY - 70); }); await SHOT(pg, 'perch35_list.png'); }
   ok(await pg.evaluate(() => { const p = S.clients.find(x => x.id === 'w2'), L = winData(p).list; return L[1].ai && L[1].room && winPhotos(L[1].id).length === 1 && winDone(p, L[1]) === false; }), 'a window with a photo, a room and only the AI\'s size is NOT done');
   await pg.waitForFunction(() => { try { return (JSON.parse(S.clients.find(p => p.id === 'w2').checklist).perch_windows || { list: [] }).list.length === 6; } catch (e) { return false; } }, null, { timeout: 8000 });
@@ -188,11 +188,11 @@ let sent = null, sent1 = null;
 await T('what was written', async () => {
   sent = await CK(pg, 'w2'); const wm = sent.win_measure, W = wm.windows;
   ok(['brand', 'job', 'rep', 'date', 'notes'].every(k => wm[k] === SHEET[k]), 'the sheet\'s own header (brand, job, rep, date, notes) is kept', wm);
-  ok(W.length === 5 && W.every(w => JSON.stringify(Object.keys(w).sort()) === JSON.stringify(Object.keys(BLANK({})).sort())), 'five windows (three there + two new), every one in the sheet\'s exact window shape', W.map(w => Object.keys(w).length));
+  ok(W.length === 5 && [3, 4].every(i => JSON.stringify(Object.keys(W[i]).sort()) === JSON.stringify(Object.keys(BLANK({})).sort())) && [0, 1, 2].every(i => Object.keys(SHEET.windows[i]).every(k => k in W[i])), 'five windows (three there + two new); the new ones in the sheet\'s exact window shape, the old ones keep every key they had', W.map(w => Object.keys(w).length));
   ok(JSON.stringify(W[0]) === JSON.stringify(SHEET.windows[0]) && JSON.stringify(W[2]) === JSON.stringify(SHEET.windows[2]), 'Kitchen (CRM kept, picked) and Bedroom (same size) are byte for byte what the Cardinal app had', [W[0], W[2]]);
-  ok(JSON.stringify(W[1]) === JSON.stringify(Object.assign({}, SHEET.windows[1], { notes: AINOTE + '\nPerch, there now: Almond frame, grids, clear glass.\nPerch AI guessed, check: grids now, glass now.' })), 'Living room (CRM has it with no size, AI only): size and type stay as the CRM had them; the estimate goes in as a NOT measured note, what\'s there and which of it is the AI\'s guess beside it', W[1]);
+  ok(JSON.stringify(W[1]) === JSON.stringify(Object.assign({}, SHEET.windows[1], { notes: AINOTE + '\nPerch AI guessed, check: grids now, glass now.', color_now: 'Almond', grids_now: 'Yes', glass_now: 'Clear' })), 'Living room (CRM has it with no size, AI only): size and type stay as the CRM had them; the estimate goes in as a NOT measured note; what\'s there now goes in the sheet\'s own color_now / grids_now / glass_now, and which of it is the AI\'s guess in the note', W[1]);
   ok(JSON.stringify(W[3]) === JSON.stringify(BLANK({ floor: '2', room: 'Bath upstairs', w: '24', wf: '1/4', h: '36' })), 'a new measured window: floor, room and the size in the sheet\'s own fields and units (inches, fraction)', W[3]);
-  ok(JSON.stringify(W[4]) === JSON.stringify(BLANK({ floor: '2', room: 'Hall', now: 'Double-hung', notes: AINOTE + '\nPerch, there now: White frame, grids, clear glass.\nPerch AI guessed, check: type now, colour now, grids now, glass now.' })), 'a new AI-only window: no size, the type the AI read in "now", the estimate and the guesses flagged in its note', W[4]);
+  ok(JSON.stringify(W[4]) === JSON.stringify(BLANK({ floor: '2', room: 'Hall', now: 'Double-hung', notes: AINOTE + '\nPerch AI guessed, check: type now, colour now, grids now, glass now.', color_now: 'White', grids_now: 'Yes', glass_now: 'Clear' })), 'a new AI-only window: no size, the type the AI read in "now", the estimate and the guesses flagged in its note', W[4]);
   ok(!W.some(w => w.room === '' && w.floor === 'B'), 'the window with no room was not sent');
   ok(sent.perch_windows && sent.perch_windows.sent_at && sent.perch_windows.list.length === 6, 'the windows stay on the job, marked sent');
 });
@@ -228,8 +228,8 @@ await T('w1: going in, tempered, a 3rd floor, a fresh sheet', async () => {
   sent1 = await CK(pg, 'w1'); const wm = sent1.win_measure;
   const go = { going: 'Casement', material: 'Vinyl', color_in: 'White', color_out: 'Black', grids: 'None' };
   ok(wm && wm.brand === 'Wincore' && wm.job === '' && /^\d{4}-\d\d-\d\d$/.test(wm.date) && wm.notes === '', 'a new sheet in the app\'s own fresh shape, the brand from Going in', wm);
-  ok(JSON.stringify(wm.windows[0]) === JSON.stringify(BLANK(Object.assign({ room: 'Kitchen', w: '30', h: '40', hf: '1/2' }, go, { glass: ['Tempered'], notes: 'Perch, there now: tempered.' }))), 'Going in fills going, material, colours and grids; tempered goes in the sheet\'s own glass list', wm.windows[0]);
-  ok(JSON.stringify(wm.windows[1]) === JSON.stringify(BLANK(Object.assign({ floor: '2', room: '3rd floor · Attic', w: '20', h: '30' }, go, { going: 'Awning' }))), 'the 3rd floor is written as floor 2 with "3rd floor" in the room (the sheet knows 1, 2 and B only); its own type wins over Going in', wm.windows[1]);
+  ok(JSON.stringify(wm.windows[0]) === JSON.stringify(BLANK(Object.assign({ room: 'Kitchen', w: '30', h: '40', hf: '1/2' }, go, { glass: ['Tempered'] }))), 'Going in fills going, material, colours and grids; tempered goes in the sheet\'s own glass list', wm.windows[0]);
+  ok(JSON.stringify(wm.windows[1]) === JSON.stringify(BLANK(Object.assign({ floor: '3', room: 'Attic', w: '20', h: '30' }, go, { going: 'Awning' }))), 'the 3rd floor is written as floor \'3\' (the sheet has one since 1543); its own type wins over Going in', wm.windows[1]);
 });
 await T('the count', async () => {
   const p = (id) => pg.evaluate((id) => { const c = ckCount(S.clients.find(x => x.id === id)); return c.n + '/' + c.m; }, id);
@@ -268,7 +268,7 @@ const CRM = async (ck, name) => {
 await T('the CRM reads it', async () => {
   if (!sent) throw new Error('nothing was sent');
   const r = await CRM(sent, 'Test Willow');
-  ok(r.open && JSON.stringify(r.windows) === JSON.stringify(sent.win_measure.windows), 'the Cardinal app\'s own sheet code (cr-wms-script) reads every window exactly as Perch wrote it: nothing dropped, nothing re-shaped', r.windows);
+  ok(r.open && JSON.stringify(r.windows) === JSON.stringify(sent.win_measure.windows.map(w => BLANK(w))), 'the Cardinal app\'s own sheet code (cr-wms-script) reads every window exactly as Perch wrote it: nothing dropped, nothing re-shaped', r.windows);
   ok(r.btn === 'Window measure sheet · 5', 'its button counts the five windows', r.btn);
   const need = r.needs.filter(x => x.need === 'Needs size').map(x => x.t);
   ok(need.length === 2 && /Living room/.test(need[0]) && /Hall/.test(need[1]), 'the two AI-only windows still say "Needs size" in the Cardinal app', r.needs);
@@ -276,7 +276,7 @@ await T('the CRM reads it', async () => {
   ok(r.errs.length === 0, 'no page errors in the Cardinal app\'s sheet', r.errs);
   if (!sent1) throw new Error('w1 was not sent');
   const r1 = await CRM(sent1, 'Test Wren');
-  ok(r1.brand === 'Wincore' && JSON.stringify(r1.windows) === JSON.stringify(sent1.win_measure.windows) && /3rd floor · Attic/.test(r1.sheet) && r1.errs.length === 0, 'the Cardinal app reads the Going-in fields, the brand and the 3rd-floor window (as 2nd floor, "3rd floor · Attic") as written', r1.windows);
+  ok(r1.brand === 'Wincore' && JSON.stringify(r1.windows) === JSON.stringify(sent1.win_measure.windows.map(w => BLANK(w))) && r1.windows[1].floor === '3' && /<td class="no">3-01<\/td><td><b>Attic<\/b>/.test(r1.sheet) && r1.errs.length === 0, 'the Cardinal app (1543) reads the Going-in fields, the brand and the 3rd-floor window (3-01) as written', r1.windows);
 });
 
 /* ---- a computer: the tab ---- */

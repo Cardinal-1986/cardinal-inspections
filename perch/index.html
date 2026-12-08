@@ -938,13 +938,14 @@ a.lrow.ckcrm{text-decoration:none}
 /* perch 33/35: the window checklist, design "A+C" (8 Dec 2026): one line per window, a tap opens it in place */
 .whd{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .whd .cksec{margin-right:auto}
-.wtodo{flex:none;padding:4px 12px;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font-weight:700;font-size:14px}
-.wgo{margin:0 0 10px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.wtodo{flex:none;color:#5f6a75;font-weight:600;font-size:14px}
+.wgo{margin:0 0 10px;padding:0 14px;border:0;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #e3e7ec}
 .wgo summary{display:flex;flex-direction:column;justify-content:center;min-height:52px;cursor:pointer;font-weight:800;font-size:15px}
 .wgo summary small{color:var(--muted);font-weight:600;font-size:13px}
 .wgo[open]{padding-bottom:12px}
-.wcard{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
-.wcard.open{border:2px solid var(--blue)}
+/* perch 35, look "1 · Quiet" (Theo, 8 Dec): white cards on a thin ring, ink only; the open one a dark ring */
+.wcard{margin:0 0 10px;border:0;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #e3e7ec;overflow:hidden}
+.wcard.open{box-shadow:0 0 0 1.5px #15202b}
 .wrow{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px 12px;border:0;background:none;text-align:left;color:var(--ink)}
 .wthumb{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--bg);color:var(--muted)}
 .wthumb img{width:100%;height:100%;object-fit:cover}
@@ -952,10 +953,11 @@ a.lrow.ckcrm{text-decoration:none}
 .wtx{flex:1;min-width:0;display:flex;flex-direction:column}
 .wtx b{font:800 17px var(--head);overflow-wrap:anywhere}
 .wtx small{color:var(--muted);font-weight:600;font-size:14px}
-.wpill{flex:none;padding:5px 10px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}
-.wpill.meas{background:#DDEFE2;color:#14502A}
-.wpill.est{background:var(--amber-bg);color:var(--amber-ink)}
-.wpill.none{background:var(--bg);color:var(--muted)}
+.wpill{flex:none;text-align:right;font-weight:700;font-size:15px;white-space:nowrap;color:#15202b}
+.wpill small{display:block;font-weight:600;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:#5f6a75}
+.wpill.est{color:#5f6a75;font-style:italic}
+.wpill.est small{color:#b26b00}
+.wpill.none{color:#8a949e}
 .wbody{padding:0 12px 12px}
 .wbody .wtake{flex-direction:row;width:100%;aspect-ratio:auto;min-height:48px;margin:0 0 10px;gap:6px}
 .wbody .wtake svg{width:18px;height:18px}
@@ -984,7 +986,7 @@ a.lrow.ckcrm{text-decoration:none}
 .wgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .wgrid label{display:flex;flex-direction:column;gap:4px;min-width:0;color:var(--muted);font-weight:600;font-size:13px}
 .wgrid select,.wgrid input{min-height:44px;min-width:0;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font:600 15px var(--body);color:var(--ink)}
-.wguess{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--amber-bg);color:var(--amber-ink);font:700 11px var(--body);font-style:normal}
+.wguess{margin-left:4px;color:#5f6a75;font:600 11px var(--body);font-style:normal}
 .wtemp{display:flex;align-items:center;gap:8px;min-height:44px;margin:4px 0 0;font-weight:600;font-size:15px}
 .wtemp input{width:22px;height:22px}
 .wnav{display:flex;gap:8px;margin:14px 0 0}
@@ -995,7 +997,7 @@ a.lrow.ckcrm{text-decoration:none}
 .wlinks{display:flex;justify-content:space-between;margin:6px 0 0}
 .wadd,.wsend{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;font:700 16px var(--body)}
 .wadd{border:1px dashed var(--muted);background:var(--card);color:var(--ink)}
-.wsend{border:0;background:var(--slate);color:#fff}
+.wsend{border:0;background:#15202b;color:#fff}
 .wsend[disabled]{opacity:.5}
 .wsheet .wline{margin:0 0 10px;color:var(--ink);font:800 17px var(--head)}
 .wsheet .wfacts{margin:0 0 12px;padding-left:20px;color:var(--ink);font-size:14px}
@@ -2536,11 +2538,12 @@ function ckHubHtml(p){
    checklist.win_measure (index.html build 1513), in that sheet's own shape (winBlank = its wmsBlank): only windows the
    sheet does not have yet (matched by floor and room), and on a window it has only the fields it left blank. A size
    it already has is never changed unless the person picks Perch's on the confirm screen. An AI size is NEVER written
-   into the size fields: it goes into notes as "Perch AI estimate ... NOT measured" (the sheet's reader drops keys it
-   does not know, so a flag key would not survive a save there). What has no key on the sheet (the colour and grids
-   there now, the AI's unchecked guesses, a 3rd floor) goes into the room or the notes, so nothing is dropped.
-   3RD FLOOR: the sheet knows 1, 2 and B only (wmsRead turns anything else into '1', and order() lists only those
-   three), so a 3rd-floor window is written as floor '2' with the room "3rd floor · <room>". */
+   into the size fields: it goes into notes as "Perch AI estimate ... NOT measured", so the sheet's own "Needs size"
+   and NOT MEASURED stay true. NEEDS THE CARDINAL APP AT BUILD 1543 OR LATER: that sheet has a 3rd floor ('3') and
+   keeps color_now / grids_now / glass_now (and any key it does not show). Perch and the app ship from one repo and
+   one deploy, so 1543 is merged first and this after it; an older sheet would file a '3' under the 1st floor and
+   drop the three "now" keys on its next save. Which values were the AI's unchecked guesses has no key, so it goes
+   into the notes. */
 var WIN_FLOORS = [['1', '1st'], ['2', '2nd'], ['3', '3rd'], ['B', 'Basement']];
 var WIN_FLOORN = { '1': '1st floor', '2': '2nd floor', '3': '3rd floor', 'B': 'Basement' };
 var WIN_ROOMS = ['Kitchen', 'Living room', 'Dining room', 'Bedroom', 'Bath', 'Hall', 'Basement'];
@@ -2573,8 +2576,8 @@ function winSz(v, f){ v = String(v == null ? '' : v).trim(); return v ? v + (f ?
 function winMeasured(x){ return !!(x && x.m && winSz(x.m.w) && winSz(x.m.h)); }
 function winSizeText(x){ return winMeasured(x) ? winSz(x.m.w, x.m.wf) + ' × ' + winSz(x.m.h, x.m.hf) + ' in.' : x && x.ai && x.ai.w ? 'about ' + x.ai.w + ' × ' + x.ai.h + ' in.' : ''; }
 function winU(v, f){ return String(v) + (WIN_UFRAC[f] || ''); }
-function winPill(x){ return winMeasured(x) ? '<span class="wpill meas">✓ ' + esc(winU(x.m.w, x.m.wf) + ' × ' + winU(x.m.h, x.m.hf)) + '</span>'
-  : x.ai && x.ai.w ? '<span class="wpill est">≈ ' + esc(x.ai.w + ' × ' + x.ai.h) + ' · verify</span>' : '<span class="wpill none">No size yet</span>'; }
+function winPill(x){ return winMeasured(x) ? '<span class="wpill meas">' + esc(winU(x.m.w, x.m.wf) + ' × ' + winU(x.m.h, x.m.hf)) + '<small>measured</small></span>'
+  : x.ai && x.ai.w ? '<span class="wpill est">≈ ' + esc(x.ai.w + ' × ' + x.ai.h) + '<small>verify</small></span>' : '<span class="wpill none">—<small>no size</small></span>'; }
 function winHasPhoto(p, x){ return !!shotHave(p)['win.' + x.id] || (S.pid === p.id && winPhotos(x.id).length > 0); }
 function winPhotos(id){ return S.pid ? shotAll().filter(function(r){ return r.shot_key === 'win.' + id; }) : []; }
 function winDone(p, x){ return !!(winHasPhoto(p, x) && String(x.room || '').trim() && winMeasured(x)); }
@@ -2734,19 +2737,14 @@ async function winRead(p, x){
 
 /* SEND TO ESTIMATE: the plan (pure, so the gate checks it against the sheet's own reader), the confirm screen, the write */
 function winNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim(); }
-function winBlank(){ return { floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '' }; }   /* = wmsBlank, index.html 1513 */
+function winBlank(){ return { floor: '1', room: '', side: '', now: '', going: '', same: false, material: '', color_in: '', color_out: '', w: '', wf: '', h: '', hf: '', glass: [], grids: '', notes: '', color_now: '', grids_now: '', glass_now: '' }; }   /* = wmsBlank, index.html 1543 */
 function winHas(w){ return !!(w && winSz(w.w) && winSz(w.h)); }
 function winCrmText(w){ return winSz(w.w, w.wf) + ' × ' + winSz(w.h, w.hf) + ' in.'; }
-function winFR(x){ var r = String(x.room || '').trim(); return x.floor === '3' ? { floor: '2', room: '3rd floor · ' + r } : { floor: x.floor, room: r }; }   /* the sheet has no 3rd floor */
+function winFR(x){ return { floor: x.floor, room: String(x.room || '').trim() }; }   /* the sheet has a 3rd floor since 1543 */
 function winAiNote(x){ return WIN_NOTE + ': rough opening about ' + x.ai.w + ' × ' + x.ai.h + ' in. NOT measured, verify before ordering.'; }
 function winLines(x, aiSize, w){
-  var out = [], there = [];
+  var out = [];
   if(aiSize && x.ai && x.ai.w) out.push(winAiNote(x));
-  if(x.color_now) there.push(x.color_now + ' frame');
-  if(x.grids_now) there.push(x.grids_now === 'Yes' ? 'grids' : 'no grids');
-  if(x.glass_now) there.push(x.glass_now.toLowerCase() + ' glass');
-  if(x.tempered) there.push('tempered');
-  if(there.length) out.push('Perch, there now: ' + there.join(', ') + '.');
   var gs = { now: 'type now', color_now: 'colour now', grids_now: 'grids now', glass_now: 'glass now' }, gk = Object.keys(gs).filter(function(k){ return x.guess && x.guess[k] && x[k] && (k !== 'now' || !w || w.now === x.now); });
   if(gk.length) out.push('Perch AI guessed, check: ' + gk.map(function(k){ return gs[k]; }).join(', ') + '.');
   return out;
@@ -2754,7 +2752,7 @@ function winLines(x, aiSize, w){
 function winNoteSet(notes, lines){ var rest = String(notes || '').split('\n').filter(function(l){ return l.indexOf('Perch ') !== 0 && l.indexOf('Perch,') !== 0; }); return lines.concat(rest).join('\n').trim(); }
 /* what Perch would put in a window's sheet fields other than the size and the notes (each one only where the sheet is blank) */
 function winFields(d, x){
-  var t = winGo(d, x, 'type'), o = { now: x.now || '', material: winGo(d, x, 'material'), color_in: winGo(d, x, 'color_in'), color_out: winGo(d, x, 'color_out'), grids: winGo(d, x, 'grids'), glass: [] };
+  var t = winGo(d, x, 'type'), o = { now: x.now || '', color_now: x.color_now || '', grids_now: x.grids_now || '', glass_now: x.glass_now || '', material: winGo(d, x, 'material'), color_in: winGo(d, x, 'color_in'), color_out: winGo(d, x, 'color_out'), grids: winGo(d, x, 'grids'), glass: [] };
   if(t === 'Same as now' || (t && t === x.now)){ o.same = true; o.going = ''; } else { o.same = false; o.going = t; }
   if(x.glass_now === 'Obscure') o.glass.push('Obscure');
   if(x.tempered) o.glass.push('Tempered');
@@ -2765,7 +2763,7 @@ function winPlan(list, wm){
   list.forEach(function(x, n){
     if(!winNorm(x.room)){ skip++; return; }
     var fr = winFR(x), at = -1;
-    crm.some(function(w, i){ var fl = w && /^(1|2|B)$/.test(w.floor) ? w.floor : '1';
+    crm.some(function(w, i){ var fl = w && /^(1|2|3|B)$/.test(w.floor) ? w.floor : '1';
       if(!used[i] && w && fl === fr.floor && winNorm(w.room) === winNorm(fr.room)){ at = i; return true; } return false; });
     var meas = winMeasured(x), kind, w = at < 0 ? null : crm[at];
     if(at < 0) kind = 'new';
@@ -2786,7 +2784,7 @@ function winApply(d, wm, plan, picks){
   var by = {}; list.forEach(function(x){ by[x.id] = x; });
   var setM = function(w, x){ w.w = String(x.m.w).replace(/[^0-9]/g, ''); w.wf = x.m.wf || ''; w.h = String(x.m.h).replace(/[^0-9]/g, ''); w.hf = x.m.hf || ''; };
   var fill = function(w, x){ var f = winFields(d, x);   /* only what the sheet left blank */
-    ['now', 'material', 'color_in', 'color_out', 'grids'].forEach(function(k){ if(!String(w[k] || '').trim() && f[k]) w[k] = f[k]; });
+    ['now', 'color_now', 'grids_now', 'glass_now', 'material', 'color_in', 'color_out', 'grids'].forEach(function(k){ if(!String(w[k] || '').trim() && f[k]) w[k] = f[k]; });
     if(!String(w.going || '').trim() && !w.same && (f.same ? !!(w.now || f.now) : f.going)){ w.same = !!f.same; w.going = f.same ? '' : f.going; }
     if((!Array.isArray(w.glass) || !w.glass.length) && f.glass.length) w.glass = f.glass.slice(); };
   plan.rows.forEach(function(r){ var x = by[r.id]; if(!x) return; var w;
