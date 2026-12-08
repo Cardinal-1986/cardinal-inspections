@@ -39,7 +39,8 @@ const SETUP=readFileSync(join(HERE,'sentinel_setup_cardinal.js'),'utf8')+'\n;\n'
 let fails=[], passes=0;
 function need(name, ok, detail){ if(ok){passes++;} else fails.push(name+(detail?' — '+detail:'')); }
 
-const ROWS=['sol','library','supplements','insresources','adjusters','claimstracker','desk'];
+/* 1540: Theo's insurance cleanup took the section from seven rows to three */
+const ROWS=['claimstracker','desk','insresources'];
 const browser=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',args:['--no-sandbox']});
 
 /* ── phone: 390 ── */
@@ -82,7 +83,7 @@ const struct=await page.evaluate(rows=>{
     foldable: ins ? ins.hasAttribute('aria-expanded') : false };
 }, ROWS);
 need('an "Insurance" section exists', !!struct && struct.secs.includes('Insurance'), struct?struct.secs.join(','):'no menu');
-need('it holds all seven tool rows in order', !!struct && JSON.stringify(struct.insRows)===JSON.stringify(ROWS), struct?struct.insRows.join(','):'');
+need('it holds the three rows in order', !!struct && JSON.stringify(struct.insRows)===JSON.stringify(ROWS), struct?struct.insRows.join(','):'');
 need('the ORIGINAL section is still renamed CRMs', !!struct && struct.hasCrms);
 need('Cardinal Truth still lives under CRMs (renameSec hit the right heading)', !!struct && struct.ctInCrms);
 
@@ -99,9 +100,9 @@ const fold=await page.evaluate(()=>{
   return { foldable: before!==null, cnt, rows };
 });
 need('the heading folds like the others', !!fold && fold.foldable, fold?'aria-expanded absent':'no section');
-need('its count badge says 7', !!fold && String(fold.cnt)==='7', fold?String(fold.cnt):'');
-need('tapping the heading reveals all seven rows', !!fold && fold.rows.length===7 && fold.rows.every(r=>r.visible), fold?fold.rows.map(r=>r.nav+':'+(r.visible?'ok':'hidden')).join(','):'');
-need('every revealed row clears the 44px tap floor', !!fold && fold.rows.length===7 && fold.rows.every(r=>r.h>=44), fold?fold.rows.map(r=>r.nav+':'+Math.round(r.h)).join(','):'');
+need('its count badge says 3', !!fold && String(fold.cnt)==='3', fold?String(fold.cnt):'');
+need('tapping the heading reveals all three rows', !!fold && fold.rows.length===3 && fold.rows.every(r=>r.visible), fold?fold.rows.map(r=>r.nav+':'+(r.visible?'ok':'hidden')).join(','):'');
+need('every revealed row clears the 44px tap floor', !!fold && fold.rows.length===3 && fold.rows.every(r=>r.h>=44), fold?fold.rows.map(r=>r.nav+':'+Math.round(r.h)).join(','):'');
 
 /* 3 — routing, spied on the real globals */
 await page.evaluate(()=>{ window.__calls=[];
@@ -109,15 +110,17 @@ await page.evaluate(()=>{ window.__calls=[];
   window.showResourceLibrary=()=>window.__calls.push(['lib']);
   window._rlShowPage=p=>window.__calls.push(['rlpage',p]);
   window.CardinalAdjusters={open:a=>window.__calls.push(['adj',a===true])};
-  window.crOpenClaimsFromHub=()=>window.__calls.push(['claims']); });
-for(const nav of ['sol','library','supplements','insresources','adjusters','claimstracker']){
+  window.crOpenClaimsFromHub=()=>window.__calls.push(['claims']);
+  window.showInsuranceClients=()=>window.__calls.push(['ic']); });
+for(const nav of ['insresources','claimstracker']){
   await openMenu();
   const clicked=await page.evaluate(n=>{const b=document.querySelector('#navMenu .navopt[data-nav="'+n+'"]'); if(!b) return false; b.click(); return true;}, nav);
   need('row "'+nav+'" exists and was clicked', clicked);
 }
 const calls=await page.evaluate(()=>window.__calls);
-const EXPECT=[['sol'],['lib'],['lib'],['rlpage','rlPageSup'],['lib'],['rlpage','rlPageInsHub'],['adj',true],['claims']];
-need('the six spied rows route exactly like the hub tiles',
+/* 1540: Claims opens the ONE claims list */
+const EXPECT=[['lib'],['rlpage','rlPageInsHub'],['ic']];
+need('the spied rows route to Insurance Resources and the one claims list',
   JSON.stringify(calls)===JSON.stringify(EXPECT), JSON.stringify(calls));
 await openMenu();
 const deskClicked=await page.evaluate(()=>{const b=document.querySelector('#navMenu .navopt[data-nav="desk"]'); if(!b) return false; b.click(); return true;});
@@ -149,7 +152,7 @@ const rail=await wide.evaluate(()=>{
   /* the heading's textContent is chevron+label+count ("▼Insurance7") —
      strip everything but letters before comparing */
   const sec=[...h.querySelectorAll('.lnav-sec')].find(s=>String(s.textContent||'').replace(/[^A-Za-z ]/g,'').trim()==='Insurance');
-  const keys=['scopeofloss','resourcelibrary','supplementtemplates','insuranceresources','adjusterdirectory','claimstracker','supplementdesk'];
+  const keys=['claims','supplementdesk','insuranceresources'];
   const items=keys.map(k=>{const el=h.querySelector('.lnav-item[data-k="'+k+'"]'); if(!el) return {k,miss:true};
     const svg=el.querySelector('svg.i2'); const html=svg?svg.innerHTML:'';
     return {k, generic:/r="4\.6"/.test(html)}; });
@@ -157,7 +160,7 @@ const rail=await wide.evaluate(()=>{
 });
 need('the desktop rail mounted', !!rail);
 need('the rail scraped the Insurance section in', !!rail && rail.hasSec);
-need('all seven items are in the rail', !!rail && rail.items.every(i=>!i.miss), rail?rail.items.filter(i=>i.miss).map(i=>i.k).join(','):'');
+need('all three items are in the rail', !!rail && rail.items.every(i=>!i.miss), rail?rail.items.filter(i=>i.miss).map(i=>i.k).join(','):'');
 need('none of the new labels falls to the generic icon', !!rail && rail.items.every(i=>!i.miss&&!i.generic), rail?rail.items.filter(i=>i.generic).map(i=>i.k).join(','):'');
 await wide.close();
 await browser.close();

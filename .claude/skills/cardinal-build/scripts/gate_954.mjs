@@ -50,11 +50,20 @@ await chip('insurance');
 const navs=await menuNavs();
 /* the eight the rail carried; `claims` is the menu's claimstracker, `board`
    has lived under Daily since 951 deliberately did not repeat it. */
+/* 1540 (Theo, insurance cleanup step 2): the menu went 7 -> 3. A destination now
+   counts as covered if it has a menu row OR its 1540 home exists in the file:
+   sol -> "From a scope" on the claims list; library + supplements -> inside the
+   Insurance Resources page (rlPageInsHub is their parent); adjusters -> the link
+   under the hub's Carriers heading. Still the licence: a door with no twin fails. */
+const HOMES={ sol: /data-act="scope">From a scope</.test(APP),
+  library: navs.includes('insresources') && /rlPageInsHub:\s*'rlLanding'/.test(APP),
+  supplements: navs.includes('insresources') && /rlPageSup:\s*'rlPageInsHub'/.test(APP),
+  adjusters: /class="cr-cth-adjlink" data-go="adjusters"/.test(APP) };
 const NEEDED=[['sol','sol'],['library','library'],['supplements','supplements'],
   ['insresources','insresources'],['adjusters','adjusters'],['claims','claimstracker'],
   ['desk','desk'],['board','board']];
-const missing=NEEDED.filter(([rail,menu])=>!navs.includes(menu));
-need('every retired Tools destination still has a menu door',
+const missing=NEEDED.filter(([rail,menu])=>!navs.includes(menu) && !HOMES[rail]);
+need('every retired Tools destination still has a door (menu row or its 1540 home)',
   missing.length===0, missing.map(m=>m[0]).join(','));
 
 /* ── 2: the hub renders no tool tiles, but keeps its dashboard ──────────── */

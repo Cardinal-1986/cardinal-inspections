@@ -4469,13 +4469,12 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
                absent here - it is already in Daily; two rows one screen apart
                is the defect 913-era dedup exists to prevent. -->
           <div class="navsec">Insurance</div>
-          <button class="navopt" data-nav="sol" data-cri="page lg">Scope of Loss</button>
-          <button class="navopt" data-nav="library" data-cri="books lg">Resource Library</button>
-          <button class="navopt" data-nav="supplements" data-cri="paperclip lg">Supplement Templates</button>
-          <button class="navopt" data-nav="insresources" data-cri="compass lg">Insurance Resources</button>
-          <button class="navopt" data-nav="adjusters" data-cri="person lg">Adjuster Directory</button>
-          <button class="navopt" data-nav="claimstracker" data-cri="flag lg">Claims Tracker</button>
+          <!-- 1540: seven rows -> three (Theo, insurance cleanup step 2). Scope of Loss is
+               "From a scope" on the claims list; Library and Supplement Templates live inside
+               Insurance Resources; Adjuster Directory is a link under the hub's Carriers. -->
+          <button class="navopt" data-nav="claimstracker" data-cri="flag lg">Claims</button>
           <button class="navopt" data-nav="desk" data-cri="calculator lg">Supplement Desk</button>
+          <button class="navopt" data-nav="insresources" data-cri="compass lg">Insurance Resources</button>
 
           <!-- 953: the 951 pattern twice more. Shortcuts - the Production and
                Community hubs keep their own tiles. (Suppliers passed through
@@ -4547,7 +4546,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1539<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1540<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -23504,8 +23503,8 @@ navMenu.addEventListener('click', function(e){
   }
   else if(nav === 'adjusters'){ if(window.CardinalAdjusters && typeof window.CardinalAdjusters.open === 'function') window.CardinalAdjusters.open(true); }
   else if(nav === 'claimstracker'){
-    if(typeof window.crOpenClaimsFromHub === 'function') window.crOpenClaimsFromHub();
-    else if(window.crOpenClaims) window.crOpenClaims();
+    /* 1540: one claims list */
+    if(typeof window.showInsuranceClients === 'function'){ window.icStageFilter = ''; window.showInsuranceClients(); }
   }
   /* 679's rule: the Desk is a standalone page with its own sign-in -
      location.href, not window.open (no tab inside an installed PWA). */
@@ -37609,7 +37608,7 @@ function showList() {
         <div class="cr-c-loading">Loading claim…</div>
       </div>
     `;
-    MOUNT.querySelector('[data-act="back"]').onclick = showList;
+    MOUNT.querySelector('[data-act="back"]').onclick = toClaimsList;
     const claim = await loadClaim(id);
     if (MOUNT.style.display === 'none') return;   // closed mid-load
     if (!claim) { toast('Claim not found', 'error'); return showList(); }
@@ -37712,7 +37711,7 @@ function showList() {
       </div>
     `;
 
-    MOUNT.querySelector('[data-act="back"]').onclick = showList;
+    MOUNT.querySelector('[data-act="back"]').onclick = toClaimsList;
     wirePane();
     MOUNT.querySelectorAll('[data-ctab]').forEach(t => {
       t.onclick = () => { state.tab = t.dataset.ctab; renderDetail(); };
@@ -38461,8 +38460,16 @@ function showList() {
   // ── Close/entry ───────────────────────────────────────────
   function close() { MOUNT.style.display = 'none'; MOUNT.innerHTML = ''; }
 
+  /* 1540: ONE claims list. Every door that used to open this module's own list
+     (menu, banner pill, palette, hub, a claim's Back) lands on Insurance Clients.
+     new() still renders showList() under its modal on purpose. */
+  function toClaimsList() {
+    close();
+    if (typeof window.showInsuranceClients === 'function') { window.icStageFilter = ''; window.showInsuranceClients(); }
+    else showList();
+  }
   window.CardinalClaims = {
-    open:    showList,
+    open:    toClaimsList,
     openOne: showDetail,
     new:     (projectId) => {
       // Render the list underneath first, otherwise the mount is a blank
@@ -48302,6 +48309,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1540, d:'2026-12-07', t:'One claims list', s:'Claims, the Claims Tracker and Insurance Clients are now one list. It opens from the menu, the Claims button and the Insurance home, and has Active, Supplements and Mine filters at the top, plus + New claim and From a scope. The menu\'s Insurance section is down to three: Claims, Supplement Desk and Insurance Resources (the Library and Supplement Templates are inside it). Adjuster directory is a link under Carriers on the Insurance home.' },
   { b: 1539, d:'2026-12-07', t:'Insurance details have one home', s:'Editing the Insurance Information card now saves to the claim itself, so your change sticks instead of snapping back. New insurance leads get their claim record straight away and show up on every claims list. The Outstanding figure on the client page now counts approved supplements, matching the full claim page.' },
   { b: 1538, d:'2026-12-07', t:'A second contact on every client', s:'New Lead and Edit client info each have an optional Second contact (name, phone, email) for a spouse, tenant or property manager. The client page shows it under Location, with a pencil to change it.' },
   { b: 1537, d:'2026-12-07', t:'Flat and commercial roofs are flagged on the house page', s:'When half or more of a roof is flat (a commercial building or a flat-roof addition), the house page now says so instead of calling it a walkable gable. The size question reads <b>FLAT ROOF</b>, the roof sheet hides the ridge, hip and valley lines (on a flat roof they are seams, not real lines) and drops the shingle order. Get a commercial measure before quoting.' },
@@ -66949,7 +66957,7 @@ host.innerHTML =
 '</div>' +
 '</div>' +
 '<div class="cr-cth-b3">' +
-'<div class="cr-cth-rule">Carriers</div>' +
+'<div class="cr-cth-rule">Carriers<button type="button" class="cr-cth-adjlink" data-go="adjusters">Adjuster directory \u203a</button></div>' +
 '<div class="cr-cth-carriers">' + carrierHtml + '</div>' +
 '<div class="cr-cth-rule">This week</div>' +
 '<div class="cr-cth-cal">' + calHtml + '</div>' +
@@ -67130,6 +67138,14 @@ chase   : chaseList,
 </script>
 
 <style id="cr-ic-styles">#insClientsView>.ins-header{display:none !important}#insClientsView .ins-body{display:none !important}#insClientsView.cr-ic-live{background:var(--ct-bg) !important;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}#cr-ic-bar{position:sticky;top:0;z-index:12;display:flex;align-items:center;gap:8px;padding:12px 16px;background:linear-gradient(180deg,var(--ct-surface-2),var(--ct-bg));border-bottom:1px solid transparent;border-image:linear-gradient(90deg,var(--ct-red),var(--ct-red-deep)) 1;box-shadow:0 2px 16px var(--ct-focus)}#cr-ic-bar button.nav{flex:0 0 auto;width:44px;height:44px;border-radius:11px;background:transparent;border:1px solid var(--ct-line-strong);color:var(--ct-ink-2);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}#cr-ic-bar button.nav svg{width:18px;height:18px}#cr-ic-bar button.nav:hover{border-color:var(--ct-red);color:var(--ct-ink)}#cr-ic-bar h2{flex:1;min-width:0;margin:0;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:26px;line-height:1.15;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ct-ink);/* 1235: the Production header (1233); the red moved to the second half */}#cr-ic-bar h2 span{color:var(--ct-red-deep,#FF3B30)}#cr-ic-bar .count{flex:0 0 auto;font:700 13px ui-monospace,'SF Mono',Menlo,monospace;color:var(--ct-ink-2);min-width:34px;text-align:right}.cr-ic-wrap{max-width:1180px;margin:0 auto;padding:14px 16px calc(72px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:var(--ct-ink)}#cr-ic-search{width:100%;box-sizing:border-box;padding:11px 14px;background:var(--ct-surface);color:var(--ct-ink);border:1px solid var(--ct-line);border-radius:10px;font-weight:400;font-size:15px;font-family:inherit;outline:none}#cr-ic-search:focus{border-color:var(--ct-red);box-shadow:0 0 0 3px var(--ct-focus)}#cr-ic-search::placeholder{color:var(--ct-ink-2)}/* 1086: the strip clamps to ONE row with a +N expander. Ten chips wrapped to four rows (194px) between the search box and the client list. ⚠ It could not be DELETED the way 1085 deleted the Leads strips: this screen has no funnel and no rail, so these chips are its only filter. */.cr-ic-chipwrap{display:flex;align-items:flex-start;gap:6px;margin-top:10px;}/* ⚠ margin-top MOVED off .cr-ic-chips onto the wrapper above rather than being overridden here — .cr-ic-chips has exactly one consumer, so the base rule is the right place to edit. An override would be one more layer for gate_stack to flag. */.cr-ic-chipwrap .cr-ic-chips{flex:1 1 auto;min-width:0;}/* 44px is ONE row: #cr-ic-wrap .cr-ic-chips button{min-height:44px} from build 752, and #cr-ic-wrap really is on the host (host.id is set in render). Checked, not assumed. *//* ⚠ Scoped to the phone/tablet, the exact complement of the breakpoint this module already uses for its two-column list (@media min-width:900px) — grep for the convention before inventing one. Measured at 1194px the strip needs TWO rows, and folding one of them away there hides a filter that fits, on a width Theo works at. At 1440px all ten fit on one line and the expander correctly never appears. Written as a max-width rule rather than a min-width override, so there is no second layer for gate_stack to flag. */@media (max-width:899px){.cr-ic-chipwrap.clamped .cr-ic-chips{max-height:44px;overflow:hidden;}}.cr-ic-more{flex:0 0 auto;min-height:44px;min-width:44px;padding:8px 12px;border-radius:18px;cursor:pointer;background:transparent;border:1px dashed var(--ct-line-strong);color:var(--ct-ink-2);font-weight:700;font-size:11px;font-family:inherit;white-space:nowrap;}.cr-ic-more:hover{border-color:var(--ct-red);color:var(--ct-ink)}.cr-ic-chips{display:flex;gap:6px;flex-wrap:wrap;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}.cr-ic-chips::-webkit-scrollbar{display:none}.cr-ic-chips button{flex:0 0 auto;padding:8px 13px;border-radius:18px;cursor:pointer;background:var(--ct-surface);border:1px solid var(--ct-line);color:var(--ct-ink-2);font-weight:700;font-size:11px;font-family:inherit;white-space:nowrap}.cr-ic-chips button:hover{border-color:var(--ct-line-strong);color:var(--ct-ink-2)}.cr-ic-chips button.on{background:var(--ct-red);border-color:var(--ct-red);color:var(--ct-red-ink)}.cr-ic-chips button b{margin-left:5px;opacity:.75}.cr-ic-sort{display:flex;align-items:center;gap:8px;margin-top:10px;font:700 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--ct-ink-2)}.cr-ic-sort button{background:transparent;border:0;cursor:pointer;padding:2px 0;font:inherit;font-family:inherit;color:var(--ct-ink-2);border-bottom:1px solid transparent}.cr-ic-sort button.on{color:var(--ct-red-deep);border-bottom-color:var(--ct-red)}.cr-ic-list{margin-top:14px;display:grid;/* 758: minmax(0,1fr), NOT 1fr. A grid item is min-width:auto, so with a nowrap address inside, a 1fr track cannot shrink below the longest address and every card in the column overflows the phone. Measured: 405.5px track in a 358px container. */grid-template-columns:minmax(0,1fr);gap:8px}@media (min-width:900px){.cr-ic-list{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.cr-ic-row{display:block;width:100%;min-width:0;text-align:left;cursor:pointer;background:linear-gradient(var(--ct-surface),var(--ct-surface)) padding-box,linear-gradient(125deg,var(--ct-red),var(--ct-red-deep)) border-box;border:1px solid transparent;border-radius:12px;padding:14px 15px;font-family:inherit;color:var(--ct-ink);transition:background .15s}.cr-ic-row:hover{background:linear-gradient(var(--ct-surface-2),var(--ct-surface-2)) padding-box,linear-gradient(125deg,var(--ct-red),var(--ct-red-deep)) border-box}.cr-ic-row .top{display:flex;align-items:baseline;gap:10px}.cr-ic-row .nm{flex:1;min-width:0;font-weight:700;font-size:15px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr-ic-row .owed{flex:0 0 auto;font:700 15px ui-monospace,'SF Mono',Menlo,monospace;color:var(--ct-red-deep)}.cr-ic-row .owed.none{color:var(--ct-ink-2)}.cr-ic-row .ad{/* 758: display:block, same fix and same reason as .cr-pb-job .ad. This is a <span> from the renderer, and text-overflow:ellipsis is INERT on an inline box - so a long address overflowed the card by 32px and was cut off by the page's overflow-x:hidden with no ellipsis to show for it. An inline box also reports scrollWidth/clientWidth as 0, which made the first version of gate_759's truncation check pass VACUOUSLY (0 <= 0+1) on a broken build - the gate now asserts display and the element's own right edge. */display:block;font-size:13px;color:var(--ct-ink-2);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr-ic-row .meta{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.cr-ic-row .carrier{font-size:11px;color:var(--ct-ink-2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr-ic-row .stg{flex:0 0 auto;padding:3px 8px;border-radius:5px;font:800 11px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.11em;text-transform:uppercase;background:var(--ct-surface-3);color:var(--ct-red-deep)}.cr-ic-row .stg.warn{background:var(--ct-warn-bg);color:var(--ct-warn)}.cr-ic-row .stg.bad{background:var(--ct-red-wash);color:var(--ct-red-deep)}.cr-ic-row .age{flex:0 0 auto;font:700 11px ui-monospace,'SF Mono',Menlo,monospace;color:var(--ct-ink-2)}.cr-ic-row .age.stale{color:var(--ct-red-deep)}.cr-ic-empty{padding:44px 20px;text-align:center;font-size:15px;line-height:1.6;color:var(--ct-ink-2)}</style>
+<style id="cr-1540-styles">
+#cr-ic-bar .cr-ic-new{display:flex;gap:8px;margin-left:auto}
+#cr-ic-bar .cr-ic-new button{min-height:44px;padding:0 14px;border-radius:10px;font:700 13px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;cursor:pointer;
+  background:var(--ct-surface,#1a1416);color:var(--ct-ink,#f4eeec);border:1px solid var(--ct-line,#3a2d30)}
+#cr-ic-bar .cr-ic-new button.pri{background:var(--ct-red,#c8202e);border-color:var(--ct-red,#c8202e);color:#fff}
+.cr-cth-rule .cr-cth-adjlink{flex:0 0 auto;order:2;min-height:44px;background:none;border:0;padding:0 2px;cursor:pointer;
+  font:700 12px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;letter-spacing:0;text-transform:none;color:var(--ct-ink,#f4eeec);text-decoration:underline}
+</style>
 <script id="cr-ic-script">
 (function(){
 'use strict';
@@ -67182,6 +67198,24 @@ var LABEL = window.INS_STAGE_LABEL || {
    were looking at. Pipeline order, matching RAIL, so the two screens describe
    the same nine things. */
 var CHIPS = ['Lead','Prospect','Approved','OnHold','Scheduled','Completed','Invoiced','Closed','Lost'];
+/* 1540: the quick filters the retired Claims Tracker had, first in the strip.
+   Mine = assigned to me, or created by me when nobody is assigned. */
+var QUICK = [['__active__','Active'],['__supplements__','Supplements'],['__mine__','Mine']];
+function isMine(pr){
+var cu = /** @type {any} */ (window.currentUser);
+var me = String((cu && cu.email) || '').toLowerCase();
+if(!me) return false;
+var L = (ck(pr) || {}).lead || {};
+var a = Array.isArray(L.assigned) ? L.assigned : [];
+if(a.length) return a.some(function(e){ return String(e || '').toLowerCase() === me; });
+return String(pr.created_by || '').toLowerCase() === me;
+}
+function quickHit(pr, k){
+if(k === '__active__'){ var s0 = normStage(pr.stage); return s0 !== 'Closed' && s0 !== 'Lost'; }
+if(k === '__supplements__') return claimOf(pr).supplement_status === 'filed';
+if(k === '__mine__') return isMine(pr);
+return false;
+}
 /* 1086: is the stage strip expanded? Lives HERE, in the closure, and not on the
    DOM, because render() rebuilds host.innerHTML wholesale on every keystroke,
    chip tap and sort change — a flag written onto the element would be erased by
@@ -67258,7 +67292,12 @@ bar.id = 'cr-ic-bar';
 bar.innerHTML =
 '<button class="nav" data-act="back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' +
 '<h2>Insurance <span>Clients</span></h2>' +
-'<span class="count" data-slot="count"></span>';
+'<span class="count" data-slot="count"></span>' +
+/* 1540: the two ways to start a claim, on the one list */
+'<span class="cr-ic-new">' +
+'<button type="button" data-act="scope">From a scope</button>' +
+'<button type="button" data-act="newclaim" class="pri">+ New claim</button>' +
+'</span>';
 v.insertBefore(bar, v.firstChild);
 host = document.createElement('div');
 host.id = 'cr-ic-wrap';
@@ -67266,6 +67305,14 @@ host.className = 'cr-ic-wrap';
 v.appendChild(host);
 bar.querySelector('[data-act="back"]').onclick = function(){
 if(typeof window.showCardinalTruth === 'function') window.showCardinalTruth();
+};
+/* the existing Add-insurance-client button already opens New Lead with Insurance
+   ticked and refuses production accounts - one behaviour, two doors */
+/** @type {HTMLElement} */ (bar.querySelector('[data-act="newclaim"]')).onclick = function(){
+var a = document.getElementById('icAddBtn'); if(a) a.click();
+};
+/** @type {HTMLElement} */ (bar.querySelector('[data-act="scope"]')).onclick = function(){
+if(window.CardinalSolIntake && typeof window.CardinalSolIntake.open === 'function') window.CardinalSolIntake.open();
 };
 }
 var all = clients();
@@ -67277,11 +67324,8 @@ var q = query.trim().toLowerCase();
    attribute, not a stage at all). Same single predicate, one more
    branch each, rather than a second filtering mechanism. */
 var list = all.filter(function(pr){
-if(stage === '__active__'){
-var st0 = normStage(pr.stage);
-if(st0 === 'Closed' || st0 === 'Lost') return false;
-}else if(stage === '__supplements__'){
-if(claimOf(pr).supplement_status !== 'filed') return false;
+if(stage.indexOf('__') === 0){
+if(!quickHit(pr, stage)) return false;
 }else if(stage && normStage(pr.stage) !== stage){
 return false;
 }
@@ -67301,6 +67345,10 @@ host.innerHTML =
 '<div class="cr-ic-chips">' +
 '<button data-stg="" class="' + (stage === '' ? 'on' : '') + '" type="button">' +
 'All<b>' + all.length + '</b></button>' +
+QUICK.map(function(q2){
+var n2 = all.filter(function(pr){ return quickHit(pr, q2[0]); }).length;
+return '<button data-stg="' + q2[0] + '" class="' + (stage === q2[0] ? 'on' : '') + '" type="button">' + q2[1] + '<b>' + n2 + '</b></button>';
+}).join('') +
 CHIPS.map(function(s){
 var n = all.filter(function(pr){ return normStage(pr.stage) === s; }).length;
 return '<button data-stg="' + s + '" class="' + (stage === s ? 'on' : '') +
@@ -79908,6 +79956,7 @@ scopeofloss:'<path d="M6 2.5h8.5L19 7v14.5H6z"/><rect x="8.6" y="11" width="6.8"
 supplementtemplates:'<path d="M6 2.5h12A1.5 1.5 0 0 1 19.5 4v16a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z"/><rect x="7.6" y="7" width="8.8" height="1.8" fill="#0d0d10"/><rect x="7.6" y="10.6" width="8.8" height="1.8" fill="#0d0d10"/><rect x="7.6" y="14.2" width="6" height="1.8" fill="#0d0d10"/>',
 insuranceresources:'<circle cx="12" cy="12" r="9"/><path d="M15.9 8.1l-2.5 5.3-5.3 2.5 2.5-5.3z" fill="#0d0d10"/>',
 adjusterdirectory:'<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10.8" r="2.3" fill="#0d0d10"/><path d="M5.7 16.4a3.4 3.4 0 0 1 6.6 0z" fill="#0d0d10"/><rect x="13.8" y="9.2" width="4.8" height="1.7" fill="#0d0d10"/><rect x="13.8" y="12.6" width="4.8" height="1.7" fill="#0d0d10"/>',
+claims:'<path d="M9.4 1.8h5.2a1.6 1.6 0 0 1 1.6 1.6v.9H7.8v-.9a1.6 1.6 0 0 1 1.6-1.6z"/><path fill-rule="evenodd" d="M6.2 3.6h1.6v2.8h8.4V3.6h1.6a2 2 0 0 1 2 2v13.8a2 2 0 0 1-2 2H6.2a2 2 0 0 1-2-2V5.6a2 2 0 0 1 2-2z"/><path d="m8 13.4 1.5-1.5 1.8 1.8 3.7-3.7 1.5 1.5-5.2 5.2z" fill="#0d0d10"/>',
 claimstracker:'<path d="M9.4 1.8h5.2a1.6 1.6 0 0 1 1.6 1.6v.9H7.8v-.9a1.6 1.6 0 0 1 1.6-1.6z"/><path fill-rule="evenodd" d="M6.2 3.6h1.6v2.8h8.4V3.6h1.6a2 2 0 0 1 2 2v13.8a2 2 0 0 1-2 2H6.2a2 2 0 0 1-2-2V5.6a2 2 0 0 1 2-2z"/><path d="m8 13.4 1.5-1.5 1.8 1.8 3.7-3.7 1.5 1.5-5.2 5.2z" fill="#0d0d10"/>',
 teamfeedback:'<path d="M4 3.5h16a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-8.6L6.5 21v-4H4a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2z"/>',
 supplementdesk:'<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="7.4" y="5" width="9.2" height="3.2" fill="#0d0d10"/><circle cx="9.2" cy="12" r="1.2" fill="#0d0d10"/><circle cx="12" cy="12" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="12" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="12" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="15.4" r="1.2" fill="#0d0d10"/><circle cx="9.2" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="12" cy="18.8" r="1.2" fill="#0d0d10"/><circle cx="14.8" cy="18.8" r="1.2" fill="#0d0d10"/>',
@@ -79950,6 +79999,7 @@ scopeofloss:'<path d="M7 3h7l4 4v14H7z" class="m"/><path d="M10 12h5M10 16h4"/>'
 supplementtemplates:'<path d="M6 3h12v18H6z" class="m"/><path d="M9 8h6M9 12h6M9 16h4"/>',
 insuranceresources:'<circle cx="12" cy="12" r="7" class="m"/><path d="m15 9-2 4-4 2 2-4z"/>',
 adjusterdirectory:'<rect x="3.5" y="5" width="17" height="14" rx="2" class="m"/><circle cx="9" cy="11" r="2"/><path d="M13.6 10h4M13.6 13.5h4" class="m"/>',
+claims:'<path d="M8.6 4.2H6.4a2 2 0 0 0-2 2v13.4a2 2 0 0 0 2 2h11.2a2 2 0 0 0 2-2V6.2a2 2 0 0 0-2-2h-2.2" class="m"/><rect x="8.4" y="2.4" width="7.2" height="3.6" rx="1.4" class="m"/><path d="m8.6 13.2 2.3 2.3 4.5-4.5"/>',
 claimstracker:'<path d="M8.6 4.2H6.4a2 2 0 0 0-2 2v13.4a2 2 0 0 0 2 2h11.2a2 2 0 0 0 2-2V6.2a2 2 0 0 0-2-2h-2.2" class="m"/><rect x="8.4" y="2.4" width="7.2" height="3.6" rx="1.4" class="m"/><path d="m8.6 13.2 2.3 2.3 4.5-4.5"/>',
 teamfeedback:'<path d="M4 4.5h16v11H11l-4.5 4v-4H4z" class="m"/><path d="M8 9h8M8 12h5"/>',
 supplementdesk:'<rect x="5.5" y="3" width="13" height="18" rx="2" class="m"/><path d="M8.5 6.8h7"/><circle cx="9" cy="12.4" r="1" class="m"/><circle cx="12" cy="12.4" r="1" class="m"/><circle cx="15" cy="12.4" r="1" class="m"/><circle cx="9" cy="16.4" r="1" class="m"/><circle cx="12" cy="16.4" r="1" class="m"/><circle cx="15" cy="16.4" r="1" class="m"/>',
