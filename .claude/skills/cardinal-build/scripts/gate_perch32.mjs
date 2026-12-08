@@ -84,7 +84,7 @@ await T('the all-jobs page', async () => {
   ok(/1 of 1 done/.test(await txt(pg, '.ckrow[data-ckpid="k32"]')), 'Show 1 done: k32, a lead with its roofing inspection checklist saved, 1 of 1 done');
   await pg.click('.ckrow[data-ckpid="k33"]');
   await pg.waitForFunction(() => S.pid === 'k33' && S.view === 'gallery' && S.ckHub, null, { timeout: 8000 });
-  ok(await txt(pg, 'main .top h1') === 'Checklists' && /0 of 1 done/.test(await txt(pg, '.cksum')), 'a job on the page opens its own Checklists', await txt(pg, '.cksum'));
+  ok(await txt(pg, 'main .top h1') === 'Checklists' && /^1 shot missing$/.test((await txt(pg, '.cksum')).trim()), 'a job on the page opens its own Checklists', await txt(pg, '.cksum'));
 });
 await T('k33: the bar, the missing shot, Take it', async () => {
   await OPEN(pg, 'k33');
@@ -103,8 +103,8 @@ await T('k33: the bar, the missing shot, Take it', async () => {
   await pg.waitForFunction(() => window.__calls.inserts.some(x => x.table === 'project_photos' && x.row.project_id === 'k33'), null, { timeout: 15000 });
   const row = await pg.evaluate(() => window.__calls.inserts.filter(x => x.table === 'project_photos' && x.row.project_id === 'k33').map(x => x.row)[0]);
   ok(row && row.shot_key === 'roofing.finished-all-slopes' && row.source === 'camera', 'the photo is saved on that shot, from the camera', row);
-  await pg.waitForFunction(() => /1 of 1 done/.test((document.querySelector('.cksum') || {}).innerText || ''), null, { timeout: 8000 });
-  ok(/1 of 1 done/.test(await txt(pg, '.cksum')) && await pg.evaluate(() => document.querySelector('.cksum').classList.contains('done')), 'the hub counts the new photo: 1 of 1 done');
+  await pg.waitForFunction(() => /All done/.test((document.querySelector('.cksum') || {}).innerText || ''), null, { timeout: 8000 });
+  ok(/^All done$/.test((await txt(pg, '.cksum')).trim()) && !/ of /.test(await txt(pg, '.cksum')) && await pg.evaluate(() => document.querySelector('.cksum').classList.contains('done')), 'the hub counts the new photo: 1 of 1 done');
   await pg.click('main .top [data-go="profile"]'); await pg.waitForSelector('.clbar.ckbar');
   ok(await txt(pg, '.clbar.ckbar') === 'Checklists 1 of 1 done' && await bg(pg, '.clbar.ckbar') === 'rgb(255, 255, 255)' && await pg.locator('.clbar.ckbar.done').count() === 1 && await pg.locator('.smiss').count() === 0, 'back on the client page the bar reads 1 of 1 done and is no longer yellow; no missing line', [await txt(pg, '.clbar.ckbar'), await bg(pg, '.clbar.ckbar')]);
 });
@@ -128,7 +128,7 @@ await T('c3: Can\'t take it from the hub', async () => {
   await pg.click('#gal .srow[data-skey="gutters.old-gutters-each-run"] .cant'); await pg.waitForSelector('#pick [data-why="2"]');
   await pg.click('#pick [data-why="2"]');
   await pg.waitForFunction(() => !!document.querySelector('#gal .srow[data-skey="gutters.old-gutters-each-run"] .tick.ex'), null, { timeout: 8000 });
-  ok(/Gutters shot list 1 of 7 done/.test(await txt(pg, '#gal .trade')) && /1 of 2|0 of 2/.test(await txt(pg, '.cksum')), 'Can\'t take it posts to the chat and the shot counts on its list', [await txt(pg, '#gal .trade'), await txt(pg, '.cksum')]);
+  ok(/Gutters shot list 1 of 7 done/.test(await txt(pg, '#gal .trade')) && /shots? missing|checklists? to finish/.test(await txt(pg, '.cksum')) && !/ of /.test(await txt(pg, '.cksum')), 'Can\'t take it posts to the chat and the shot counts on its list', [await txt(pg, '#gal .trade'), await txt(pg, '.cksum')]);
 });
 await T('a lead', async () => {
   await OPEN(pg, 'b2');

@@ -1071,7 +1071,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 32 · Checklists · 2026-12-08";
+var PERCH_BUILD = "perch 32b · Checklists · 2026-12-08";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -2436,7 +2436,8 @@ function crmJobUrl(p){ return crmBase() + '#p/' + encodeURIComponent(p.id) + '/c
 function ckHubHtml(p){
   var L = ckLists(p), n = L.filter(function(l){ return l.done; }).length, miss = 0, c = ck(p), html = '';
   L.forEach(function(l){ if(l.miss) miss += l.miss.length; });
-  html += '<div class="cksum' + (L.length && n === L.length ? ' done' : '') + '"><b>' + (L.length ? n + ' of ' + L.length + ' done' : 'No checklists yet') + '</b><span>' + (miss ? miss + (miss === 1 ? ' shot missing' : ' shots missing') : L.length && n === L.length ? 'All done' : '') + '</span></div>';
+  html += '<div class="cksum' + (L.length && n === L.length ? ' done' : '') + '"><b>' + /* perch 32b (Theo "fix the count"): one number here. Lists-done next to shots-done read as two counts that disagree. */
+    (miss ? miss + (miss === 1 ? ' shot missing' : ' shots missing') : !L.length ? 'No checklists yet' : n === L.length ? 'All done' : (L.length - n) + (L.length - n === 1 ? ' checklist to finish' : ' checklists to finish')) + '</b></div>';
   html += '<h2 class="cksec">Shot lists</h2>' + byShotHtml(p, true);
   html += '<h2 class="cksec">From the Cardinal app</h2>';
   var crm = L.filter(function(l){ return l.kind === 'crm'; }), url = p._q ? '' : crmJobUrl(p);
