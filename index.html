@@ -4546,7 +4546,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1541<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1542<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -36917,6 +36917,11 @@ function showList() {
 ════════════════════════════════════════════════════════════════════
 -->
 
+<style id="cr-1542-styles">
+#cr-claims-mount .cr-c-status-ro{min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+#cr-claims-mount .cr-c-status-ro small{font:600 12px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#a3a3a3;}
+:root[data-theme="rb-light"] #cr-claims-mount .cr-c-status-ro small{color:#5f5f5f;}
+</style>
 <style id="cr-1541-styles">
 /* 1541: money-first claim header. Dark is the app default; rb-light is the twin.
    Inks computed: dark #a3a3a3 on #1a1a1a 6.9:1; light #5f5f5f on #fff 6.4:1. */
@@ -38117,9 +38122,13 @@ function showList() {
           </div>
           <div>
             <label>Status</label>
-            <select data-f="status">
+            ${(c.project_id || seedProjectId)
+              /* 1542: a claim with a job follows the job's stage (a database trigger
+                 enforces it), so there is nothing to choose here */
+              ? `<div class="cr-c-status-ro"><span class="cr-c-pill ${c.status || 'filed'}">${statusLabel(c.status || 'filed')}</span> <small>follows the job stage</small></div>`
+              : `<select data-f="status">
               ${STATUSES.map(x => `<option value="${x.v}" ${(c.status || 'filed') === x.v ? 'selected' : ''}>${x.l}</option>`).join('')}
-            </select>
+            </select>`}
           </div>
         </div>
 
@@ -38168,7 +38177,7 @@ function showList() {
         approved_rcv:      num('approved_rcv'),
         approved_acv:      num('approved_acv'),
         deductible:        num('deductible'),
-        status:            get('status') || 'filed',
+        status:            (c.project_id || seedProjectId) ? undefined : (get('status') || 'filed'),   /* 1542: undefined is left out of the request */
         notes:             get('notes'),
       };
       // Auto-compute depreciation
@@ -48249,6 +48258,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1542, d:'2026-12-07', t:'A claim follows its job', s:'Moving an insurance job on the board now moves its claim status with it: Claim Filed, Adjuster Pending, Scope Approved, Scheduled, Build Complete, Awaiting Depreciation, Closed and Denied each set the matching claim status, and On Hold leaves it alone. The claim form no longer asks for a status when the claim has a job; it shows the status and says it follows the job stage. Every existing claim was brought into step once.' },
   { b: 1541, d:'2026-12-07', t:'The claim page leads with the money', s:'A claim now opens on one big Approved total, with a bar showing what has been received, the deductible, and what is still owed, then the amounts in plain rows. The client page no longer repeats the claim three times: the carrier rows, the linked-claim card and the Insurance Information card are gone, leaving the claim strip under the stage bar with Open full claim. Claim details are edited on the claim, under Claim Info.' },
   { b: 1540, d:'2026-12-07', t:'One claims list', s:'Claims, the Claims Tracker and Insurance Clients are now one list. It opens from the menu, the Claims button and the Insurance home, and has Active, Supplements and Mine filters at the top, plus + New claim and From a scope. The menu\'s Insurance section is down to three: Claims, Supplement Desk and Insurance Resources (the Library and Supplement Templates are inside it). Adjuster directory is a link under Carriers on the Insurance home.' },
   { b: 1539, d:'2026-12-07', t:'Insurance details have one home', s:'Editing the Insurance Information card now saves to the claim itself, so your change sticks instead of snapping back. New insurance leads get their claim record straight away and show up on every claims list. The Outstanding figure on the client page now counts approved supplements, matching the full claim page.' },
