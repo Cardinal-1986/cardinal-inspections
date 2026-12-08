@@ -4546,7 +4546,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1542<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-08 build 1543<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -21076,14 +21076,18 @@ function renderChat(opt){
   /* 1417 #4: an insurance job's claim notes, read-only, merged by time. NOT added to commsMessages():
      they are not the job's messages, the job-menu count is not theirs, and nothing may write them back. */
   var _cn = commsClaimNotes(currentProject);
+  /* 1543: one thread per insurance job - the claim's Notes box rides at the top, read-only */
+  var _pin = (__claimNotes.pid === currentProject.id && __claimNotes.pin) || '';
   if(_cn.length) msgs = msgs.concat(_cn).sort(function(a, b){ return String(a.at || '').localeCompare(String(b.at || '')); });
   var me = TEAM && currentUser ? currentUser.email : '';
   var thread = document.getElementById('chatThread');
-  var sig = String(currentProject.id) + '\u0002' + msgs.map(function(m){ return [m.at || '', m.by || '', m.name || '', m.text || '', m.sys || ''].join('\u0001'); }).join('\u0002');
+  var sig = String(currentProject.id) + '\u0003' + _pin + '\u0002' + msgs.map(function(m){ return [m.at || '', m.by || '', m.name || '', m.text || '', m.sys || ''].join('\u0001'); }).join('\u0002');
   var quiet = !!(opt && opt.quiet);
   if(quiet && sig === __chatSig) return;
   var fromEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight, top0 = thread.scrollTop;
-  thread.innerHTML = msgs.length ? msgs.map(function(m){
+  thread.innerHTML = (_pin ? '<div class="chatmsg sys" data-src="claim_pin"><span class="av">\u2605</span><span class="bub">' +
+      '<span class="chattag">About this claim</span><span class="who">Pinned from the claim</span><br>' + fmtChatText(_pin).replace(/\n/g, '<br>') + '</span></div>' : '') +
+    (msgs.length ? msgs.map(function(m){
     var initials = (m.name || '?').trim().split(/\s+/).map(function(w){ return w.charAt(0); }).join('').slice(0,2).toUpperCase();
     var mine = m.by && m.by === me;
     return '<div class="chatmsg' + (mine ? ' mine' : '') + (m.sys ? ' sys' : '') + '"' + (m.sys ? ' data-src="claim_notes"' : '') + '>' +
@@ -21092,7 +21096,7 @@ function renderChat(opt){
       '<span class="who">' + esc(m.name || m.by || '') + '</span>' +
       '<span class="when">' + (m.at ? noteStamp(m.at) : '') + '</span><br>' +   /* 1486 */
       fmtChatText(m.text || '') + '</span></div>';
-  }).join('') : '<div class="chatempty">No notes yet \u2014 start the thread.</div>';
+  }).join('') : '<div class="chatempty">No notes yet \u2014 start the thread.</div>');
   __chatSig = sig;
   thread.scrollTop = (quiet && fromEnd > 48) ? top0 : thread.scrollHeight;
 }
@@ -21277,10 +21281,16 @@ async function commsLoadClaimNotes(pr){
   if(!pr || !TEAM || projClaimType(pr) !== 'insurance') return;
   var pid = pr.id;
   if(__claimNotes.pid !== pid || !__claimNotes.ids){
-    var c = await sb.from('insurance_claims').select('id').eq('project_id', pid);
+    var c = await sb.from('insurance_claims').select('id,notes,supplement_notes').eq('project_id', pid);
     if(c.error) return;
     __claimNotes = { pid: pid, ids: (c.data || []).map(function(x){ return x.id; }),
-                     rows: (__claimNotes.pid === pid ? __claimNotes.rows : []) };
+                     rows: (__claimNotes.pid === pid ? __claimNotes.rows : []),
+                     /* 1543: the claim's own Notes box, pinned atop the one thread */
+                     pin: (c.data || []).map(function(x){
+                       return [String(x.notes || '').trim(),
+                               String(x.supplement_notes || '').trim() ? 'Supplement: ' + String(x.supplement_notes).trim() : '']
+                              .filter(Boolean).join('\n\n');
+                     }).filter(Boolean).join('\n\n') };
   }
   if(!__claimNotes.ids || !__claimNotes.ids.length){ __claimNotes.rows = []; return; }
   var n = await sb.from('claim_notes').select('id,claim_id,body,created_at,created_by')
@@ -37805,10 +37815,15 @@ function showList() {
 
   function paneRecord() {
     const c = state.claim;
-    const body = c.notes
+    /* 1543: one thread per job. This box is pinned at the top of the job thread; the
+       running conversation lives there, so the button goes to it. */
+    const pinned = c.notes
       ? `<div style="font-size:15px; line-height:1.6; color: var(--cr-text); white-space: pre-wrap;">${esc(c.notes)}</div>`
-      : '<div class="cr-c-empty">No notes on this claim yet.</div>';
-    return sect(1, 'Notes', '', body) +
+      : '<div class="cr-c-empty">Nothing pinned. Use Edit on Claim Info to add an "about this claim" note.</div>';
+    const body = c.project_id
+      ? pinned + '<div class="cr-c-empty" style="margin-top:10px;">This note is pinned at the top of the job thread. Everything said about the job, including carrier chases, is in that one thread.</div>'
+      : pinned;
+    return sect(1, 'Notes', c.project_id ? '<button class="cr-c-h-btn" data-act="thread">Open job thread</button>' : '', body) +
       sect(2, 'Record', '',
         '<div class="cr-c-info">' +
           `<div class="cr-c-info-item"><div class="lbl">Created</div><div class="val">${fmtDate(c.created_at)}</div></div>` +
@@ -37844,6 +37859,13 @@ function showList() {
   // check at cr-health-script will hide it permanently.
   function wirePane() {
     const c = state.claim;
+    /* 1543: Record > Open job thread - close the claim, open the client, open the thread */
+    const th = MOUNT.querySelector('[data-act="thread"]');
+    if (th && c && c.project_id) th.onclick = () => {
+      close();
+      if (typeof window.openProject === 'function') window.openProject(c.project_id);
+      if (typeof window.openCommunications === 'function') window.openCommunications();
+    };
     /* 645: hand the two borrowed renderers their mount before calling them.
        Guarded individually — a failure in either must not take down the pane,
        which is the rule the rest of this module already follows. */
@@ -48258,6 +48280,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1543, d:'2026-12-08', t:'One thread per insurance job', s:'The job thread is the one place for notes on an insurance job. It already showed the old job notes and carrier chases; now the claim\'s own Notes box is pinned at the top of it, marked About this claim. On the claim page, Record shows that pinned note and an Open job thread button that takes you straight to the thread.' },
   { b: 1542, d:'2026-12-07', t:'A claim follows its job', s:'Moving an insurance job on the board now moves its claim status with it: Claim Filed, Adjuster Pending, Scope Approved, Scheduled, Build Complete, Awaiting Depreciation, Closed and Denied each set the matching claim status, and On Hold leaves it alone. The claim form no longer asks for a status when the claim has a job; it shows the status and says it follows the job stage. Every existing claim was brought into step once.' },
   { b: 1541, d:'2026-12-07', t:'The claim page leads with the money', s:'A claim now opens on one big Approved total, with a bar showing what has been received, the deductible, and what is still owed, then the amounts in plain rows. The client page no longer repeats the claim three times: the carrier rows, the linked-claim card and the Insurance Information card are gone, leaving the claim strip under the stage bar with Open full claim. Claim details are edited on the claim, under Claim Info.' },
   { b: 1540, d:'2026-12-07', t:'One claims list', s:'Claims, the Claims Tracker and Insurance Clients are now one list. It opens from the menu, the Claims button and the Insurance home, and has Active, Supplements and Mine filters at the top, plus + New claim and From a scope. The menu\'s Insurance section is down to three: Claims, Supplement Desk and Insurance Resources (the Library and Supplement Templates are inside it). Adjuster directory is a link under Carriers on the Insurance home.' },
