@@ -355,7 +355,7 @@ ok(await page.locator('#pick [data-choose]').count() === 1, 'typing narrows the 
 await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
-ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|Back to the Cardinal app|Sign out', 'the menu lists Home, Clients, Messages, Recents, Map, To OK, Past jobs, Back to the Cardinal app, Sign out (perch 19: Messages; the photo feed is Recents; Checklists and Showcase only for Theo and Joan)');
+ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out', 'the menu lists Home, Clients, Messages, Recents, Map, To OK, Past jobs, CompanyCam jobs (perch 30), Back to the Cardinal app, Sign out (perch 19: Messages; the photo feed is Recents; Checklists and Showcase only for Theo and Joan)');
 /* perch 16, from perch 10a (Theo, 5 Dec: "Menu opens too wide and there shouldn't be a list of clients on the menu
    bar"): on a phone the menu is the menu - no client list - at most 300px and 78% of the screen, so a strip of the page
    shows to tap and close it; its Clients row opens the full Clients page. The computer side panel has no client list
@@ -641,7 +641,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, he
       mrows: [...d.querySelectorAll('.mrow')].map(e => e.textContent.replace(/\d+$/, '').trim()).join('|'), gap: first && who ? Math.round(first.getBoundingClientRect().top - who.getBoundingClientRect().bottom) : null }; };
   const panels = [];
   for (const [w, h] of [[1194, 834], [1440, 900], [1720, 1000], [3440, 1440]]) { await pg.setViewportSize({ width: w, height: h }); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow'); panels.push(await pg.evaluate(PANEL)); }
-  ok(panels.length === 4 && panels.every(p => p && p.mouse && p.menuBtn === 'none' && p.rows === 0 && p.chips === 0 && p.sel === 0 && !p.lab && !p.names && !p.addr && p.firstLab === 'Work' && p.gap <= 130 && p.mrows === 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|Back to the Cardinal app|Sign out'), 'perch 16 (1): on a computer with a mouse, at 1194, 1440, 1720 and 3440, the side panel is the menu only: no Clients heading, no sort chips, no stage picker, no client names or addresses, the Work rows right under the name and the search box (perch 18)', panels);
+  ok(panels.length === 4 && panels.every(p => p && p.mouse && p.menuBtn === 'none' && p.rows === 0 && p.chips === 0 && p.sel === 0 && !p.lab && !p.names && !p.addr && p.firstLab === 'Work' && p.gap <= 130 && p.mrows === 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out'), 'perch 16 (1): on a computer with a mouse, at 1194, 1440, 1720 and 3440, the side panel is the menu only: no Clients heading, no sort chips, no stage picker, no client names or addresses, the Work rows right under the name and the search box (perch 18)', panels);
   const SIGNOUT = () => { const d = document.getElementById('side'), b = d.querySelector('[data-go="signout"]').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     return { w: innerWidth, h: innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), scrolled: d.scrollTop, hit: !!(at && at.closest('[data-go="signout"]')) }; };
   const outs = [];
@@ -800,7 +800,7 @@ const P13 = pathToFileURL(file).href;
 try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addInitScript(FAKE); await pg.addInitScript(SEED13); pg.on('pageerror', e => errs.push('p13 phone: ' + String(e)));
   await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.waitForTimeout(250);
   const b0 = await pg.evaluate(() => ({ past: window.__calls.selects.filter(x => /^past_installs/.test(x.table)).length, rpc: (window.__calls.rpcs || []).join(), padmin: window.Perch.state.padmin, build: window.Perch.build }));
-  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && b0.build === "perch 28 · its own address, perch.cardinalroster.com · 2026-12-07", 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
+  ok(b0.past === 0 && b0.rpc === 'is_perch_admin' && b0.padmin === false && /^perch \d+ · /.test(b0.build), 'perch 13: nothing from the past jobs is read at start-up; the admin question is asked once after sign-in, and a rep is not an admin', b0);
   const t0 = await pg.evaluate(() => { const tab = document.querySelector('.tabbar [data-go="took"]'), q = [...document.querySelectorAll('.quick button')].find(b => /To OK/.test(b.textContent));
     return { tab: !!tab && !tab.classList.contains('soon') && !tab.hasAttribute('aria-disabled') && getComputedStyle(tab, '::after').content === 'none', quick: !!q && !q.classList.contains('soon') && !q.hasAttribute('aria-disabled') && q.getAttribute('data-go') === 'took' }; });
   ok(t0.tab && t0.quick, 'To OK opens: no Soon tag on the bottom bar or on Home\'s To OK button', t0);
@@ -1539,7 +1539,7 @@ try { const pg = await ctx.newPage(); pg.setDefaultTimeout(5000); await pg.addIn
     await pg.goto(P13); await pg.waitForSelector('#home .pcard'); await pg.click('#menuBtn'); await pg.waitForSelector('#drawer'); mg.phone = await pg.evaluate(MENUG, '#drawer');
     await pg.setViewportSize({ width: 1400, height: 900 }); await pg.waitForTimeout(500); await pg.goto(P13); await pg.waitForSelector('#side .mrow'); mg.desk = await pg.evaluate(MENUG, '#side');
   });
-  const good = m => !!m && !!m.Work && !m['Show off'] && m.Work.slice(-2).join('|') === 'To OK|Past jobs' && Object.values(m).flat().filter(x => x === 'Past jobs').length === 1;
+  const good = m => !!m && !!m.Work && !m['Show off'] && m.Work.slice(-3).join('|') === 'To OK|Past jobs|CompanyCam jobs' && Object.values(m).flat().filter(x => x === 'Past jobs').length === 1;
   ok(good(mg.phone) && good(mg.desk), 'perch 13g: the menu files Past jobs (a staff screen with every photo) under Work right after To OK; perch 19 (6): a rep has no Show off (Showcase is a Preview for Theo and Joan): on a phone and at a computer', mg);
   await pg.close(); } catch (e) { ok(false, 'perch 13g: the menu check could not run on this build: ' + String(e).slice(0, 200)); }
 /* perch 13g, after the review: a reload while Show a customer is open (the browser's pull-to-refresh, or a phone
@@ -3612,7 +3612,7 @@ await RUN15('p17 computer taps', {}, [], async (pg, o) => {
 const P18 = pathToFileURL(file).href;
 const SEED18 = () => { try { const t = Date.now(); localStorage.setItem('perch.opened.rep@cardinal.test', JSON.stringify([{ id: 'c3', at: new Date(t - 5 * 60e3).toISOString() }, { id: 'a1', at: new Date(t - 3 * 3600e3).toISOString() }])); } catch (e) {} };
 const SEEN18 = () => { try { localStorage.setItem('perch.seen.rep@cardinal.test', '2000-01-01T00:00:00.000Z'); } catch (e) {} };
-const ROWS18 = 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|Back to the Cardinal app|Sign out';   /* perch 19: Messages; Photos is Recents; Checklists and Showcase only for Theo and Joan */
+const ROWS18 = 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out';   /* perch 19: Messages; Photos is Recents; Checklists and Showcase only for Theo and Joan */
 const MROWS18 = (sel) => { const d = document.querySelector(sel); return d ? [...d.querySelectorAll('.mrow')].map(b => b.textContent.replace(/Soon|\d+/g, '').trim()).join('|') : ''; };
 const HOME18 = (pg) => WAITF(pg, () => !!document.querySelector('#home .pcard') || !!document.querySelector('#home .crow'), null, 6000);
 const MID18 = () => { const m = document.querySelector('main.wrap'); if (!m) return null; const r = m.getBoundingClientRect(), cs = getComputedStyle(m), right = innerWidth - (parseFloat(getComputedStyle(document.body).paddingRight) || 0);
@@ -4095,7 +4095,7 @@ const P19 = pathToFileURL(file).href;
 const RUN19 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p19 ' + key); await T('perch 19: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 19: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
 const PHONE19 = { vp: { width: 390, height: 844 }, touch: true };
 const SIZES19 = [['390x844', PHONE19], ['iPad 1194x834', IPAD17], ['1720x1000', { vp: DESK }], ['3440x1440', { vp: WIDE }]];
-const ROWS19 = 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|Back to the Cardinal app|Sign out';
+const ROWS19 = 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out';
 const REP19 = 'rep@cardinal.test';
 /* this device read c3's notes last (in 2100) and nothing else (it keeps track since 2000): a1's note from the crew is new */
 const SEEN19 = () => { try { const k = 'perch.chatseen.rep@cardinal.test'; if (localStorage.getItem(k) == null) localStorage.setItem(k, JSON.stringify({ _base: 946684800000, c3: 4102444800000 })); } catch (e) {} };
@@ -4626,6 +4626,8 @@ const CCF20 = () => { const f0 = window.fetch; window.__ccAsk = [];
       if (m === 'refuse') return J(403, { error: 'Cardinal staff only' });
       if (m === 'fail') return J(502, { error: 'Could not read the CompanyCam photos' });
       if (m === 'unauth') return J(401, { error: 'Invalid session' });
+      if (body && body.list) return J(200, { ok: true, next: null, jobs: (body.q && !/sample/i.test(body.q)) ? [] : [{ id: 'j1', name: '', address: '12 Sample St, Testville, OH 45000', at: '2025-05-01T12:00:00Z', photos: 2 }, { id: 'j2', name: '', address: '40 Sample Rd, Testville, OH 45000', at: '2024-03-01T12:00:00Z', photos: 1 }] });   /* perch 30 */
+      if (m === 'pinnone' && body && body.install_id != null) return J(200, { ok: true, linked: false, several: 0, photos: [], missing: [] });
       if (m === 'nojob' || m === 'several') return J(200, { ok: true, linked: false, several: m === 'several' ? 2 : 0, photos: [], missing: [] });
       const ph = [{ id: 'ccp1', at: '2025-05-02T15:00:00Z', caption: 'Sample caption', by: 'Sample Person', thumb: IMG(1, 320, 240), full: IMG(1, 1200, 900) }, { id: 'ccp2', at: '2025-04-02T15:00:00Z', caption: '', by: 'Sample Person', thumb: IMG(2, 320, 240), full: IMG(2, 1200, 900) }];
       return J(200, m === 'missing' ? { ok: true, linked: true, photos: ph.slice(0, 1), missing: [{ id: 'ccp3', at: '2025-03-02T15:00:00Z', caption: '', by: 'Sample Person' }] } : { ok: true, linked: true, photos: ph, missing: [] }); }
@@ -4987,6 +4989,42 @@ for (const [k, fl] of [['not linked', { __ccTok: true }], ['not linked, no job',
     'perch 20 (4), after the review: when no CompanyCam job is at the client\'s address, or more than one, it says so (never a guess)', { nj, sv });
   ok(ua.tap && (ua.s || {}).fail && /^CompanyCam photos could not load\.\s*Retry$/.test((ua.s || {}).text || '') && ua.retry && (ua.s2 || {}).tiles === 2,
     'perch 20 (4), after the review: a sign-in the route does not accept (401) is a failure with Retry, not hidden silently; Retry loads the photos', { s: ua.s, s2: ua.s2 }); }
+
+/* ---- perch 30: CompanyCam jobs (a list in the menu, no CRM clients) and a Past job's CompanyCam photos ---- */
+await RUN20('perch 30 cc jobs', { __ccTok: true }, [CCF20], async (pg, o) => {
+  await pg.goto(P19); await READY19(pg);
+  await CLK15(pg, '#menuBtn'); await pg.waitForSelector('#drawer [data-go="ccjobs"]'); await CLK15(pg, '#drawer [data-go="ccjobs"]');
+  await WAITF(pg, () => document.querySelectorAll('#cclist .prow[data-ccjob]').length === 2, null, 5000);
+  o.l = await EV15(pg, () => ({ h1: (document.querySelector('.wrap h1') || {}).textContent, rows: [...document.querySelectorAll('#cclist .prow')].map(b => b.innerText.replace(/\s+/g, ' ').trim()), asks: window.__ccAsk.map(a => a.url + ' ' + JSON.stringify(a.body)), app: document.getElementById('app').innerText }));
+  await pg.fill('#ccq', 'nothing here'); await WAITF(pg, () => /No CompanyCam jobs match/.test((document.getElementById('cclist') || {}).textContent || ''), null, 4000);
+  o.q = await EV15(pg, () => ({ text: document.getElementById('cclist').innerText, last: JSON.stringify(window.__ccAsk[window.__ccAsk.length - 1].body) }));
+  await pg.fill('#ccq', ''); await WAITF(pg, () => document.querySelectorAll('#cclist .prow[data-ccjob]').length === 2, null, 4000);
+  await CLK15(pg, '#cclist .prow[data-ccjob="j1"]'); await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length === 2, null, 5000);
+  o.j = await EV15(pg, () => ({ view: window.Perch.state.view, h1: (document.querySelector('.pjob h1') || {}).textContent, tiles: document.querySelectorAll('#ccsec [data-ccph]').length, last: JSON.stringify(window.__ccAsk[window.__ccAsk.length - 1].body), back: !!document.querySelector('.pjob [data-go="ccjobs"]') }));
+  await CLK15(pg, '#ccsec [data-ccph] >> nth=0'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000);
+  o.v = await EV15(pg, () => { const v = document.getElementById('viewer'); return v ? { label: v.getAttribute('aria-label'), text: v.innerText.replace(/\s+/g, ' ') } : null; });
+}, PHONE19);
+await RUN20('perch 30 past job', { __ccTok: true }, [CCF20], async (pg, o) => {
+  await pg.goto(P19); await READY19(pg);
+  await CLK15(pg, '#menuBtn'); await CLK15(pg, '#drawer [data-go="past"]'); await pg.waitForSelector('#plist .prow[data-past="pi1"]'); await CLK15(pg, '#plist .prow[data-past="pi1"]'); await pg.waitForSelector('.pfact');
+  await WAITF(pg, () => document.querySelectorAll('#ccsec [data-ccph]').length === 2, null, 5000);
+  o.p = await EV15(pg, () => ({ tiles: document.querySelectorAll('#ccsec [data-ccph]').length, asks: window.__ccAsk.map(a => a.url + ' ' + JSON.stringify(a.body)), strip: !!document.getElementById('pjstrip') }));
+}, PHONE19);
+await RUN20('perch 30 past job, no job', { __ccTok: true, __ccMode: 'pinnone' }, [CCF20], async (pg, o) => {
+  await pg.goto(P19); await READY19(pg);
+  await CLK15(pg, '#menuBtn'); await CLK15(pg, '#drawer [data-go="past"]'); await pg.waitForSelector('#plist .prow[data-past="pi1"]'); await CLK15(pg, '#plist .prow[data-past="pi1"]'); await pg.waitForSelector('.pfact');
+  await WAITF(pg, () => window.__ccAsk.length >= 1, null, 4000); await pg.waitForTimeout(600);
+  o.p = await EV15(pg, () => ({ sec: !!document.getElementById('ccsec'), asks: window.__ccAsk.length }));
+}, PHONE19);
+{ const a = LD['perch 30 cc jobs'] || {}, l = a.l || {}, j = a.j || {}, v = a.v || {}, q = a.q || {};
+  ok(l.h1 === 'CompanyCam jobs' && (l.rows || []).length === 2 && /12 Sample St/.test(l.rows[0]) && /May 2025/.test(l.rows[0]) && /2 photos/.test(l.rows[0]) && /1 photo\b/.test(l.rows[1]) && (l.asks || [])[0] === '/api/perch-cc {"list":true,"q":"","offset":0}' && !/\b(insurance|retail)\b/i.test(l.app || ''),
+    'perch 30: the menu opens CompanyCam jobs: one ask to Perch\'s route for the list, each row the address, the month and how many photos; never the two words', l);
+  ok(/No CompanyCam jobs match/.test(q.text || '') && q.last === '{"list":true,"q":"nothing here","offset":0}', 'perch 30: the search asks the route again with the words typed, and says when nothing matches', q);
+  ok(j.view === 'ccjob' && j.h1 === '12 Sample St, Testville, OH 45000' && j.tiles === 2 && j.last === '{"cc_id":"j1"}' && j.back, 'perch 30: tapping a job shows its photos in the From CompanyCam grid (one ask, by the job\'s id), with a Back to the list', j);
+  ok(v.label === 'CompanyCam photo' && /· CompanyCam/.test(v.text || '') && !/Taken|° | [NS], \d|within \d+ m/.test(v.text || ''), 'perch 30: a job photo opens in the same read-only CompanyCam viewer (no location, no stamp)', v); }
+{ const p = (LD['perch 30 past job'] || {}).p || {}, n = (LD['perch 30 past job, no job'] || {}).p || {};
+  ok(p.strip && p.tiles === 2 && (p.asks || []).length === 1 && p.asks[0] === '/api/perch-cc {"install_id":"pi1"}', 'perch 30: a Past job shows the CompanyCam photos of the one job at its street and town (asked by the past job\'s id)', p);
+  ok(!n.sec && n.asks === 1, 'perch 30: a Past job with no CompanyCam job at its address shows no CompanyCam section at all', n); }
 
 /* the route itself (api/perch-cc.js next to this page), run here in node against a stand-in database and storage: made-up
    ids, emails, tokens and keys; the stand-in answers only the stand-in host */

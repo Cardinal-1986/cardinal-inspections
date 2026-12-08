@@ -16,6 +16,16 @@
 // links the right one. Nothing is written. The rail above holds: it is the client's own street.
 //
 // NEVER. No key, token or service URL is printed, logged or returned; the links end in four hours; no location.
+//
+// PERCH 30 (7 Dec 2026, Theo: "Perch list, no CRM"). Three more questions, same gate (signed-in staff):
+//   { list: true, q, offset }  the CompanyCam jobs, newest first, searchable by name or address, only jobs with
+//                              photos, with how many each has. The job NAME goes to Theo and Joan only (it is often a
+//                              client's name); everyone else gets the address, the date and the count, as Past jobs.
+//   { cc_id }                  one CompanyCam job's photos. Every staff member may open one, as every staff member
+//                              may open every Past job.
+//   { install_id }             a Past job's photos: the past_installs row read with the CALLER's token, then the one
+//                              CompanyCam job at the same street and town (none or several: linked: false).
+// Nothing is written and nothing is created in the CRM.
 import { isStaff } from './_staff.js';
 // perch 22: the street and town rules live in companycam-job.js, so this route, that one and Ask use the same two
 import { sameStreet, sameTown } from './companycam-job.js';
@@ -26,6 +36,9 @@ const FALLBACK_ADMINS = ['theo@cardinalrenovations.net', 'joan@cardinalrenovatio
 const TTL = 14400;
 const MAX_PHOTOS = 300;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const PAGE = 40;
+// perch 22's rule, also on a job's name: the two words never reach a Perch screen
+const clean = t => String(t || '').replace(/\b(insurance|retail)\b/gi, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-–,·]+|[\s\-–,·]+$/g, '').trim();
 
 function rest(path, key, bearer, extra) {
   return fetch(SUPABASE_URL + '/rest/v1/' + path, { headers: Object.assign({ apikey: key, Authorization: 'Bearer ' + bearer }, extra || {}) });
@@ -56,6 +69,59 @@ async function signAll(paths, service) {
   return out;
 }
 
+// perch 30: one job's photos and their links, shared by the client, the Past job and the CompanyCam jobs list
+// perch 22: with how many the job has, so Perch can say when only the newest MAX_PHOTOS were read
+async function photosOf(ccId, service) {
+  const ph = await rest('companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service, { Prefer: 'count=exact' });
+  if (!ph.ok) return null;
+  const cr = (ph.headers && typeof ph.headers.get === 'function' ? ph.headers.get('content-range') : '') || '';
+  const rows = (await ph.json()).filter(p => p && ID.test(String(p.id)));
+  const paths = [];
+  rows.forEach(p => { paths.push('cc/' + p.id + '-t.jpg', 'cc/' + p.id + '.jpg'); });
+  const signed = paths.length ? await signAll(paths, service) : {};
+  const photos = [], missing = [];
+  rows.forEach(p => {
+    const full = signed['cc/' + p.id + '.jpg'], thumb = signed['cc/' + p.id + '-t.jpg'];
+    const cap = String(p.description || ''), base = { id: String(p.id), at: p.captured_at || null, caption: /insurance|retail/i.test(cap) ? '' : cap, by: p.creator_name || '' };   // perch 22: never the two words
+    if (full) photos.push(Object.assign(base, { thumb: thumb || full, full }));
+    else missing.push(base);
+  });
+  return { total: Number(cr.split('/')[1]) || rows.length, photos, missing };
+}
+
+// perch 30: how many photos one job has (a HEAD count; the two tables have no foreign key to embed a count through)
+async function countOf(ccId, service) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id', { method: 'HEAD', headers: { apikey: service, Authorization: 'Bearer ' + service, Prefer: 'count=exact' } });
+  const cr = (r.headers && typeof r.headers.get === 'function' ? r.headers.get('content-range') : '') || '';
+  return r.ok ? (Number(cr.split('/')[1]) || 0) : 0;
+}
+
+// perch 30: the CompanyCam jobs, newest first, a page at a time; jobs with no photos are left out
+async function listJobs(body, isAdmin, service) {
+  const q = String(body.q || '').replace(/[^A-Za-z0-9 #.'-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const offset = Math.max(0, Math.min(5000, parseInt(body.offset, 10) || 0));
+  let path = 'companycam_projects?select=id,name,address,cc_created_at&order=cc_created_at.desc.nullslast&offset=' + offset + '&limit=' + PAGE;
+  if (q) { const w = '*' + q.replace(/ /g, '*') + '*'; path += '&or=' + encodeURIComponent('(name.ilike.' + w + ',address.ilike.' + w + ')'); }
+  const r = await rest(path, service, service);
+  if (!r.ok) return null;
+  const rows = (await r.json()).filter(p => p && ID.test(String(p.id)));
+  const counts = await Promise.all(rows.map(p => countOf(String(p.id), service)));
+  const jobs = [];
+  rows.forEach((p, i) => { if (counts[i] > 0) jobs.push({ id: String(p.id), name: isAdmin ? clean(p.name) : '', address: clean(p.address), at: p.cc_created_at || null, photos: counts[i] }); });
+  return { jobs, next: rows.length === PAGE ? offset + PAGE : null };
+}
+
+// perch 30: the one CompanyCam job at an address's street and town, or null (none, or several: how many)
+async function jobAt(address, service) {
+  const num = (String(address || '').match(/^\s*(\d+)/) || [])[1];
+  let found = [];
+  if (num) {
+    const r = await rest('companycam_projects?address=ilike.' + encodeURIComponent(num + ' *') + '&select=id,address&limit=200', service, service);
+    if (r.ok) found = (await r.json()).filter(p => p && ID.test(String(p.id)) && sameStreet(p.address, address) && sameTown(p.address, address));
+  }
+  return found.length === 1 ? { id: String(found[0].id) } : { id: '', several: found.length > 1 ? found.length : 0 };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
@@ -83,8 +149,39 @@ export default async function handler(req, res) {
       }
     }
 
-    // ---- 3) can THIS caller open THIS client? Asked of the database, as them ----
     const body = req.body || {};
+    // ---- perch 30: the CompanyCam jobs list, one job, or a Past job ----
+    if (body.list) {
+      const out = await listJobs(body, isAdmin, service);
+      if (!out) { res.status(502).json({ error: 'Could not read the CompanyCam jobs' }); return; }
+      res.status(200).json(Object.assign({ ok: true }, out)); return;
+    }
+    if (body.cc_id != null || body.install_id != null) {
+      let ccId = '', match = 'job';
+      if (body.cc_id != null) {
+        ccId = String(body.cc_id).trim();
+        if (!ID.test(ccId)) { res.status(400).json({ error: 'cc_id required' }); return; }
+        const jr = await rest('companycam_projects?id=eq.' + encodeURIComponent(ccId) + '&select=id', service, service);
+        if (!jr.ok) { res.status(502).json({ error: 'Could not read the CompanyCam job' }); return; }
+        if (!(await jr.json())[0]) { res.status(404).json({ error: 'No such CompanyCam job' }); return; }
+      } else {
+        const iid = String(body.install_id).trim();
+        if (!/^[A-Za-z0-9-]{1,64}$/.test(iid)) { res.status(400).json({ error: 'install_id required' }); return; }
+        const pr = await rest('past_installs?id=eq.' + encodeURIComponent(iid) + '&select=street,city,state,zip', SUPABASE_ANON_KEY, token);
+        if (!pr.ok) { res.status(502).json({ error: 'Could not read the past job' }); return; }
+        const pi = (await pr.json())[0];
+        if (!pi) { res.status(404).json({ error: 'Past job not found' }); return; }
+        const addr = [pi.street, pi.city, [pi.state, pi.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+        const hit = await jobAt(addr, service);
+        if (!hit.id) { res.status(200).json({ ok: true, linked: false, several: hit.several, photos: [], missing: [] }); return; }
+        ccId = hit.id; match = 'street';
+      }
+      const out = await photosOf(ccId, service);
+      if (!out) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
+      res.status(200).json(Object.assign({ ok: true, linked: true, match }, out)); return;
+    }
+
+    // ---- 3) can THIS caller open THIS client? Asked of the database, as them ----
     const pid = String(body.project_id || '').trim();
     if (!pid || !/^[A-Za-z0-9-]{1,64}$/.test(pid)) { res.status(400).json({ error: 'project_id required' }); return; }
     const pj = await rest('projects?id=eq.' + encodeURIComponent(pid) + '&select=id,address,checklist', SUPABASE_ANON_KEY, token);
@@ -96,14 +193,9 @@ export default async function handler(req, res) {
     // ---- 4) its CompanyCam job, as companycam-job maps it; not linked: the one job at the same street and town ----
     let ccId = String(parseCk(client.checklist).cc_project_id || '').trim(), match = 'linked';
     if (!ccId) {
-      const num = (String(client.address || '').match(/^\s*(\d+)/) || [])[1];
-      let found = [];
-      if (num) {
-        const r = await rest('companycam_projects?address=ilike.' + encodeURIComponent(num + ' *') + '&select=id,address&limit=200', service, service);
-        if (r.ok) found = (await r.json()).filter(p => p && ID.test(String(p.id)) && sameStreet(p.address, client.address) && sameTown(p.address, client.address));
-      }
-      if (found.length !== 1) { res.status(200).json({ ok: true, linked: false, several: found.length > 1 ? found.length : 0, photos: [], missing: [] }); return; }
-      ccId = String(found[0].id); match = 'street';
+      const hit = await jobAt(client.address, service);
+      if (!hit.id) { res.status(200).json({ ok: true, linked: false, several: hit.several, photos: [], missing: [] }); return; }
+      ccId = hit.id; match = 'street';
     }
     if (!ID.test(ccId)) { res.status(400).json({ error: 'Bad CompanyCam job id on this client' }); return; }
     const jr = await rest('companycam_projects?id=eq.' + encodeURIComponent(ccId) + '&select=id,address', service, service);
@@ -112,23 +204,9 @@ export default async function handler(req, res) {
     if (!isAdmin && !sameStreet(job.address, client.address)) { res.status(403).json({ error: 'That CompanyCam job is at a different address than this client' }); return; }
 
     // ---- 5) its photos, and four-hour links to Cardinal's own copies ----
-    // perch 22: with how many the job has, so Perch can say when only the newest MAX_PHOTOS were read
-    const ph = await rest('companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service, { Prefer: 'count=exact' });
-    if (!ph.ok) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
-    const cr = (ph.headers && typeof ph.headers.get === 'function' ? ph.headers.get('content-range') : '') || '';
-    const rows = (await ph.json()).filter(p => p && ID.test(String(p.id)));
-    const paths = [];
-    rows.forEach(p => { paths.push('cc/' + p.id + '-t.jpg', 'cc/' + p.id + '.jpg'); });
-    const signed = paths.length ? await signAll(paths, service) : {};
-    const photos = [], missing = [];
-    rows.forEach(p => {
-      const full = signed['cc/' + p.id + '.jpg'], thumb = signed['cc/' + p.id + '-t.jpg'];
-      const cap = String(p.description || ''), base = { id: String(p.id), at: p.captured_at || null, caption: /insurance|retail/i.test(cap) ? '' : cap, by: p.creator_name || '' };   // perch 22: never the two words
-      if (full) photos.push(Object.assign(base, { thumb: thumb || full, full }));
-      else missing.push(base);
-    });
-    const total = Number(cr.split('/')[1]) || rows.length;
-    res.status(200).json({ ok: true, linked: true, match, total, photos, missing });
+    const out = await photosOf(ccId, service);
+    if (!out) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
+    res.status(200).json(Object.assign({ ok: true, linked: true, match }, out));
   } catch (e) {
     res.status(500).json({ error: 'Could not load the CompanyCam photos' });
   }

@@ -1050,7 +1050,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 29 · CompanyCam photos show without a tap · 2026-12-07";
+var PERCH_BUILD = "perch 30 · CompanyCam jobs, and CompanyCam photos on Past jobs · 2026-12-07";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1483,10 +1483,11 @@ function hDesc(){
   var v = S.view || 'home', d = { v: v };
   if(v === 'profile' || v === 'gallery' || v === 'chat'){ d.pid = S.pid; d.from = S.from; if(v === 'gallery') d.gm = S.gmode; }
   else if(v === 'pastjob'){ d.ppid = S.ppid; d.pfrom = S.pfrom; d.from = S.from; }
+  else if(v === 'ccjob' && S.ccj) d.ccj = { id: S.ccj.id, label: S.ccj.label };   /* perch 30 */
   else if(v === 'soon') d.soon = S.soon;
   return d;
 }
-function hKeyOf(d){ return d ? [d.v, d.pid || '', d.ppid || '', d.soon || ''].join(':') : ''; }
+function hKeyOf(d){ return d ? [d.v, d.pid || '', d.ppid || (d.ccj && d.ccj.id) || '', d.soon || ''].join(':') : ''; }
 function hHold(){ return SCGUARD || HSC || scOpen(); }
 function hLive(){
   if(!S.user || !app.firstChild || document.querySelector('#app .signin') || document.querySelector('#app [data-retry="clients"]')) return false;
@@ -1562,7 +1563,8 @@ function hShow(d){
   /* a past job comes back without its Admin details (those open only from the Past jobs list, perch 13e/13f) */
   if(v === 'pastjob'){ if(d.ppid == null) return go('past'); S.ppid = d.ppid; S.pfrom = d.pfrom || 'past'; S.plist = false; if(d.from) S.from = d.from; return go('pastjob'); }
   if(v === 'soon') return go('soon', d.soon);
-  return go(['list', 'map', 'recents', 'past', 'took', 'home', 'messages', 'bin'].indexOf(v) !== -1 ? v : 'home');
+  if(v === 'ccjob'){ if(!d.ccj || !d.ccj.id) return go('ccjobs'); S.ccj = { id: String(d.ccj.id), label: String(d.ccj.label || '') }; return go('ccjob'); }   /* perch 30 */
+  return go(['list', 'map', 'recents', 'past', 'took', 'home', 'messages', 'bin', 'ccjobs'].indexOf(v) !== -1 ? v : 'home');
 }
 function hUser(st){
   if(HEXP >= 0){ HEXP = -1; clearTimeout(HEXPT); }
@@ -1651,6 +1653,7 @@ function menuRowsHtml(){
     row(ICON.ok, 'To OK', 'data-go="took"', okCount() || null, v === 'took') +
     /* perch 13g: Past jobs is a staff screen (every photo, also those not cleared for customers): under Work */
     row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, v === 'past' || v === 'pastjob') +
+    row(ICON.cam, 'CompanyCam jobs', 'data-go="ccjobs"', null, v === 'ccjobs' || v === 'ccjob') +   /* perch 30 */
     (BIN.has ? row(ICON.bin, 'Bin', 'data-go="bin"', null, v === 'bin') : '') +   /* perch 20 (6): only once the bin is there */
     (pv() ? '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="Showcase" aria-disabled="true"') : '') +
     '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || (location.hostname === 'perch.cardinalroster.com' ? 'https://app.cardinalroster.com/' : '/')) + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
@@ -3888,6 +3891,8 @@ async function go(where, what){
   else if(where === 'recents'){ if(S.recents == null && !RECP) delete S.lerr.recents; renderRecents(); window.scrollTo(0, 0); recentsSoon(true); }
   else if(where === 'past'){ if(!S.past) S.pastErr = ''; renderPast(); window.scrollTo(0, 0); }
   else if(where === 'pastjob'){ renderPastJob(); window.scrollTo(0, 0); }
+  else if(where === 'ccjobs'){ S.pid = null; renderCcJobs(); window.scrollTo(0, 0); }   /* perch 30 */
+  else if(where === 'ccjob'){ S.pid = null; renderCcJob(); window.scrollTo(0, 0); }
   else if(where === 'took'){ S.pid = null; if(!S.past) S.pastErr = ''; renderToOk(); window.scrollTo(0, 0); }
   else if(where === 'signout'){
     /* perch 15: with no signal the sign-out still happens on this phone, and the list kept for offline goes with it.
@@ -4350,7 +4355,8 @@ function renderPastJob(){
     row(tr === 'windows' ? 'Windows' : 'Units', r.units ? esc(String(r.units)) : '') + row('Address', esc(addr));
   var linked = r.project_id != null && S.clients.some(function(c){ return String(c.id) === String(r.project_id); });
   var pr = pastPair(r, false);
-  var strip = '<div class="pstrip" id="pjstrip">' + stripInner(r) + '</div>' + (pr ? '<button class="dbtn pcmp" data-cmp="' + esc(r.id) + '">' + ICON.cmp + 'Before and after</button>' : '');
+  var strip = '<div class="pstrip" id="pjstrip">' + stripInner(r) + '</div>' + (pr ? '<button class="dbtn pcmp" data-cmp="' + esc(r.id) + '">' + ICON.cmp + 'Before and after</button>' : '') +
+    ccSecHtml({ id: 'pin:' + r.id });   /* perch 30: the CompanyCam job at the same street and town, when there is exactly one */
   var card = '<section class="card pfact" aria-label="Finished job"><h2>Finished job</h2><dl>' + facts + '</dl>' +
     '<div class="pbtns">' + (pastDir(r) ? '<a class="dbtn solid" href="' + esc(pastDir(r)) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') +
       (linked ? '<button class="dbtn" data-pclient="' + esc(r.project_id) + '">' + ICON.people + 'Open client</button>' : '') + '</div></section>' +
@@ -5149,7 +5155,8 @@ function retry(k){
   if(k === 'todo'){ todoSoon(); var tb = document.getElementById('htodo'); if(tb && S.view === 'home') tb.innerHTML = todoHtml(); return; }   /* perch 18 */
   if(k === 'feed'){ feedSoon(true); msgsPaint(); return; }   /* perch 19 (4) */
   if(k === 'appts'){ TDAY.at = 0; todaySoon(); todayPaint(); return; }   /* perch 19 (5, after the review) */
-  if(k === 'cc') return ccLoad(S.pid);   /* perch 20 (4) */
+  if(k === 'cc') return ccLoad(ccKey());   /* perch 20 (4); perch 30: the job on screen, whichever kind */
+  if(k === 'ccl') return ccListLoad(true);   /* perch 30 */
   if(k === 'bin'){ BINROWS = null; return renderBin(); }   /* perch 20 (6) */
   if(k === 'pad'){ var bt = document.getElementById('padBtn'); if(bt){ PADING = ''; bt.setAttribute('aria-expanded', 'false'); togglePad(bt); } return; }
   S.pastErr = ''; PASTP = null;
@@ -5229,6 +5236,7 @@ function rerender(){
   if(v === 'home') renderHome(); else if(v === 'list') renderList(); else if(v === 'chat') renderChat(); else if(v === 'profile') renderProfile(); else if(v === 'gallery') renderGallery();
   else if(v === 'recents') renderRecents(); else if(v === 'messages') renderMessages(); else if(v === 'map') renderMap(); else if(v === 'soon') renderSoon();
   else if(v === 'past') renderPast(); else if(v === 'pastjob') renderPastJob(); else if(v === 'took') renderToOk(); else if(v === 'bin') renderBin();
+  else if(v === 'ccjobs') renderCcJobs(); else if(v === 'ccjob') renderCcJob();   /* perch 30 */
   else return paintChat();
   window.scrollTo(0, y);
 }
@@ -5731,13 +5739,18 @@ function ccReset(){ CC.pid = ''; CC.st = ''; CC.rows = []; CC.several = 0; CC.to
 function ccLinked(p){ return !!p && /^[A-Za-z0-9_-]{1,40}$/.test(String(ck(p).cc_project_id || '').trim()); }
 /* after the review: few clients are linked to their CompanyCam job, so a client with a house number is offered it too;
    the route then looks for the one CompanyCam job at the same street and town (never more than one, never elsewhere) */
-function ccOk(p){ return !!p && (ccLinked(p) || /^\s*\d+\s+\S/.test(String(p.address || p.street || ''))); }
+function ccOk(p){ return !!p && (ccOther(p.id) || ccLinked(p) || /^\s*\d+\s+\S/.test(String(p.address || p.street || ''))); }
+/* perch 30: the same section also shows one CompanyCam job (key ccj:<id>, from the CompanyCam jobs list) and a Past job's
+   job (key pin:<past job id>, the one job at the same street and town). A client's key is its own id, as before */
+function ccOther(k){ return /^(ccj|pin):/.test(String(k || '')); }
+function ccKey(){ return S.view === 'ccjob' && S.ccj ? 'ccj:' + S.ccj.id : S.view === 'pastjob' && S.ppid != null ? 'pin:' + S.ppid : S.pid; }
+function ccBody(k){ k = String(k); return k.indexOf('ccj:') === 0 ? { cc_id: k.slice(4) } : k.indexOf('pin:') === 0 ? { install_id: k.slice(4) } : { project_id: k }; }
 function ccRow(x){ var cap = String(x.caption || ''); return { id: 'cc:' + x.id, cc: true, _src: x.full || x.thumb || '', _thumb: x.thumb || x.full || '', at: x.at || '', caption: /in[s]urance|ret[a]il/i.test(cap) ? '' : cap, by: x.by || '' }; }
 async function ccPost(url, body, tok){ return withTimeout(fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) }), 20000); }
 async function ccSource(pid){
   var s = null; try{ s = await withTimeout(sb.auth.getSession(), 4000); }catch(e){}
   var tok = s && s.data && s.data.session && s.data.session.access_token; if(!tok) throw new Error('no session');
-  var r = await ccPost('/api/perch-cc', { project_id: pid }, tok);
+  var r = await ccPost('/api/perch-cc', ccBody(pid), tok);
   if(r.status === 403 || r.status === 404) return null;   /* not this person's to see: nothing shows */
   if(!r.ok) throw new Error('cc ' + r.status);   /* after the review: a sign-in not accepted (401) is a failure, with Retry */
   var j = await r.json(); if(!j || !j.ok) throw new Error('cc');
@@ -5745,7 +5758,7 @@ async function ccSource(pid){
   var rows = (j.photos || []).filter(function(x){ return x && (x.full || x.thumb); }).map(ccRow), miss = Array.isArray(j.missing) ? j.missing : [];
   /* perch 22: until 5 Jan 2027 a photo with no Cardinal copy is asked of the old route, for every client: a client with
      no link asks for the one job at its own street and town (street_match); what is still missing is counted */
-  if(miss.length && nowMs() < CC_END){
+  if(miss.length && nowMs() < CC_END && !ccOther(pid)){   /* perch 30: the old route answers for clients only */
     try{ var f = await ccPost('/api/companycam-job', ccLinked(cliOf(pid)) ? { action: 'photos', client_id: pid } : { action: 'photos', client_id: pid, street_match: true }, tok);
       if(f.ok){ var fj = await f.json(), by = {}; ((fj && fj.photos) || []).forEach(function(x){ if(x && x.id != null) by[String(x.id)] = x; });
         miss.forEach(function(m){ var x = by[String(m.id)]; if(x && (x.full || x.thumb)) rows.push(ccRow({ id: m.id, thumb: x.thumb, full: x.full || x.thumb, at: m.at || x.at, caption: m.caption || x.caption, by: m.by || x.by })); }); } }catch(e){}
@@ -5759,16 +5772,17 @@ function ccSecHtml(p){
   if(!ccOk(p)) return '';
   var st = CC.pid === p.id ? CC.st : '';
   if(st === 'none') return '';
-  if(!st){ setTimeout(function(){ if(S.pid === p.id && CC.pid !== p.id) ccLoad(p.id); }, 0); st = 'busy'; }   /* perch 29: loads on open, no tap */
+  if(!st){ setTimeout(function(){ if(ccKey() === p.id && CC.pid !== p.id) ccLoad(p.id); }, 0); st = 'busy'; }   /* perch 29: loads on open, no tap */
+  if(st === 'nojob' && String(p.id).indexOf('pin:') === 0 && !CC.several) return '';   /* perch 30: a Past job with no CompanyCam job shows nothing */
   var head = '<div class="ghead"><h2>From CompanyCam' + (st === 'ok' ? ' <span>' + CC.rows.length + '</span>' : '') + '</h2></div>';
   if(st === 'busy') return '<div id="ccsec">' + head + '<div class="empty">Loading the CompanyCam photos…</div></div>';
   if(st === 'fail') return '<div id="ccsec">' + failHtml('cc', 'CompanyCam photos could not load.') + '</div>';
-  if(st === 'nojob') return '<div id="ccsec">' + head + '<div class="empty">' + (CC.several ? 'More than one CompanyCam job is at this address. The office can link the right one.' : 'No CompanyCam job found for this address.') + '</div></div>';
+  if(st === 'nojob') return '<div id="ccsec">' + head + '<div class="empty">' + (CC.several ? 'More than one CompanyCam job is at this address.' + (ccOther(p.id) ? ' Find it under CompanyCam jobs.' : ' The office can link the right one.') : 'No CompanyCam job found for this address.') + '</div></div>';
   if(!CC.rows.length) return '<div id="ccsec">' + head + (CC.nocopy ? ccNoCopy() : '<div class="empty">No CompanyCam photos for this job.</div>') + '</div>';
   var read = CC.rows.length + (CC.nocopy || 0), more = CC.total > read ? '<p class="ccnote">Only the newest ' + read + ' of ' + CC.total + ' CompanyCam photos are read here.</p>' : '';
   return '<div id="ccsec">' + head + '<p class="ccnote">Read-only history from CompanyCam: no location and no proof stamp.</p>' + ccNoCopy() + more + '<div class="grid">' + CC.rows.map(function(x){ return '<button type="button" class="ph" data-ccph="' + esc(x.id) + '" aria-label="' + esc('CompanyCam photo' + (x.by ? ', taken by ' + x.by : '') + (x.at ? ', ' + fmtTime(x.at) : '')) + '"><img src="' + esc(x._thumb) + '" data-full="' + esc(x._src) + '" onerror="ccImgErr(this)" alt="" loading="lazy">' + ccAv(x) + '<em>CompanyCam</em></button>'; }).join('') + '</div></div>';
 }
-function ccPaint(){ var el = document.getElementById('ccsec'), p = cliOf(S.pid); if(el && p) el.outerHTML = ccSecHtml(p); }
+function ccPaint(){ var el = document.getElementById('ccsec'), k = ccKey(), p = ccOther(k) ? { id: k } : cliOf(S.pid); if(el && p && CC.pid === p.id) el.outerHTML = ccSecHtml(p); }
 async function ccLoad(pid){
   if(!pid) return; var seq = ++CC.seq; CC.pid = pid; CC.st = 'busy'; CC.rows = []; CC.several = 0; CC.total = 0; CC.nocopy = 0; ccPaint();
   var a = null, st = 'ok';
@@ -5782,9 +5796,74 @@ async function ccLoad(pid){
 function ccImgErr(im){ if(im.dataset.full && im.src !== im.dataset.full){ im.src = im.dataset.full; return; }
   if(CC.st === 'ok' && CC.pid && Date.now() - (CC.rn || 0) > 60000){ CC.rn = Date.now(); ccLoad(CC.pid); } }
 function vOpenCC(t){ VSET = { kind: 'cc', rows: CC.rows.slice(), label: 'CompanyCam', from: t }; renderViewer(t.getAttribute('data-ccph')); }
+/* ---- perch 30 (Theo, 7 Dec: "Perch list, no CRM"): every CompanyCam job with photos, newest first, searchable by name or
+   address, a page of 40 at a time from Perch's own route. Nothing is created in the CRM. The job's name comes only to
+   Theo and Joan (it is often a client's name); everyone else sees the address, the month and how many photos.
+   Tapping a job shows its photos in the same From CompanyCam section a client shows ---- */
+var CCL = { q: '', rows: null, next: 0, err: '', seq: 0, busy: false }, CCQT = null;
+async function ccListLoad(reset){
+  if(reset){ CCL.rows = null; CCL.next = 0; CCL.err = ''; }
+  else if(CCL.busy || CCL.next == null) return;
+  var seq = ++CCL.seq; CCL.busy = true; ccListPaint();
+  try{
+    var s = null; try{ s = await withTimeout(sb.auth.getSession(), 4000); }catch(e0){}
+    var tok = s && s.data && s.data.session && s.data.session.access_token; if(!tok) throw new Error('no session');
+    var r = await ccPost('/api/perch-cc', { list: true, q: CCL.q, offset: CCL.next || 0 }, tok);
+    if(!r.ok) throw new Error('ccl ' + r.status);
+    var j = await r.json(); if(!j || !j.ok) throw new Error('ccl');
+    if(seq !== CCL.seq) return;
+    CCL.rows = (CCL.rows || []).concat((j.jobs || []).filter(function(x){ return x && x.id; }));
+    CCL.next = j.next == null ? null : +j.next; CCL.err = '';
+  }catch(e){ if(seq !== CCL.seq) return; CCL.err = 'The CompanyCam jobs could not load.'; }
+  CCL.busy = false; ccListPaint();
+  /* a page whose jobs all had no photos adds nothing: read the next one, so a search never stops on an empty page */
+  if(seq === CCL.seq && CCL.rows && !CCL.rows.length && CCL.next != null && S.view === 'ccjobs') ccListLoad(false);
+}
+function ccMonth(at){ var d = at ? new Date(at) : null; return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : ''; }
+function ccJobLabel(x){ return x.name || x.address || 'CompanyCam job'; }
+function ccJobRowHtml(x){
+  var sub = [x.name ? x.address : '', ccMonth(x.at), x.photos + (x.photos === 1 ? ' photo' : ' photos')].filter(Boolean).join(' · ');
+  return '<button class="card prow" data-ccjob="' + esc(x.id) + '" data-cclab="' + esc(ccJobLabel(x)) + '"><span class="pth" style="background:' + NOHEX + '">' + ICON.cam + '</span>' +
+    '<span class="pmid"><b>' + esc(ccJobLabel(x)) + '</b><small>' + esc(sub) + '</small></span>' + ICON.chev + '</button>';
+}
+function ccListHtml(){
+  if(CCL.err && !(CCL.rows && CCL.rows.length)) return failHtml('ccl', CCL.err);
+  if(CCL.rows == null) return '<div class="empty">Loading the CompanyCam jobs…</div>';
+  if(!CCL.rows.length) return CCL.busy || CCL.next != null ? '<div class="empty">Looking…</div>' : '<div class="empty">' + (CCL.q ? 'No CompanyCam jobs match. Try a street, a town or a name.' : 'No CompanyCam jobs with photos.') + '</div>';
+  var desk = isDesk();
+  return (desk ? '<div class="pgrid">' : '') + CCL.rows.map(ccJobRowHtml).join('') + (desk ? '</div>' : '') +
+    (CCL.err ? failHtml('ccl', CCL.err) : CCL.next != null ? '<button class="dbtn" id="ccMore" style="width:100%"' + (CCL.busy ? ' disabled' : '') + '>' + (CCL.busy ? 'Loading…' : 'Show more') + '</button>' : '');
+}
+function ccListPaint(){ var l = document.getElementById('cclist'); if(l && S.view === 'ccjobs') l.innerHTML = ccListHtml(); }
+function renderCcJobs(){
+  S.view = 'ccjobs';
+  app.innerHTML = '<main class="wrap past"><div class="top"><h1>CompanyCam jobs</h1></div>' +
+    '<label class="search">' + ICON.search + '<input id="ccq" type="search" placeholder="Street, town or name" aria-label="Search CompanyCam jobs" autocomplete="off" value="' + esc(CCL.q) + '"></label>' +
+    '<p class="ccnote">Every CompanyCam job with photos, newest first. Read-only: no location and no proof stamp.</p>' +
+    '<div id="cclist"></div></main>' + tabbar();
+  ccListPaint();
+  if(CCL.rows == null && !CCL.busy && !CCL.err) ccListLoad(true);
+}
+function renderCcJob(){
+  if(!S.ccj || !S.ccj.id) return renderCcJobs();
+  S.view = 'ccjob';
+  app.innerHTML = '<main class="wrap pjob"><div class="top back"><button class="iconbtn" data-go="ccjobs" aria-label="Back">' + ICON.back + '</button><h1>' + esc(S.ccj.label || 'CompanyCam job') + '</h1></div>' +
+    ccSecHtml({ id: 'ccj:' + S.ccj.id }) + '</main>' + tabbar();
+}
+app.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-ccjob],#ccMore') : null; if(!t || !S.user) return;
+  if(t.id === 'ccMore') return ccListLoad(false);
+  S.ccj = { id: String(t.dataset.ccjob), label: t.dataset.cclab || '' }; go('ccjob');
+});
+app.addEventListener('input', function(e){
+  if(e.target.id !== 'ccq') return;
+  CCL.q = e.target.value; clearTimeout(CCQT);
+  CCQT = setTimeout(function(){ CCQT = null; if(S.view === 'ccjobs') ccListLoad(true); }, 350);
+});
 function vCC(id, focusId){
   var l = VSET.rows, ph = l.filter(function(x){ return String(x.id) === String(id); })[0]; if(!ph) return;
-  var i = l.indexOf(ph), desk = isDesk(), p = cliOf(S.pid);
+  var i = l.indexOf(ph), desk = isDesk(), p = ccOther(CC.pid) ? null : cliOf(S.pid);
+  if(!ph._job && !p) ph._job = S.view === 'ccjob' && S.ccj ? S.ccj.label : S.view === 'pastjob' ? ((pastById(S.ppid) || {}).street || '') : '';   /* perch 30 */
   var lab = ph._lab || 'CompanyCam', at = ph._when || (ph.at ? fmtTime(ph.at) : '');   /* perch 21: also a photo from an Ask answer */
   var el = document.createElement('section'); el.className = 'sheet ' + (desk ? 'dview' : 'vpast'); el.id = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', lab + ' photo'); el.dataset.ph = ph.id;
   var head = '<span class="vcount" id="vCount"><b>' + (i + 1) + ' of ' + l.length + '</b><span class="vword"> · ' + esc(lab) + '</span></span>';

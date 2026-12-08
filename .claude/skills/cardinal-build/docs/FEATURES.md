@@ -11265,3 +11265,11 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | **Scores** | `door_scores` (`door_scores.sql`), loaded by `roof-sheet/door_batch.py` + `door_load.py` on the PC | Proposed rules: storm 35, roof age 35, our jobs 20, new owner 10, each part 2-10; skip <5, maybe 5-6.9, knock 7-8.9, first 9+; 1 in 10 a test house (fixed by ukey hash). Facts carry job street addresses, so the load SQL never goes in the repo. No owner names. Hail is a reason to look, not proof. |
 
 | 1535 | Service worker keeps only CDN libraries from other sites | sw.js fetch handler, before the cache-first branch | Any other cross-origin GET (CompanyCam, weather, map pictures) is not intercepted or stored. gate_1535.mjs. |
+
+## Perch 30 (7 Dec 2026) - CompanyCam jobs, and CompanyCam photos on Past jobs
+
+| What | Where | Notes |
+|---|---|---|
+| CompanyCam jobs list (menu, under Past jobs) | `renderCcJobs()`, `ccListLoad()`, `CCL` in perch/index.html; `listJobs()` in api/perch-cc.js | Every CompanyCam job with photos, newest first, 40 a page, search by street/town/name. Job names only for admins; others see address, month, photo count. No CRM clients are created |
+| One CompanyCam job | `renderCcJob()` + `ccSecHtml({id:'ccj:<id>'})`; `{cc_id}` in api/perch-cc.js | Same From CompanyCam grid and viewer as a client |
+| A Past job's CompanyCam photos | `renderPastJob()` + `ccSecHtml({id:'pin:<id>'})`; `{install_id}` + `jobAt()` | The one job at the same street and town; none = nothing shown; several = "Find it under CompanyCam jobs" |
