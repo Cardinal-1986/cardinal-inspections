@@ -144,7 +144,7 @@ await T('cards', async () => {
   await PHOTO(pg, F); await AIREAD(pg, F);
   ids = await cards(pg);
   ok(ids.length === 6 && await txt(pg, '#gal .whd') === 'Windows · 6 3 to measure', 'the header: "Windows · N" and an amber "K to measure" (AI-only counts as to measure)', await txt(pg, '#gal .whd'));
-  ok(await txt(pg, '#gal .wsend') === 'Send to estimate · 1 missing', 'Send reads "Send to estimate · K missing" while a window has no room or size', await txt(pg, '#gal .wsend'));
+  ok(await txt(pg, '#gal .wsend') === 'Send to estimate · ' + (await txt(pg, '#gal .wtodo')).replace(' to measure','') + ' to measure' && /^\d+ to measure$/.test(await txt(pg, '#gal .wtodo')), 'Send and the header show ONE count: "Send to estimate · K to measure"', [await txt(pg, '#gal .wsend'), await txt(pg, '#gal .wtodo')]);
   /* Back / Next window */
   const A2 = await nth(pg, 0); await TAP(pg, A2);
   ok(JSON.stringify(await openIds(pg)) === JSON.stringify([ids[0]]), 'tapping a line opens it and closes the other', await openIds(pg));

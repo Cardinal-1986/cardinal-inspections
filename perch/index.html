@@ -956,7 +956,7 @@ a.lrow.ckcrm{text-decoration:none}
 .wpill{flex:none;text-align:right;font-weight:700;font-size:15px;white-space:nowrap;color:#15202b}
 .wpill small{display:block;font-weight:600;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:#5f6a75}
 .wpill.est{color:#5f6a75;font-style:italic}
-.wpill.est small{color:#b26b00}
+.wpill.est small{color:#8a5300}
 .wpill.none{color:#8a949e}
 .wbody{padding:0 12px 12px}
 .wbody .wtake{flex-direction:row;width:100%;aspect-ratio:auto;min-height:48px;margin:0 0 10px;gap:6px}
@@ -2664,7 +2664,7 @@ function winHubHtml(p){
   html += (todo ? '<span class="wtodo">' + todo + ' to measure</span>' : '') + '</div>';
   html += winGoHtml(d) + '<div id="winck">' + L.map(function(x, i){ return winCardHtml(p, d, x, i); }).join('') + '</div>';
   html += '<button type="button" class="wadd" data-wact="add">+ Add a window</button>' +
-    '<button type="button" class="wsend" data-wact="send"' + (L.length ? '' : ' disabled') + '>Send to estimate' + (miss ? ' · ' + miss + ' missing' : '') + '</button>' +
+    '<button type="button" class="wsend" data-wact="send"' + (L.length ? '' : ' disabled') + '>Send to estimate' + (todo ? ' · ' + todo + ' to measure' : '') + '</button>' +
     '<p class="cknote">AI sizes are rough, for the estimate. The installer measures exact after the contract.' + (wait ? ' <b>Saved on this phone; it sends when there is signal.</b>' : '') + '</p>';
   return html;
 }
@@ -2896,7 +2896,7 @@ function winInput(e){
   var nm = card.querySelector('.wrow .wtx b'); if(nm && kx === 'room') nm.textContent = x.room || 'Window';
   var todo = d.list.filter(function(w){ return !winMeasured(w); }).length, tp = document.querySelector('#gal .wtodo'), hd = document.querySelector('#gal .whd');
   if(tp && !todo) tp.remove(); else if(tp) tp.textContent = todo + ' to measure'; else if(todo && hd) hd.insertAdjacentHTML('beforeend', '<span class="wtodo">' + todo + ' to measure</span>');
-  var sb2 = document.querySelector('#gal .wsend'), miss = d.list.filter(winMissing).length; if(sb2) sb2.textContent = 'Send to estimate' + (miss ? ' · ' + miss + ' missing' : '');
+  var sb2 = document.querySelector('#gal .wsend'), miss = todo; if(sb2) sb2.textContent = 'Send to estimate' + (todo ? ' · ' + todo + ' to measure' : '');   /* perch 35: one count, the header's */
   if(ko && e.type === 'change') return winQueue(p), winPaint();
   winQueue(p);
 }
