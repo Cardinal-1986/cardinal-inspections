@@ -11284,3 +11284,5 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | **Data** | `house_facts` (`house_facts.sql` 1533, `house_facts_1534.sql` adds `sheet jsonb`) | `facts`: county, storm, roof, jobs, owner (1533) + money, occupancy, tornado, flood (1534). `sheet`: lidar measurements, SVG drawing, small aerial JPEG. Loaded on the PC outside the repo: `roof-sheet/house_batch.py`, `house_extra.py`, `run_leads.py`, `house_load.py`, `house_load2.py`. **No county owner or seller names.** New leads: not automatic yet (needs a Spark job) |
 | **Citations line** | `hpCite(c)` | One `city_citations` read by house number + street word (Huber Heights and Dayton only) |
 | **Gate** | `gate_1534.js` | 31 checks; supersedes `gate_1533.js` |
+
+| 1537 | Flat or commercial roofs flagged on the house page | `hpFlat()` beside `hpSheet()`; size tile in `clientHouse()`; `.hpflat` CSS | 50%+ of lidar squares not in a pitched face. gate_1537.js |

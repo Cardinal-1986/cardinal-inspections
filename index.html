@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1536<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1537<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48220,6 +48220,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1537, d:'2026-12-07', t:'Flat and commercial roofs are flagged on the house page', s:'When half or more of a roof is flat (a commercial building or a flat-roof addition), the house page now says so instead of calling it a walkable gable. The size question reads <b>FLAT ROOF</b>, the roof sheet hides the ridge, hip and valley lines (on a flat roof they are seams, not real lines) and drops the shingle order. Get a commercial measure before quoting.' },
   { b: 1536, d:'2026-12-07', t:'The full house page', s:'House report now opens the whole page we agreed: a photo of the roof, whose lead it is with Call and Text, talking points for the visit, and five questions (did a storm hit it, before or after they bought; is the roof old, with the sale against nearby sales; have we worked nearby; is it a new owner; how big is the job, lidar against Roofr). More detail has the owner, CRM, our jobs nearby, money and risk. Below it is the roof sheet: the drawing, lidar against Roofr, an order estimate from the Roofr numbers, what to check on site, house and site, and storms on record. Each house has its own link (Copy link). Hail is a reason to look, not proof.' },
   { b: 1535, d:'2026-12-07', t:'The app no longer stores every outside picture', s:'The app kept a permanent copy of every picture it loaded from another site, such as CompanyCam photos. On one computer that grew to 67 GB. It now keeps only the few code libraries it needs to open with no signal.' },
   { b: 1533, d:'2026-12-07', t:'House report on every lead', s:'A <b>House report</b> tile in the job menu (Sell) opens the house facts for that lead: did a storm hit it, is the roof old, have we worked nearby, how big is the job, and More detail with the county card, hail in the last 2 years, our jobs nearby and the roof sheet. No door score and no knock buttons — those stay on canvass houses. Worked out for every open lead; Back returns to the client.' },
@@ -108461,6 +108462,8 @@ window.CardinalInventory = Object.assign(window.CardinalInventory || {}, {
 #cr-cite .hppsub{font-size:14px;color:#3d4652;margin-top:2px}
 #cr-cite .hpdraw{margin:12px 0 0;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;padding:6px}
 #cr-cite .hpdraw svg{display:block;width:100%;height:auto;max-height:70vh}
+#cr-cite .hpflat svg [stroke="#0a66c2"],#cr-cite .hpflat svg [stroke="#c77700"],#cr-cite .hpflat svg [stroke="#b8327f"],#cr-cite .hpflat svg text[fill="#0a66c2"],#cr-cite .hpflat svg text[fill="#c77700"],#cr-cite .hpflat svg text[fill="#b8327f"]{display:none}
+#cr-cite .hpflatw{margin:12px 0 0;padding:10px 12px;border-radius:10px;border:1px solid var(--ct-warn,#f0b54a);color:inherit;font-size:13px;line-height:1.45}
 #cr-cite .hpleg{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 4px 2px;font-size:12px;color:#3d4652}
 #cr-cite .hpleg i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
 #cr-cite .hpkey{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#efece4;font-weight:700;font-size:14px;line-height:1.4}
@@ -108985,6 +108988,15 @@ function hpOrder(sh, rr, cty){
       ' &divide; 300 = about ' + nfa + ' sq in intake and ' + nfa + ' exhaust; exhaust must not exceed the soffit intake you find. ' : '') +
       'Ice &amp; water: measure the overhang; one course reaches 24&Prime; past the wall only on a short overhang, so plan 2 courses. Tear-off: check the hauler&rsquo;s weight limit.</p>';
 }
+/* 1537: share of the lidar roof that is flat. pitches_sq lists only pitched faces (2/12 and up); the rest of squares is flat.
+   Half or more flat = a commercial or flat roof: lidar cannot size it and its ridge/hip/valley lines are seams. */
+function hpFlat(sh){
+  var sq = sh && hpNum(sh.squares), p = sh && sh.pitches_sq, t = 0;
+  if(!sq || !p || typeof p !== 'object') return 0;
+  for(var k in p) t += +p[k] || 0;
+  var fl = 1 - t / sq;
+  return fl >= 0.5 ? Math.round(fl * 100) : 0;
+}
 function hpSheet(pr, row, f, rr){
   var sh = row.sheet || null, cty = f.county || null, addr = String(pr.address || '');
   var who = pr.sales_rep ? hpWho(pr.sales_rep) : '';
@@ -108996,8 +109008,12 @@ function hpSheet(pr, row, f, rr){
   var leg = '<div class="hpleg"><span><i style="border-color:#b8327f"></i>Ridge ' + esc(sh.ridge_ft) + ' ft</span><span><i style="border-color:#c77700"></i>Hip ' + esc(sh.hip_ft) + ' ft</span>' +
     '<span><i style="border-color:#0a66c2;border-top-style:dashed"></i>Valley ' + esc(sh.valley_ft) + ' ft</span><span><i style="border-color:#22282d"></i>Eave ' + esc(sh.eave_ft) + ' ft' + (rr && rr.eave != null ? ' (' + rr.src + ' ' + esc(rr.eave) + ')' : '') + '</span>' +
     (hpNum(sh.rake_ft) ? '<span><i style="border-color:#22282d;border-top-style:dashed"></i>Rake ' + esc(sh.rake_ft) + ' ft</span>' : '') + '</div>';
-  var draw = sh.svg ? '<figure class="hpdraw">' + sh.svg + leg + '</figure>' : '';
+  var flat = hpFlat(sh);
+  if(flat) leg = '<div class="hpleg"><span><i style="border-color:#22282d"></i>Outline ' + esc(sh.eave_ft) + ' ft</span></div>';
+  var draw = sh.svg ? '<figure class="hpdraw' + (flat ? ' hpflat' : '') + '">' + sh.svg + leg + '</figure>' : '';
   var cmp = '';
+  if(flat && !rr) cmp = '<div class="hpflatw"><b>Flat or commercial roof.</b> About ' + flat + '% of this roof is flat. Lidar cannot size a flat roof: the squares, faces and line lengths are not usable, and the ridge, hip and valley lines are hidden because on a flat roof they are seams between sections. Get a commercial measure before quoting.</div>';
+  else
   if(rr){
     var R = function(l, a, b){ return '<tr><td>' + l + '</td><td>' + (a == null ? '&ndash;' : esc(a)) + '</td><td>' + (b == null ? '&ndash;' : esc(b)) + '</td><td>' + (a == null || b == null ? '' : (l === 'Main pitch' ? (a === b ? 'same' : 'differs') : hpPct(a, b))) + '</td></tr>'; };
     cmp = '<h3>Roof: lidar vs ' + rr.src + '</h3><table class="hptb"><thead><tr><th></th><th>Lidar</th><th>' + rr.src + '</th><th>Diff</th></tr></thead><tbody>' +
@@ -109027,7 +109043,7 @@ function hpSheet(pr, row, f, rr){
     return hpRow(x.k === 'tornado' ? 'Tornado, NWS survey' : 'Hail, ' + (x.e.spotter_in && +x.e.spotter_in >= +(x.e.radar_in || 0) ? 'NWS spotter' : 'radar estimate'),
       esc(fmtDate(x.day)) + (S.bought && x.day < S.bought ? ' &middot; seller&rsquo;s time' : ''));
   }).join('') + '</tbody></table>' : '<p class="hpnote">No 1&Prime;+ hail or tornado near it in the last 2 years.</p>');
-  return head + draw + cmp + hpOrder(sh, rr, cty) +
+  return head + draw + cmp + (flat && !rr ? '' : hpOrder(sh, rr, cty)) +
     '<h3>Check on site</h3><ul class="hpcheck">' + check.map(function(c){ return '<li>' + c + '</li>'; }).join('') + '</ul>' +
     site + storms +
     '<p class="hpnote">Hail dates are a reason to look, not proof of damage. Measurements are for quoting; confirm on the roof before ordering.</p>' +
@@ -109131,7 +109147,11 @@ function clientHouse(c){
   var t4 = hpTile('Is it a new owner?', oA, oB[0], oB[1], oBody, 'County sales file and tax roll');
   /* ── 5 size ── */
   var sA, sB, sBody2 = '';
-  if(sh && sh.squares){
+  var flat5 = sh && sh.squares && !rr ? hpFlat(sh) : 0;
+  if(flat5){
+    sA = 'mostly flat (' + flat5 + '%): commercial or flat roof'; sB = 'FLAT ROOF';
+    sBody2 = '<p>About ' + flat5 + '% of this roof is flat. Lidar cannot size a flat roof, so there is no number here. Get a commercial measure before quoting.</p>';
+  } else if(sh && sh.squares){
     var pn = hpPitchN(sh.predominant_pitch);
     sA = esc(sh.predominant_pitch || '') + ' ' + ((hpNum(sh.hip_ft) || 0) > (hpNum(sh.ridge_ft) || 0) ? 'hip' : 'gable') + ', ' + esc(sh.stories || (cty && cty.stories) || '?') + ' story' + (pn != null ? (pn <= 7 ? ', walkable' : ', steep: harness') : '');
     sB = Math.round(rr ? rr.sq : sh.squares) + ' SQ';
@@ -109142,7 +109162,7 @@ function clientHouse(c){
     sBody2 += '<p class="hpnote">Lidar&rsquo;s typical miss is 7.6%, and 21 of 83 test houses were off by more than 25%, so always check against Roofr.</p>';
   } else if(rr){ sA = rr.src + ' report on the job'; sB = Math.round(rr.sq) + ' SQ'; sBody2 = '<p>No lidar roof sheet for this house yet.</p>'; }
   else { sA = 'not measured yet'; sB = 'NOT MEASURED'; sBody2 = '<p>Measure with Roofr before quoting.</p>'; }
-  var t5 = hpTile('How big is the job?', sA, sB, sh || rr ? 'ok' : 'mute', sBody2, (rr ? rr.src + ' report &middot; ' : '') + (sh && sh.lidar ? 'Ohio statewide lidar' : 'no lidar sheet') + ' &middot; not scored');
+  var t5 = hpTile('How big is the job?', sA, sB, flat5 ? 'warn' : sh || rr ? 'ok' : 'mute', sBody2, (rr ? rr.src + ' report &middot; ' : '') + (sh && sh.lidar ? 'Ohio statewide lidar' : 'no lidar sheet') + ' &middot; not scored');
   /* ── More detail ── */
   var mon = '';
   if(money){
