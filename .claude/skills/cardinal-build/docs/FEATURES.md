@@ -11311,3 +11311,14 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | Not built | - | The window checklist of deck page 8 (one card per window, AI rough opening, quote, send to estimate): a later build; whether it writes `checklist.win_measure` is Theo's call. No SQL |
 | Toast | `.toast{...pointer-events:none}` | Words only; it no longer takes a tap meant for the menu's lower rows (Bin sat under it once Checklists added a row) |
 | Gate | `gate_perch32.mjs`; `gate_perch1.mjs` updated | 34 checks in Chromium (reuses gate_perch1's FAKE). RED 20 of 25 on origin/main. gate_perch1: the Checklists quick button/menu row/Preview list, the bar text, and By shot reached through the gallery (`BYSHOT32`); 783/801 on this build and on origin/main, the same 18 environment failures (service worker scope, manifest, CompanyCam route paths) |
+
+## Build 1544 (8 Dec 2026) - window measure sheet: Wincore, a 3rd floor, what is there now
+
+| What | Where | Notes |
+|---|---|---|
+| Wincore brand | `BRANDS` in `cr-wms-script` | Chip beside Andersen and ProVia, saved in `win_measure.brand`. ⚠ There is no Wincore window agreement (only `CONTRACT_TYPES.andersen` / `.provia`, transcribed from the two print masters), so `fillWindowCounts` has no Wincore form to count into. Needs Theo's Wincore contract master first |
+| 3rd floor | `FLOORS` gains `['3','3rd floor']`; `wmsRead` accepts `/^(1|2|3|B)$/` | Numbered `3-0N`, grouped and printed after the 2nd floor, before the basement; a "+ 3rd floor window" button. Old data unchanged (no sheet had '3'; an unknown floor still falls back to '1') |
+| What is there now | `wmsBlank` gains `color_now`, `grids_now` (Yes/No), `glass_now` (Clear/Obscure) | Fields on each open window; printed under the window type (`nowMore()`) |
+| Reader keeps every key | `wmsRead` | Copies every non-null key a window carries over the blank, so a newer writer (Perch) never loses a field when the sheet is opened and saved here |
+| Gate | `gate_1544.mjs` (Chromium, the file's own cr-wms-script) | 20 checks; the 1543 file goes red (14 of 18) |
+

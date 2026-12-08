@@ -4546,7 +4546,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-08 build 1543<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-08 build 1544<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48280,6 +48280,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1544, d:'2026-12-08', t:'The window measure sheet: Wincore, a 3rd floor, and what is there now', s:'The window measure sheet now offers Wincore as a brand beside Andersen and ProVia, and a 3rd floor beside the 1st, 2nd and basement; it numbers and prints 3rd-floor windows after the 2nd. Each window also records what is there today: its colour, whether it has grids, and clear or obscure glass, and the printed sheet shows them under the window type. Old sheets open exactly as before, and anything a phone wrote into a window that this screen does not show is kept rather than dropped.' },
   { b: 1543, d:'2026-12-08', t:'One thread per insurance job', s:'The job thread is the one place for notes on an insurance job. It already showed the old job notes and carrier chases; now the claim\'s own Notes box is pinned at the top of it, marked About this claim. On the claim page, Record shows that pinned note and an Open job thread button that takes you straight to the thread.' },
   { b: 1542, d:'2026-12-07', t:'A claim follows its job', s:'Moving an insurance job on the board now moves its claim status with it: Claim Filed, Adjuster Pending, Scope Approved, Scheduled, Build Complete, Awaiting Depreciation, Closed and Denied each set the matching claim status, and On Hold leaves it alone. The claim form no longer asks for a status when the claim has a job; it shows the status and says it follows the job stage. Every existing claim was brought into step once.' },
   { b: 1541, d:'2026-12-07', t:'The claim page leads with the money', s:'A claim now opens on one big Approved total, with a bar showing what has been received, the deductible, and what is still owed, then the amounts in plain rows. The client page no longer repeats the claim three times: the carrier rows, the linked-claim card and the Insurance Information card are gone, leaving the claim strip under the stage bar with Open full claim. Claim details are edited on the claim, under Claim Info.' },
@@ -106996,7 +106997,9 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
 (function(){
   var TYPES = ['Double-hung','Single-hung','Casement','Awning','Slider (2-lite)','Slider (3-lite)','Picture','Bay','Bow','Hopper','Garden','Shape','Other'];   /* 1515: the agreements count 2-lite and 3-lite apart */
   var SIDES = [['F','Front'],['R','Right'],['B','Back'],['L','Left']];
-  var FLOORS = [['1','1st floor'],['2','2nd floor'],['B','Basement']];
+  var FLOORS = [['1','1st floor'],['2','2nd floor'],['3','3rd floor'],['B','Basement']];   /* 1544: a 3rd floor; old sheets never had one, so nothing moves */
+  var BRANDS = ['Andersen','ProVia','Wincore'];   /* 1544: Wincore beside the other two */
+  var GRIDS_NOW = ['Yes','No'], GLASS_NOW = ['Clear','Obscure'];   /* 1544: what is there today */
   var MATS = ['Vinyl','Wood','Fibrex'];
   var GLASS = ['Tempered','Obscure','Triple','Tint'];
   var FRACS = ['','1/8','1/4','3/8','1/2','5/8','3/4','7/8'];
@@ -107005,13 +107008,15 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
   function h(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
   function pr(){ return window.currentProject || null; }
   function wmsToday(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-  function wmsBlank(floor){ return { floor: floor || '1', room:'', side:'', now:'', going:'', same:false, material:'', color_in:'', color_out:'', w:'', wf:'', h:'', hf:'', glass:[], grids:'', notes:'' }; }
+  function wmsBlank(floor){ return { floor: floor || '1', room:'', side:'', now:'', going:'', same:false, material:'', color_in:'', color_out:'', w:'', wf:'', h:'', hf:'', glass:[], grids:'', notes:'', color_now:'', grids_now:'', glass_now:'' }; }
   function wmsRead(p){
     var all = {}; try{ all = (typeof window.parseCkAll === 'function' ? window.parseCkAll(p) : JSON.parse(p.checklist || '{}')) || {}; }catch(e){ all = {}; }
     var d = all.win_measure; if(!d || typeof d !== 'object') return null;
     d = JSON.parse(JSON.stringify(d));
     if(!Array.isArray(d.windows)) d.windows = [];
-    d.windows = d.windows.map(function(w){ var b = wmsBlank(); Object.keys(b).forEach(function(k){ if(w && w[k] != null) b[k] = w[k]; }); if(!Array.isArray(b.glass)) b.glass = []; if(!/^(1|2|B)$/.test(b.floor)) b.floor = '1'; return b; });
+    /* 1544: every key a window carries is kept, known or not, so a newer writer (Perch) never loses a field here;
+       the blank fills in what an older sheet never had */
+    d.windows = d.windows.map(function(w){ var b = wmsBlank(); if(w && typeof w === 'object') Object.keys(w).forEach(function(k){ if(w[k] != null) b[k] = w[k]; }); if(!Array.isArray(b.glass)) b.glass = []; if(!/^(1|2|3|B)$/.test(b.floor)) b.floor = '1'; return b; });
     return d;
   }
   function wmsFresh(){
@@ -107048,6 +107053,9 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
       '<label class="wms-l" for="wms-room-' + o.i + '">Room</label><input type="text" id="wms-room-' + o.i + '" data-wt="room" value="' + h(w.room) + '" placeholder="Kitchen, Bedroom 2…" autocomplete="off">' +
       '<label class="wms-l">Side of the house</label>' + chips('side', SIDES, w.side) +
       '<label class="wms-l">Window now (what is there today)</label>' + chips('now', TYPES, w.now) +
+      '<label class="wms-l" for="wms-cn-' + o.i + '">Color now</label><input type="text" id="wms-cn-' + o.i + '" data-wt="color_now" value="' + h(w.color_now) + '" placeholder="White, almond, wood…" autocomplete="off">' +
+      '<label class="wms-l">Grids now</label>' + chips('grids_now', GRIDS_NOW, w.grids_now) +
+      '<label class="wms-l">Glass now</label>' + chips('glass_now', GLASS_NOW, w.glass_now) +
       '<label class="wms-l">Going in</label><div class="wms-chips" style="margin-bottom:6px"><button type="button" class="wms-chip" data-wk="same" data-wv="1" aria-pressed="' + !!w.same + '">Same type as now</button></div>' +
       (w.same ? '' : chips('going', TYPES, w.going)) +
       '<label class="wms-l">Material going in</label>' + chips('material', MATS, w.material) +
@@ -107073,9 +107081,9 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
       '<div class="wms-who">' + h(p.name || 'Client') + (addr(p) ? ' · ' + h(addr(p)) : '') + '</div>' +
       '<div class="wms-two"><div><label class="wms-l" for="wms-rep">Cardinal rep</label><input type="text" id="wms-rep" data-ht="rep" value="' + h(d.rep) + '" autocomplete="off"></div>' +
       '<div><label class="wms-l" for="wms-date">Date</label><input type="date" id="wms-date" data-ht="date" value="' + h(d.date) + '"></div></div>' +
-      '<label class="wms-l">Brand</label>' + chips('brand', ['Andersen','ProVia'], d.brand, ' data-hd="1"') +
+      '<label class="wms-l">Brand</label>' + chips('brand', BRANDS, d.brand, ' data-hd="1"') +
       '<label class="wms-l">Job</label>' + chips('job', ['Replacement','New construction'], d.job, ' data-hd="1"') +
-      '<p class="wms-rule">Same order every house: 1st floor, front-left window, clockwise all the way around. Then the 2nd floor the same way. Basement last. <b>Total windows: ' + d.windows.length + '</b></p>';
+      '<p class="wms-rule">Same order every house: 1st floor, front-left window, clockwise all the way around. Then the 2nd floor the same way, then the 3rd. Basement last. <b>Total windows: ' + d.windows.length + '</b></p>';
     FLOORS.forEach(function(f){
       var mine = ord.filter(function(o){ return o.floor === f[0]; });
       if(mine.length) html += '<div class="wms-floor">' + f[1] + ' · ' + mine.length + '</div>' + mine.map(function(o){ return wmsCardHtml(o, d.windows[o.i]); }).join('');
@@ -107167,12 +107175,15 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
   }
 
   /* the printed sheet: a plain Letter page. Every value is escaped; nothing here is a price. */
+  /* 1544: what is there today, under the type, on the printed sheet */
+  function nowMore(w){ var x = [w.color_now, w.grids_now ? (w.grids_now === 'Yes' ? 'grids' : 'no grids') : '', w.glass_now ? (w.glass_now.toLowerCase() + ' glass') : ''].filter(Boolean);
+    return x.length ? '<br><i>' + h(x.join(', ')) + '</i>' : ''; }
   function sheetHtml(p, d){
     var ord = order(d), title = 'Window Measure Sheet — ' + (p.name || 'Client');
     var dt = d.date ? (function(){ var x = d.date.split('-'); return x.length === 3 ? (+x[1]) + '/' + (+x[2]) + '/' + x[0] : d.date; })() : '';
     var rows = ord.map(function(o){ var w = d.windows[o.i], side = (SIDES.filter(function(s){ return s[0] === w.side; })[0] || [])[1] || '';
       var glass = w.glass.slice(); if(w.grids) glass.push('Grids: ' + w.grids);
-      return '<tr><td class="no">' + o.no + '</td><td><b>' + h(w.room) + '</b>' + (side ? '<br>' + side : '') + '</td><td>' + h(w.now) + '</td><td><b>' + h(goingText(w)) + '</b>' + (w.same && w.now ? '<br><i>same type as now</i>' : '') + (w.material ? '<br>' + h(w.material) : '') + '</td>' +
+      return '<tr><td class="no">' + o.no + '</td><td><b>' + h(w.room) + '</b>' + (side ? '<br>' + side : '') + '</td><td>' + h(w.now) + nowMore(w) + '</td><td><b>' + h(goingText(w)) + '</b>' + (w.same && w.now ? '<br><i>same type as now</i>' : '') + (w.material ? '<br>' + h(w.material) : '') + '</td>' +
         '<td>' + (w.color_in ? 'In: ' + h(w.color_in) : '') + (w.color_in && w.color_out ? '<br>' : '') + (w.color_out ? 'Out: ' + h(w.color_out) : '') + '</td>' +
         '<td class="sz">' + ((size(w.w, w.wf) && size(w.h, w.hf)) ? '<b>' + h(size(w.w, w.wf)) + '</b> × <b>' + h(size(w.h, w.hf)) + '</b>' : '<i>NOT MEASURED</i>') + '</td><td>' + h(glass.join(', ')) + '</td><td>' + h(w.notes) + '</td></tr>'; }).join('');
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' + h(title) + '</title><style>' +
@@ -107186,7 +107197,7 @@ window.CardinalTeamChat = Object.assign(window.CardinalTeamChat || {}, {
       '<div class="hd"><h1>WINDOW <span>MEASURE SHEET</span></h1><div class="co"><b>Cardinal Roofing &amp; Renovations, LLC</b><br>5735 Webster Street, Dayton, OH 45414<br>Office: (937) 576-6753</div></div>' +
       '<div class="meta"><div><small>Client</small>' + h(p.name || '') + '</div><div><small>Cardinal rep</small>' + h(d.rep) + '</div><div><small>Install address</small>' + h(addr(p)) + '</div><div><small>Date</small>' + h(dt) + '</div>' +
       '<div><small>Brand</small>' + h(d.brand) + '</div><div><small>Job</small>' + h(d.job) + ' &nbsp; <small>Total windows</small><b>' + d.windows.length + '</b></div></div>' +
-      '<p class="rule">Number = floor-order. 1st floor from the front-left window, clockwise; then the 2nd floor the same way; basement (B) last.</p>' +
+      '<p class="rule">Number = floor-order. 1st floor from the front-left window, clockwise; then the 2nd floor the same way, then the 3rd; basement (B) last.</p>' +
       '<table><thead><tr><th>#</th><th>Room / side</th><th>Window now</th><th>Going in</th><th>Color</th><th>Width × height (in.)</th><th>Glass</th><th>Notes</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<div class="notes"><small>Special notes for the installer</small>' + h(d.notes) + '</div>' +
       '<div class="ft"><span>Cardinal Roofing &amp; Renovations &nbsp; Window Measure Sheet</span><span>Measurements are width x height in inches.</span></div></body></html>';
