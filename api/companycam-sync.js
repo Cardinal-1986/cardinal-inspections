@@ -256,6 +256,90 @@ async function topUp(key, service, pagesWanted) {
     stamped, total, direction, hit_page_cap: pagesDone >= cap && hasNext } };
 }
 
+/* ── cc-collab (8 Dec 2026, Theo: "build it") · one project's own photo list ───────────
+   Theo reported a job where CompanyCam showed more photos than Perch (134 against 83). The 51 missing were all
+   taken by a subcontractor crew member who is on the job as a COLLABORATOR. The account
+   feed /photos that the backfill and the top-up walk lists only Cardinal's own users' photos, so not one
+   collaborator photo was in the 66,793-row mirror. A project's own list, /projects/{id}/photos, is what the
+   CompanyCam project page shows, so this pass reads it and upserts what the feed never sent.
+   ⚠ The paging of this list is not documented where we can read it. It is read the way /photos is (limit + after,
+   following meta.next_cursor); if a full page comes back with no cursor, it tries page/per_page instead, and it
+   stops at once when a page brings nothing new to this run, so a list that ignores both can never loop.
+   Same refusals as the feed (usable): no internal photo, nothing unprocessed. */
+const PROJECT_PAGE_CAP = 20;
+async function projectPhotos(key, service, projectId) {
+  const pid = String(projectId);
+  let cursor = null, page = 1, pages = 0, listed = 0, wrote = 0, skipped = 0, mode = 'cursor';
+  const seen = new Set();
+  while (pages < PROJECT_PAGE_CAP) {
+    const params = { limit: PAGE_SIZE, per_page: PAGE_SIZE };
+    if (mode === 'cursor' && cursor) params.after = cursor;
+    if (mode === 'page') params.page = page;
+    const r = await cc('/projects/' + encodeURIComponent(pid) + '/photos', key, params);
+    if (!r.ok) return { project_id: pid, error: 'CompanyCam refused the project photo list', status: r.status, detail: scrub(r.raw, key), listed, wrote, pages };
+    pages++;
+    const data = Array.isArray(r.body) ? r.body : ((r.body && r.body.data) || []);
+    const meta = (r.body && !Array.isArray(r.body) && r.body.meta) || {};
+    const fresh = data.filter(x => x && x.id != null && !seen.has(String(x.id)));
+    if (!fresh.length) break;
+    fresh.forEach(x => seen.add(String(x.id)));
+    const keep = fresh.filter(usable);
+    skipped += fresh.length - keep.length;
+    listed += keep.length;
+    if (keep.length) {
+      const ids = keep.map(x => String(x.id));
+      let known = new Set();
+      const q = await sb(service, 'companycam_photos?select=id&id=in.(' + ids.map(encodeURIComponent).join(',') + ')');
+      if (q.ok) { for (const rw of await q.json()) known.add(String(rw.id)); }
+      const rows = keep.map(x => { const o = row(x); if (!o.project_id) o.project_id = pid; return o; });
+      const up = await sb(service, 'companycam_photos?on_conflict=id', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
+      if (!up.ok) return { project_id: pid, error: 'Could not write to the index', status: up.status, detail: scrub(await up.text(), service), listed, wrote, pages };
+      wrote += ids.filter(id => !known.has(id)).length;
+    }
+    if (mode === 'cursor' && meta.has_next === true && meta.next_cursor) { cursor = meta.next_cursor; continue; }
+    if (data.length < PAGE_SIZE) break;
+    mode = 'page'; page++;
+  }
+  return { project_id: pid, listed, new_photos: wrote, skipped, pages };
+}
+
+/* cc-collab: many projects in one call, inside the 60 s function limit. Either the ids given, or the next `count`
+   projects of companycam_projects by id from `offset` (the caller loops on next_offset until it is null). */
+async function projectPhotosPass(key, service, body) {
+  const t0 = Date.now();
+  let ids = Array.isArray(body.project_ids) ? body.project_ids.map(String).filter(x => /^[A-Za-z0-9_-]{1,40}$/.test(x)).slice(0, 50) : null;
+  const offset = Math.max(0, parseInt(body.offset, 10) || 0);
+  const count = Math.min(Math.max(parseInt(body.count, 10) || 12, 1), 40);
+  let total = null;
+  if (!ids) {
+    const r = await sb(service, 'companycam_projects?select=id&order=id.asc&offset=' + offset + '&limit=' + count, { headers: { Prefer: 'count=exact' } });
+    if (!r.ok) return { http: 502, body: { error: 'Could not read the project list' } };
+    total = parseInt(String(r.headers.get('content-range') || '').split('/')[1], 10);
+    ids = (await r.json()).map(x => String(x.id));
+  }
+  const out = []; let done = 0, added = 0;
+  for (const id of ids) {
+    if (Date.now() - t0 > 45000) break;   // leave room inside the 60 s limit; the rest come back as next_offset
+    const one = await projectPhotos(key, service, id);
+    out.push(one); done++; added += one.new_photos || 0;
+  }
+  let stamped = 0;
+  if (added) { try { const st = await stampNames(service); stamped = (st && st.stamped) || 0; } catch (_) {} }
+  const next = body.project_ids ? null : ((offset + done) < (isNaN(total) ? offset + done : total) ? offset + done : null);
+  return { http: 200, body: { ok: true, action: 'project_photos', projects_done: done, new_photos: added, stamped,
+    errors: out.filter(x => x.error).length, projects: out.filter(x => x.error || x.new_photos), next_offset: next, total_projects: isNaN(total) ? null : total } };
+}
+
+/* cc-collab: the nightly run also reads the projects shot in most recently (the jobs a collaborator is likely on now) */
+async function recentProjectIds(service, n) {
+  const r = await sb(service, 'companycam_photos?select=project_id&project_id=not.is.null&order=captured_at.desc.nullslast&limit=1500');
+  if (!r.ok) return [];
+  const ids = [];
+  for (const x of await r.json()) { const id = String(x.project_id); if (!ids.includes(id)) ids.push(id); if (ids.length >= n) break; }
+  return ids;
+}
+
 /* 1360: the project list pass, shared by the admin button and the nightly cron. Until 1360 only the button ran
    it, so companycam_projects froze on 31 Jul and a job's CompanyCam search could not find a project made after. */
 async function projectsPass(key, service) {
@@ -337,7 +421,10 @@ export default async function handler(req, res) {
          A failure here never hides the photo top-up's result. */
       let proj;
       try { proj = await projectsPass(key, service); } catch (e) { proj = { http: 500, body: { error: String((e && e.message) || e) } }; }
-      res.status(out.http || 200).json(Object.assign({}, out.body, { projects_pass: proj.body }));
+      /* cc-collab: and the collaborators' photos on the jobs shot in most recently. Never hides the rest. */
+      let collab;
+      try { collab = await projectPhotosPass(key, service, { project_ids: await recentProjectIds(service, 15) }); } catch (e) { collab = { http: 500, body: { error: String((e && e.message) || e) } }; }
+      res.status(out.http || 200).json(Object.assign({}, out.body, { projects_pass: proj.body, project_photos_pass: collab.body }));
       return;
     }
     const auth = req.headers.authorization || '';
@@ -426,6 +513,13 @@ export default async function handler(req, res) {
        Cheap: 775 projects is ~8 pages, not 617. Runs to completion in one call. */
     if (b.action === 'projects') {
       const out = await projectsPass(key, service);
+      res.status(out.http || 200).json(out.body);
+      return;
+    }
+
+    // ---- cc-collab: a project's own photo list, collaborators' photos included ----
+    if (b.action === 'project_photos') {
+      const out = await projectPhotosPass(key, service, b);
       res.status(out.http || 200).json(out.body);
       return;
     }
