@@ -145,8 +145,8 @@ OLD = ['the ProVia® windows and related products specified on the face of this 
        'order with ProVia, all selections are final and non-cancellable. Buyer is responsible for obtaining HOA, architectural review, and any',
        'ProVia products typically ship within 6']
 NEW = ['the Wincore® windows and related products specified on the face of this agreement at the install address shown above. Any work not',
-       "All windows are manufactured by Wincore and carry Wincore's written limited warranty, a copy of which is provided with this",
-       'agreement. Contractor passes through, but does not extend or modify, the Wincore manufacturer warranty. Glass breakage',
+       "All windows are manufactured by Wincore and are covered by Wincore's published limited warranty, which is provided to",
+       'the Buyer at completion. Contractor passes through, but does not extend or modify, the Wincore manufacturer warranty. Glass breakage',
        'order with Wincore, all selections are final and non-cancellable. Buyer is responsible for obtaining HOA, architectural review, and any',
        'Wincore products typically ship within 6-8 weeks; custom colors, sizes, and specialty glass may take longer.']
 spans = {}
@@ -164,9 +164,10 @@ for i in range(5):
 p3.apply_redactions(images=F.PDF_REDACT_IMAGE_NONE, graphics=F.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=F.PDF_REDACT_TEXT_REMOVE)
 for i in range(5):
     (ox, oy), bb = spans[i]
-    w = F.get_text_length(NEW[i], fontname='helv', fontsize=8.5)
-    assert ox + w <= 556, (i, ox + w)
-    T(p3, ox, oy, NEW[i], 8.5)
+    fs = 8.5   # "Wincore" is wider than "ProVia": a line that would run past the margin is set a touch smaller, never re-wrapped
+    while ox + F.get_text_length(NEW[i], fontname='helv', fontsize=fs) > 556: fs -= 0.05
+    assert fs >= 8.2, (i, fs)
+    T(p3, ox, oy, NEW[i], fs)
 
 d.set_metadata({'title': 'Cardinal Roofing & Renovations - Wincore Window Construction Agreement',
                 'author': 'Cardinal Roofing & Renovations, LLC', 'subject': 'Wincore Window Construction Agreement',
