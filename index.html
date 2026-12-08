@@ -4547,7 +4547,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1537<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-07 build 1538<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -8697,6 +8697,11 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
     <label>Property address<input type="text" id="pfAddress" autocomplete="off"></label>
     <label>Phone number<input type="tel" id="pfPhone" autocomplete="off"></label>
     <label>Email address<input type="email" id="pfEmail" autocomplete="off"></label>
+    <!-- 1538: the second contact (checklist.contact2) -->
+    <div class="pf-c2h" style="margin:14px 0 2px;font-weight:700;">Second contact <span style="font-weight:400;">(optional)</span></div>
+    <label>Name<input type="text" id="pfC2Name" autocomplete="off" placeholder="e.g. spouse, tenant, property manager"></label>
+    <label>Phone<input type="tel" id="pfC2Phone" autocomplete="off"></label>
+    <label>Email<input type="email" id="pfC2Email" autocomplete="off"></label>
     <label>Lead source *</label>
     <input type="hidden" id="pfSource">
     <div class="pf-chips" id="pfSourceChips"><button type="button" class="pf-chip" data-src="Door knock">Door knock</button><button type="button" class="pf-chip" data-src="Referral">Referral</button><button type="button" class="pf-chip" data-src="Google / website">Google / website</button><button type="button" class="pf-chip" data-src="Yard sign">Yard sign</button><button type="button" class="pf-chip" data-src="Repeat customer">Repeat customer</button><button type="button" class="pf-chip" data-src="Storm canvass">Storm canvass</button><button type="button" class="pf-chip" data-src="Facebook / social">Facebook / social</button><button type="button" class="pf-chip" data-src="Other">Other</button></div>
@@ -8946,6 +8951,16 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
         &#8212; door-knock or canvass. Nothing can be sent to this client until one is added.</label>
         <label style="margin-top:12px;">Mailing Address<input type="text" id="ldMailing" autocomplete="off"></label>
         <label>Billing Address<input type="text" id="ldBilling" autocomplete="off" placeholder="Leave blank if same"></label>
+      </div>
+
+      <!-- 1538: the second contact (checklist.contact2) -->
+      <div class="ldbox">
+        <div class="ldhead">Second Contact <span class="ldreq">Optional</span></div>
+        <label>Name<input type="text" id="ldC2Name" autocomplete="off" placeholder="e.g. spouse, tenant, property manager"></label>
+        <div class="ckrow">
+          <label>Phone<input type="tel" id="ldC2Phone" autocomplete="off"></label>
+          <label>Email<input type="email" id="ldC2Email" autocomplete="off"></label>
+        </div>
       </div>
 
       <div class="ldbox" data-addr-scope="1">
@@ -13590,6 +13605,18 @@ function renderAcxOverview(){
       ? '<span class="dbaddr">' + (window.crIco ? window.crIco('pin') : '') + esc(pr.address) + '</span>'
       : '<span class="axnote">No address on file \u2014 tap the pencil to add one.</span>') + '</div>' +
   '</div></div>';
+  /* 1538: the second contact, under Location. Its pencil opens Edit client info. */
+  var _c2 = ck.contact2 || {};
+  var _c2tel = String(_c2.phone || '').replace(/[^0-9+]/g, '');
+  html += '<h3 class="projsec acxc2h" style="margin:20px 0 10px;">' + ICO('people') + 'Second Contact' +
+    '<span class="rt2"><span class="acxpencil" data-c2edit="1" role="button" tabindex="0" aria-label="Edit second contact">&#9998;</span></span></h3>' +
+  '<div class="acxsec acxc2sec"><div class="acxbody">' +
+    ((_c2.name || _c2.phone || _c2.email)
+      ? (_c2.name ? '<div class="acxc2nm">' + esc(_c2.name) + '</div>' : '') +
+        (_c2.phone ? '<div class="acxc2ln">' + (_c2tel ? '<a href="tel:' + esc(_c2tel) + '">' + esc(_c2.phone) + '</a>' : esc(_c2.phone)) + '</div>' : '') +
+        (_c2.email ? '<div class="acxc2ln"><a href="mailto:' + esc(_c2.email) + '">' + esc(_c2.email) + '</a></div>' : '')
+      : '<span class="axnote">No second contact \u2014 tap the pencil to add one.</span>') +
+  '</div></div>';
   html += '<div class="ja-menu" role="region" aria-label="Job menu"><h3 class="projsec" style="margin:18px 0 10px;">' + ICO('menu') + 'Job Menu</h3>' +
     /* 1417 #8: "Communication" and "Notifications" were two tiles that called the same
        openCommunications(). One tile now, full width like Work Orders, with the count of messages that
@@ -18104,6 +18131,7 @@ function pfNewJobFor(pr){
   document.getElementById('projModalTitle').textContent = 'New job for ' + (pr.name || 'this client');
   var pfPut = function(id, v){ var el = /** @type {HTMLInputElement|null} */ (document.getElementById(id)); if(el) el.value = v; };
   pfPut('pfName', pr.name || ''); pfPut('pfAddress', pr.address || ''); pfPut('pfPhone', pr.phone || ''); pfPut('pfEmail', pr.email || '');
+  crC2Fill('pfC2', parseCkAll(pr).contact2);   /* 1538 */
   pfPut('pfSource', 'Repeat customer');
   try{ pfSyncSourceChips(); }catch(_s){}
 }
@@ -18116,6 +18144,7 @@ function openProjModal(pr){
   document.getElementById('pfPhone').value   = pr ? (pr.phone || '')   : '';
   document.getElementById('pfEmail').value   = pr ? (pr.email || '')   : '';
   var _ck = pr ? parseCkAll(pr) : {};
+  crC2Fill('pfC2', _ck.contact2);   /* 1538 */
   document.getElementById('pfSource').value  = pr ? (_ck.lead_source || '') : (pfLastSource || '');
   document.getElementById('pfSourceChips').classList.remove('pf-need');
   pfSyncSourceChips();
@@ -18292,7 +18321,7 @@ function getTeamMembers(){
   return Object.keys(set).sort();
 }
 function openLeadForm(){
-  ['ldFirst','ldLast','ldCompany','ldMailing','ldBilling','ldStreet','ldSuite','ldCity','ldZip','ldNotes',
+  ['ldFirst','ldLast','ldCompany','ldC2Name','ldC2Phone','ldC2Email','ldMailing','ldBilling','ldStreet','ldSuite','ldCity','ldZip','ldNotes',
    'ldApptDate','ldApptStart','ldApptEnd',
    'ldInsCarrier','ldInsPolicy','ldInsClaim','ldInsDOL','ldInsAdjName','ldInsAdjPhone',
    'ldInsAdjEmail','ldInsDeductible','ldInsNotes'].forEach(function(id){
@@ -18773,7 +18802,7 @@ document.getElementById('ldSave').addEventListener('click', async function(){
          Job Details, the Leads list and the reports read (job_category /
          work_type — what the Edit form writes). They were only ever nested in
          lead.category / lead.worktype, so the intake's picks never showed. */
-      checklist: JSON.stringify({ lead: lead, po: nextPo(), stage_since: new Date().toISOString(), lead_source: document.getElementById('ldSource').value || null,
+      checklist: JSON.stringify({ lead: lead, contact2: crC2Read('ldC2') || undefined, po: nextPo(), stage_since: new Date().toISOString(), lead_source: document.getElementById('ldSource').value || null,
         job_category: ((/** @type {HTMLSelectElement} */ (document.getElementById('ldCategory'))) || {}).value || null,
         work_type: ((/** @type {HTMLSelectElement} */ (document.getElementById('ldWorkType'))) || {}).value || null,
         trades: (function(){ var t = []; document.querySelectorAll('#ldTrades input:checked').forEach(function(cb){ t.push((/** @type {HTMLInputElement} */ (cb)).value); }); return t.length ? t : null; })(),
@@ -20996,6 +21025,7 @@ document.getElementById('pfSave').addEventListener('click', async function(){
     phone:   document.getElementById('pfPhone').value.trim()   || null,
     email:   document.getElementById('pfEmail').value.trim()   || null
   };
+  var _c2v = crC2Read('pfC2');   /* 1538: null when all three are blank */
   try{
     var _srcVal = document.getElementById('pfSource').value || null;
     if(!pfEditing && !_srcVal){
@@ -21017,7 +21047,7 @@ document.getElementById('pfSave').addEventListener('click', async function(){
       await pdb.update(pfEditing, fields);
       var _epr = cacheProjects.find(function(x){ return x.id === pfEditing; });
       var _clWas = _epr ? projClaimType(_epr) : '';
-      if(_epr) await patchProjectCk(_epr, { lead_source: _srcVal, job_cost: _jcVal, job_category: _catVal, work_type: _wtVal, trades: _trVal, trade: null });
+      if(_epr) await patchProjectCk(_epr, { lead_source: _srcVal, job_cost: _jcVal, job_category: _catVal, work_type: _wtVal, trades: _trVal, trade: null, contact2: _c2v });
       projModal.style.display = 'none';
       await reload();
       /* 1361: move it to the tab it now belongs to, through the Convert button's own path */
@@ -21031,6 +21061,7 @@ document.getElementById('pfSave').addEventListener('click', async function(){
         t_Lead: new Date().toISOString(), lead_source: _srcVal, job_cost: _jcVal,
         job_category: _catVal, work_type: _wtVal, trades: _trVal };
       if(_clVal === 'insurance' || _clVal === 'retail') _newCk.lead = { claim_type: _clVal, retail: _clVal === 'retail' };   /* 1361 */
+      if(_c2v) _newCk.contact2 = _c2v;   /* 1538 */
       if(pfFromJob) _newCk.prior_job = pfFromJob;   /* 1372: the client's earlier job */
       pfFromJob = null;
       fields.checklist = JSON.stringify(_newCk);
@@ -21043,6 +21074,30 @@ document.getElementById('pfSave').addEventListener('click', async function(){
   }catch(err){
     document.getElementById('pfError').textContent = 'Could not save: ' + (err.message || err);
   }
+});
+
+/* 1538: the second contact. One shape, {name, phone, email}, at checklist.contact2 - written by the
+   New Lead form and by Edit client info, read by the Second Contact card on the profile. */
+function crC2Read(p){
+  var g = function(k){ var el = /** @type {HTMLInputElement|null} */ (document.getElementById(p + k)); return el ? String(el.value || '').trim() : ''; };
+  var c = { name: g('Name'), phone: g('Phone'), email: g('Email') };
+  return (c.name || c.phone || c.email) ? c : null;
+}
+function crC2Fill(p, c){
+  c = c || {};
+  ['Name','Phone','Email'].forEach(function(k){
+    var el = /** @type {HTMLInputElement|null} */ (document.getElementById(p + k));
+    if(el) el.value = c[k.toLowerCase()] || '';
+  });
+}
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-c2edit]') : null;
+  if(t && currentProject) openProjModal(currentProject);
+});
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  var t = e.target && e.target.closest ? e.target.closest('[data-c2edit]') : null;
+  if(t && currentProject){ e.preventDefault(); openProjModal(currentProject); }
 });
 
 document.getElementById('projMeta').addEventListener('click', function(e){
@@ -48220,6 +48275,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1538, d:'2026-12-07', t:'A second contact on every client', s:'New Lead and Edit client info each have an optional Second contact (name, phone, email) for a spouse, tenant or property manager. The client page shows it under Location, with a pencil to change it.' },
   { b: 1537, d:'2026-12-07', t:'Flat and commercial roofs are flagged on the house page', s:'When half or more of a roof is flat (a commercial building or a flat-roof addition), the house page now says so instead of calling it a walkable gable. The size question reads <b>FLAT ROOF</b>, the roof sheet hides the ridge, hip and valley lines (on a flat roof they are seams, not real lines) and drops the shingle order. Get a commercial measure before quoting.' },
   { b: 1536, d:'2026-12-07', t:'The full house page', s:'House report now opens the whole page we agreed: a photo of the roof, whose lead it is with Call and Text, talking points for the visit, and five questions (did a storm hit it, before or after they bought; is the roof old, with the sale against nearby sales; have we worked nearby; is it a new owner; how big is the job, lidar against Roofr). More detail has the owner, CRM, our jobs nearby, money and risk. Below it is the roof sheet: the drawing, lidar against Roofr, an order estimate from the Roofr numbers, what to check on site, house and site, and storms on record. Each house has its own link (Copy link). Hail is a reason to look, not proof.' },
   { b: 1535, d:'2026-12-07', t:'The app no longer stores every outside picture', s:'The app kept a permanent copy of every picture it loaded from another site, such as CompanyCam photos. On one computer that grew to 67 GB. It now keeps only the few code libraries it needs to open with no signal.' },
@@ -90056,6 +90112,13 @@ select{min-height:44px;}
 .cr-admin-tog::after{ content:"\203A"; font-size:22px; line-height:1; color:var(--rbe-mute,#b8bec6); transition:transform .15s; }
 .cr-admin-tog[aria-expanded="true"]::after{ transform:rotate(90deg); }
 :root[data-theme="rb-light"] .cr-admin-tog{ background:var(--rbe-panel2,#ffffff); border-color:var(--rbe-line2,#dcdee2); }
+</style>
+<style id="cr-c2-styles">
+/* 1538: the Second Contact card. Order 4 = the Location group on the phone layout (it follows
+   Location in the markup). The links inherit the card ink, which every CRM theme already sets. */
+#projectView #acxMount > .acxc2h, #projectView #acxMount > .acxc2sec{ order:4; }
+.acxc2sec .acxc2nm{ font-weight:700; }
+.acxc2sec .acxc2ln a{ color:inherit; text-decoration:underline; display:inline-flex; align-items:center; min-height:44px; }
 </style>
 <style id="cr-namebar-styles">
 /* ==========================================================================
