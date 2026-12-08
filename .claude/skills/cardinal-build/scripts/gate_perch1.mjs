@@ -398,7 +398,7 @@ await page.waitForSelector('.bar');
 ok(await page.locator('.step').count() === 6, 'the bar has six steps');
 ok((await page.locator('.step').allInnerTexts()).join('|') === 'Lead|Inspected|Approved|Scheduled|In progress|Complete', 'the six steps are the settled ones, in order');
 ok(await page.locator('.ph').count() === 50, 'the gallery opens on 50 photos');
-ok(/Photos\s*130/.test(await page.locator('.ghead').innerText()) && /Gallery/.test(await page.locator('.ghead').innerText()), 'the Photos header shows 130 and a Gallery door');
+ok(/Photos\s*130/.test(await page.locator('.ghead', { hasText: /Photos/ }).innerText()) && /Gallery/.test(await page.locator('.ghead', { hasText: /Photos/ }).innerText()), 'the Photos header shows 130 and a Gallery door');
 ok((await page.locator('.acts .act4').allInnerTexts()).map(t => t.trim()).join('|') === 'Call|Text|Directions', 'under the name: Call, Text and Directions (perch 27d: Text opens Messages; Send, not built yet, only for Theo and Joan)');
 ok((await page.locator('.trio button').allInnerTexts()).map(t => t.trim()).join('|') === 'Job details', 'the status card has Job details (perch 19 (6): Report and Estimate only for Theo and Joan)');
 ok((await page.locator('[data-filt]').allInnerTexts()).join('|') === 'All 130|Before 0|Build 0|After 0|Insp. 0', 'the photo filters are All, Before, Build, After, Insp. (perch 14: each with its count for the whole job)', await page.locator('[data-filt]').allInnerTexts());
