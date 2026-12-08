@@ -51,7 +51,7 @@ async function make(key) {
 }
 const menu = await (async () => { await p.evaluate(() => { window.openProject('p1'); }); await wait(2000);
   return p.evaluate(() => [...document.querySelectorAll('#pContractMenu [data-ctpl]')].map(o => o.getAttribute('data-ctpl') + ':' + o.textContent.trim())); })();
-ok(menu.join('|') === 'roof:Roofing agreement|siding:Siding agreement|gutters:Gutter agreement|andersen:Andersen window agreement|provia:ProVia window agreement',
+ok(menu.slice(0, 5).join('|') === 'roof:Roofing agreement|siding:Siding agreement|gutters:Gutter agreement|andersen:Andersen window agreement|provia:ProVia window agreement',   /* 1545: Wincore follows; gate_1545 checks the whole list */
   'A  + New contract offers both window agreements after the three trades', menu);
 
 const SPEC = {

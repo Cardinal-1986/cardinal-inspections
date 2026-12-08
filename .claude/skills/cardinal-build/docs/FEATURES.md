@@ -11316,7 +11316,7 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 
 | What | Where | Notes |
 |---|---|---|
-| Wincore brand | `BRANDS` in `cr-wms-script` | Chip beside Andersen and ProVia, saved in `win_measure.brand`. ⚠ There is no Wincore window agreement (only `CONTRACT_TYPES.andersen` / `.provia`, transcribed from the two print masters), so `fillWindowCounts` has no Wincore form to count into. Needs Theo's Wincore contract master first |
+| Wincore brand | `BRANDS` in `cr-wms-script` | Chip beside Andersen and ProVia, saved in `win_measure.brand`. ⚠ There is no Wincore window agreement (only `CONTRACT_TYPES.andersen` / `.provia`, transcribed from the two print masters), so `fillWindowCounts` has no Wincore form to count into. Needs Theo's Wincore contract master first (✅ closed at 1546: `CONTRACT_TYPES.wincore`, `WIN_COUNT_ROWS.wincore`) |
 | 3rd floor | `FLOORS` gains `['3','3rd floor']`; `wmsRead` accepts `/^(1|2|3|B)$/` | Numbered `3-0N`, grouped and printed after the 2nd floor, before the basement; a "+ 3rd floor window" button. Old data unchanged (no sheet had '3'; an unknown floor still falls back to '1') |
 | What is there now | `wmsBlank` gains `color_now`, `grids_now` (Yes/No), `glass_now` (Clear/Obscure) | Fields on each open window; printed under the window type (`nowMore()`) |
 | Reader keeps every key | `wmsRead` | Copies every non-null key a window carries over the blank, so a newer writer (Perch) never loses a field when the sheet is opened and saved here |
@@ -11349,3 +11349,15 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | Send count | `.wsend` | "Send to estimate · K missing" while a window has no room or no size (AI or measured) |
 | The count | `winList()` in `ckLists()` | The window checklist is one list on the job's "N of M done" and the all-jobs Checklists page: counted once it has a window, or when it is the job's only checklist. Done = every window has a photo, a room and a MEASURED size (AI-only is not done) |
 | Gate | `gate_perch33.mjs` (+ `patch_perch35.py`, `perch35_block.js`, `perch35.css`) | 69 checks; red on origin/main (21 of 27) |
+
+## Build 1546 (8 Dec 2026) - the Wincore window agreement
+
+| What | Where | Notes |
+|---|---|---|
+| Print master | `docs/Cardinal_Wincore_Window_Contract.pdf` (6 pages), built by `scripts/build_wincore_master.py` from the ProVia master | p1-2 Wincore 5400 face (ProVia options area redacted, Wincore drawn in the same styles; header, client block, Project Terms, price, cancel line, signatures kept). p3 = ProVia p3 with ONLY the five ProVia lines redacted and redrawn (scope, the manufacturer-warranty sentence = "Wincore's written limited warranty, a copy of which is provided with this agreement", order-with, lead time "______ weeks" BLANK for Theo). §3 workmanship and every other line untouched. p4-6 = the ProVia master's own pages, content streams byte-identical (rest of T&C, both ORC 1345.23 notices). verify_pdf green at `--right-margin 39 --bottom-margin 6` (the ProVia master needs the same: its footer) |
+| Wincore facts | wincorewindows.com 5400 Series pages only (wincore.com is an unrelated IT firm) | Frame, White/Tan/Clay vinyl, Brown/Bronze/Black laminates, styles, Low E/Argon, double strength/tempered, privacy glass, grids, screens, lock colours. Left out: interior laminates, specialty-glass names other than the four listed, hardware finishes beyond White/Tan/Clay, any warranty terms |
+| The agreement | `WINDOW_WINCORE_AGREEMENT_BODY` / `_TERMS` / `WINDOW_WINCORE_AGREEMENT` beside the ProVia one; `CONTRACT_TYPES.wincore`; `+ New contract` menu `data-ctpl="wincore"`; `pickAgreement` choice | Face transcribed from the master's p1-2. The Project Terms .. signatures half is the ProVia face's own text (asserted, only the master name and the `wwhoa` group changed); cancel sentence "You, the buyer, may cancel..." like the others |
+| Counts | `WIN_COUNT_ROWS.wincore` | Double-hung, Single-hung, Casement, Awning, Slider (2-lite) -> Double Slider, Picture, Bay, Bow, Shape -> Geometric / Shapes. Slider (3-lite), Hopper, Garden, Other are listed for staff (no 5400 row) |
+| Company Documents | `COMPANY_DOCS` row under Windows | "Wincore Window Construction Agreement (Master)" |
+| Buyer's T&C link | `MASTERS.wincore` in api/share.js, clientsign.js, senddoc.js (block still byte-identical) | est-title `WINCORE WINDOW` and the menu-path fallback both resolve to the Wincore PDF, pages 3-6 |
+| Gate | `gate_1546.mjs` (Chromium) | 36/36; build 1544 + its api/ red 15 of 36. gate_1515 A now compares the first five menu entries (it pinned the whole list) |
