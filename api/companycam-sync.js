@@ -262,19 +262,19 @@ async function topUp(key, service, pagesWanted) {
    feed /photos that the backfill and the top-up walk lists only Cardinal's own users' photos, so not one
    collaborator photo was in the 66,793-row mirror. A project's own list, /projects/{id}/photos, is what the
    CompanyCam project page shows, so this pass reads it and upserts what the feed never sent.
-   ⚠ The paging of this list is not documented where we can read it. It is read the way /photos is (limit + after,
-   following meta.next_cursor); if a full page comes back with no cursor, it tries page/per_page instead, and it
-   stops at once when a page brings nothing new to this run, so a list that ignores both can never loop.
+   Paging is the cursor, the same as /photos: limit + after, following meta.next_cursor. 1546: CompanyCam REFUSES
+   any parameter it does not know (400 "Unknown query parameter(s): per_page"; it accepts after, before, end_date,
+   group_ids, include_total, limit, start_date, tag_ids, user_ids), so 1545's page/per_page fallback broke every
+   call. Only limit and after are sent now. It still stops when a page brings nothing new, so it cannot loop.
    Same refusals as the feed (usable): no internal photo, nothing unprocessed. */
 const PROJECT_PAGE_CAP = 20;
 async function projectPhotos(key, service, projectId) {
   const pid = String(projectId);
-  let cursor = null, page = 1, pages = 0, listed = 0, wrote = 0, skipped = 0, mode = 'cursor';
+  let cursor = null, pages = 0, listed = 0, wrote = 0, skipped = 0;
   const seen = new Set();
   while (pages < PROJECT_PAGE_CAP) {
-    const params = { limit: PAGE_SIZE, per_page: PAGE_SIZE };
-    if (mode === 'cursor' && cursor) params.after = cursor;
-    if (mode === 'page') params.page = page;
+    const params = { limit: PAGE_SIZE };
+    if (cursor) params.after = cursor;
     const r = await cc('/projects/' + encodeURIComponent(pid) + '/photos', key, params);
     if (!r.ok) return { project_id: pid, error: 'CompanyCam refused the project photo list', status: r.status, detail: scrub(r.raw, key), listed, wrote, pages };
     pages++;
@@ -297,9 +297,8 @@ async function projectPhotos(key, service, projectId) {
       if (!up.ok) return { project_id: pid, error: 'Could not write to the index', status: up.status, detail: scrub(await up.text(), service), listed, wrote, pages };
       wrote += ids.filter(id => !known.has(id)).length;
     }
-    if (mode === 'cursor' && meta.has_next === true && meta.next_cursor) { cursor = meta.next_cursor; continue; }
-    if (data.length < PAGE_SIZE) break;
-    mode = 'page'; page++;
+    if (meta.has_next === true && meta.next_cursor) { cursor = meta.next_cursor; continue; }
+    break;
   }
   return { project_id: pid, listed, new_photos: wrote, skipped, pages };
 }
