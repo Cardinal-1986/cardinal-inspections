@@ -21091,12 +21091,14 @@ function crC2Fill(p, c){
   });
 }
 document.addEventListener('click', function(e){
-  var t = e.target && e.target.closest ? e.target.closest('[data-c2edit]') : null;
+  var el = /** @type {HTMLElement|null} */ (e.target);
+  var t = el && el.closest ? el.closest('[data-c2edit]') : null;
   if(t && currentProject) openProjModal(currentProject);
 });
 document.addEventListener('keydown', function(e){
   if(e.key !== 'Enter' && e.key !== ' ') return;
-  var t = e.target && e.target.closest ? e.target.closest('[data-c2edit]') : null;
+  var el = /** @type {HTMLElement|null} */ (e.target);
+  var t = el && el.closest ? el.closest('[data-c2edit]') : null;
   if(t && currentProject){ e.preventDefault(); openProjModal(currentProject); }
 });
 
