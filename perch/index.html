@@ -301,7 +301,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .vact svg{width:20px;height:20px}
 .vact.soon:after{top:-10px;right:0}
 .vact.soon{color:#C3C8CC}
-.toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;z-index:30;max-width:92vw;text-align:center;pointer-events:none}
 .pick{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-radius:12px 12px 0 0;border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));box-shadow:0 -8px 30px rgba(20,35,52,.2);max-height:86vh;overflow:auto}
 .pick:before{content:"";display:block;width:40px;height:4px;border-radius:999px;background:var(--wait);margin:0 auto 12px}
 .pick h3{font:800 20px var(--head);margin:0 0 4px;overflow-wrap:anywhere}
@@ -914,6 +914,27 @@ body.cscroll .dhead{align-items:center}
 .sdone{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 0 8px}
 .sdone b{font-weight:700;font-size:16px}
 .sdone span{color:var(--muted);font-weight:600;font-size:13px}
+/* perch 32: Checklists. The big bar is yellow until every checklist is done (deck page 2), then a plain card */
+.clbar.ckbar{background:var(--yellow);border-color:#C9A400;color:var(--ink)}
+.clbar.ckbar .pill{background:#fff;color:var(--ink)}
+.clbar.ckbar.done{background:var(--card);border-color:var(--line)}
+.clbar.ckbar.done .pill{background:#DDEFE2;color:#14502A}
+.smiss{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;margin:8px 0 0;padding:0 12px;border:0;border-radius:8px;background:var(--amber-bg);color:var(--amber-ink);font:700 14px var(--body);text-align:left}
+.smiss svg{width:16px;height:16px;margin-left:auto}
+.cksum{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 4px;padding:12px 14px;border-radius:8px;background:var(--yellow);color:var(--ink)}
+.cksum.done{background:#DDEFE2;color:#14502A}
+.cksum b{font:800 16px var(--head)}
+.cksum span{font-weight:600;font-size:14px}
+.cksec{margin:20px 0 4px;font:800 20px var(--head)}
+.trade .ckof{margin-left:4px;color:var(--muted);font:600 13px var(--body)}
+.srow.focus{box-shadow:0 0 0 3px var(--yellow);border-color:#C9A400}
+a.lrow.ckcrm{text-decoration:none}
+.lrow.ckcrm small,.lrow.ckrow small{display:block;color:var(--muted);font-weight:600;font-size:13px}
+.lrow.ckcrm svg:last-child,.lrow.ckrow > svg:last-child{flex:none;width:18px;height:18px}
+.lrow.ckrow{min-height:60px}
+.lrow.ckrow .pill{margin:0;flex:none}
+.lrow.ckrow .pill.all{background:#DDEFE2;color:#14502A}
+.cknote{margin:4px 0 10px;color:var(--muted);font-size:14px}
 .jtrade{margin:12px 0 6px;font-weight:800;font-size:16px}
 .jnone{margin:4px 0 10px;color:var(--muted)}
 .jdates{margin:10px 0 0;color:var(--muted);font-size:13px}
@@ -1050,7 +1071,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 30 · CompanyCam jobs, and CompanyCam photos on Past jobs · 2026-12-07";
+var PERCH_BUILD = "perch 32 · Checklists · 2026-12-08";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1481,7 +1502,7 @@ var HB = 0, HOV = [], HS = [], HKEY = '', HINIT = false, HEXP = -1, HEXPT = null
 function hDesc(){
   if(S.pid && document.querySelector('#app > main[data-opening]')) return { v: 'profile', pid: S.pid, from: S.from };   /* a client opening */
   var v = S.view || 'home', d = { v: v };
-  if(v === 'profile' || v === 'gallery' || v === 'chat'){ d.pid = S.pid; d.from = S.from; if(v === 'gallery') d.gm = S.gmode; }
+  if(v === 'profile' || v === 'gallery' || v === 'chat'){ d.pid = S.pid; d.from = S.from; if(v === 'gallery') d.gm = S.ckHub && S.gmode === 'shot' ? 'ck' : S.gmode; }
   else if(v === 'pastjob'){ d.ppid = S.ppid; d.pfrom = S.pfrom; d.from = S.from; }
   else if(v === 'ccjob' && S.ccj) d.ccj = { id: S.ccj.id, label: S.ccj.label };   /* perch 30 */
   else if(v === 'soon') d.soon = S.soon;
@@ -1557,14 +1578,14 @@ function hShow(d){
   if(v === 'profile' || v === 'gallery' || v === 'chat'){
     if(!d.pid || !has(d.pid)) return go('home');
     if(d.from) S.from = d.from;
-    if(S.pid === d.pid){ if(v === 'gallery'){ S.gmode = d.gm === 'shot' ? 'shot' : 'day'; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); } return v === 'chat' ? renderChat() : renderProfile(); }
+    if(S.pid === d.pid){ if(v === 'gallery'){ S.gmode = d.gm === 'shot' || d.gm === 'ck' ? 'shot' : 'day'; S.ckHub = d.gm === 'ck'; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); } return v === 'chat' ? renderChat() : renderProfile(); }
     return openClient(d.pid);
   }
   /* a past job comes back without its Admin details (those open only from the Past jobs list, perch 13e/13f) */
   if(v === 'pastjob'){ if(d.ppid == null) return go('past'); S.ppid = d.ppid; S.pfrom = d.pfrom || 'past'; S.plist = false; if(d.from) S.from = d.from; return go('pastjob'); }
   if(v === 'soon') return go('soon', d.soon);
   if(v === 'ccjob'){ if(!d.ccj || !d.ccj.id) return go('ccjobs'); S.ccj = { id: String(d.ccj.id), label: String(d.ccj.label || '') }; return go('ccjob'); }   /* perch 30 */
-  return go(['list', 'map', 'recents', 'past', 'took', 'home', 'messages', 'bin', 'ccjobs'].indexOf(v) !== -1 ? v : 'home');
+  return go(['list', 'map', 'recents', 'past', 'took', 'home', 'messages', 'bin', 'ccjobs', 'checklists'].indexOf(v) !== -1 ? v : 'home');
 }
 function hUser(st){
   if(HEXP >= 0){ HEXP = -1; clearTimeout(HEXPT); }
@@ -1649,16 +1670,17 @@ function menuRowsHtml(){
     (askOk() && !isDesk() ? row(ICON.ask, 'Ask', 'data-askopen="menu"') : '') +   /* perch 21: a phone or an iPad (a computer has the column or the top bar's Ask) */
     row(ICON.img, 'Recents', 'data-go="recents"', null, v === 'recents', photosNew() ? '<span class="ndot" role="img" aria-label="New photos"></span>' : '') +
     row(ICON.map, 'Map', 'data-go="map"', null, v === 'map') +
-    (pv() ? row(ICON.list, 'Checklists', 'data-soon="Checklists" aria-disabled="true"') : '') +   /* perch 19 (6) */
+    row(ICON.list, 'Checklists', 'data-go="checklists"', null, v === 'checklists') +   /* perch 32: live */
     row(ICON.ok, 'To OK', 'data-go="took"', okCount() || null, v === 'took') +
     /* perch 13g: Past jobs is a staff screen (every photo, also those not cleared for customers): under Work */
     row(ICON.done, 'Past jobs', 'data-go="past"', S.past ? S.past.length : null, v === 'past' || v === 'pastjob') +
     row(ICON.cam, 'CompanyCam jobs', 'data-go="ccjobs"', null, v === 'ccjobs' || v === 'ccjob') +   /* perch 30 */
     (BIN.has ? row(ICON.bin, 'Bin', 'data-go="bin"', null, v === 'bin') : '') +   /* perch 20 (6): only once the bin is there */
     (pv() ? '<div class="lab">Show off</div>' + row(ICON.star, 'Showcase', 'data-soon="Showcase" aria-disabled="true"') : '') +
-    '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(window.PERCH_CRM_URL || (location.hostname === 'perch.cardinalroster.com' ? 'https://app.cardinalroster.com/' : '/')) + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
+    '<div class="bot"><a class="mrow" id="toCrm" href="' + esc(crmBase()) + '" style="text-decoration:none;color:inherit">' + ICON.back + 'Back to the Cardinal app</a>' +
       row(ICON.out, 'Sign out', 'data-go="signout"') + '<div class="lab" style="padding-top:8px">' + esc(PERCH_BUILD) + '</div></div>';
 }
+function crmBase(){ return window.PERCH_CRM_URL || (location.hostname === 'perch.cardinalroster.com' ? 'https://app.cardinalroster.com/' : '/'); }
 function menuHtml(){ return menuWhoHtml() + menuRowsHtml(); }
 /* the Photos row's dot: a photo newer than the newest one there was when Photos was last opened on this device */
 function seenKey(){ return 'perch.seen.' + String((S.user && S.user.email) || 'anon').toLowerCase(); }
@@ -2026,7 +2048,7 @@ function renderHome(){
   /* after the review: Today is the switch above, so the cards' chips are Closest | Recent (no second Today) */
   if(S.hsort === 'today') S.hsort = 'recent';
   app.innerHTML = head +
-    '<div class="quick"><button data-go="map">' + ICON.map + 'Map</button><button data-go="took">' + ICON.ok + 'To OK</button>' + (pv() ? '<button class="soon" data-soon="Checklists" aria-disabled="true">' + ICON.list + 'Checklists</button>' : '') + '</div>' +
+    '<div class="quick"><button data-go="map">' + ICON.map + 'Map</button><button data-go="took">' + ICON.ok + 'To OK</button>' + '<button data-go="checklists">' + ICON.list + 'Checklists</button></div>' +   /* perch 32 */
     '<div class="hsec"><h2>Clients</h2><button id="seeAll" data-go="list">See all ' + S.clients.length + ' ›</button></div>' +
     '<div class="chips" role="group" aria-label="Which clients">' + chip('nearby', 'Closest') + chip('recent', 'Recent') + '</div>' +
     '<div id="reelbox">' + reelHtml() + '</div>' +
@@ -2319,10 +2341,10 @@ function renderProfile(){
       (pv() ? '<button class="act4 soon" data-soon="Sending to the homeowner" aria-disabled="true"><span class="o">' + ICON.send + '</span>Send</button>' : '') +
       (has ? '<a class="act4" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener"><span class="o">' + ICON.nav + '</span>Directions</a>' : '') +
     '</div>' +
-    '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
+    '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) + missHtml(p) +
       '<div class="trio">' + (pv() ? '<button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button>' : '') + '<button id="jobBtn">' + ICON.info + 'Job details</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
     (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.chat + '<b>Team chat</b><small class="staffonly">Staff only</small><span id="chatcount" class="' + chatCls() + '">' + chatNum() + '</span>' + ICON.chev + '</button>') +
-    shotBar(p) +
+    ckBar(p) +
     '<div class="ghead"><h2>Photos' + (ptot() == null ? '' : ' <span>' + ptot() + '</span>') + '</h2><div class="gbtns">' + (S.photos.length ? selBtnHtml() : '') + (noCam() ? '<button id="upBtn">Upload</button>' : '<button id="libBtn">From phone</button>') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
     filtChips() + '<div id="gal">' + galleryHtml() + '</div>' + ccSecHtml(p) + '</main>' + tabbar();
 }
@@ -2333,9 +2355,10 @@ function renderProfileDesk(p){
   var qd = qShown(S.pid, S.photos, 'all', S.pgen).concat(S.photos);   /* perch 15: photos waiting to send count too */
   var last = qd.length ? (qd[0].taken_at || qd[0].created_at) : '';
   var today = qd.filter(function(x){ return new Date(x.created_at).toDateString() === td; }).length;
-  if(S.gmode === 'shot' && !c.need && !wait.length) S.gmode = 'day';
+  if(S.gmode === 'shot' && !S.ckHub && !c.need && !wait.length) S.gmode = 'day';
+  var ckn = ckCount(p);
   var fact = function(k, v){ return '<div class="fact"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; };
-  var tab = function(k, label, n){ return '<button class="dtab" role="tab" data-go="' + (k === 'shot' ? 'shots' : 'gallery') + '" aria-selected="' + (S.gmode === k) + '">' + label + (n != null ? ' <span>' + n + '</span>' : '') + '</button>'; };
+  var tab = function(k, label, n){ return '<button class="dtab" role="tab" data-go="' + (k === 'shot' ? 'shots' : k === 'ck' ? 'checks' : 'gallery') + '" aria-selected="' + (k === 'ck' ? !!S.ckHub && S.gmode === 'shot' : S.gmode === k && !(k === 'shot' && S.ckHub)) + '">' + label + (n != null ? ' <span>' + n + '</span>' : '') + '</button>'; };
   /* perch 18: the bar (Back, the name, Call, Team chat) stays at the top; the status and the job details sit above the
      photos (perch 26b: at every width, the Team chat is a pop-up) */
   app.innerHTML = '<main class="wrap dprof"><div class="dhead cbar" id="cbar"><button class="iconbtn" data-go="list" data-back="1" aria-label="Back">' + ICON.back + '</button>' +
@@ -2347,16 +2370,17 @@ function renderProfileDesk(p){
       (has ? '<a class="dbtn" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener">' + ICON.nav + 'Directions</a>' : '') + '</div></div>' +
     '<div class="dinfo2" id="dinfo2">' + deskInfoHtml(p) + '</div>' +
     '<div class="facts">' + fact('Photos', S.lerr.photos ? 'Not loaded yet' : S.pbusy ? 'Loading…' : String(ptot())) + (c.need ? fact('Shot list', c.got + ' of ' + c.need + ' done') : '') + fact('Last photo', last ? ago(last) : 'None yet') + fact('Added today', String(today)) + '</div>' +
-    '<div class="dtabs" role="tablist" aria-label="Photos">' + tab('day', 'Photos', ptot()) + (c.need || wait.length ? tab('shot', 'By shot', c.got + ' of ' + c.need) : '') + '<span class="sp"></span>' +
+    '<div class="dtabs" role="tablist" aria-label="Photos">' + tab('day', 'Photos', ptot()) + (c.need || wait.length ? tab('shot', 'By shot', c.got + ' of ' + c.need) : '') + (ckn.m ? tab('ck', 'Checklists', ckn.n + ' of ' + ckn.m) : '') + '<span class="sp"></span>' +
       (S.photos.length ? selBtnHtml('dbtn') : '') + '<button class="dbtn" id="upBtn">' + ICON.img + 'Upload</button><span class="dhint">or drop photos on this page</span></div>' +
-    (S.gmode === 'shot' ? '<div id="gal">' + byShotHtml(p) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>' + ccSecHtml(p)) + '</main>' + tabbar();
+    (S.gmode === 'shot' ? '<div id="gal">' + (S.ckHub ? ckHubHtml(p) : byShotHtml(p)) + '</div>' : filtChips() + '<div id="gal">' + galleryHtml() + '</div>' + ccSecHtml(p)) + '</main>' + tabbar();
+  ckFocusSoon();
 }
 /* the job's status bar and its details: in the chat column on a wide screen, above the photos on a narrower computer.
    perch 18 (audit 3.5): Job details is the shot list with ticks (deck page 8), not the facts again */
 function deskInfoHtml(p){
   var ev = S.evidence[p.id] || {};
   return '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
-    (pv() ? '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button></div>' : '') + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
+    (pv() ? '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button></div>' : '') + showBtnHtml(p, ev) + pastColourHtml(p) + ckBar(p) + '</section>' +
     '<section class="ddet" aria-label="Job details"><h2>Job details</h2>' + jobShotsHtml(p) + '</section>';
 }
 var SHOTS_LATER = 'The shot list starts when the job is scheduled.';
@@ -2380,13 +2404,76 @@ function jobShotsHtml(p){
   var dl = [p.created_at ? 'Added ' + agoDay(p.created_at) : '', p.updated_at ? 'last change ' + agoDay(p.updated_at) : ''].filter(Boolean).join(' · ');
   return html + (dl ? '<div class="jdates">' + esc(dl.charAt(0).toUpperCase() + dl.slice(1)) + '</div>' : '');
 }
-function shotBar(p){
-  var c = shotCount(p); if(!c.need) return '';
-  return '<button class="card clbar" data-go="shots" aria-label="Shot list, ' + c.got + ' of ' + c.need + ' done">' + ICON.list + 'Shot list<span class="pill' + (c.got === c.need ? ' all' : '') + '">' + c.got + ' of ' + c.need + ' done</span>' + ICON.chev + '</button>';
+/* perch 32: CHECKLISTS (deck page 2: "Checklists 2 of 3 done", a big bar, yellow until done; "1 shot missing" opens the
+   checklist on that shot with a Take it button). A job's checklists are what is already there, never a copy:
+     - one shot list per trade (SHOTS, from Scheduled on), done when every shot has a photo or a "Can't take" note;
+     - the Cardinal app's own inspection checklists, read from the job's checklist column as the app saves them (the
+       Roofing Inspection Checklist's fields at the top level, the General one under .general), shown and linked to the
+       job's Checklists tab in the Cardinal app, never edited here. Saved there means done.
+   The window measure sheet (checklist.win_measure) is shown as a link only; the window checklist is a later build. */
+function ckLists(p){
+  var out = [], c = p ? ck(p) : {};
+  if(p && shotsOn(p)){ var have = shotHave(p), ex = cantOf(p), by = {};
+    shotsFor(p).forEach(function(x){ var b = by[x.trade];
+      if(!b){ b = by[x.trade] = { kind: 'shots', trade: x.trade, label: x.trade + ' shot list', n: 0, got: 0, miss: [] }; out.push(b); }
+      b.n++; if(have[x.key] || ex[x.key] != null) b.got++; else b.miss.push(x); });
+    out.forEach(function(b){ b.done = b.got === b.n; }); }
+  if(c.structure) out.push({ kind: 'crm', key: 'roof', label: 'Roofing inspection checklist', done: true, at: c.completed_at || '' });
+  if(c.general && c.general.roof) out.push({ kind: 'crm', key: 'general', label: 'General inspection checklist', done: true, at: c.general.completed_at || '' });
+  return out;
+}
+function ckCount(p){ var L = ckLists(p), miss = []; L.forEach(function(l){ if(l.miss) miss = miss.concat(l.miss); });
+  return { m: L.length, n: L.filter(function(l){ return l.done; }).length, miss: miss }; }
+function ckBar(p){
+  var c = ckCount(p); if(!c.m) return ''; var done = c.n === c.m;
+  return '<button class="card clbar ckbar' + (done ? ' done' : '') + '" data-go="checks" aria-label="Checklists, ' + c.n + ' of ' + c.m + ' done">' + ICON.list + 'Checklists<span class="pill' + (done ? ' all' : '') + '">' + c.n + ' of ' + c.m + ' done</span>' + ICON.chev + '</button>';
+}
+function missHtml(p){
+  var m = ckCount(p).miss; if(!m.length) return '';
+  return '<button type="button" class="smiss" data-ckshot="' + esc(m[0].key) + '">' + m.length + (m.length === 1 ? ' shot missing' : ' shots missing') + ICON.chev + '</button>';
+}
+function crmJobUrl(p){ return crmBase() + '#p/' + encodeURIComponent(p.id) + '/checklists'; }
+function ckHubHtml(p){
+  var L = ckLists(p), n = L.filter(function(l){ return l.done; }).length, miss = 0, c = ck(p), html = '';
+  L.forEach(function(l){ if(l.miss) miss += l.miss.length; });
+  html += '<div class="cksum' + (L.length && n === L.length ? ' done' : '') + '"><b>' + (L.length ? n + ' of ' + L.length + ' done' : 'No checklists yet') + '</b><span>' + (miss ? miss + (miss === 1 ? ' shot missing' : ' shots missing') : L.length && n === L.length ? 'All done' : '') + '</span></div>';
+  html += '<h2 class="cksec">Shot lists</h2>' + byShotHtml(p, true);
+  html += '<h2 class="cksec">From the Cardinal app</h2>';
+  var crm = L.filter(function(l){ return l.kind === 'crm'; }), url = p._q ? '' : crmJobUrl(p);
+  var link = function(inner, cls){ return url ? '<a class="lrow ckcrm' + (cls || '') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + inner + ICON.chev + '</a>' : '<div class="lrow ckcrm' + (cls || '') + '">' + inner + '</div>'; };
+  crm.forEach(function(l){ html += link(tickHtml(true) + '<span class="stx">' + esc(l.label) + '<small>' + esc(l.at ? 'Done ' + agoDay(l.at) : 'Done') + '</small></span>'); });
+  var wm = c.win_measure, wn = wm && typeof wm === 'object' && Array.isArray(wm.windows) ? wm.windows.length : 0;
+  if(wn) html += link('<span class="stx">Window measure sheet<small>' + wn + (wn === 1 ? ' window' : ' windows') + '</small></span>');
+  if(!crm.length) html += '<div class="empty">No inspection checklist saved for this job yet.</div>';
+  if(url) html += link('<span class="stx">Open this job’s checklists in the Cardinal app</span>');
+  return html;
+}
+/* the shot "N shots missing" pointed at: in view once, marked while the page is open */
+function ckFocusSoon(){
+  if(!S.ckFocus || S.ckScrolled === S.ckFocus) return;
+  var el = document.querySelector('#gal .srow[data-skey="' + String(S.ckFocus).replace(/["\\]/g, '') + '"]'); if(!el) return;
+  S.ckScrolled = S.ckFocus;
+  try{ el.scrollIntoView({ block: 'center' }); }catch(e){}
+  var b = el.querySelector('.takeit'); if(b) try{ b.focus({ preventScroll: true }); }catch(e){}
+}
+/* the menu's and Home's Checklists: every job the signed-in person can see that has a checklist, the ones not done
+   first (most shots missing on top); the done ones behind a button */
+function renderCkAll(){
+  S.view = 'checklists';
+  var rows = S.clients.map(function(p){ return { p: p, c: ckCount(p) }; }).filter(function(r){ return r.c.m; });
+  var open = rows.filter(function(r){ return r.c.n < r.c.m; }).sort(function(a, b){ return (b.c.miss.length - a.c.miss.length) || (lastOfP(a.p) < lastOfP(b.p) ? 1 : -1); });
+  var done = rows.filter(function(r){ return r.c.n === r.c.m; });
+  var item = function(r){ var p = r.p, mi = r.c.miss.length, all = r.c.n === r.c.m;
+    return '<button type="button" class="lrow ckrow" data-ckpid="' + esc(p.id) + '"><span class="stx"><b>' + esc(titleOf(p)) + '</b><small>' + esc([street(p), mi ? mi + (mi === 1 ? ' shot missing' : ' shots missing') : ''].filter(Boolean).join(' · ')) + '</small></span><span class="pill' + (all ? ' all' : '') + '">' + r.c.n + ' of ' + r.c.m + ' done</span>' + ICON.chev + '</button>'; };
+  var body = !S.clients.length ? '<div class="empty">No clients yet.</div>' :
+    (open.length ? open.map(item).join('') : '<div class="empty">Every checklist is done.</div>') +
+    (done.length ? '<button type="button" class="more" id="ckDone" aria-expanded="' + !!S.ckAllDone + '">' + (S.ckAllDone ? 'Hide' : 'Show') + ' ' + done.length + ' done</button>' + (S.ckAllDone ? done.map(item).join('') : '') : '');
+  app.innerHTML = '<main class="wrap" id="cklist"><div class="top"><h1>Checklists</h1></div>' +
+    '<p class="cknote">Shot lists start when a job is scheduled. Inspection checklists come from the Cardinal app.</p>' + body + '</main>' + tabbar();
 }
 /* perch 18 (deck page 8): By shot is one compact row per shot: a tick or an open circle, the name, the photos taken
    for it, or "Missing" and Take on the right (Upload at a computer); "N of M done" on top */
-function byShotHtml(p){
+function byShotHtml(p, hub){
   if(!shotsOn(p)) return '<div class="empty">' + SHOTS_LATER + '</div>';   /* perch 19 (8) */
   var need = shotsFor(p), wait = tradesWaiting(p);
   if(!need.length) return '<div class="empty">' + noListHtml(wait) + '</div>';
@@ -2394,13 +2481,14 @@ function byShotHtml(p){
   var have = shotHave(p), many = {}, last = '', got = 0, cam = !noCam(), html = '';
   var ex = cantOf(p), expl = 0;
   need.forEach(function(x){ many[x.trade] = 1; if((by[x.key] || []).length || have[x.key]) got++; else if(ex[x.key] != null){ got++; expl++; } });
-  html = '<div class="sdone"><b>' + got + ' of ' + need.length + ' done</b><span>' + (got < need.length ? (need.length - got) + ' missing' : expl ? 'None missing' : 'Every shot taken') + (expl ? ' · ' + expl + ' can’t be taken' : '') + '</span></div>';
+  var per = {}; if(hub) ckLists(p).forEach(function(l){ if(l.kind === 'shots') per[l.trade] = l; });
+  html = '<div class="sdone"><b>' + (hub ? 'Shots: ' : '') + got + ' of ' + need.length + ' done</b><span>' + (got < need.length ? (need.length - got) + ' missing' : expl ? 'None missing' : 'Every shot taken') + (expl ? ' · ' + expl + ' can’t be taken' : '') + '</span></div>';
   need.forEach(function(x){
-    if(Object.keys(many).length > 1 && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + '</p>'; last = x.trade; }
+    if((hub || Object.keys(many).length > 1) && x.trade !== last){ html += '<p class="trade">' + esc(x.trade) + (hub ? ' shot list ' + (per[x.trade] ? '<span class="ckof">' + per[x.trade].got + ' of ' + per[x.trade].n + ' done</span>' : '') : '') + '</p>'; last = x.trade; }
     var rows = by[x.key] || [], on = rows.length > 0 || !!have[x.key], why = on ? null : ex[x.key] != null ? ex[x.key] : null;
-    html += '<div class="lrow srow">' + (why != null ? cantTick() : tickHtml(on)) + '<span class="stx"><span class="sname">' + esc(x.label) + '</span>' + (rows.length ? '<span class="sn"> · ' + rows.length + '</span>' : '') + (why != null ? '<small class="cwhy">Can’t take: ' + esc(why) + '</small>' : '') + '</span>' +
+    html += '<div class="lrow srow' + (hub && S.ckFocus === x.key ? ' focus' : '') + '" data-skey="' + esc(x.key) + '">' + (why != null ? cantTick() : tickHtml(on)) + '<span class="stx"><span class="sname">' + esc(x.label) + '</span>' + (rows.length ? '<span class="sn"> · ' + rows.length + '</span>' : '') + (why != null ? '<small class="cwhy">Can’t take: ' + esc(why) + '</small>' : '') + '</span>' +
       (rows.length ? '<span class="sth">' + rows.slice(0, cam ? 2 : 4).map(tile).join('') + '</span>' : '') +
-      (on ? '' : (why != null ? '' : cantBtn(x)) + '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="' + (cam ? 'Take: ' : 'Upload: ') + esc(x.label) + '">' + (cam ? ICON.cam + 'Take' : ICON.img + 'Upload') + '</button>') + '</div>';
+      (on ? '' : (why != null ? '' : cantBtn(x)) + '<button class="takeit" data-shot="' + esc(x.key) + '" aria-label="' + (cam ? 'Take: ' : 'Upload: ') + esc(x.label) + '">' + (cam ? ICON.cam + (hub ? 'Take it' : 'Take') : ICON.img + 'Upload') + '</button>') + '</div>';
   });
   if(wait.length) html += '<div class="empty">' + noListHtml(wait) + '</div>';
   return html;
@@ -2410,6 +2498,11 @@ function renderGallery(){
   S.view = 'gallery';
   var p = S.clients.find(function(x){ return x.id === S.pid; });
   if(!p) return renderList();
+  if(S.ckHub && S.gmode === 'shot'){   /* perch 32 */
+    app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back to ' + esc(p.name || 'client') + '">' + ICON.back + '</button><h1>Checklists</h1></div>' +
+      '<span class="addr" style="min-height:24px">' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</span><div id="gal">' + ckHubHtml(p) + '</div></main>' + tabbar();
+    return ckFocusSoon();
+  }
   app.innerHTML = '<main class="wrap"><div class="top back"><button class="iconbtn" data-go="profile" aria-label="Back to ' + esc(p.name || 'client') + '">' + ICON.back + '</button><h1>Photos</h1></div>' +
     '<span class="addr" style="min-height:24px">' + esc([p.name, street(p)].filter(Boolean).join(' · ')) + '</span>' +
     '<div class="gbar"><div class="seg" role="group" aria-label="Group photos"><button data-gmode="day" aria-pressed="' + (S.gmode === 'day') + '">By day</button><button data-gmode="shot" aria-pressed="' + (S.gmode === 'shot') + '">By shot</button></div>' +
@@ -3843,7 +3936,7 @@ document.getElementById('libIn').addEventListener('change', function(e){ var f =
 async function openClient(pid, thenCamera, filt){
   noteOpened(pid);   /* perch 18: for Jump back in */
   if(QPICK && QPICK.pid !== pid) QPICK = null;   /* a camera or the phone's photos opened for another client earlier, and closed */
-  S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.shot = null; S.shotRows = []; S.pgen = null; S.fgen = null; S.fcg = {}; S.sgen = null;
+  S.pid = pid; S.photos = []; S.total = 0; S.filt = MARKS[filt] ? filt : 'all'; S.gmode = 'day'; S.ckHub = false; S.ckFocus = null; S.shot = null; S.shotRows = []; S.pgen = null; S.fgen = null; S.fcg = {}; S.sgen = null;
   S.chat = []; S.chatErr = ''; S.chatPhoto = null; CHATOPEN = ''; chatRetryStop(); ccReset();
   S.fc = {}; S.fp = null; S.ftotal = 0; delete S.lerr.photos; delete S.lerr.filt; delete S.lerr.chat;
   if(!noCam()) setTimeout(geoWarm, 0);   /* perch 15: the place starts loading as the client page opens */
@@ -3877,14 +3970,16 @@ function chatSoon(pid){
   return track('chat', loadChat(pid), function(){ if(pid !== S.pid) return; S.chatBusy = false; S.chatSig = ''; chatRepaint(); if(S.lerr.chat === 'fail') chatRetryLater(pid); }).then(function(){ if(pid === S.pid) S.chatBusy = false; });
 }
 async function go(where, what){
-  if(where !== 'profile' && where !== 'chat' && where !== 'gallery' && where !== 'shots') NAVSEQ++;   /* perch 14, after the review */
+  if(where !== 'profile' && where !== 'chat' && where !== 'gallery' && where !== 'shots' && where !== 'checks') NAVSEQ++;   /* perch 14, after the review */
   if(where === 'home'){ renderHome(); window.scrollTo(0, 0); }
   else if(where === 'list'){ S.pid = null; if(isDesk() && S.sort === 'today') S.sort = 'recent'; renderList(); window.scrollTo(0, 0); }
   else if(where === 'profile'){ renderProfile(); }
   else if(where === 'chat'){ renderChat(); }
   else if(where === 'map'){ S.pid = null; renderMap(); window.scrollTo(0, 0); }
-  else if(where === 'gallery'){ S.gmode = 'day'; renderGallery(); window.scrollTo(0, 0); }
-  else if(where === 'shots'){ S.gmode = 'shot'; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
+  else if(where === 'gallery'){ S.gmode = 'day'; S.ckHub = false; renderGallery(); window.scrollTo(0, 0); }
+  else if(where === 'shots'){ S.gmode = 'shot'; S.ckHub = false; S.filt = 'all'; renderGallery(); window.scrollTo(0, 0); }
+  else if(where === 'checks'){ S.gmode = 'shot'; S.ckHub = true; S.ckFocus = what || null; S.ckScrolled = null; S.filt = 'all'; window.scrollTo(0, 0); renderGallery(); }   /* perch 32 */
+  else if(where === 'checklists'){ S.pid = null; renderCkAll(); window.scrollTo(0, 0); }   /* perch 32 */
   else if(where === 'soon'){ S.soon = what || 'Map'; renderSoon(); }
   else if(where === 'messages'){ S.pid = null; renderMessages(); window.scrollTo(0, 0); }   /* perch 19 (4) */
   else if(where === 'bin'){ S.pid = null; BINROWS = null; renderBin(); window.scrollTo(0, 0); }   /* perch 20 (6) */
@@ -5100,7 +5195,7 @@ function pvRepaint(){
   rerender(); paintChat();
 }
 app.addEventListener('click', async function(e){
-  var t = e.target.closest('[data-hview],[data-chatpid],[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-mshow],[data-jb],#shoot,#upBtn,#libBtn,#earlier,#call,#callBar,#menuBtn,#stageChip,#jobBtn,#addName,#njDesk');
+  var t = e.target.closest('[data-hview],[data-chatpid],[data-tsort],[data-star],[data-hsort],[data-menu],[data-cam],[data-pid],[data-go],[data-sort],[data-filt],[data-ph],[data-soon],[data-gmode],[data-shot],[data-ckshot],[data-ckpid],#ckDone,[data-mshow],[data-jb],#shoot,#upBtn,#libBtn,#earlier,#call,#callBar,#menuBtn,#stageChip,#jobBtn,#addName,#njDesk');
   if(!t) return;
   if(t.dataset.tsort){ var tk = t.dataset.tsort; if(S.sort === tk) S.sdir = -(S.sdir || NAT[tk]); else { S.sort = tk; S.sdir = 0; } return renderList(); }
   if(t.dataset.hview){ homeViewSet(t.dataset.hview); return renderHome(); }   /* perch 19 (7) */
@@ -5113,7 +5208,10 @@ app.addEventListener('click', async function(e){
   if(t.id === 'libBtn'){ S.shot = null; return libOpen(); }
   if(t.id === 'shoot' || t.id === 'upBtn'){ S.shot = null; return openPick(); }
   if(t.dataset.shot){ S.shot = t.dataset.shot; return openPick(); }
-  if(t.dataset.gmode){ S.gmode = t.dataset.gmode; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
+  if(t.dataset.gmode){ S.gmode = t.dataset.gmode; S.ckHub = false; if(S.gmode === 'shot') S.filt = 'all'; return renderGallery(); }
+  if(t.dataset.ckshot) return go('checks', t.dataset.ckshot);   /* perch 32: "N shots missing" opens the hub on the first one */
+  if(t.dataset.ckpid){ var kp = t.dataset.ckpid; S.from = 'checklists'; await openClient(kp); if(S.pid === kp && S.view === 'profile') go('checks'); return; }
+  if(t.id === 'ckDone'){ S.ckAllDone = !S.ckAllDone; return renderCkAll(); }
   if(t.id === 'menuBtn' || t.dataset.menu) return openMenu();
   if(t.dataset.hsort){ if(t.dataset.hsort === 'nearby') return hnearby(); S.hsort = t.dataset.hsort; return renderHome(); }
   if(t.id === 'stageChip') return openStageSheet();
@@ -5237,6 +5335,7 @@ function rerender(){
   else if(v === 'recents') renderRecents(); else if(v === 'messages') renderMessages(); else if(v === 'map') renderMap(); else if(v === 'soon') renderSoon();
   else if(v === 'past') renderPast(); else if(v === 'pastjob') renderPastJob(); else if(v === 'took') renderToOk(); else if(v === 'bin') renderBin();
   else if(v === 'ccjobs') renderCcJobs(); else if(v === 'ccjob') renderCcJob();   /* perch 30 */
+  else if(v === 'checklists') renderCkAll();   /* perch 32 */
   else return paintChat();
   window.scrollTo(0, y);
 }
@@ -5689,7 +5788,7 @@ function cantBtn(x){ return '<button type="button" class="cant" data-cant="' + e
    After the review: the newest 2000 (not the oldest), with their ids, so a note removed from the chat stops counting */
 function cantSoon(){
   try{ withTimeout(Promise.resolve(sb.from('job_messages').select('id,project_id,body,created_at').eq('deleted', false).like('body', "Can't take %").order('created_at', { ascending: false }).limit(2000)), Math.min(loadMs(), 6000))
-    .then(function(r){ if(r && !r.error && Array.isArray(r.data)){ S.cantRaw = r.data.concat((S.cantRaw || []).filter(function(m){ return m._mine; })); if(S.view === 'profile' || S.view === 'gallery') profilePaint(); } }, function(){}); }catch(e){}
+    .then(function(r){ if(r && !r.error && Array.isArray(r.data)){ S.cantRaw = r.data.concat((S.cantRaw || []).filter(function(m){ return m._mine; })); if(S.view === 'profile' || S.view === 'gallery') profilePaint(); else if(S.view === 'checklists') rerender(); } }, function(){}); }catch(e){}
 }
 function cantOf(p){
   var out = {}; if(!p) return out; var need = shotsFor(p); if(!need.length) return out;

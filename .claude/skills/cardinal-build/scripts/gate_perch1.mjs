@@ -296,7 +296,7 @@ const src = fs.readFileSync(file, 'utf8');
 await page.goto(pathToFileURL(file).href);
 await page.waitForSelector('#home .pcard');
 ok(/Welcome, Rep/.test(await page.locator('.hello h1').innerText()), 'it opens on Home with a welcome line');
-ok((await page.locator('.quick button').allInnerTexts()).map(t => t.trim()).join('|') === 'Map|To OK', 'Home (Nearby) has the quick buttons Map and To OK (perch 19 (6): Checklists, not built yet, is shown only to Theo and Joan)');
+ok((await page.locator('.quick button').allInnerTexts()).map(t => t.trim()).join('|') === 'Map|To OK|Checklists', 'Home (Nearby) has the quick buttons Map, To OK and Checklists (perch 32: Checklists is live for everyone)');
 ok((await page.locator('#home [data-hsort]').allInnerTexts()).join('|') === 'Closest|Recent' && await page.locator('#home [data-hsort="recent"][aria-pressed="true"]').count() === 1, 'Home (Nearby) chips are Closest and Recent (perch 19 (7), after the review: Today is the switch above, not a chip); Recent when no client is on the map');
 ok(/Test Alder/.test(await page.locator('.pcard >> nth=0').innerText()) && await page.locator('.pcard').count() === 6 && !/Test Elm/.test(await page.locator('#reel').innerText()), 'clients are photo cards, newest photos first, and a Lost job is not among them');
 ok(/See all 7/.test(await page.locator('#seeAll').innerText()), 'See all carries the client count');
@@ -355,7 +355,7 @@ ok(await page.locator('#pick [data-choose]').count() === 1, 'typing narrows the 
 await page.click('.top [data-go="list"]');
 ok(await page.locator('[data-sort="recent"][aria-pressed="true"]').count() === 1, 'with no client on the map yet, a rep stays on Most recent');
 await page.click('#menuBtn');
-ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out', 'the menu lists Home, Clients, Messages, Recents, Map, To OK, Past jobs, CompanyCam jobs (perch 30), Back to the Cardinal app, Sign out (perch 19: Messages; the photo feed is Recents; Checklists and Showcase only for Theo and Joan)');
+ok((await page.locator('#drawer .mrow').allInnerTexts()).map(t => t.replace(/\d+$/, '').trim()).join('|') === 'Home|Clients|Messages|Recents|Map|Checklists|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out', 'the menu lists Home, Clients, Messages, Recents, Map, To OK, Past jobs, CompanyCam jobs (perch 30), Back to the Cardinal app, Sign out (perch 19: Messages; the photo feed is Recents; Checklists and Showcase only for Theo and Joan)');
 /* perch 16, from perch 10a (Theo, 5 Dec: "Menu opens too wide and there shouldn't be a list of clients on the menu
    bar"): on a phone the menu is the menu - no client list - at most 300px and 78% of the screen, so a strip of the page
    shows to tap and close it; its Clients row opens the full Clients page. The computer side panel has no client list
@@ -449,8 +449,8 @@ await page.click('.top [data-go="profile"]'); await page.waitForSelector('.statu
 await page.click('.top [data-go="list"]');
 await page.click('[data-pid="c3"]'); await page.waitForSelector('.bar');
 ok(/In progress/.test(await page.locator('.status .row b').innerText()), 'Scheduled with a fresh camera photo reads In progress');
-ok(/0 of 14 done/.test(await page.locator('.clbar').innerText()), 'a two-trade job gets both shot lists: 0 of 14');
-await page.click('[data-go="shots"]'); await page.waitForSelector('.takeit');
+ok(/Checklists\s*0 of 2 done/.test(await page.locator('.clbar').innerText()) && /14 shots missing/.test(await page.locator('.smiss').innerText()), 'a two-trade job gets both shot lists: Checklists 0 of 2 done, 14 shots missing (perch 32)');
+await page.click('[data-go="gallery"]'); await page.click('[data-gmode="shot"]'); await page.waitForSelector('.takeit');   /* perch 32: By shot through the gallery (the bar opens Checklists) */
 ok(await page.locator('.takeit').count() === 14 && (await page.locator('.trade').allInnerTexts()).join('|') === 'Gutters|Windows', 'By shot lists every shot under its trade, each with Take it');
 ok(/Old gutters, each run\s*Missing/.test(await page.locator('#gal').innerText()) && /Label on the new window/.test(await page.locator('#gal').innerText()), 'the approved shot names are on screen');
 await page.click('[data-shot="gutters.hangers-and-spacing"]'); await page.waitForSelector('#pick #pCam');
@@ -465,7 +465,7 @@ ok(/Hangers and spacing · 1/.test(await page.locator('#gal').innerText()), 'the
   ok(al.length > 0 && al.every(x => /^Photo/.test(x) && /20[0-9][0-9]/.test(x)) && al.some(x => /^Photo: Hangers and spacing, /.test(x)), 'a screen reader hears each photo by its shot, who took it and when, not just "Open photo"', al.slice(0, 2)); }
 await page.mouse.click(195, 60); await page.waitForFunction(() => !document.getElementById('scrim'));
 await page.click('.top [data-go="profile"]'); await page.waitForSelector('.clbar');
-ok(/1 of 14 done/.test(await page.locator('.clbar').innerText()), 'the profile bar reads 1 of 14 done');
+ok(/13 shots missing/.test(await page.locator('.smiss').innerText()) && /0 of 2 done/.test(await page.locator('.clbar').innerText()), 'the status card reads 13 shots missing; the Checklists bar is still 0 of 2 done (perch 32)');
 { const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null), page.click('#shoot')]); await page.waitForTimeout(200);
   const o = await page.evaluate(() => ({ shot: window.Perch.state.shot, sheet: !!document.getElementById('pick') }));
   ok(!!fc && o.shot === null && !o.sheet, 'the plain camera afterwards is not tied to a shot, and, perch 15, on a client page it opens the camera straight away', Object.assign({ camera: !!fc }, o));
@@ -641,7 +641,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 3440, he
       mrows: [...d.querySelectorAll('.mrow')].map(e => e.textContent.replace(/\d+$/, '').trim()).join('|'), gap: first && who ? Math.round(first.getBoundingClientRect().top - who.getBoundingClientRect().bottom) : null }; };
   const panels = [];
   for (const [w, h] of [[1194, 834], [1440, 900], [1720, 1000], [3440, 1440]]) { await pg.setViewportSize({ width: w, height: h }); await pg.goto(pathToFileURL(file).href); await pg.waitForSelector('#home .pcard'); await pg.waitForSelector('#side .mrow'); panels.push(await pg.evaluate(PANEL)); }
-  ok(panels.length === 4 && panels.every(p => p && p.mouse && p.menuBtn === 'none' && p.rows === 0 && p.chips === 0 && p.sel === 0 && !p.lab && !p.names && !p.addr && p.firstLab === 'Work' && p.gap <= 130 && p.mrows === 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out'), 'perch 16 (1): on a computer with a mouse, at 1194, 1440, 1720 and 3440, the side panel is the menu only: no Clients heading, no sort chips, no stage picker, no client names or addresses, the Work rows right under the name and the search box (perch 18)', panels);
+  ok(panels.length === 4 && panels.every(p => p && p.mouse && p.menuBtn === 'none' && p.rows === 0 && p.chips === 0 && p.sel === 0 && !p.lab && !p.names && !p.addr && p.firstLab === 'Work' && p.gap <= 130 && p.mrows === 'Home|Clients|Messages|Recents|Map|Checklists|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out'), 'perch 16 (1): on a computer with a mouse, at 1194, 1440, 1720 and 3440, the side panel is the menu only: no Clients heading, no sort chips, no stage picker, no client names or addresses, the Work rows right under the name and the search box (perch 18)', panels);
   const SIGNOUT = () => { const d = document.getElementById('side'), b = d.querySelector('[data-go="signout"]').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     return { w: innerWidth, h: innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), scrolled: d.scrollTop, hit: !!(at && at.closest('[data-go="signout"]')) }; };
   const outs = [];
@@ -723,7 +723,7 @@ try { const pg = await ctx.newPage(); await pg.setViewportSize({ width: 1720, he
   await pg.click('.ctable tbody tr:has-text("Test Alder") td:nth-child(2)'); await pg.waitForSelector('#dinfo2 .status');
   const p = await pg.evaluate(() => ({ bar: document.querySelectorAll('.tabbar').length, row: document.querySelectorAll('.chatrow').length, job: document.querySelectorAll('#jobBtn').length, det: (document.querySelector('#dinfo2 .ddet') || {}).innerText || '', facts: (document.querySelector('.facts') || {}).innerText || '', tabs: [...document.querySelectorAll('.dtabs .dtab')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), call: document.querySelectorAll('.dacts #call').length, wide: document.documentElement.scrollWidth <= innerWidth }));
   ok(p.bar === 0 && p.row === 0 && p.job === 0 && p.call === 1 && /Shot list\s*0 of 14 done/.test(p.det) && /130/.test(p.facts) && /Shot list/.test(p.facts) && p.wide, 'a client page: name and buttons on top, a facts strip, and the status bar and job details (the shot list, perch 18) laid out above the photos (perch 26b; the right column before)', p);
-  ok(p.tabs.length === 2 && p.tabs[0] === 'Photos 130' && p.tabs[1] === 'By shot 0 of 14', 'the photos have tabs: Photos and By shot', p.tabs);
+  ok(p.tabs.length === 3 && p.tabs[0] === 'Photos 130' && p.tabs[1] === 'By shot 0 of 14' && p.tabs[2] === 'Checklists 0 of 2', 'the photos have tabs: Photos, By shot and (perch 32) Checklists', p.tabs);
   await pg.click('.dtabs [data-go="shots"]'); await pg.waitForSelector('.takeit');
   const bs = await pg.evaluate(() => { const rows = [...document.querySelectorAll('#gal .srow')]; return { n: rows.length, take: document.querySelectorAll('#gal .srow .takeit').length, up: rows.filter(r => { const b = r.querySelector('.takeit'), rr = r.getBoundingClientRect(), br = b ? b.getBoundingClientRect() : null; return !!br && b.textContent.trim() === 'Upload' && rr.right - br.right <= 20; }).length, tall: Math.max(...rows.map(r => Math.round(r.getBoundingClientRect().height))), head: (document.querySelector('#gal .sdone b') || {}).textContent || '' }; });
   ok(bs.n === 14 && bs.take === 14 && bs.up === 14 && bs.tall <= 60 && bs.head === '0 of 14 done', 'at a computer By shot is one compact row per shot with Upload on the right, under "0 of 14 done" (perch 18, deck page 8)', bs);
@@ -1904,11 +1904,10 @@ const TAGOVER = () => [...document.querySelectorAll('.soon')].filter(e => e.getC
   const op = getComputedStyle(s).opacity;
   return ox > 0.5 && oy > 0.5 || op !== '1' ? e.textContent.trim() + (ox > 0.5 && oy > 0.5 ? ' tag over icon ' + Math.round(ox) + 'x' + Math.round(oy) : '') + (op !== '1' ? ' icon opacity ' + op : '') : null; }).filter(Boolean);
 await RUN('Soon (phone)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
-  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!document.querySelector('#app .soon'));
+  await pg.goto(P14 + '?wide=1'); await pg.waitForSelector('#home .pcard'); await WAITF(pg, () => !!window.Perch.state.pv);
   o.homeSoon = await pg.evaluate(() => [...document.querySelectorAll('#app .soon')].filter(e => e.getClientRects().length).length); o.over = { home: await pg.evaluate(TAGOVER) };
-  await SAY('.quick .soon', 'home');
   await pg.click('#menuBtn'); await pg.waitForSelector('#drawer .mrow'); o.menuSoon = await pg.evaluate(() => document.querySelectorAll('#drawer .mrow.soon').length);
-  await SAY('#drawer .mrow.soon >> nth=0', 'menu1'); await SAY('#drawer .mrow.soon >> nth=1', 'menu2');
+  await SAY('#drawer .mrow.soon >> nth=0', 'menu1');
   await pg.evaluate(() => { const s = document.getElementById('scrim'); if (s) s.click(); });
   await pg.click('.pcard[data-pid="a1"]'); await pg.waitForSelector('#gal .ph');
   o.clientSoon = await pg.evaluate(() => [...document.querySelectorAll('#app .soon')].filter(e => e.getClientRects().length).map(e => e.textContent.trim()).join('|')); o.over.client = await pg.evaluate(TAGOVER);
@@ -1923,11 +1922,11 @@ await RUN('Soon (computer)', {}, [], async (pg, o) => { const SAY = SAYF(pg, o);
   await pg.click('#gal .ph >> nth=0'); await pg.waitForSelector('#viewer .vside'); o.over.viewer = await pg.evaluate(TAGOVER); await SAY('#viewer .soon >> nth=0', 'dvreport');
 }, ctx, DESK);
 { const o = LD['Soon (phone)'] || {}, d = LD['Soon (computer)'] || {};
-  const W = { home: 'Coming soon: checklists.', menu1: 'Coming soon: checklists.', menu2: 'Coming soon: showcase.', send: 'Coming soon: sending to the homeowner.', report: 'Coming soon: inspection reports.', estimate: 'Coming soon: estimates.', vreport: 'Coming soon: adding to a report.', vshow: 'Coming soon: showcase.', vsend: 'Coming soon: sending to the homeowner.' };
+  const W = { menu1: 'Coming soon: showcase.', send: 'Coming soon: sending to the homeowner.', report: 'Coming soon: inspection reports.', estimate: 'Coming soon: estimates.', vreport: 'Coming soon: adding to a report.', vshow: 'Coming soon: showcase.', vsend: 'Coming soon: sending to the homeowner.' };
   const WD = { dsend: 'Coming soon: sending to the homeowner.', dreport: 'Coming soon: inspection reports.', dvreport: 'Coming soon: adding to a report.' };
   const bad = Object.keys(W).filter(k => o[k] !== W[k]).map(k => k + ': ' + o[k]).concat(Object.keys(WD).filter(k => d[k] !== WD[k]).map(k => k + ': ' + d[k]));
   ok(bad.length === 0 && !/later update|will land here later/.test(src), 'perch 14 (6): every control not built yet says one thing, "Coming soon: <feature>." (Home, the menu, the client page, the photo viewer, at a computer too); nothing says "comes in a later update"', bad);
-  ok(o.homeSoon === 1 && o.menuSoon === 2 && o.clientSoon === 'Send|Report|Estimate' && !!o.look && o.look.length === 1 && o.look[0] === '1 "Preview" 12px 1', 'perch 14 (6), perch 19 (6): for Theo and Joan no Preview control is hidden (Checklists on Home, Checklists and Showcase in the menu, Send, Report and Estimate on a client; Text works since perch 27d); none is faded and the tag reads "Preview" at 12px', { homeSoon: o.homeSoon, menuSoon: o.menuSoon, clientSoon: o.clientSoon, look: o.look }); 
+  ok(o.homeSoon === 0 && o.menuSoon === 1 && o.clientSoon === 'Send|Report|Estimate' && !!o.look && o.look.length === 1 && o.look[0] === '1 "Preview" 12px 1', 'perch 14 (6), perch 19 (6): for Theo and Joan no Preview control is hidden (Checklists on Home, Checklists and Showcase in the menu, Send, Report and Estimate on a client; Text works since perch 27d); none is faded and the tag reads "Preview" at 12px', { homeSoon: o.homeSoon, menuSoon: o.menuSoon, clientSoon: o.clientSoon, look: o.look }); 
   const ov = [].concat(...['home', 'client', 'viewer'].map(k => ((o.over || {})[k] || ['(not measured)']).map(x => 'phone ' + k + ': ' + x)), ...['client', 'viewer'].map(k => ((d.over || {})[k] || ['(not measured)']).map(x => 'computer ' + k + ': ' + x)));
   ok(ov.length === 0, 'perch 14 (6): no Soon tag sits over its control\'s icon, and no Soon icon is faded (Home, a client, the photo viewer; on a phone and at a computer)', ov); }
 
@@ -2161,6 +2160,10 @@ const CTX15 = async (o) => { o = o || {}; const c = await browser.newContext({ v
   await c.route('**/*', ROUTE14); if (o.srv) { SRVRESET15(o.srv === true ? {} : o.srv); await c.exposeFunction('__srv', SRVFN15); } return c; };
 const RUN15 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p15 ' + key); await T('perch 15: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 15: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
 const CLK15 = (pg, sel) => pg.click(sel, { timeout: 2500 }).then(() => true, () => false);
+/* perch 32: By shot, as a person reaches it now: the computer's By shot tab, or on a phone Gallery then By shot (the client
+   page's bar is Checklists and opens the Checklists hub) */
+const BYSHOT32 = async (pg) => { if ((await pg.evaluate(() => !!document.querySelector('.dtabs [data-go="shots"]')).catch(() => false)) === true) return CLK15(pg, '.dtabs [data-go="shots"]');
+  await CLK15(pg, '.gbtns [data-go="gallery"]'); await pg.waitForSelector('[data-gmode="shot"]', { timeout: 4000 }).catch(() => null); return CLK15(pg, '[data-gmode="shot"]'); };
 const EV15 = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ evalError: String(e).slice(0, 160) }));
 const UNSHEET15 = (pg) => pg.evaluate(() => { const s = document.getElementById('scrim'); if (s) s.click(); }).catch(() => {});
 const STRIPTXT15 = () => ((document.getElementById('qstrip') || {}).innerText || '').replace(/\s+/g, ' ').trim();
@@ -3106,7 +3109,7 @@ try { const mctx = await browser.newContext({ viewport: { width: 375, height: 66
   await step('long client page', async () => { await tap('#scrim'); await tap('[data-pid="l8"]'); await pg.waitForSelector('.status'); });
   await step('job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick'); });
   await step('chat page', async () => { await tap('#jobClose'); await tap('.chatrow'); await pg.waitForSelector('#chatpage'); });
-  await step('shot list', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('[data-go="shots"]'); await pg.waitForSelector('.seg'); });
+  await step('shot list', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('.gbtns [data-go="gallery"]'); await pg.waitForSelector('.seg'); await tap('[data-gmode="shot"]'); });
   await step('no-space client page', async () => { await tap('.top [data-go="profile"]'); await pg.waitForSelector('.status'); await tap('.top [data-back]'); await pg.waitForSelector('#rows .client'); await tap('[data-pid="l9"]'); await pg.waitForSelector('.status'); await pg.waitForSelector('.addr'); });
   await step('no-space job details', async () => { await tap('#jobBtn'); await pg.waitForSelector('#pick #jobClose'); });
   await step('no-space gallery', async () => { await tap('#jobClose'); await tap('[data-go="gallery"]'); await pg.waitForSelector('.seg'); });
@@ -3612,7 +3615,7 @@ await RUN15('p17 computer taps', {}, [], async (pg, o) => {
 const P18 = pathToFileURL(file).href;
 const SEED18 = () => { try { const t = Date.now(); localStorage.setItem('perch.opened.rep@cardinal.test', JSON.stringify([{ id: 'c3', at: new Date(t - 5 * 60e3).toISOString() }, { id: 'a1', at: new Date(t - 3 * 3600e3).toISOString() }])); } catch (e) {} };
 const SEEN18 = () => { try { localStorage.setItem('perch.seen.rep@cardinal.test', '2000-01-01T00:00:00.000Z'); } catch (e) {} };
-const ROWS18 = 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out';   /* perch 19: Messages; Photos is Recents; Checklists and Showcase only for Theo and Joan */
+const ROWS18 = 'Home|Clients|Messages|Recents|Map|Checklists|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out';   /* perch 19: Messages; Photos is Recents; Checklists and Showcase only for Theo and Joan */
 const MROWS18 = (sel) => { const d = document.querySelector(sel); return d ? [...d.querySelectorAll('.mrow')].map(b => b.textContent.replace(/Soon|\d+/g, '').trim()).join('|') : ''; };
 const HOME18 = (pg) => WAITF(pg, () => !!document.querySelector('#home .pcard') || !!document.querySelector('#home .crow'), null, 6000);
 const MID18 = () => { const m = document.querySelector('main.wrap'); if (!m) return null; const r = m.getBoundingClientRect(), cs = getComputedStyle(m), right = innerWidth - (parseFloat(getComputedStyle(document.body).paddingRight) || 0);
@@ -3838,7 +3841,7 @@ await RUN15('p18 look phone', { __staff: true, __shots17: true, __a1s19: true },
   o.sig = {}; o.sig.chatrow = await EV15(pg, ROWSIG18, '.chatrow'); o.sig.clbar = await EV15(pg, ROWSIG18, '.clbar');
   await CLK15(pg, '#jobBtn'); await WAITF(pg, () => !!document.getElementById('pick'), null, 3000); await pg.waitForTimeout(300); await take('job details');
   o.sig.jrow = await EV15(pg, ROWSIG18, '#pick .jrow'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
-  await CLK15(pg, '.clbar'); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300); await take('by shot');
+  await BYSHOT32(pg); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300); await take('by shot');
   o.sig.srow = await EV15(pg, ROWSIG18, '#gal .srow');
   o.S = S; o.R = R;
   o.sel = await EV15(pg, () => [...document.styleSheets].some(s => { let rs = []; try { rs = [...s.cssRules]; } catch (e) {} return rs.some(r => r.selectorText && /(^|,)\s*select\s*(,|$)/.test(r.selectorText) && (r.style.fontFamily === 'inherit' || r.style.getPropertyValue('font') === 'inherit')); }));
@@ -3866,7 +3869,7 @@ await RUN15('p18 look desk', { __staff: true, __img17: true, __a1s19: true }, [S
   const fam = [].concat(P.fam || [], P.fam2 || [], D.fam || [], D.fam2 || [], D.fam3 || []), head = /^(#app h1|\.client b|#home h1|#home h2|\.pcard \.pcap b|\.crow b|\.ctable \.tname > span:nth-child\(2\)|\.rec \.l1 b)=/;
   const wrong = fam.filter(f => head.test(f) ? !/=Archivo$/.test(f) : !/=Figtree$/.test(f));
   ok(fam.length >= 12 && wrong.length === 0, 'perch 18 (6): headings and card titles are Archivo, everything else Figtree, the stage control included', { wrong, fam });
-  const sig = P.sig || {}, vals = ['chatrow', 'clbar', 'jrow', 'srow'].map(k => sig[k]);
+  const sig = P.sig || {}, vals = ['chatrow', 'clbar', 'jrow', 'srow'].map(k => k === 'clbar' && sig[k] ? sig[k].replace('rgb(255, 208, 0)', 'rgb(255, 255, 255)') : sig[k]);
   ok(vals.every(v => v && !/:none$/.test(v)) && new Set(vals).size === 1, 'perch 18 (6): Team chat, the Shot list, Job details\' rows and By shot\'s rows share one row style', sig);
   const ring = (d) => !!d && /rgba\(0, 0, 0, 0\)|transparent/.test(d.bg) && /inset/.test(d.sh || ''), solid = (d) => !!d && !/rgba\(0, 0, 0, 0\)|transparent/.test(d.bg);
   ok(ring(P.lost) && ring(D.lost) && ring(P.slost) && solid(P.lead) && solid(D.lead) && solid(P.shold), 'perch 18 (6): Lost is a hollow ring (cards, the table, the stage sheet), so it never matches Lead\'s or On hold\'s grey dot', { phone: P.lost, desk: D.lost, sheet: P.slost, lead: P.lead, hold: P.shold });
@@ -3884,10 +3887,10 @@ await RUN15('p18 by shot rows', { __shots17: true, __a1s19: true }, [], async (p
         return kr.top >= sr.bottom - 2 && tr.top >= sr.bottom - 2 && Math.abs(kr.top - tr.top) <= 2 && sr.width >= 250 && kr.height >= 44 && tr.height >= 44; }).length,
       doneTall: Math.max(0, ...rows.filter(r => !r.querySelector('.cant')).map(r => Math.round(r.getBoundingClientRect().height))) }; };
   await pg.goto(P18); await HOME18(pg); await CLK15(pg, '#seeAll'); await WAITF(pg, () => !!document.querySelector('.card.client'), null, 4000);
-  await CLK15(pg, '.card.client .open[data-pid="c3"]'); await WAITF(pg, () => !!document.querySelector('.clbar'), null, 5000); await CLK15(pg, '.clbar'); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300);
+  await CLK15(pg, '.card.client .open[data-pid="c3"]'); await WAITF(pg, () => !!document.querySelector('.clbar'), null, 5000); await BYSHOT32(pg); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300);
   o.c3 = await EV15(pg, RD);
   await pg.evaluate(() => history.back()).catch(() => {}); await pg.waitForTimeout(400); await pg.evaluate(() => history.back()).catch(() => {}); await pg.waitForTimeout(400);
-  await CLK15(pg, '.card.client .open[data-pid="a1"]'); await WAITF(pg, () => !!document.querySelector('.clbar'), null, 5000); await CLK15(pg, '.clbar'); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300);
+  await CLK15(pg, '.card.client .open[data-pid="a1"]'); await WAITF(pg, () => !!document.querySelector('.clbar'), null, 5000); await BYSHOT32(pg); await WAITF(pg, () => !!document.querySelector('#gal .takeit'), null, 4000); await pg.waitForTimeout(300);
   o.a1 = await EV15(pg, RD);
 }, { touch: true });
 { const o = LD['p18 by shot rows'] || {}, c = o.c3 || {}, a = o.a1 || {};
@@ -4095,7 +4098,7 @@ const P19 = pathToFileURL(file).href;
 const RUN19 = async (key, flags, extra, fn, o) => { LD[key] = {}; let c = null; try { c = await CTX15(o); const pg = await PG14(c, flags, extra, 'p19 ' + key); await T('perch 19: ' + key, async () => { await fn(pg, LD[key], c); }); } catch (e) { ok(false, 'perch 19: ' + key + ' could not run on this build: ' + String(e).slice(0, 160)); } if (c) await c.close().catch(() => {}); };
 const PHONE19 = { vp: { width: 390, height: 844 }, touch: true };
 const SIZES19 = [['390x844', PHONE19], ['iPad 1194x834', IPAD17], ['1720x1000', { vp: DESK }], ['3440x1440', { vp: WIDE }]];
-const ROWS19 = 'Home|Clients|Messages|Recents|Map|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out';
+const ROWS19 = 'Home|Clients|Messages|Recents|Map|Checklists|To OK|Past jobs|CompanyCam jobs|Back to the Cardinal app|Sign out';
 const REP19 = 'rep@cardinal.test';
 /* this device read c3's notes last (in 2100) and nothing else (it keeps track since 2000): a1's note from the crew is new */
 const SEEN19 = () => { try { const k = 'perch.chatseen.rep@cardinal.test'; if (localStorage.getItem(k) == null) localStorage.setItem(k, JSON.stringify({ _base: 946684800000, c3: 4102444800000 })); } catch (e) {} };
@@ -4249,7 +4252,7 @@ for (const [sz, o19] of SIZES19) {
   }, o19);
   { const o = LD[key] || {}, s = (o.today || {}).sec || {}, ap = s[touch ? 'Appointments today' : 'Appointments today · 3'] || [], cr = s[touch ? 'Crew on site' : 'Crew on site · 1'] || [], m = o.menu || [], c = o.client || [], pvAll = a => Array.isArray(a) && a.length > 0 && a.every(x => / "Preview"$/.test(x));
     ok(IDS19(ap) === 'b2|a1|f6' && IDS19(cr) === 'c3' && /1 photo today/.test(cr[0] || ''), 'perch 19 (5) at ' + sz + ': for Theo, ' + (touch ? "Home's Today" : "Clients' Today") + " lists everyone's appointments by time, and Crew on site only c3 (a camera photo today on a Scheduled job; not s9, not d4, not f6) with today's photo count", s);
-    ok(o.pv && pvAll(m) && m.some(x => /^Checklists/.test(x)) && m.some(x => /^Showcase/.test(x)) && pvAll(c) && c.length >= 2 && SWOK19(o) && o.sw.every(x => x.soon > 0), 'perch 19 (6, 10) at ' + sz + ': Theo (the database\'s admin check) sees the controls not built yet, each tagged "Preview" (4.5:1 or more, taps 44px or more): Checklists and Showcase in the menu, and on a client page', { pv: o.pv, menu: m, client: c, sw: o.sw });
+    ok(o.pv && pvAll(m) && !m.some(x => /^Checklists/.test(x)) && m.some(x => /^Showcase/.test(x)) && pvAll(c) && c.length >= 2 && SWOK19(o) && o.sw.every(x => x.soon > 0), 'perch 19 (6, 10) at ' + sz + ': Theo (the database\'s admin check) sees the controls not built yet, each tagged "Preview" (4.5:1 or more, taps 44px or more): Showcase in the menu (perch 32: Checklists is live), and on a client page', { pv: o.pv, menu: m, client: c, sw: o.sw });
   }
 }
 
@@ -4821,11 +4824,11 @@ await RUN20('fix, tags', { __keep20: true, __a1s19: true }, [], async (pg, o) =>
   await MORE20(pg); await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(100); await CLK15(pg, '#vPanel [data-fx="mark"][data-k="after"]'); await WAITF(pg, () => !document.getElementById('vPanel'), null, 4000);
   o.upd = await EV15(pg, UPD20);
   await pg.reload(); await READY19(pg); await GALN20(pg); await pg.waitForTimeout(300);
-  o.bar = await TXT19(pg, '.clbar .pill'); await VOPEN20(pg, 'p1'); await MORE20(pg); await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(100); o.t1 = await EV15(pg, FIX20);
+  o.bar = await TXT19(pg, '.smiss'); await VOPEN20(pg, 'p1'); await MORE20(pg); await CLK15(pg, '#vPanel [data-fx="tag"]'); await pg.waitForTimeout(100); o.t1 = await EV15(pg, FIX20);
 }, PHONE19);
 { const o = LD['fix, tags'] || {}, up = o.upd || [], t0 = (o.t0 || {}).rows || '', t1 = (o.t1 || {}).rows || '';
   ok(/mark:before\|mark:build\|mark:after\|mark:\*?\|/.test(t0) && /shot:roofing\.ridge/.test(t0) && /shot:gutters\.hangers-and-spacing/.test(t0) && o.cap === 'Ridge', 'perch 20 (2): Tag lists Before, Build, After and the job\'s own shots; a shot picked shows on the photo at once', { t0, cap: o.cap });
-  ok(up.length === 2 && JSON.stringify(up[0].patch) === '{"shot_key":"roofing.ridge"}' && JSON.stringify(up[1].patch) === '{"stage_mark":"after"}' && up.every(u => JSON.stringify(u.filters) === '[["id","p1"]]') && /shot:roofing\.ridge\*/.test(t1) && /mark:after\*/.test(t1) && o.bar === '1 of 14 done', 'perch 20 (2): a shot tag and a Before / Build / After mark each save one column (shot_key, stage_mark), and after a reload the photo still has them and the shot list counts it', { up, t1, bar: o.bar }); }
+  ok(up.length === 2 && JSON.stringify(up[0].patch) === '{"shot_key":"roofing.ridge"}' && JSON.stringify(up[1].patch) === '{"stage_mark":"after"}' && up.every(u => JSON.stringify(u.filters) === '[["id","p1"]]') && /shot:roofing\.ridge\*/.test(t1) && /mark:after\*/.test(t1) && /^13 shots missing/.test(o.bar || ''), 'perch 20 (2): a shot tag and a Before / Build / After mark each save one column (shot_key, stage_mark), and after a reload the photo still has them and the shot list counts it', { up, t1, bar: o.bar }); }
 for (const [sz, vp] of [['1720x1000', DESK], ['3440x1440', WIDE]]) {
   const key = 'fix panel ' + sz;
   await RUN20(key, {}, [], async (pg, o) => {
@@ -4840,7 +4843,7 @@ for (const [sz, vp] of [['1720x1000', DESK], ['3440x1440', WIDE]]) {
 }
 
 /* ---- 3. "Can't take it?" on a missing shot ---- */
-const BYSHOT20 = async (pg, pid) => { await OPEN19(pg, pid); await CLK15(pg, '.clbar'); return WAITF(pg, () => !!document.querySelector('#gal .srow'), null, 6000); };
+const BYSHOT20 = async (pg, pid) => { await OPEN19(pg, pid); await BYSHOT32(pg); return WAITF(pg, () => !!document.querySelector('#gal .srow'), null, 6000); };
 const SROWS20 = () => [...document.querySelectorAll('#gal .srow')].map(r => ({ name: ((r.querySelector('.sname') || {}).textContent || ''), ex: !!r.querySelector('.tick.ex'), on: !!r.querySelector('.tick.on'), why: ((r.querySelector('.cwhy') || {}).textContent || ''), cant: !!r.querySelector('[data-cant]'), take: !!r.querySelector('.takeit') }));
 const HEAD20 = () => ((document.querySelector('#gal .sdone') || {}).innerText || '').replace(/\s+/g, ' ').trim();
 await RUN20('cant take', { __keep20: true }, [], async (pg, o) => {
@@ -4856,7 +4859,7 @@ await RUN20('cant take', { __keep20: true }, [], async (pg, o) => {
   await CLK15(pg, '#cantSend'); await pg.waitForTimeout(150); o.empty = await TXT19(pg, '#cantErr');
   await pg.fill('#cantTxt', 'Label already taken off').catch(() => {}); await CLK15(pg, '#cantSend'); await WAITF(pg, () => !document.getElementById('pick'), null, 4000);
   o.ins2 = await EV15(pg, () => window.__calls.inserts.filter(i => i.table === 'job_messages').map(i => i.row.body));
-  await pg.reload(); await READY19(pg); await CLK15(pg, '.clbar'); await WAITF(pg, () => !!document.querySelector('#gal .srow .tick.ex'), null, 6000); await pg.waitForTimeout(300);
+  await pg.reload(); await READY19(pg); await BYSHOT32(pg); await WAITF(pg, () => !!document.querySelector('#gal .srow .tick.ex'), null, 6000); await pg.waitForTimeout(300);
   o.h2 = await EV15(pg, HEAD20); o.r2 = await EV15(pg, SROWS20);
 }, PHONE19);
 { const o = LD['cant take'] || {}, r0 = o.r0 || [], r1 = o.r1 || [], r2 = o.r2 || [], ins = o.ins || [], i0 = ins[0] || {}, g1 = r1.find(r => r.name === 'Old gutters, each run') || {}, w2 = r2.find(r => r.name === 'Label on the new window') || {};
@@ -4875,7 +4878,7 @@ await RUN20('cant take, then a photo', { __cant20: true, __cant20b: true }, [], 
   ok(a.open && ga.ex && ga.why === 'Can’t take: Not part of this job' && a.h === '1 of 14 done 13 missing · 1 can’t be taken' && ord.length >= 1 && ord.every(x => x.k === 'created_at' && x.asc === false), 'perch 20 (3): a shot someone else explained in the team chat counts as explained for everyone (read from the notes; after the review: the newest notes are read first, so the 2000 read are the newest)', { ga, h: a.h, ord });
   ok(a.open && ga.ex && b.open && gb.on && !gb.ex && !gb.why && b.h === '1 of 14 done 13 missing', 'perch 20 (3): a photo of that shot taken later counts as taken (a tick, not the dash): the same note that alone marks the shot explained gives way to the photo', { before: { ex: !!ga.ex, why: ga.why || '' }, gb, h: b.h }); }
 
-const SHOTS20 = async (pg, pid) => { await OPEN19(pg, pid); await CLK15(pg, '[data-go="shots"]'); return WAITF(pg, () => !!document.querySelector('#gal [data-cant]'), null, 6000); };
+const SHOTS20 = async (pg, pid) => { await OPEN19(pg, pid); await BYSHOT32(pg); return WAITF(pg, () => !!document.querySelector('#gal [data-cant]'), null, 6000); };
 /* after the review: on a phone and an iPad "Can't take it?" is written out by each missing shot (it was a chevron only) */
 for (const [sz, o20] of [['390x844', PHONE19], ['iPad 1194x834', IPAD17]]) {
   const key = 'cant take words ' + sz;
@@ -4901,7 +4904,7 @@ await RUN20('cant take, the note removed', { PERCH_UNDO_MS: 300, __keep20: true 
   await CLK15(pg, '#chatlist .cmsg[data-mid="' + o.id + '"]'); o.rm = await CLK15(pg, '#chatlist [data-crm="' + o.id + '"]');
   await WAITF(pg, () => window.__calls.updates.some(u => u.table === 'job_messages' && u.patch && u.patch.deleted === true), null, 4000); await pg.waitForTimeout(400);
   await pg.goBack().catch(() => {}); await pg.waitForTimeout(300);
-  if (!(await EV15(pg, () => !!document.querySelector('#gal .srow')))) { await CLK15(pg, '[data-go="shots"]'); }
+  if (!(await EV15(pg, () => !!document.querySelector('#gal .srow')))) { await BYSHOT32(pg); }
   await WAITF(pg, () => !!document.querySelector('#gal .srow'), null, 4000); await pg.waitForTimeout(200);
   o.h2 = await EV15(pg, HEAD20); o.r2 = await EV15(pg, SROWS20); o.reloads = await EV15(pg, () => performance.getEntriesByType('navigation').length);
 }, PHONE19);
@@ -5360,7 +5363,7 @@ for (const [sz, o20] of SIZES19) {
       await CLK15(pg, '#vPanel [data-fx="close"]'); await CLK15(pg, '#vClose'); await pg.waitForTimeout(100); });
     await st('CompanyCam', async () => { await CLK15(pg, '#ccShow'); await WAITF(pg, () => !!document.querySelector('#ccsec [data-ccph]'), null, 5000); await SW19(pg, o, 'CompanyCam', '#ccsec', null, '#ccsec [data-ccph] em');
       await CLK15(pg, '#ccsec [data-ccph] >> nth=0'); await WAITF(pg, () => !!document.getElementById('viewer'), null, 3000); await SW19(pg, o, 'CompanyCam photo', '#viewer', null, '#viewer[aria-label="CompanyCam photo"]'); await CLK15(pg, '#vClose'); });
-    await st('shot list', async () => { await OPEN19(pg, 'c3'); await CLK15(pg, '[data-go="shots"]'); await WAITF(pg, () => !!document.querySelector('#gal [data-cant]'), null, 6000); await SW19(pg, o, 'shot list', '#gal', null, '#gal [data-cant]');
+    await st('shot list', async () => { await OPEN19(pg, 'c3'); await BYSHOT32(pg); await WAITF(pg, () => !!document.querySelector('#gal [data-cant]'), null, 6000); await SW19(pg, o, 'shot list', '#gal', null, '#gal [data-cant]');
       await CLK15(pg, '#gal [data-cant] >> nth=0'); await WAITF(pg, () => !!document.querySelector('#pick [data-why]'), null, 2500); await SW19(pg, o, 'can\'t take sheet', '#pick', null, '#pick [data-why]');
       await CLK15(pg, '#pick [data-why="other"]'); await pg.waitForTimeout(120); await SW19(pg, o, 'can\'t take, other', '#pick', null, '#cantOther:not([hidden]) #cantTxt'); await CLK15(pg, '#cantX'); await pg.waitForTimeout(100); });
     await st('bin page', async () => { await NAV19(pg, 'bin'); await WAITF(pg, () => !!document.querySelector('.binrow'), null, 6000); await SW19(pg, o, 'bin page', '#app main', null, '.binrow [data-restore]'); });
