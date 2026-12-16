@@ -4546,7 +4546,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-08 build 1544<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-16 build 1545<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -48280,6 +48280,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1545, d:'2026-12-16', t:'Messages on Rolodex cards', s:'Every contact you add to the Rolodex now has a Messages section at the bottom of its card. Theo, Jerry and Joan can leave each other notes about that contact there and delete their own. Nobody else sees it, nothing is sent to the contact, and nobody gets a notification.' },
   { b: 1544, d:'2026-12-08', t:'The window measure sheet: Wincore, a 3rd floor, and what is there now', s:'The window measure sheet now offers Wincore as a brand beside Andersen and ProVia, and a 3rd floor beside the 1st, 2nd and basement; it numbers and prints 3rd-floor windows after the 2nd. Each window also records what is there today: its colour, whether it has grids, and clear or obscure glass, and the printed sheet shows them under the window type. Old sheets open exactly as before, and anything a phone wrote into a window that this screen does not show is kept rather than dropped.' },
   { b: 1543, d:'2026-12-08', t:'One thread per insurance job', s:'The job thread is the one place for notes on an insurance job. It already showed the old job notes and carrier chases; now the claim\'s own Notes box is pinned at the top of it, marked About this claim. On the claim page, Record shows that pinned note and an Open job thread button that takes you straight to the thread.' },
   { b: 1542, d:'2026-12-07', t:'A claim follows its job', s:'Moving an insurance job on the board now moves its claim status with it: Claim Filed, Adjuster Pending, Scope Approved, Scheduled, Build Complete, Awaiting Depreciation, Closed and Denied each set the matching claim status, and On Hold leaves it alone. The claim form no longer asks for a status when the claim has a job; it shows the status and says it follows the job stage. Every existing claim was brought into step once.' },
@@ -105738,6 +105739,19 @@ window.CardinalCrewInvoice = Object.assign(window.CardinalCrewInvoice || {}, { o
 #cr-rdx .rxi .v{margin-top:4px;font-size:15px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
 #cr-rdx .rxi .v a{color:var(--rx-ink,#eef1f5)}
 #cr-rdx .rxfoot{margin-top:12px;font-size:13px;color:var(--rx-mute,#9aa3ad);line-height:1.5}
+/* 1545: Messages on a card */
+#cr-rdx .rxmsgs{margin-top:22px}
+#cr-rdx .rxmsub{margin:2px 0 10px;font-size:12.5px;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxmsg{background:var(--rx-card,#16191e);border:1px solid var(--rx-line2,rgba(255,255,255,.07));border-radius:12px;padding:10px 12px;margin-bottom:8px}
+#cr-rdx .rxmsg.mine{background:var(--rx-card2,#1d2128)}
+#cr-rdx .rxmh{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:var(--rx-mute,#9aa3ad)}
+#cr-rdx .rxmh b{color:var(--rx-ink,#eef1f5);font-size:13.5px}
+#cr-rdx .rxmdel{margin-left:auto;background:none;border:0;color:var(--rx-acc,#ef5a62);font-size:12.5px;padding:4px 2px;cursor:pointer}
+#cr-rdx .rxmb{margin-top:4px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+#cr-rdx .rxmform{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+#cr-rdx .rxmform textarea{min-height:78px;width:100%;box-sizing:border-box;border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;
+  background:var(--rx-card,#16191e);color:var(--rx-ink,#eef1f5);border:1px solid var(--rx-line,rgba(255,255,255,.12))}
+#cr-rdx .rxmform .rxbtn{align-self:flex-end}
 #cr-rdx .rxbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 /* form */
 #cr-rdx .rxform{display:grid;grid-template-columns:1fr;gap:12px}
@@ -105782,6 +105796,8 @@ var el = null, busy = false, loadErr = null, missing = false;
 var own = [], team = [], crews = [];
 var st = { view:'list', cat:'all', q:'', key:null, editKey:null, draft:null, formErr:'',
            saving:false, dupOk:false, armArchive:false };
+/* 1545: messages on a card - per contact id: { rows, busy, err }. */
+var msgs = {}, msgDraft = {}, msgSending = false, msgArmDel = null;
 /* category is free text in rolodex_contacts on purpose (no CHECK): a new
    category is one line here, not a migration. 'staff' is never written —
    those rows come from the Team page. */
@@ -105800,6 +105816,12 @@ var CATS = [
 /* mirrors is_full_access() in SQL — theo@, joan@, curtis@. One grows, both grow.
    The UI only hides buttons; rolodex_contacts_update is the real fence. */
 var FULL = ['theo@cardinalrenovations.net','joan@cardinalrenovations.net','curtis@cardinalrenovations.net'];
+/* 1545: Messages on a Rolodex card. Theo, 16 Dec 2026: "Make a message section for each
+   Rolodex contact. Let Jerry see it and me and [Joan]." Mirrors rolodex_msg_member() in
+   rolodex_messages_1545.sql - one grows, both grow. The UI only hides the section;
+   the table's RLS is the real fence. Nothing is sent to the contact, nobody is notified. */
+var MSG = ['theo@cardinalrenovations.net','jwamsley@cardinalrenovations.net','joan@cardinalrenovations.net'];
+function canMsg(r){ return !!r && r.src === 'own' && !!r.id && MSG.indexOf(me()) !== -1; }
 
 /* ICO() is the main block's ONE global declaration ("deliberately global"), not
    redefined here — gate_dupes would count a third copy. */
@@ -106011,6 +106033,95 @@ function listHTML(){
   }
   return top('Rolodex', 'Business contacts', add) + body;
 }
+function whenStamp(iso){
+  var d = iso ? new Date(iso) : null;
+  if(!d || isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric' }) + ', ' +
+         d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+}
+function msgsHTML(r){
+  if(!canMsg(r)) return '';
+  var m = msgs[r.id] || { rows:null, busy:true, err:'' };
+  var list;
+  if(m.err) list = '<div class="rxerr">Couldn\u2019t load messages: ' + esc(m.err) +
+                   ' <button type="button" class="rxbtn" data-act="mretry">Try again</button></div>';
+  else if(!m.rows) list = '<div class="rxnote">Loading messages\u2026</div>';
+  else if(!m.rows.length) list = '<div class="rxnote">No messages yet. Leave Theo, Jerry or Joan a note about this contact.</div>';
+  else list = m.rows.map(function(x){
+    var mine = String(x.author_email || '').toLowerCase() === me();
+    return '<div class="rxmsg' + (mine ? ' mine' : '') + '" data-mid="' + esc(x.id) + '">' +
+      '<div class="rxmh"><b>' + esc(who(x.author_email)) + '</b><span>' + esc(whenStamp(x.created_at)) + '</span>' +
+      (mine ? '<button type="button" class="rxmdel" data-mdel="' + esc(x.id) + '">' + (msgArmDel === x.id ? 'Tap again to delete' : 'Delete') + '</button>' : '') +
+      '</div><div class="rxmb">' + esc(x.body) + '</div></div>';
+  }).join('');
+  return '<div class="rxmsgs" data-rx-msgs>' +
+    '<div class="rxrule">Messages</div>' +
+    '<p class="rxmsub">Only Theo, Jerry and Joan see these. Nothing is sent to the contact.</p>' +
+    list +
+    '<div class="rxmform"><textarea data-mdraft placeholder="Write a message about this contact" aria-label="New message">' +
+      esc(msgDraft[r.id] || '') + '</textarea>' +
+    '<button type="button" class="rxbtn pri" data-act="msend"' + (msgSending ? ' disabled' : '') + '>' +
+      (msgSending ? 'Sending\u2026' : 'Send') + '</button></div></div>';
+}
+async function loadMsgs(id){
+  var cx = window.supa;
+  if(!id || !cx || !cx.from) return;
+  msgs[id] = { rows:(msgs[id] && msgs[id].rows) || null, busy:true, err:'' };
+  var res;
+  try{
+    res = await cx.from('rolodex_messages').select('id,contact_id,author_email,body,created_at')
+      .eq('contact_id', id).order('created_at', { ascending:true }).limit(500);
+  }catch(e){ res = { error:e }; }
+  if(!res || res.error){
+    var e2 = (res && res.error) || {};
+    var t = String(e2.message || e2.code || 'unknown error');
+    if(/rolodex_messages/.test(t) && /(does not exist|could not find|schema cache|PGRST205|42P01)/i.test(t + ' ' + e2.code))
+      t = 'messages are not switched on yet (rolodex_messages_1545.sql runs first)';
+    msgs[id] = { rows:null, busy:false, err:t };
+  }else{
+    msgs[id] = { rows:res.data || [], busy:false, err:'' };
+  }
+  if(st.view === 'detail'){ var cur = find(st.key); if(cur && cur.id === id) paint(); }
+}
+async function sendMsg(){
+  var r = find(st.key);
+  if(!canMsg(r) || msgSending) return;
+  var ta = host().querySelector('[data-mdraft]');
+  var body = trim(ta ? ta.value : msgDraft[r.id]);
+  if(!body) return;
+  msgSending = true; msgDraft[r.id] = body; paint();
+  var res;
+  try{
+    res = await window.supa.from('rolodex_messages').insert({ contact_id:r.id, author_email:me(), body:body }).select().single();
+  }catch(e){ res = { error:e }; }
+  msgSending = false;
+  if(!res || res.error || !res.data){
+    try{ if(window.crToastErr) window.crToastErr('Couldn\u2019t send: ' + (((res && res.error) || {}).message || 'unknown error')); }catch(_){}
+    paint(); return;
+  }
+  msgDraft[r.id] = '';
+  var m = msgs[r.id] || { rows:[], busy:false, err:'' };
+  m.rows = (m.rows || []).concat([res.data]);
+  msgs[r.id] = m;
+  paint();
+  var last = host().querySelector('[data-rx-msgs] .rxmsg:last-of-type');
+  try{ if(last && last.scrollIntoView) last.scrollIntoView({ block:'nearest' }); }catch(_){}
+}
+async function delMsg(mid){
+  var r = find(st.key);
+  if(!canMsg(r)) return;
+  if(msgArmDel !== mid){ msgArmDel = mid; paint(); return; }
+  msgArmDel = null;
+  var res;
+  try{ res = await window.supa.from('rolodex_messages').delete().eq('id', mid).select(); }catch(e){ res = { error:e }; }
+  if(!res || res.error || !res.data || !res.data.length){
+    try{ if(window.crToastErr) window.crToastErr('Couldn\u2019t delete: ' + (((res && res.error) || {}).message || 'only the person who wrote it can')); }catch(_){}
+    paint(); return;
+  }
+  var m = msgs[r.id];
+  if(m && m.rows) m.rows = m.rows.filter(function(x){ return x.id !== mid; });
+  paint();
+}
 function detailHTML(r){
   if(!r) return listHTML();
   var c = catOf(r.cat), tel = telHref(r.phone), mail = mailOk(r.email) ? r.email : '', web = webHref(r.website);
@@ -106038,7 +106149,7 @@ function detailHTML(r){
   return top(esc(title(r)), esc(subline(r) || ''), '') +
     '<span class="rxcat">' + esc(c.label) + '</span>' +
     (acts ? '<div class="rxacts">' + acts + '</div>' : '') +
-    (info ? '<div class="rxinfo">' + info + '</div>' : '') + foot + bar;
+    (info ? '<div class="rxinfo">' + info + '</div>' : '') + foot + bar + msgsHTML(r);   /* 1545 */
 }
 var FIELDS = [
   ['company','Company','text','e.g. ABC Supply – Dayton', ''],
@@ -106141,6 +106252,7 @@ async function save(){
   own = own.filter(function(r){ return r.key !== saved.key; }).concat([saved]);
   st.view = 'detail'; st.key = saved.key; st.editKey = null; st.draft = null; st.dupOk = false; st.armArchive = false;
   paint(); host().scrollTop = 0;
+  if(canMsg(saved) && !msgs[saved.id]) loadMsgs(saved.id);   /* 1545 */
   try{ if(window.crToastOk) window.crToastOk('Saved to the Rolodex'); }catch(_){}
 }
 async function archive(){
@@ -106165,12 +106277,18 @@ function onInput(e){
   var t = e.target;
   if(t && t.hasAttribute && t.hasAttribute('data-q')){ st.q = t.value; paintResults(); }
   else if(t && t.hasAttribute && t.hasAttribute('data-f') && st.dupOk){ st.dupOk = false; }
+  else if(t && t.hasAttribute && t.hasAttribute('data-mdraft')){ var r0 = find(st.key); if(r0 && r0.id) msgDraft[r0.id] = t.value; }   /* 1545 */
 }
 function onClick(e){
-  var t = e.target && e.target.closest ? e.target.closest('[data-act],[data-chip],[data-open],[data-door]') : null;
+  var t = e.target && e.target.closest ? e.target.closest('[data-act],[data-chip],[data-open],[data-door],[data-mdel]') : null;
   if(!t || !host().contains(t)) return;
   if(t.hasAttribute('data-chip')){ st.cat = t.getAttribute('data-chip'); paint(); return; }
-  if(t.hasAttribute('data-open')){ st.key = t.getAttribute('data-open'); st.view = 'detail'; st.armArchive = false; paint(); host().scrollTop = 0; return; }
+  if(t.hasAttribute('data-open')){
+    st.key = t.getAttribute('data-open'); st.view = 'detail'; st.armArchive = false; msgArmDel = null; paint(); host().scrollTop = 0;
+    var ro = find(st.key); if(canMsg(ro)) loadMsgs(ro.id);   /* 1545 */
+    return;
+  }
+  if(t.hasAttribute('data-mdel')){ delMsg(t.getAttribute('data-mdel')); return; }   /* 1545 */
   if(t.hasAttribute('data-door')){
     var d = DOORS[t.getAttribute('data-door')];
     if(d && d.ok()){ close(false); try{ d.go(); }catch(_){} }
@@ -106199,6 +106317,8 @@ function onClick(e){
   if(a === 'save'){ save(); return; }
   if(a === 'archive'){ archive(); return; }
   if(a === 'retry'){ load(); return; }
+  if(a === 'msend'){ sendMsg(); return; }   /* 1545 */
+  if(a === 'mretry'){ var rr = find(st.key); if(canMsg(rr)) loadMsgs(rr.id); return; }
 }
 function open(){
   var h = host();
