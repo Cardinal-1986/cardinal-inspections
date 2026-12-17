@@ -33,9 +33,14 @@ const MAX_SUGGEST = 10;
 /* The street part of an address, reduced to letters and digits:
    "7990 Germantown Pike, Dayton OH 45414" -> "7990germantownpike".
    The same reduction is applied to both sides, so "Pike" vs "pike." matches. */
+/* perch 37 (Theo, 16 Dec 2026: merge duplicate CompanyCam jobs): "Avenue" and "Ave", "Street" and "St" ... are one street,
+   so the long word is reduced to its short form before the comparison. */
+const STREET_WORDS = { avenue: 'ave', street: 'st', drive: 'dr', road: 'rd', boulevard: 'blvd', court: 'ct', lane: 'ln',
+  place: 'pl', circle: 'cir', parkway: 'pkwy', terrace: 'ter', highway: 'hwy', trail: 'trl' };
 export function streetKey(addr) {
-  const first = String(addr == null ? '' : addr).split(',')[0];
-  return first.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const first = String(addr == null ? '' : addr).split(',')[0].toLowerCase()
+    .replace(/[a-z]+/g, w => STREET_WORDS[w] || w);
+  return first.replace(/[^a-z0-9]/g, '');
 }
 export function sameStreet(a, b) {
   const x = streetKey(a), y = streetKey(b);

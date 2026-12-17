@@ -32,6 +32,11 @@
 // its job has and when the newest was taken. The job is found exactly as for one client below: the linked job, else
 // the one job at the same street and town; a non-admin's linked job must be at the client's street. Counts come from
 // perch_cc_stats() (perch/04_cc_stats.sql), readable by the service key only. Nothing is written.
+//
+// PERCH 37 (16 Dec 2026, Theo: "Can you merge jobs? If duplicates?" ... "yes"). CompanyCam often holds one house two or
+// more times (an empty duplicate, or the photos split between them). A client, a Past job and the counts now take EVERY
+// CompanyCam job at the same street and town (plus the linked job), and their photos are read together, newest first.
+// Nothing in CompanyCam is changed. Street spellings (Avenue/Ave ...) match through streetKey in companycam-job.js.
 import { isStaff } from './_staff.js';
 // perch 22: the street and town rules live in companycam-job.js, so this route, that one and Ask use the same two
 import { sameStreet, sameTown } from './companycam-job.js';
@@ -77,8 +82,10 @@ async function signAll(paths, service) {
 
 // perch 30: one job's photos and their links, shared by the client, the Past job and the CompanyCam jobs list
 // perch 22: with how many the job has, so Perch can say when only the newest MAX_PHOTOS were read
-async function photosOf(ccId, service) {
-  const ph = await rest('companycam_photos?project_id=eq.' + encodeURIComponent(ccId) + '&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service, { Prefer: 'count=exact' });
+async function photosOf(ccIds, service) {
+  const ids = [].concat(ccIds).map(String).filter(x => ID.test(x));   /* perch 37: one job or several, read together */
+  if (!ids.length) return { total: 0, photos: [], missing: [] };
+  const ph = await rest('companycam_photos?project_id=in.(' + ids.map(encodeURIComponent).join(',') + ')&select=id,captured_at,description,creator_name&order=captured_at.desc&limit=' + MAX_PHOTOS, service, service, { Prefer: 'count=exact' });
   if (!ph.ok) return null;
   const cr = (ph.headers && typeof ph.headers.get === 'function' ? ph.headers.get('content-range') : '') || '';
   const rows = (await ph.json()).filter(p => p && ID.test(String(p.id)));
@@ -117,7 +124,7 @@ async function listJobs(body, isAdmin, service) {
   return { jobs, next: rows.length === PAGE ? offset + PAGE : null };
 }
 
-// perch 30: the one CompanyCam job at an address's street and town, or null (none, or several: how many)
+// perch 30: the CompanyCam jobs at an address's street and town; perch 37: all of them (duplicates are read together)
 async function jobAt(address, service) {
   const num = (String(address || '').match(/^\s*(\d+)/) || [])[1];
   let found = [];
@@ -125,7 +132,7 @@ async function jobAt(address, service) {
     const r = await rest('companycam_projects?address=ilike.' + encodeURIComponent(num + ' *') + '&select=id,address&limit=200', service, service);
     if (r.ok) found = (await r.json()).filter(p => p && ID.test(String(p.id)) && sameStreet(p.address, address) && sameTown(p.address, address));
   }
-  return found.length === 1 ? { id: String(found[0].id) } : { id: '', several: found.length > 1 ? found.length : 0 };
+  return { ids: found.map(p => String(p.id)) };
 }
 
 // perch 36: every row of a read, a page of 1000 at a time (the API answers at most 1000 rows a request)
@@ -163,19 +170,14 @@ async function countsFor(token, isAdmin, service) {
   const out = {};
   clients.forEach(c => {
     if (!c || !c.id) return;
-    let ccId = String(parseCk(c.checklist).cc_project_id || '').trim();
-    if (ccId) {
-      const j = byId[ccId];
-      if (!j || (!isAdmin && !sameStreet(j.address, c.address))) return;
-    } else {
-      const n = houseNo(c.address);
-      if (!n) return;
-      const f = (byNo[n] || []).filter(j => sameStreet(j.address, c.address) && sameTown(j.address, c.address));
-      if (f.length !== 1) return;
-      ccId = String(f[0].id);
-    }
-    const x = st[ccId];
-    if (x && Number(x.n) > 0) out[String(c.id)] = { n: Number(x.n), last: x.last || null };
+    const ids = {};
+    const ccId = String(parseCk(c.checklist).cc_project_id || '').trim();
+    if (ccId) { const j = byId[ccId]; if (j && (isAdmin || sameStreet(j.address, c.address))) ids[ccId] = 1; }
+    const n = houseNo(c.address);
+    if (n) (byNo[n] || []).forEach(j => { if (sameStreet(j.address, c.address) && sameTown(j.address, c.address)) ids[String(j.id)] = 1; });
+    let tot = 0, last = '';   /* perch 37: every job at the house, added together */
+    Object.keys(ids).forEach(k => { const x = st[k]; if (!x) return; tot += Number(x.n) || 0; if (x.last && String(x.last) > last) last = String(x.last); });
+    if (tot > 0) out[String(c.id)] = { n: tot, last: last || null };
   });
   return out;
 }
@@ -237,8 +239,8 @@ export default async function handler(req, res) {
         if (!pi) { res.status(404).json({ error: 'Past job not found' }); return; }
         const addr = [pi.street, pi.city, [pi.state, pi.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
         const hit = await jobAt(addr, service);
-        if (!hit.id) { res.status(200).json({ ok: true, linked: false, several: hit.several, photos: [], missing: [] }); return; }
-        ccId = hit.id; match = 'street';
+        if (!hit.ids.length) { res.status(200).json({ ok: true, linked: false, several: 0, photos: [], missing: [] }); return; }
+        ccId = hit.ids; match = 'street';
       }
       const out = await photosOf(ccId, service);
       if (!out) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
@@ -255,20 +257,25 @@ export default async function handler(req, res) {
     if (!client) { res.status(404).json({ error: 'Client not found or not yours' }); return; }
 
     // ---- 4) its CompanyCam job, as companycam-job maps it; not linked: the one job at the same street and town ----
-    let ccId = String(parseCk(client.checklist).cc_project_id || '').trim(), match = 'linked';
-    if (!ccId) {
-      const hit = await jobAt(client.address, service);
-      if (!hit.id) { res.status(200).json({ ok: true, linked: false, several: hit.several, photos: [], missing: [] }); return; }
-      ccId = hit.id; match = 'street';
+    // perch 37: the linked job (when it is there and allowed) and every job at the same street and town, read together
+    const ccId = String(parseCk(client.checklist).cc_project_id || '').trim();
+    const ids = [];
+    let match = 'street';
+    if (ccId) {
+      if (!ID.test(ccId)) { res.status(400).json({ error: 'Bad CompanyCam job id on this client' }); return; }
+      const jr = await rest('companycam_projects?id=eq.' + encodeURIComponent(ccId) + '&select=id,address', service, service);
+      const job = jr.ok ? (await jr.json())[0] : null;
+      if (job && !isAdmin && !sameStreet(job.address, client.address)) { res.status(403).json({ error: 'That CompanyCam job is at a different address than this client' }); return; }
+      if (job) { ids.push(ccId); match = 'linked'; }
     }
-    if (!ID.test(ccId)) { res.status(400).json({ error: 'Bad CompanyCam job id on this client' }); return; }
-    const jr = await rest('companycam_projects?id=eq.' + encodeURIComponent(ccId) + '&select=id,address', service, service);
-    const job = jr.ok ? (await jr.json())[0] : null;
-    if (!job) { res.status(200).json({ ok: true, linked: true, photos: [], missing: [] }); return; }
-    if (!isAdmin && !sameStreet(job.address, client.address)) { res.status(403).json({ error: 'That CompanyCam job is at a different address than this client' }); return; }
+    (await jobAt(client.address, service)).ids.forEach(x => { if (ids.indexOf(x) === -1) ids.push(x); });
+    if (!ids.length) {
+      if (ccId) { res.status(200).json({ ok: true, linked: true, photos: [], missing: [] }); return; }
+      res.status(200).json({ ok: true, linked: false, several: 0, photos: [], missing: [] }); return;
+    }
 
     // ---- 5) its photos, and four-hour links to Cardinal's own copies ----
-    const out = await photosOf(ccId, service);
+    const out = await photosOf(ids, service);
     if (!out) { res.status(502).json({ error: 'Could not read the CompanyCam photos' }); return; }
     res.status(200).json(Object.assign({ ok: true, linked: true, match }, out));
   } catch (e) {
