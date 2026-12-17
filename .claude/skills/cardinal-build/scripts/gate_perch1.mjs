@@ -4628,6 +4628,7 @@ const CCF20 = () => { const f0 = window.fetch; window.__ccAsk = [];
   const IMG = (k, w, h) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="' + w + '" height="' + h + '" fill="#c9d3dc"/><path d="M0 ' + Math.round(h * 0.7) + 'L' + Math.round(w / 2) + ' ' + Math.round(h * 0.3) + 'L' + w + ' ' + Math.round(h * 0.7) + 'V' + h + 'H0Z" fill="#6b7885"/><text x="20" y="60" font-size="36" font-family="sans-serif" fill="#142334">Sample CompanyCam ' + k + '</text></svg>');
   window.fetch = function (u, o) { const s = String((u && u.url) || u);
     if (/\/api\/perch-cc$/.test(s) || /\/api\/companycam-job$/.test(s)) { const h = (o && o.headers) || {}; let body = null; try { body = JSON.parse((o && o.body) || 'null'); } catch (e) {}
+      if (body && body.counts) return J(200, { ok: true, counts: {} });   /* perch 36: the list's count ask is not one of the job's asks */
       window.__ccAsk.push({ url: s.replace(/^.*\/api\//, '/api/'), auth: h.Authorization || h.authorization || '', body });
       const m = window.__ccMode || 'ok';
       if (/companycam-job$/.test(s)) return J(200, { photos: [{ id: 'ccp3', thumb: IMG(3, 320, 240), full: IMG(3, 1200, 900), at: '2025-03-02T15:00:00Z' }] });
@@ -5876,6 +5877,7 @@ const CCF22 = () => { const f0 = window.fetch; window.__ccAsk = [];
   window.fetch = function (u, o) { const s = String((u && u.url) || u);
     if (!/\/api\/(perch-cc|companycam-job)$/.test(s)) return f0.apply(this, arguments);
     let body = null; try { body = JSON.parse((o && o.body) || 'null'); } catch (e) {}
+    if (body && body.counts) return J(200, { ok: true, counts: {} });   /* perch 36 */
     window.__ccAsk.push({ url: s.replace(/^.*\/api\//, '/api/'), body }); const n = window.__ccAsk.filter(x => x.url === '/api/perch-cc').length;
     if (/companycam-job$/.test(s)) return J(200, { ok: true, linked: true, photos: [{ id: 'ccp3', thumb: IMG(3, n), full: IMG(3, n), at: '2025-03-02T15:00:00Z' }] });
     const bad = window.__ccBad && n === 1, B = 'data:image/gif;base64,AAAA';
@@ -6063,6 +6065,21 @@ await RUN21('perch 27 1920', { __rep27: 1 }, [], async (pg, o) => {
   o.av = await EV15(pg, AV27, '.ctable tr[data-pid] .tname .av'); await SHOT27(pg, 'p27-1920-clients.png');
 }, { vp: { width: 1920, height: 1080 } });
 CHK27((LD['perch 27 1920'] || {}).av || {}, 'at a computer (1920), the Clients table:');
+/* perch 36 (Theo, 16 Dec 2026): the Clients table's Photos and Last photo count CompanyCam photos too, from one counts ask */
+const CCN36 = () => { const f0 = window.fetch; window.__cn36 = 0;
+  window.fetch = function (u, o) { const s = String((u && u.url) || u); if (!/\/api\/perch-cc$/.test(s)) return f0.apply(this, arguments);
+    let b = null; try { b = JSON.parse((o && o.body) || 'null'); } catch (e) {}
+    if (b && b.counts) { window.__cn36++; return Promise.resolve(new Response(JSON.stringify({ ok: true, counts: { b2: { n: 412, last: new Date(Date.now() - 2 * 3600e3).toISOString() } } }), { status: 200, headers: { 'content-type': 'application/json' } })); }
+    return f0.apply(this, arguments); }; };
+await RUN21('perch 36 1920', F21, [CCN36], async (pg, o) => {
+  await pg.goto(P19 + '?wide'); await READY19(pg); await NAV19(pg, 'list');
+  await WAITF(pg, () => { const r = document.querySelector('.ctable tr[data-pid="b2"] td.num'); return !!r && /412/.test(r.textContent); }, null, 6000);
+  o.r = await EV15(pg, () => { const row = (id) => { const r = document.querySelector('.ctable tr[data-pid="' + id + '"]'); if (!r) return null; const td = r.querySelectorAll('td'); return { n: td[4] ? td[4].textContent : '', last: td[5] ? td[5].textContent : '' }; };
+    return { b2: row('b2'), d4: row('d4'), asks: window.__cn36 }; });
+}, { vp: { width: 1920, height: 1080 } });
+{ const r = (LD['perch 36 1920'] || {}).r || {};
+  ok(r.b2 && r.b2.n === '412' && !/None yet/.test(r.b2.last) && r.b2.last !== '' && r.d4 && r.d4.n === '0' && r.d4.last === 'None yet' && r.asks === 1,
+    'perch 36: at a computer the Clients table adds each client\'s CompanyCam photos to Photos and Last photo (one counts ask); a client with none still reads 0 and None yet', r); }
 { /* perch 27b: To OK's past list - two records for one job (same street, city, trade, month) show once; another month, trade or street still shows */
   const OK27 = (await (async () => { const o = {}; await RUN21('perch 27b took', {}, [], async (pg, q) => {
     await pg.goto(P19); await READY19(pg);

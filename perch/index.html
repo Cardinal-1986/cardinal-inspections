@@ -1145,7 +1145,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 35 · Window checklist · 2026-12-08";
+var PERCH_BUILD = "perch 36 · CompanyCam photos counted in the client list · 2026-12-16";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -1438,6 +1438,7 @@ async function loadClients(){
     });
   }catch(e){}
   S.cgen = g0;
+  ccCounts();   /* perch 36: CompanyCam counts for the list, not awaited */
   /* perch 19 (5, after the review): a failed read of the appointments is a failure (Retry), never "Nothing booked" */
   var day = localDay();
   try{ S.appts = await readAppts(day); S.apptsDay = day; delete S.lerr.appts; }catch(e){ S.appts = []; S.apptsDay = ''; S.lerr.appts = 'fail'; }
@@ -1872,8 +1873,8 @@ function shownClients(){
   if(S.sort === 'nearby' && S.here) r = r.slice().sort(function(a, b){ var x = milesTo(a), y = milesTo(b); return (x == null ? 1e9 : x) - (y == null ? 1e9 : y); });
   /* perch 12: the computer's Clients table sorts by any column heading; S.sdir turns it round */
   var cmp = S.sort === 'stage' ? function(a, b){ return stepOf(a, S.evidence[a.id]) - stepOf(b, S.evidence[b.id]); }
-    : S.sort === 'photos' ? function(a, b){ return ((S.meta[a.id] || {}).n || 0) - ((S.meta[b.id] || {}).n || 0); }
-    : S.sort === 'last' ? function(a, b){ var x = (S.meta[a.id] || {}).last || '', y = (S.meta[b.id] || {}).last || ''; return x === y ? 0 : (x < y ? -1 : 1); } : null;
+    : S.sort === 'photos' ? function(a, b){ return (((S.meta[a.id] || {}).n || 0) + ccN(a.id)) - (((S.meta[b.id] || {}).n || 0) + ccN(b.id)); }   /* perch 36 */
+    : S.sort === 'last' ? function(a, b){ var x = String(lastOf(a.id) || ''), y = String(lastOf(b.id) || ''); return x === y ? 0 : (x < y ? -1 : 1); } : null;
   if(cmp){ var dir = S.sdir || NAT[S.sort]; r = r.slice().sort(function(a, b){ return dir * cmp(a, b); }); }
   else if((S.sort === 'az' && S.sdir === -1) || (S.sort === 'recent' && S.sdir === 1)) r = r.slice().reverse();
   return r;
@@ -2017,7 +2018,7 @@ function tableHtml(){
         '<td>' + esc(place(p) || 'No address yet') + (mi != null ? '<span class="mut"> \u00b7 ' + (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi</span>' : '') + '</td>' +
         '<td><span class="stage"><i style="' + dotStyle(p, i) + '"></i>' + esc(off || STEPS[i]) + '</span></td>' +
         '<td>' + esc(tradeOf(p) || '\u2014') + '</td><td class="num">' + mN(p.id) + '</td>' +
-        '<td' + (m.last ? '' : ' class="mut"') + '>' + esc(m.last ? ago(m.last) : 'None yet') + '</td><td class="mut">' + esc(p.updated_at ? fmtDay(p.updated_at) : '') + '</td></tr>'; }).join('') +
+        '<td' + (lastOf(p.id) ? '' : ' class="mut"') + '>' + esc(lastOf(p.id) ? ago(lastOf(p.id)) : 'None yet') + '</td><td class="mut">' + esc(p.updated_at ? fmtDay(p.updated_at) : '') + '</td></tr>'; }).join('') +
     '</tbody></table>' + (r.length > 500 ? '<div class="empty">Showing the first 500. Search to narrow it down.</div>' : '');
 }
 function listCount(){ if(S.sort === 'today' && !S.q.trim() && !S.stage) return ''; var n = shownClients().length; return n === S.clients.length ? String(n) : n + ' of ' + S.clients.length; }
@@ -3690,7 +3691,30 @@ function qShown(pid, base, k, gen){
     .sort(function(a, b){ return b.seq - a.seq; }).map(qRow);
 }
 function qCount(pid, k, gen, base){ return qShown(pid, base, k, gen).length; }
-function mN(id){ var m = S.meta[id] || {}; return (m.n || 0) + qCount(id, 'all', m.g != null ? m.g : S.cgen); }
+function mN(id){ var m = S.meta[id] || {}; return (m.n || 0) + qCount(id, 'all', m.g != null ? m.g : S.cgen) + ccN(id); }
+/* perch 36 (Theo, 16 Dec 2026: "How come perch doesnt have the photos from company cam?"). The client list's Photos and
+   Last photo counted only Cardinal photos, so a job with hundreds of CompanyCam photos read 0 and "None yet". Now each
+   client also carries its CompanyCam job's count and newest photo, from /api/perch-cc { counts }, which maps a client
+   to its job exactly as the job page does (the linked job, else the one job at the same street and town). Read once
+   after the clients load, again at most every 10 minutes; a failed read leaves the Cardinal-only numbers. */
+var CCN = {}, CCN_AT = 0, CCN_BUSY = false;
+function ccN(id){ var c = CCN[id]; return c ? (+c.n || 0) : 0; }
+function lastOf(id){ var m = S.meta[id] || {}, c = CCN[id], a = String(m.last || ''), b = String((c && c.last) || ''); return a > b ? m.last : (b ? c.last : (m.last || '')); }
+async function ccCounts(force){
+  if(CCN_BUSY || (!force && Date.now() - CCN_AT < 600000)) return;
+  CCN_BUSY = true;
+  try{
+    var s = await withTimeout(sb.auth.getSession(), 4000), tok = s && s.data && s.data.session && s.data.session.access_token;
+    if(!tok) return;
+    var r = await ccPost('/api/perch-cc', { counts: true }, tok);
+    if(!r.ok) return;
+    var j = await r.json();
+    if(!j || !j.ok || !j.counts || typeof j.counts !== 'object') return;
+    CCN = j.counts; CCN_AT = Date.now();
+    var ae = document.activeElement;
+    if(S.view === 'list' && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))){ var y = window.scrollY; renderList(); window.scrollTo(0, y); }
+  }catch(e){}finally{ CCN_BUSY = false; }
+}
 function shownRows(){
   var base = filtered();
   if(S.filt === 'insp') return base;
@@ -6622,7 +6646,7 @@ function sessionWipe(){
   /* perch 17, after the review: the clients, their photos, Recents and the chat go too (a client page still opening
      stops), and the person's screens leave the history, so Back never draws them again with nobody signed in */
   OPENSEQ++; NAVSEQ++; LSEQ.recents = (LSEQ.recents || 0) + 1; RECP = null; VSET = null;
-  S.clients = []; S.evidence = {}; S.meta = {}; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {}; S.pv = false; chatReset(); selEnd(); ccReset(); BINROWS = null; SHHOLD = null; pgeoSweep(true); TDAY = { day: '', at: 0, p: null }; S.apptsDay = ''; delete S.lerr.appts;   /* perch 19 */
+  S.clients = []; S.evidence = {}; S.meta = {}; CCN = {}; CCN_AT = 0; S.appts = []; S.covers = {}; S.recents = null; S.pid = null; S.photos = []; S.total = 0; S.fp = null; S.shotRows = []; S.chat = []; S.q = ''; S.stage = ''; S.todo = null; S.todoPart = null; TODOP = null; delete S.lerr.todo; S.chatDraft = {}; S.pv = false; chatReset(); selEnd(); ccReset(); BINROWS = null; SHHOLD = null; pgeoSweep(true); TDAY = { day: '', at: 0, p: null }; S.apptsDay = ''; delete S.lerr.appts;   /* perch 19 */
 }
 /* perch 22: the sign-in ended while Perch was open (signed out on another device, or it could not be renewed): the
    sign-in screen says so, instead of empty lists and photos that "Tell the office". Perch's own Sign out is not this */

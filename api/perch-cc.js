@@ -26,6 +26,12 @@
 //   { install_id }             a Past job's photos: the past_installs row read with the CALLER's token, then the one
 //                              CompanyCam job at the same street and town (none or several: linked: false).
 // Nothing is written and nothing is created in the CRM.
+//
+// PERCH 36 (16 Dec 2026, Theo: "How come perch doesnt have the photos from company cam?"). { counts: true } answers,
+// for every client the CALLER can read (their own token, so the projects policy decides), how many CompanyCam photos
+// its job has and when the newest was taken. The job is found exactly as for one client below: the linked job, else
+// the one job at the same street and town; a non-admin's linked job must be at the client's street. Counts come from
+// perch_cc_stats() (perch/04_cc_stats.sql), readable by the service key only. Nothing is written.
 import { isStaff } from './_staff.js';
 // perch 22: the street and town rules live in companycam-job.js, so this route, that one and Ask use the same two
 import { sameStreet, sameTown } from './companycam-job.js';
@@ -122,6 +128,58 @@ async function jobAt(address, service) {
   return found.length === 1 ? { id: String(found[0].id) } : { id: '', several: found.length > 1 ? found.length : 0 };
 }
 
+// perch 36: every row of a read, a page of 1000 at a time (the API answers at most 1000 rows a request)
+async function readAll(path, key, bearer, post) {
+  let out = [];
+  for (let off = 0; off < 20000; off += 1000) {
+    const url = SUPABASE_URL + '/rest/v1/' + path + (path.indexOf('?') === -1 ? '?' : '&') + 'offset=' + off + '&limit=1000';
+    const r = post
+      ? await fetch(url, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + bearer, 'Content-Type': 'application/json' }, body: '{}' })
+      : await fetch(url, { headers: { apikey: key, Authorization: 'Bearer ' + bearer } });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    if (!Array.isArray(rows)) return null;
+    out = out.concat(rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+const houseNo = a => (String(a || '').match(/^\s*(\d+)/) || [])[1] || '';
+
+// perch 36: { client id: { n, last } } for the caller's clients that have a CompanyCam job with photos
+async function countsFor(token, isAdmin, service) {
+  const clients = await readAll('projects?select=id,address,checklist&order=id', SUPABASE_ANON_KEY, token);
+  const jobs = await readAll('companycam_projects?select=id,address&order=id', service, service);
+  const stats = await readAll('rpc/perch_cc_stats?order=project_id', service, service, true);
+  if (!clients || !jobs || !stats) return null;
+  const byId = {}, byNo = {}, st = {};
+  jobs.forEach(j => {
+    if (!j || !ID.test(String(j.id))) return;
+    byId[String(j.id)] = j;
+    const n = houseNo(j.address);
+    if (n) (byNo[n] = byNo[n] || []).push(j);
+  });
+  stats.forEach(x => { if (x && x.project_id != null) st[String(x.project_id)] = x; });
+  const out = {};
+  clients.forEach(c => {
+    if (!c || !c.id) return;
+    let ccId = String(parseCk(c.checklist).cc_project_id || '').trim();
+    if (ccId) {
+      const j = byId[ccId];
+      if (!j || (!isAdmin && !sameStreet(j.address, c.address))) return;
+    } else {
+      const n = houseNo(c.address);
+      if (!n) return;
+      const f = (byNo[n] || []).filter(j => sameStreet(j.address, c.address) && sameTown(j.address, c.address));
+      if (f.length !== 1) return;
+      ccId = String(f[0].id);
+    }
+    const x = st[ccId];
+    if (x && Number(x.n) > 0) out[String(c.id)] = { n: Number(x.n), last: x.last || null };
+  });
+  return out;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
@@ -150,6 +208,12 @@ export default async function handler(req, res) {
     }
 
     const body = req.body || {};
+    // ---- perch 36: CompanyCam counts for the client list ----
+    if (body.counts) {
+      const counts = await countsFor(token, isAdmin, service);
+      if (!counts) { res.status(502).json({ error: 'Could not count the CompanyCam photos' }); return; }
+      res.status(200).json({ ok: true, counts }); return;
+    }
     // ---- perch 30: the CompanyCam jobs list, one job, or a Past job ----
     if (body.list) {
       const out = await listJobs(body, isAdmin, service);
