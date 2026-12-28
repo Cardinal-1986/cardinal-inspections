@@ -42,7 +42,10 @@ const tryDo = async (why, f) => { try { return await f(); } catch (e) { ok(false
           .map(h => (h.querySelector('.num') || {}).textContent + ' ' + h.textContent.replace(/\s+/g, ' ').trim().slice(0, 24));
       });
       const firstNumbered = nums.find(x => /^\d/.test(x)) || '';
-      ok(/^1\b/.test(firstNumbered) && !/^\d/.test(nums[0] || '') , 'B1 the Contents heading is not numbered; the first section is 1', JSON.stringify(nums));
+      /* 1547 removed the Contents page: the rule is now "the first numbered section is 1, and a Contents heading, if a
+         report has one, is not counted". Before 1547 this also required the first heading to be the un-numbered Contents. */
+      const contentsNumbered = nums.some(x => /^\d/.test(x) && /Contents/.test(x));
+      ok(/^1\b/.test(firstNumbered) && !contentsNumbered, 'B1 the first section is 1; a Contents heading is never numbered', JSON.stringify(nums));
     });
   } finally { await browser.close(); }
 }

@@ -148,7 +148,8 @@ await T('Theo', async () => {
   ok(JSON.stringify(s) === '["Showcase"]' && await pt.locator('#drawer .mrow[data-go="checklists"]').count() === 1, 'for Theo the menu keeps Showcase as Coming soon; only Checklists went live', s);
   await pt.evaluate(() => closeOver()); await OPEN(pt, 'a1');
   const c = await pt.evaluate(() => [...document.querySelectorAll('#app [data-soon]')].map(e => e.dataset.soon).sort());
-  ok(JSON.stringify(c) === JSON.stringify(['Estimates', 'Inspection reports', 'Sending to the homeowner']), 'for Theo a client page keeps Send, Report and Estimate as Coming soon', c);
+  /* perch 38: Report is live now (gate_perch34); Send and Estimate are still to come */
+  ok(JSON.stringify(c) === JSON.stringify(['Estimates', 'Sending to the homeowner']), 'for Theo a client page keeps Send and Estimate as Coming soon', c);
   ok(pt.errs.length === 0, 'no page errors for Theo', pt.errs);
 });
 

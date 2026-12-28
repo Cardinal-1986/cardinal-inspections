@@ -158,7 +158,7 @@ h1{font:800 26px/1.15 var(--head);margin:0;letter-spacing:-.01em;overflow-wrap:a
 .bar.off .step.done:after{background-color:var(--muted2)}
 .offnote{margin:8px 0 0;font-weight:600;color:var(--muted)}
 .trio{display:flex;gap:8px;margin-top:12px}
-.trio button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative}
+.trio button,.trio a.rpt{flex:1;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative;color:inherit;text-decoration:none}
 .trio svg{width:16px;height:16px}
 .ghead{display:flex;justify-content:space-between;align-items:center;margin:18px 0 0}
 .ghead h2{font:700 16px var(--body);margin:0;display:flex;align-items:center;gap:8px}
@@ -1145,7 +1145,7 @@ body.scs-on #toast{display:none !important}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
-var PERCH_BUILD = "perch 37 · one house in CompanyCam more than once: its photos together · 2026-12-16";
+var PERCH_BUILD = "perch 38 · Report opens the job's inspection reports in the Cardinal app · 2026-12-28";
 var SUPABASE_URL = 'https://yipslubcptjoarblzbpl.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_aGsug3EBJjHX90BLKd5bLQ_zryUMqNZ';
 /* its own session key, so it never fights the Cardinal app or the Visualizer on one origin */
@@ -2417,7 +2417,7 @@ function renderProfile(){
       (has ? '<a class="act4" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener"><span class="o">' + ICON.nav + '</span>Directions</a>' : '') +
     '</div>' +
     '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) + missHtml(p) +
-      '<div class="trio">' + (pv() ? '<button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button>' : '') + '<button id="jobBtn">' + ICON.info + 'Job details</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
+      '<div class="trio">' + rptBtnHtml(p) + (pv() ? '<button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button>' : '') + '<button id="jobBtn">' + ICON.info + 'Job details</button></div>' + showBtnHtml(p, ev) + pastColourHtml(p) + '</section>' +
     (isDesk() ? '' : '<button class="chatrow" data-go="chat">' + ICON.chat + '<b>Team chat</b><small class="staffonly">Staff only</small><span id="chatcount" class="' + chatCls() + '">' + chatNum() + '</span>' + ICON.chev + '</button>') +
     ckBar(p) +
     '<div class="ghead"><h2>Photos' + (ptot() == null ? '' : ' <span>' + ptot() + '</span>') + '</h2><div class="gbtns">' + (S.photos.length ? selBtnHtml() : '') + (noCam() ? '<button id="upBtn">Upload</button>' : '<button id="libBtn">From phone</button>') + '<button data-go="gallery">Gallery ' + '›</button></div></div>' +
@@ -2455,7 +2455,7 @@ function renderProfileDesk(p){
 function deskInfoHtml(p){
   var ev = S.evidence[p.id] || {};
   return '<section class="card status"><div class="row"><b>' + esc(offWord(p) || STEPS[stepOf(p, ev)]) + '</b><span>' + esc(tradeOf(p)) + '</span></div>' + barHtml(p, ev) +
-    (pv() ? '<div class="trio"><button class="soon" data-soon="Inspection reports" aria-disabled="true">' + ICON.doc + 'Report</button><button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button></div>' : '') + showBtnHtml(p, ev) + pastColourHtml(p) + ckBar(p) + '</section>' +
+    ((rptBtnHtml(p) || pv()) ? '<div class="trio">' + rptBtnHtml(p) + (pv() ? '<button class="soon" data-soon="Estimates" aria-disabled="true">' + ICON.brief + 'Estimate</button>' : '') + '</div>' : '') + showBtnHtml(p, ev) + pastColourHtml(p) + ckBar(p) + '</section>' +
     '<section class="ddet" aria-label="Job details"><h2>Job details</h2>' + jobShotsHtml(p) + '</section>';
 }
 var SHOTS_LATER = 'The shot list starts when the job is scheduled.';
@@ -2509,6 +2509,9 @@ function missHtml(p){
   return '<button type="button" class="smiss" data-ckshot="' + esc(m[0].key) + '">' + m.length + (m.length === 1 ? ' shot missing' : ' shots missing') + ICON.chev + '</button>';
 }
 function crmJobUrl(p){ return crmBase() + '#p/' + encodeURIComponent(p.id) + '/checklists'; }
+/* perch 38: Report = the job's Inspections section in the Cardinal app, where the report is made and kept.
+   One report maker (Theo, 28 Dec). A job still waiting in the offline queue has no page there yet. */
+function rptBtnHtml(p){ return (!p || p._q || !p.id) ? '' : '<a class="rpt" id="rptBtn" href="' + esc(crmBase() + '#p/' + encodeURIComponent(p.id) + '/inspections') + '">' + ICON.doc + 'Report</a>'; }
 function ckHubHtml(p){
   var L = ckLists(p), n = L.filter(function(l){ return l.done; }).length, miss = 0, c = ck(p), html = '';
   L.forEach(function(l){ if(l.miss) miss += l.miss.length; });

@@ -6,7 +6,8 @@
 //   POST { mode:'chat',  photos, facts, trades, general, history, life_by }
 //     → { reply, ready }
 //   POST { mode:'write', photos, facts, trades, general, history, life_by, sections }
-//     → { summary, sections:[{num,narrative}], photos:[{id,section,caption,severity}],
+//     → { summary, sections:[{num,narrative,found_lead,why_lead,why,fix_lead,fix}],   (the parts: 1547)
+//         photos:[{id,section,caption,severity}],
 //         recommendations:[str], life_estimate }
 //   POST { mode:'edit', instruction, blocks:[{id,kind,where,text}] }      (1267)
 //     → { reply, edits:[{id,text}] } — only ids that were sent come back
@@ -84,7 +85,12 @@ const CHAT_SHAPE = [
 const WRITE_SHAPE = [
   'Write the report now.',
   '- summary: one paragraph, the overall condition and whether repair or replacement is recommended.',
-  '- sections: a short narrative for each listed section number that has something to say. Skip sections with nothing.',
+  '- sections: one entry for each listed section number that has something to say. Skip sections with nothing. Each entry has:',
+  '  narrative: what we found there, a few plain sentences.',
+  '  found_lead: ONE short sentence, the finding itself, the line a homeowner reads first.',
+  '  why_lead: ONE short sentence on why it matters for this home. why: two or three sentences on what happens if it is left as it is.',
+  '  fix_lead: ONE short sentence, what we recommend. fix: what that work includes. Fix the cause; never recommend patching over a bad install.',
+  '  Leave why_lead, why, fix_lead and fix as "" for a section that only shows the home and has no problem in it.',
   '- photos: every photo id you were given, each placed in ONE of the listed section numbers, with a one-sentence caption and a severity:',
   '  high (needs action now), mod (should be addressed), mon (monitor), none (context only).',
   '- recommendations: the scope items, most important first.',
@@ -125,7 +131,9 @@ const WRITE_SCHEMA = {
   properties: {
     summary: { type: 'string' },
     sections: { type: 'array', items: { type: 'object', additionalProperties: false,
-      required: ['num', 'narrative'], properties: { num: { type: 'integer' }, narrative: { type: 'string' } } } },
+      required: ['num', 'narrative', 'found_lead', 'why_lead', 'why', 'fix_lead', 'fix'],
+      properties: { num: { type: 'integer' }, narrative: { type: 'string' }, found_lead: { type: 'string' },
+                    why_lead: { type: 'string' }, why: { type: 'string' }, fix_lead: { type: 'string' }, fix: { type: 'string' } } } },
     photos: { type: 'array', items: { type: 'object', additionalProperties: false,
       required: ['id', 'section', 'caption', 'severity'],
       properties: { id: { type: 'string' }, section: { type: 'integer' }, caption: { type: 'string' },
@@ -254,7 +262,10 @@ export default async function handler(req, res) {
   res.status(200).json({
     summary: clip(out.summary, 3000),
     sections: (Array.isArray(out.sections) ? out.sections : []).slice(0, 12)
-      .map(s => ({ num: Number(s && s.num) || 0, narrative: clip(s && s.narrative, 2500) })),
+      .map(s => ({ num: Number(s && s.num) || 0, narrative: clip(s && s.narrative, 2500),
+                   /* 1547: the three parts of a section, each opening with one bold line */
+                   found_lead: clip(s && s.found_lead, 300), why_lead: clip(s && s.why_lead, 300), why: clip(s && s.why, 1500),
+                   fix_lead: clip(s && s.fix_lead, 300), fix: clip(s && s.fix, 1500) })),
     photos,
     recommendations: (Array.isArray(out.recommendations) ? out.recommendations : []).slice(0, 15).map(r => clip(r, 500)),
     life_estimate: body.life_by === 'ai' ? clip(out.life_estimate, 200) : ''

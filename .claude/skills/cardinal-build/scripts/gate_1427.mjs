@@ -249,7 +249,9 @@ if (REPORT) {
       const s=visualViewport.scale, els=[...document.querySelectorAll('p,td,li')].filter(vis).filter(e=>e.textContent.trim().length>2).map(e=>parseFloat(getComputedStyle(e).fontSize)*s).sort((a,b)=>a-b);
       return { contents:(heads.find(h=>/^Contents/.test(h.t))||{}).n, toc:toc.length, mism:mism.map(x=>x.n+' '+x.t.slice(0,24)), orphan: !!(sum&&vis(sum)&&sum.nextElementSibling&&!vis(sum.nextElementSibling)),
         layoutW:document.documentElement.clientWidth, sideways:document.documentElement.scrollWidth-document.documentElement.clientWidth, min:+(els[0]||0).toFixed(1), max:+(els[els.length-1]||0).toFixed(1) }; `));
-    ok(r.toc > 0 && r.mism.length === 0 && !/^\d+$/.test(r.contents || ''), `S7  report link @${W}: every Contents line matches its section's number (Contents keeps its mark, not "1")`, JSON.stringify({ c: r.contents, mism: r.mism }));
+    /* 1547 took the Contents page out of new reports: with none there is nothing to mismatch. A report saved before
+       1547 still has one, and for it the rule is unchanged. */
+    ok(r.mism.length === 0 && (r.toc === 0 || !/^\d+$/.test(r.contents || '')), `S7  report link @${W}: every Contents line (a report from before 1547 has them) matches its section's number`, JSON.stringify({ c: r.contents, mism: r.mism }));
     ok(!r.orphan, `S7  report link @${W}: a summary heading over a blank paragraph is not left standing`, r.orphan);
     if (W >= 700) { const cm = await pg.evaluate(() => { const c = document.querySelector('.chip.mod'); return c ? getComputedStyle(c).color : 'none'; });
       await pg.emulateMedia({ media: 'print' });
