@@ -11349,3 +11349,38 @@ Client profile -> Contracts -> **Window measure sheet** (`#pWinMeasureBtn`, moun
 | Send count | `.wsend` | "Send to estimate · K missing" while a window has no room or no size (AI or measured) |
 | The count | `winList()` in `ckLists()` | The window checklist is one list on the job's "N of M done" and the all-jobs Checklists page: counted once it has a window, or when it is the job's only checklist. Done = every window has a photo, a room and a MEASURED size (AI-only is not done) |
 | Gate | `gate_perch33.mjs` (+ `patch_perch35.py`, `perch35_block.js`, `perch35.css`) | 69 checks; red on origin/main (21 of 27) |
+
+## Build 1547 - inspection reports in the hand-built layout (28 Dec 2026)
+
+| What | Where | Notes |
+|---|---|---|
+| The look | the `<style>` inside `REPORT_TEMPLATE` and `EXTERIOR_TEMPLATE` (marker `cr-rpt-v3`) | Archivo + Inter Tight, inside the document as data URIs (`var CR_RPT_FONTS`, interpolated into both templates; source files in `scripts/fonts_1547/`). **Never make them files on the server**: a font request holds the editor frame's load event open, and the editor wires a report from that event. A report saved before 1547 carries its old stylesheet and is untouched |
+| The three parts | sections 3-8 of both templates | `h3.lab` label, `div.act[data-cr-part=found-lead / why-lead / fix-lead]` (the boxed bold line), `p[data-cr-part=why / fix]`. The write-up is still the FIRST `<p class="ph">` after the heading - every older writer depends on that; do not put a `<p>` above it |
+| Blank parts | `compactForPrint()` | an unfilled part and its label do not print; the label is an `h3` because that function already hides an h3 whose whole run is blank |
+| Who writes them | `igFill()` via `crRptParts()`; `api/inspect-assist.js` | first draft fills only parts still blank; the edit assistant sees them through `aeBlocks` / `AE_PART` |
+| No Contents page | both templates | `.toc-row` code in the editor and print path stays for old saved reports |
+| Gate | `gate_1547.mjs` (+ `patch_1547.py`) | 30 checks; red on 1545 |
+
+## perch 38 - Report opens the Cardinal app's reports (28 Dec 2026)
+
+| What | Where | Notes |
+|---|---|---|
+| Report button | `rptBtnHtml(p)` in `perch/index.html` | a link to `crmBase() + '#p/<id>/inspections'`. Perch has no report maker of its own, by decision (Theo, 28 Dec: one report maker) |
+| Gate | `gate_perch34.mjs` (+ `patch_perch38.py`) | 15 checks; red on perch 37 |
+
+## Build 1548 - Leads & Jobs: the Board view (kanban)
+
+Theo, 28 Dec 2026: "Can you add a Canban view for the cardinal app". His picks: jobs by stage; a drag saves, with a confirm. Looks from Mobbin (collection "Cardinal"): Attio on the phone, Pipedrive on a desk.
+
+| What | Where |
+|---|---|
+| List / Board switch | `#ljVw` under the Leads & Jobs title; `ljState.view`, remembered in `localStorage['cr-lj-view']` |
+| The board | `#ljBoard`, beside `#ljList` inside `#leadsView`. `ljBoardRender(list)` is called from `renderLeadsView()` with the SAME filtered, sorted list, so search, sort and every filter apply. **Not a new view**: nothing to register in `hideAllViews()` / `navRestore()` |
+| Columns | `STAGES` minus Closed and Lost (`LJB_OFF`). Each lane is full height (`align-items:stretch`) so a short column takes a drop anywhere. Phone: one lane is 86% wide with scroll-snap; desk: 264px lanes, sideways scroll |
+| Cards | `ljbCardHtml(p)`: name, address, trade, rep, time in stage. **No money.** A tap opens the job (`openProject`) |
+| Drag | pointer events in the block's IIFE. Mouse: after 8px. Finger: press and hold 350ms (a swipe still scrolls). Holding at the left/right edge slides the lanes. Closed / Lost are a strip along the bottom, shown only while dragging |
+| Saving | `ljbMove()` -> `ljbAsk()` ("Move X to Y?") -> **`setStage()`**, the one stage writer. So the Approved email, the install-photo guard on Completed and the Lost reason all still run. The board has no database write of its own |
+| Colours | `--kb-*` with literal fallbacks, dark at the base, flipped once under `:root[data-theme="rb-light"] #leadsView`. Stage colour is only the dot and the 3px spine, never text |
+| Gate | `gate_1548.mjs` (47 checks, phone + desk, both themes; RED on 1547) |
+
+No scroll-lock writer, no body observer, no SQL.
