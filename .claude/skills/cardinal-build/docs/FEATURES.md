@@ -7653,7 +7653,7 @@ The **crew** labor-rate schedule (what Cardinal pays a sub for labor), modeled o
 
 ## Roof Pre-Install Guide — editable master + auto-email on scheduling (build 1111)
 
-The homeowner's "Roof Installation Information & Pre-Install Guide" (what to expect on install day, weather policy, six things to do before). **Auto-emails to the client when a roof build day is booked**, autofilled from the job.
+The homeowner's "Roof Installation Information & Pre-Install Guide" (what to expect on install day, weather policy, six things to do before). ~~Auto-emails to the client when a roof build day is booked~~ **Since 1549 it is sent by hand only** (Email to client on the job page), autofilled from the job.
 
 - **Module:** `cr-guide-styles` + `#cr-guide-editor` + `cr-guide-script` (`window.CardinalGuide` = open/close/send/sendFor/fill/doc/ctxFor/loadTemplate/isNonRoofOnly; `window.__apptEmailPreInstallGuide` = the auto hook). Letterhead/style shell + autofill in code; editable body in `company_templates('preinstall_roof')`.
 - **Trigger:** the third helper (beside `__apptMayAdvanceStage` / `__apptNotifyProduction`) at the build-day appointment hook in `adb.create` / `adb.update`. On a `kind:'job'` appointment for a roofing job: once-guard → send, or prompt for a missing email then send. Fire-and-forget.
@@ -11384,3 +11384,15 @@ Theo, 28 Dec 2026: "Can you add a Canban view for the cardinal app". His picks: 
 | Gate | `gate_1548.mjs` (47 checks, phone + desk, both themes; RED on 1547) |
 
 No scroll-lock writer, no body observer, no SQL.
+
+## Build 1549 - the Pre-Install Guide is sent by hand, never on booking (29 Dec 2026)
+
+Theo: "The pre roof checklist in the crm. With it auto sending, it could cause issues." Since 1111 booking a build day (`adb.create`) or attaching a job to one (`adb.update`) emailed the client the guide with no confirm. Five sends were on record (`client_guide_sends`); one went to a job still at Prospect, one to a windows job tagged Roofing.
+
+| Part | What |
+|---|---|
+| Removed | the two `window.__apptEmailPreInstallGuide(...)` calls in `adb.create` / `adb.update` |
+| Kept | `CardinalGuide.send` (the job page's Email to client), `sendFor`, the once-per-job record, the editor. `autoOnAppointment` stays exported for old gates; nothing in the app calls it |
+| Gate | `gate_1549.mjs` (10 checks; RED 4 on 1548) |
+
+No SQL. Note: `slugForJob()` gives a job with NO trades the roof guide - worth knowing when sending by hand.

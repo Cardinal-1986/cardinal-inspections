@@ -4589,7 +4589,7 @@ body:not(.claim-insurance):not(.claim-community) #projectView .projinfo .hxtras{
      1137: the FIFTH. Same call. Main reached 1136 while the Owner-hub branch
      was open, so this build renumbered 1129 -> 1137 as well — #541 had already
      taken 1129. Re-run next_build.py before pushing, not only before starting. -->
-<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-28 build 1548<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
+<div data-cr-footer class="cr-drawer-foot" style="padding:7px 14px;font:600 11px 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif;color:#b6a89f;border-top:1px solid #f0e8e2;">v2026-12-29 build 1549<button type="button" id="signOutBtn" class="cr-df-out" data-cri="lock" title="Sign out" aria-label="Sign out" style="display:none;"></button></div>
         </div>
       </span>
       <input type="search" id="headSearch" enterkeyhint="search"
@@ -12612,8 +12612,7 @@ var adb = {
       await __apptMayAdvanceStage(fields);   /* 783 */
       __apptNotifyProduction(fields);        /* 1047 — fire-and-forget */
       __apptNotifyBooked(fields, false);     /* 1382 — the booker and the rep, fire-and-forget */
-      /* 1111: email the client the Pre-Install Guide when a roof build day is booked. */
-      try{ if(window.__apptEmailPreInstallGuide) window.__apptEmailPreInstallGuide(fields); }catch(_g){}
+      /* 1549: the Pre-Install Guide is sent by hand (Email to client on the job), never on booking. */
       return;
     }
     fields.id = uid(); fields.created_by = null;
@@ -12642,8 +12641,6 @@ var adb = {
     if(fields.project_id) __apptNotifyProduction(merged);
     /* 1382: a new day or time is a new appointment to remember */
     if(TEAM && (fields.appt_date != null || fields.appt_time != null)) __apptNotifyBooked(merged, true);
-    /* 1111: same for a job attached to an existing build day. */
-    try{ if(fields.project_id && window.__apptEmailPreInstallGuide) window.__apptEmailPreInstallGuide(merged); }catch(_g){}
   },
   remove: async function(id){
     if(TEAM){
@@ -13711,8 +13708,8 @@ function renderAcxOverview(){
   /* 1349: every payment on the job, in and out, right under the invoice card */
   html += (window.CardinalJobPay && window.CardinalJobPay.html) ? window.CardinalJobPay.html(pr, fin) : '';
   if(_rt1351) html += '</div>';
-  /* 1111: manual re-send of the Pre-Install Guide (auto-sends on scheduling; this
-     covers a job scheduled before the feature shipped, and re-sends). Roofing only. */
+  /* 1111: send of the Pre-Install Guide. Since 1549 this button is the ONLY way it is
+     sent (it no longer goes out on scheduling). Roofing only. */
   /* ---- payment information + money in ---- */
   /* 796: the two money doors sit together. Money In was a half-width tile
      alone on its own row at the bottom of the Job Menu, and it is the ONLY
@@ -27079,7 +27076,7 @@ async function apptSaveEdit(){
     return;
   }
   /* ONLY what changed — a patch carrying project_id means "a job was attached"
-     to adb.update, which buzzes production and offers the Pre-Install Guide */
+     to adb.update, which buzzes production */
   var patch = {};
   if(f.title !== String(a.title || '')) patch.title = f.title;
   if(f.appt_date !== String(a.appt_date || '')) patch.appt_date = f.appt_date;
@@ -48596,6 +48593,7 @@ window.CardinalRBTheme = Object.assign(window.CardinalRBTheme || {}, { toggle:to
 'use strict';
 var KEY = 'cardinal.changelog.lastSeen';
 var CHANGELOG = [
+  { b: 1549, d:'2026-12-29', t:'The Pre-Install Guide waits for you', s:'Booking a build day, or putting a job on one, no longer emails the client the Pre-Install Guide by itself. Send it when the date is real with <b>Email to client</b> on the job page.' },
   { b: 1548, d:'2026-12-28', t:'Leads & Jobs gets a Board view', s:'Leads &amp; Jobs now has a List / Board switch. Board shows every job as a card in a column for its stage, from Lead to Invoiced, using the same search and filters as the list. On a phone one column fills the screen and you swipe to the next; press and hold a card to pick it up. Drop it on another stage and the app asks before it moves the job. Closed and Lost appear along the bottom while you are dragging. Tapping a card opens the job.' },
   { b: 1547, d:'2026-12-28', t:'Inspection reports in the new layout', s:'A new inspection report, roof or exterior, now comes out in the same layout as the reports Theo builds by hand. Every section has three parts: What we found, Why it matters and What we recommend, and each part opens with one bold line in a box. The assistant writes all three when it drafts the report, and can change them when you ask. The Contents page is gone. A part left blank does not print. Reports you already saved look the way they did.' },
   { b: 1545, d:'2026-12-16', t:'Messages on Rolodex cards', s:'Every contact you add to the Rolodex now has a Messages section at the bottom of its card. Theo, Jerry and Joan can leave each other notes about that contact there and delete their own. Nobody else sees it, nothing is sent to the contact, and nobody gets a notification.' },

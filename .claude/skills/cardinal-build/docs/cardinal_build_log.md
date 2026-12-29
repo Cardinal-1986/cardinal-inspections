@@ -39211,3 +39211,10 @@ Theo: "Can you add a Canban view for the cardinal app". Picks: jobs by stage; dr
 Two real flaws the gate found before Theo could, both fixed in the app, not the test: (1) a finger held at the very edge of the phone sits in the page margin beside the lanes, so no lane lit - `ljbPlace()` now reads the lane next to the finger; (2) a short lane only took a drop on its own few cards' height, so a card dragged at the height of a long lane fell through - lanes are now full height. Edge slide slowed to 6px a frame.
 
 Checks: check_build GREEN (prev = 1547). gate_1548 GREEN 47/0; RED 18 failed on 1547. gate_1547 GREEN 31. gate_dupes: 71 over baseline, the same as 1547 (my four inner names were `end`/`begin`/`place`/`edge` and added two; renamed `ljb*`). gate_a11y RED and audit_scrolllock RED are identical on 1547 (landmark-one-main +3, nested-interactive +1; "@unnamed#3") - not this build's. NOT RUN on this PC: gate_types (no tsc), gate_1206 (cannot start: doubled drive letter in its chromium_launch path), sentinel, gate_ship, next_build (number taken as 1547+1, unconfirmed against the remote). Drag was driven with synthetic pointer events in Chromium, not a real finger: Theo's phone is that gate.
+
+## Build 1549 - the Pre-Install Guide waits for you - 29 Dec 2026 - NOT PUBLISHED
+
+Theo: "The pre roof checklist in the crm. With it auto sending, it could cause issues." Shown the five sends on record (one to a job still at Prospect, one to a windows job tagged Roofing) and the plan, he said "yes". Removal only: the two auto-send calls in adb.create/adb.update. Email to client on the job page is the one way it goes out now.
+
+Checks: check_build GREEN (prev = 1548). gate_1549 GREEN 10/0; RED 4 failed on 1548 (A and B each post /api/senddoc there). Run on the PC with PW_CORE = stillwater-lesson-demo's playwright-core and Chromium 1248.
+
