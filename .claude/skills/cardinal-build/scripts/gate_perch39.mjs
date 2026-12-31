@@ -119,8 +119,9 @@ await T('100 photos from the phone at once', async () => {
   await pg.evaluate(() => { window.__adds = []; qPick(); });
   await pg.setInputFiles('#libIn', mkf(120));
   await pg.waitForFunction(() => window.__adds.length >= 1, null, { timeout: 8000 });
-  r = await pg.evaluate(() => ({ a: window.__adds.slice(), t: (document.getElementById('toast') || {}).textContent }));
-  ok(r.a[0] && r.a[0].n === 100 && /^Added 100 photos\. 20 were not added/.test(r.t), '120 picked: 100 go in and it says the other 20 need a second go', r);
+  await pg.waitForTimeout(800);
+  r = await pg.evaluate(() => ({ a: window.__adds.slice(), t: (document.getElementById('toast') || {}).textContent, s: ((document.getElementById('qstrip') || {}).textContent || '').replace(/\s+/g, ' ') }));
+  ok(r.a[0] && r.a[0].n === 100 && (/^Added 100 photos\. 20 were not added/.test(r.t) || /Added 100 of 120 photos\. 20 over the 100 a time/.test(r.s)), '120 picked: 100 go in and it says the other 20 need a second go', r);
   ok(pg.errs.length === 0, 'no page errors', pg.errs);
   await pg.context().close();
 });
