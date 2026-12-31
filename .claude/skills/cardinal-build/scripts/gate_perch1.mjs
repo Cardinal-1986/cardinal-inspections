@@ -17,6 +17,7 @@ const DESKOPEN16 = async (pg, id) => { await pg.click('#side [data-go="list"]');
 const ok = (c, what, detail) => { n++; if (!c) fails++; let d = ''; if (!c && detail !== undefined) { try { d = ' — ' + JSON.stringify(detail).slice(0, 1600); } catch (e) { d = ' — (the detail could not be shown)'; } } console.log((c ? 'PASS ' : 'FAIL ') + what + d); };
 
 const FAKE = () => {
+  window.PERCH_NO_QCAM = true;   /* perch 39: these gates test the phone's own camera; gate_perch39 tests Perch's */
   /* perch 19 (5), after the review: a check that sets this device's clock first dates the sample photos from that time */
   const now = window.__now19 || Date.now();
   const iso = (d) => new Date(now - d * 864e5).toISOString();
@@ -5840,16 +5841,16 @@ await RUN22('Ask and Ask crew', Object.assign({ __more: true }, F21), [ASKF21], 
   ok(o.menu && m.ask === true && (m.ins || ['x']).length === 0 && o.bar && b.ask === true && (b.ins || ['x']).length === 0 && o.crew && c.ask === false && (c.ins || []).join() === 'h8',
     'perch 22 (1): Ask from the menu and from a client\'s top bar opens Ask and posts nothing to any job chat; Ask crew on To OK posts its one note to that job and never opens Ask (each has its own attribute)', { menu: o.menu, bar: o.bar, crew: o.crew, m, b, c }); }
 /* 5: the phone's picker takes every photo picked */
-await RUN22('phone picker, 60 photos', {}, [], async (pg, o, c) => {
+await RUN22('phone picker, 110 photos', {}, [], async (pg, o, c) => {
   o.open = await OPEN19(pg, 'a1'); await c.setOffline(true); await pg.waitForTimeout(200);
-  await pg.setInputFiles('#libIn', Array.from({ length: 60 }, (_, i) => JPF(i % 4, 'many' + i + '.jpg')));
-  await WAITF(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length >= 50, null, 20000); await pg.waitForTimeout(1500);
+  await pg.setInputFiles('#libIn', Array.from({ length: 110 }, (_, i) => JPF(i % 4, 'many' + i + '.jpg')));
+  await WAITF(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length >= 100, null, 30000); await pg.waitForTimeout(1500);
   o.n = await EV15(pg, () => window.Perch.queue.items().filter(x => x.kind === 'photo').length);
   o.toast = await EV15(pg, () => (window.__toastLog || []).join('|') + '|' + ((document.getElementById('toast') || {}).textContent || ''));
   await c.setOffline(false);
 }, PHONE19);
-{ const o = LD['phone picker, 60 photos'] || {};
-  ok(o.open && o.n === 50 && /Added 50 photos\. 10 were not added - pick them in a second go\./.test(o.toast || ''), 'perch 24 (2), perch 25: of 60 photos picked from the phone the first 50 are queued, and a plain toast says Added 50 photos. 10 were not added - pick them in a second go.', { n: o.n, toast: o.toast }); }
+{ const o = LD['phone picker, 110 photos'] || {};
+  ok(o.open && o.n === 100 && /Added 100 photos\. 10 were not added - pick them in a second go\./.test(o.toast || ''), 'perch 24 (2), perch 25, perch 39: of 110 photos picked from the phone the first 100 are queued, and a plain toast says Added 100 photos. 10 were not added - pick them in a second go.', { n: o.n, toast: o.toast }); }
 /* 6: an upload that runs out of time is aborted before the next try, never overlapping it */
 await RUN22('upload cut off', { __upHang: 1, PERCH_UP_MS: 700, PERCH_Q_SCALE: 0.02 }, [], async (pg, o) => {
   o.open = await OPEN19(pg, 'a1');
